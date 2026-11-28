@@ -3,7 +3,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { authorize, useAuth } from "@/features/auth";
 import { useChat } from "@/features/chat";
-import { SESSIONS_KEY } from "@/features/sessions";
+import { APPROVALS_KEY, SESSIONS_KEY } from "@/features/sessions";
 import { useWorkspace, workspaceHeaders } from "@/features/workspace";
 import { bindRequestContext } from "@/shared/api";
 
@@ -25,7 +25,11 @@ export function wire(queryClient: QueryClient): () => void {
   // pauses never ends on its own.
   const offChat = useChat.subscribe((next, previous) => {
     const settled = (previous.turn !== null && next.turn === null) || (next.turn?.phase === "paused" && previous.turn?.phase === "streaming");
-    if (settled) void queryClient.invalidateQueries({ queryKey: [SESSIONS_KEY] });
+    if (settled) {
+      void queryClient.invalidateQueries({ queryKey: [SESSIONS_KEY] });
+      // A pause that just began, or was just answered, changes what needs the person.
+      void queryClient.invalidateQueries({ queryKey: [APPROVALS_KEY] });
+    }
   });
 
   return () => {

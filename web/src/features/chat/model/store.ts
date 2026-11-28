@@ -16,6 +16,16 @@ export interface Attachment {
   label: string;
 }
 
+/** Ways to make the next turns stricter. Neither can approve anything (constitution Principle II). */
+export interface Strictness {
+  /** Only tools that read are offered. */
+  readOnly: boolean;
+  /** An approval before every tool call, reading ones too. */
+  askFirst: boolean;
+}
+
+const FLAG_NAMES: Record<keyof Strictness, string> = { readOnly: "Read only", askFirst: "Asks before every step" };
+
 export interface Turn {
   id: string;
   entryId: string;
@@ -36,6 +46,9 @@ interface ChatState {
   turn: Turn | null;
   /** The turn's stream dropped and is being read again. */
   reconnecting: boolean;
+  /** Kept across conversations until switched off: the person's choice, not the conversation's. */
+  strictness: Strictness;
+  toggle: (flag: keyof Strictness) => void;
   send: (text: string, attachment?: Attachment | null) => Promise<void>;
   decide: (approved: boolean) => Promise<void>;
   stop: () => Promise<void>;
@@ -146,17 +159,32 @@ export const useChat = create<ChatState>((set, get) => {
     entries: [],
     turn: null,
     reconnecting: false,
+    strictness: { readOnly: false, askFirst: false },
+
+    toggle: (flag) => set((state) => ({ strictness: { ...state.strictness, [flag]: !state.strictness[flag] } })),
 
     async send(text, attachment) {
       if (get().turn) return; // one turn at a time
       const entryId = randomId();
       const turn = begin(entryId);
       const shown = attachment ? `${text}\n[attached image: ${attachment.label}]` : text;
+      const { readOnly, askFirst } = get().strictness;
+      const flags = (["readOnly", "askFirst"] as const).filter((flag) => get().strictness[flag]).map((flag) => FLAG_NAMES[flag]);
       set((state) => ({
         turn,
-        entries: [...state.entries, { kind: "user", id: randomId(), text: shown }, assistantEntry(entryId, { since: turn.since })],
+        entries: [
+          ...state.entries,
+          { kind: "user", id: randomId(), text: shown, ...(flags.length > 0 ? { flags } : {}) },
+          assistantEntry(entryId, { since: turn.since }),
+        ],
       }));
-      const body = { message: text, thread_id: get().threadId, images: attachment ? [attachment.uri] : [] };
+      const body = {
+        message: text,
+        thread_id: get().threadId,
+        images: attachment ? [attachment.uri] : [],
+        ...(readOnly ? { read_only: true } : {}),
+        ...(askFirst ? { require_approval: true } : {}),
+      };
       await consume(turn, startTurn(body, turn.abort.signal));
     },
 

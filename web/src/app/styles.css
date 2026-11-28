@@ -24,6 +24,8 @@
   --text-muted: #8a8e97;
   --card-shadow: 0 1px 2px rgba(20, 22, 26, 0.05), 0 1px 1px rgba(20, 22, 26, 0.04);
   --code-keyword: #b4232d; --code-string: #0a5c36; --code-number: #0550ae; --code-name: #6f42c1;
+  /* One dot per domain, by its place in the list. The name is always beside it. */
+  --workspace-1: #2563eb; --workspace-2: #7c3aed; --workspace-3: #16a34a; --workspace-4: #d97706;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -34,6 +36,7 @@
     --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #aeb2bb; --text-muted: #767a84;
     --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     --code-keyword: #ff7b72; --code-string: #7ee2a8; --code-number: #79c0ff; --code-name: #d2a8ff;
+    --workspace-1: #60a5fa; --workspace-2: #c4b5fd; --workspace-3: #3ecf7e; --workspace-4: #fbbf24;
   }
 }
 
@@ -44,6 +47,7 @@
   --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #aeb2bb; --text-muted: #767a84;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   --code-keyword: #ff7b72; --code-string: #7ee2a8; --code-number: #79c0ff; --code-name: #d2a8ff;
+  --workspace-1: #60a5fa; --workspace-2: #c4b5fd; --workspace-3: #3ecf7e; --workspace-4: #fbbf24;
 }
 
 @theme inline {
@@ -65,6 +69,10 @@
   --color-ink: var(--text);
   --color-ink-2: var(--text-secondary);
   --color-muted: var(--text-muted);
+  --color-workspace-1: var(--workspace-1);
+  --color-workspace-2: var(--workspace-2);
+  --color-workspace-3: var(--workspace-3);
+  --color-workspace-4: var(--workspace-4);
   --shadow-card: var(--card-shadow);
 }
 

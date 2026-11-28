@@ -1,10 +1,34 @@
-import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
-import { button, control, cx } from "@/shared/lib/classes";
-import { pendingApproval, useChat } from "../model/store";
+import { type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { control, cx } from "@/shared/lib/classes";
+import { pendingApproval, type Strictness, useChat } from "../model/store";
 import { useAttachment } from "./useAttachment";
 
-export function Composer() {
+const round = "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
+// Its own styles, not `chip`'s: two colour utilities on one element are settled by the stylesheet's order, not by which came last here.
+const pill = "cursor-pointer rounded-full border px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-accent";
+
+function Pill({ flag, name, title }: { flag: keyof Strictness; name: string; title: string }) {
+  const on = useChat((state) => state.strictness[flag]);
+  const toggle = useChat((state) => state.toggle);
+  return (
+    <button
+      type="button"
+      id={flag}
+      className={cx(pill, on ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line bg-elevated text-ink hover:bg-surface-hover")}
+      aria-pressed={on}
+      title={title}
+      onClick={() => toggle(flag)}
+    >
+      {on ? "✓ " : ""}
+      {name}
+    </button>
+  );
+}
+
+/** `domainName`: which agent the message goes to, picked in the sidebar. */
+export function Composer({ domainName }: { domainName: string }) {
   const busy = useChat((state) => state.turn !== null);
+  const streaming = useChat((state) => state.turn?.phase === "streaming");
   const asking = useChat((state) => pendingApproval(state) !== null);
   const reconnecting = useChat((state) => state.reconnecting);
   const send = useChat((state) => state.send);
@@ -12,19 +36,29 @@ export function Composer() {
   const [text, setText] = useState("");
   const [dragging, setDragging] = useState(false);
   const image = useAttachment();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!busy) input.current?.focus();
   }, [busy]);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
     const message = text.trim();
     if (!message || busy) return;
     void send(message, image.attachment);
     setText("");
     image.clear();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    // An input method composing a character uses Enter to accept it.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      submit(event);
+    } else if (event.key === "Escape" && streaming) {
+      // Only a running turn: at a pause, stopping would cancel the request the person is looking at.
+      event.preventDefault();
+      void stop();
+    }
   };
   const drop = (event: DragEvent) => {
     event.preventDefault();
@@ -50,33 +84,42 @@ export function Composer() {
           </button>
         </div>
       )}
-      <input
+      <textarea
         id="input"
         ref={input}
-        className={cx(control, "min-w-0 flex-1 rounded-xl py-2.5 text-[0.95rem]")}
+        rows={1}
+        className={cx(control, "field-sizing-content max-h-40 min-w-0 flex-1 resize-none rounded-xl py-2.5 text-[0.95rem]")}
         autoComplete="off"
         placeholder="Ask a question"
         aria-label="Message"
+        title="Enter sends · Shift+Enter starts a new line · Esc stops"
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
       />
-      <button
-        type="submit"
-        id="send"
-        className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-linear-135 from-accent to-accent-2 px-5 py-2.5 font-semibold text-accent-contrast shadow-card enabled:hover:brightness-110 disabled:cursor-default disabled:opacity-50"
-        disabled={busy}
-      >
+      {/* One place for both. Send stays in the page while a turn runs, since the browser tests read whether it is enabled. */}
+      <button type="submit" id="send" className={cx(round, "bg-linear-135 from-accent to-accent-2 text-accent-contrast shadow-card enabled:hover:brightness-110")} disabled={busy} hidden={busy} title="Send">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
           <line x1="22" y1="2" x2="11" y2="13" />
           <polygon points="22 2 15 22 11 13 2 9 22 2" />
         </svg>
-        <span>Send</span>
+        <span className="sr-only">Send</span>
       </button>
       {busy && (
-        <button type="button" id="stop" className={cx(button, "rounded-xl px-4")} onClick={() => void stop()}>
-          Stop
+        <button type="button" id="stop" className={cx(round, "border border-line-strong bg-elevated text-ink hover:bg-surface-hover")} title="Stop" onClick={() => void stop()}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-3.5">
+            <rect x="5" y="5" width="14" height="14" rx="2" />
+          </svg>
+          <span className="sr-only">Stop</span>
         </button>
       )}
+      <div className="composer-pills flex basis-full flex-wrap items-center gap-1.5">
+        <span id="composerDomain" className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2" title="Pick another in the sidebar">
+          {domainName}
+        </span>
+        <Pill flag="readOnly" name="Read only" title="Offer the agent only tools that read: nothing is changed or sent" />
+        <Pill flag="askFirst" name="Ask before every step" title="Wait for your approval before every tool, reading ones too" />
+      </div>
       <div className="flex basis-full items-center gap-2">
         <input
           id="imageUrl"

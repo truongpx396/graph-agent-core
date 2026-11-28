@@ -9,6 +9,9 @@ export type PendingApproval = Schemas["PendingApproval"];
 export type ApprovalItem = Schemas["ApprovalItem"];
 export type Tier = ApprovalItem["tier"];
 export type UsageEvent = Schemas["UsageEvent"];
+export type RuntimeCard = Schemas["RuntimeCard"];
+export type RuntimeAgent = Schemas["RuntimeAgent"];
+export type WaitingApproval = Schemas["WaitingApproval"];
 export type UploadResult = Schemas["IngestUploadResult"];
 
 export type ChatEvent =

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type History, replayedEntry, useChat } from "@/features/chat";
 import { useWorkspace } from "@/features/workspace";
-import { listSessions, readTranscript } from "./api";
+import { listApprovals, listSessions, readTranscript } from "./api";
 
 /** A conversation belongs to tenant, principal and domain, so all three are part of every cache key. */
 function useScope() {
@@ -13,6 +13,22 @@ function useScope() {
 }
 
 export const SESSIONS_KEY = "sessions";
+export const APPROVALS_KEY = "approvals";
+
+/** How often a pause that began elsewhere is noticed. One that begins here is read at once (app/wiring.ts). */
+const APPROVALS_EVERY_MS = 60_000;
+
+/** `background`: keep looking while the tab is hidden, which is only worth it when a notification can be shown. */
+export function useApprovals(enabled: boolean, background: boolean) {
+  const [tenant, principal] = useScope();
+  return useQuery({
+    queryKey: [APPROVALS_KEY, tenant, principal],
+    queryFn: listApprovals,
+    enabled,
+    refetchInterval: APPROVALS_EVERY_MS,
+    refetchIntervalInBackground: background,
+  });
+}
 
 export function useSessions(enabled: boolean) {
   const scope = useScope();

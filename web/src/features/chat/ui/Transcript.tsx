@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { retryLine, skeleton } from "@/shared/lib/classes";
 import type { Entry } from "../model/entry";
 import { useChat } from "../model/store";
@@ -18,7 +18,8 @@ export interface History {
 /** How close to the end still counts as reading the newest line. */
 const NEAR_END_PX = 80;
 
-export function Transcript({ history }: { history: History }) {
+/** `welcome`: what an empty conversation shows, composed by the app (it knows which agent this is). */
+export function Transcript({ history, welcome }: { history: History; welcome?: ReactNode }) {
   const live = useChat((state) => state.entries);
   const threadId = useChat((state) => state.threadId);
   const send = useChat((state) => state.send);
@@ -86,7 +87,7 @@ export function Transcript({ history }: { history: History }) {
           <div className={`${skeleton} h-20 w-4/5`} />
         </output>
       )}
-      {empty && <p className="empty-conversation mt-8 text-center text-sm text-muted">Ask a question to start, or pick one of the suggestions.</p>}
+      {empty && (welcome ?? <p className="empty-conversation mt-8 text-center text-sm text-muted">Ask a question to start.</p>)}
       {/* Live lines wait for the history they follow: a restored approval must not show up above an empty conversation. */}
       {(history.loading ? [] : [...history.entries, ...live]).map((entry) => {
         if (entry.kind === "assistant") return <AssistantMessage key={entry.id} entry={entry} onAsk={ask} />;
@@ -100,6 +101,15 @@ export function Transcript({ history }: { history: History }) {
             }
           >
             {entry.text}
+            {entry.flags && (
+              <span className="turn-flags mt-1.5 flex flex-wrap justify-end gap-1">
+                {entry.flags.map((flag) => (
+                  <span key={flag} className="turn-flag rounded-full border border-current px-1.5 text-[0.65rem] opacity-80">
+                    {flag}
+                  </span>
+                ))}
+              </span>
+            )}
           </div>
         );
       })}

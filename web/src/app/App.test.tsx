@@ -16,8 +16,11 @@ afterEach(() => unwire());
 const session = { thread_id: "t-old", title: "An older chat", created_at: "2026-01-01T00:00:00Z", last_active_at: "2026-01-01T00:00:00Z" };
 const message = (index: number, role: string, text: string) => ({ index, role, text });
 
+const agent = (id: string, display_name: string) => ({ id, display_name, description: `What ${display_name} does. And more about it.`, icon: null, tools: [] });
+const card = { runtime: "graph-agent-core", version: "4.3.0", api: "/openapi.json", agents: [agent("ecorp", "General Assistant"), agent("support", "Tier-1 Support Copilot")] };
+
 function start(routes: Parameters<typeof fakeApi>[0] = {}) {
-  const api = fakeApi({ "GET /chat/sessions": () => json([session]), ...routes });
+  const api = fakeApi({ "GET /chat/sessions": () => json([session]), "GET /chat/approvals": () => json([]), "GET /v1/runtime": () => json(card), ...routes });
   const queryClient = createQueryClient();
   unwire = wire(queryClient);
   void useAuth.getState().init();
@@ -146,6 +149,54 @@ describe("the page", () => {
     await user.click(element("#newChat"));
     expect(older.getAttribute("aria-current")).toBeNull();
     expect(container.querySelectorAll("#messages .msg")).toHaveLength(0);
+  });
+
+  it("lists what needs the person in any domain, and opens it there with its card", async () => {
+    const item = { call_id: "c1", tier: "mutating", title: "Create a support ticket", effect: "Opens a ticket", reversible: false };
+    const { api, user, element } = start({
+      "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [item], resumable: true }]),
+      "GET /chat/sessions/t-wait/messages": () => json([message(0, "user", "my VPN is down")]),
+      "GET /chat/sessions/t-wait/pending_approval": () => json({ tool_calls: [{ name: "create_ticket", args: {} }], resumable: true, approval_id: "apr_7", items: [item] }),
+    });
+    const waiting = await screen.findByRole("button", { name: /Create a support ticket.*Tier-1 Support Copilot · VPN down/ });
+    expect(element("#needsYou .needs-you-count").textContent).toBe("1");
+    await user.click(waiting);
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(element("#domainSelect").value).toBe("support");
+    // Read and answered as that domain's: the server knows the conversation under no other.
+    expect(api.sent("GET /chat/sessions/t-wait/messages")[0]?.headers["X-Domain"]).toBe("support");
+    expect(api.sent("GET /chat/approvals")[0]?.url).toBe("/chat/approvals?domain=*");
+  });
+
+  it("groups conversations by domain, the other domains folded", async () => {
+    const { element, container } = start({ "GET /chat/sessions": () => json([{ ...session, domain: "ecorp" }, { ...session, thread_id: "t-s", title: "A ticket", domain: "support" }]) });
+    await screen.findByRole("button", { name: "An older chat" });
+    expect(container.querySelector(".other-domain summary")?.textContent).toBe("Tier-1 Support Copilot (1)");
+    expect((element(".other-domain") as unknown as HTMLDetailsElement).open).toBe(false);
+  });
+
+  it("sends the strictness the person chose, and shows it on the message", async () => {
+    const { api, user, element } = start({ "POST /chat/stream/queued": () => sse({ type: "done" }) });
+    await screen.findByRole("option", { name: "General Assistant" });
+    expect(element("#composerDomain").textContent).toBe("General Assistant");
+    await user.click(screen.getByRole("button", { name: "Read only" }));
+    await user.click(screen.getByRole("button", { name: "Ask before every step" }));
+    await user.type(element("#input"), "tidy up{Enter}");
+    await waitFor(() => expect(element("#send").disabled).toBe(false));
+    expect(api.sent("POST /chat/stream/queued")[0]?.body).toMatchObject({ read_only: true, require_approval: true });
+    expect([...document.querySelectorAll(".msg.user .turn-flag")].map((node) => node.textContent)).toEqual(["Read only", "Asks before every step"]);
+  });
+
+  it("takes Shift+Enter as a new line, Enter as send and Esc as stop", async () => {
+    const stream = openStream();
+    const { api, user, element } = start({ "POST /chat/stream/queued": () => stream.response, "POST /chat/cancel": () => sse({ type: "done" }) });
+    await user.type(element("#input"), "one{Shift>}{Enter}{/Shift}two{Enter}");
+    expect(api.sent("POST /chat/stream/queued")[0]?.body).toMatchObject({ message: "one\ntwo" });
+    expect(api.sent("POST /chat/stream/queued")[0]?.body).not.toHaveProperty("read_only");
+    await user.type(element("#input"), "{Escape}");
+    await waitFor(() => expect(api.sent("POST /chat/cancel")).toHaveLength(1));
+    stream.send({ type: "error", code: "cancelled", content: "cancelled" });
+    stream.close();
   });
 
   it("does not switch conversations while a turn is streaming", async () => {

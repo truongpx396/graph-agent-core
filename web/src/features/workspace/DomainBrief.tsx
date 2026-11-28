@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { button, cx, label } from "@/shared/lib/classes";
-import { DOMAIN_INFO, SUGGESTED_QUESTIONS } from "./domains";
+import type { RuntimeAgent } from "@/shared/api";
+import { SUGGESTED_QUESTIONS } from "./domains";
 import { useWorkspace } from "./store";
 import { tagsOf } from "./tags";
 
@@ -18,13 +19,12 @@ function DomainCard({ title, description }: { title: string; description: string
   );
 }
 
-export function DomainBrief({ onAsk }: { onAsk: (question: string) => void }) {
+export function DomainBrief({ agent, onAsk }: { agent: RuntimeAgent | undefined; onAsk: (question: string) => void }) {
   const domain = useWorkspace((state) => state.domain);
-  const info = DOMAIN_INFO[domain];
   const questions = SUGGESTED_QUESTIONS[domain] ?? [];
   return (
     <>
-      {info && <DomainCard key={domain} title={info.title} description={info.description} />}
+      {agent?.description && <DomainCard key={domain} title={agent.display_name} description={agent.description} />}
       {questions.length > 0 && (
         <div id="suggestedQuestionsSection">
           <h2 className={cx(label, "mb-2")} title="Tags say what a question is meant to exercise. A model tag applies when the router is on; a small model does not always follow the rest.">

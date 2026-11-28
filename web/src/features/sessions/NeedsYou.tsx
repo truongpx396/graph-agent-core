@@ -1,0 +1,64 @@
+// What is waiting for the person, in any domain, one click from its card. The id `needsYou` is what the tests find it by.
+import { useState } from "react";
+import { useChat } from "@/features/chat";
+import { label, retryLine } from "@/shared/lib/classes";
+import { useNotifications } from "./notify";
+import { openIn } from "./openSession";
+import { useApprovals } from "./queries";
+
+const item =
+  "needs-you-item block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-[0.82rem] text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";
+
+export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOut: boolean; names: Record<string, string> }) {
+  const threadId = useChat((state) => state.threadId);
+  const streaming = useChat((state) => state.turn?.phase === "streaming");
+  const [background, setBackground] = useState(false);
+  const { data: waiting, isError, refetch } = useApprovals(ready && !signedOut, background);
+  const { permission, ask } = useNotifications(signedOut ? undefined : waiting);
+  if (background !== (permission === "granted")) setBackground(permission === "granted");
+  const count = waiting?.length ?? 0;
+  // Nothing waiting is the usual state, and says nothing.
+  if (signedOut || (count === 0 && !isError)) return null;
+  return (
+    <section id="needsYou" aria-label="Needs you" className="max-h-[40%] shrink-0 overflow-y-auto border-b border-line px-2 pt-3 pb-2">
+      <div className="flex items-center gap-2 px-2">
+        <h2 className={label}>Needs you</h2>
+        {count > 0 && <span className="needs-you-count rounded-full bg-accent px-1.5 text-[0.65rem] font-bold text-accent-contrast">{count}</span>}
+        {permission === "default" && (
+          <button type="button" className="ml-auto cursor-pointer text-[0.7rem] font-semibold text-accent" onClick={() => void ask()}>
+            Notify me
+          </button>
+        )}
+      </div>
+      {isError && count === 0 && (
+        <p className={retryLine}>
+          Couldn't check what needs you ·{" "}
+          <button type="button" className="cursor-pointer font-semibold text-accent" onClick={() => void refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
+      <ul>
+        {waiting?.map(({ items = [], ...approval }) => (
+          <li key={approval.thread_id}>
+            <button
+              type="button"
+              className={item}
+              aria-current={approval.thread_id === threadId ? "page" : undefined}
+              disabled={streaming}
+              onClick={() => void openIn(approval.domain, approval.thread_id)}
+            >
+              <span className="block truncate font-medium">
+                {items[0]?.title ?? "Run an action"}
+                {items.length > 1 && ` and ${items.length - 1} more`}
+              </span>
+              <span className="block truncate text-xs text-muted">
+                {names[approval.domain] ?? approval.domain} · {approval.session_title}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
