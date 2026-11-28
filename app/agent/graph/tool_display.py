@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 EFFECT_CHARS = 400  # enough to see what will happen, not enough for a pasted document to fill the card
 FIELD_CHARS = 120  # a target, an audience, a summary line
+SUBJECT_CHARS = 80  # what a call is about, on its one row
 
 _UNDESCRIBED = Effect("Runs with the details below")
 _UNDESCRIBED_READ = Effect("Looks something up. Nothing is changed", reversible=True)
@@ -79,6 +80,24 @@ def approval_items(tool_calls: list[ToolCall], capabilities: Mapping[str, str], 
 def approval_request(tool_calls: list[ToolCall], *, capabilities: Mapping[str, str], display: Mapping[str, ToolDisplay]) -> dict[str, Any]:
     """What a pause carries besides the calls: its identity and the facts about each call. Stored with the interrupt, so a reloaded page reads the same card."""
     return {"approval_id": approval_id(tool_calls), "items": approval_items(tool_calls, capabilities, display)}
+
+
+def subject_of(call: ToolCall, display: Mapping[str, ToolDisplay]) -> str | None:
+    """What this call is about, in a few words, or None. The arguments are the model's, not yet validated."""
+    entry = display.get(call["name"])
+    if entry is None or entry.subject is None:
+        return None
+    try:
+        subject = entry.subject(call["args"])
+    except Exception as exc:  # noqa: BLE001 - words for a row: the call runs and is reported without them
+        logger.warning("tool_subject_failed", extra={"tool": call["name"], "error_class": type(exc).__name__})
+        return None
+    if not subject:
+        return None
+    quoted = subject.startswith('"')
+    cut = bounded(subject, SUBJECT_CHARS - 1 if quoted else SUBJECT_CHARS)
+    # A quoted search cut short keeps its closing quote.
+    return f'{cut}"' if quoted and not cut.endswith('"') else cut or None
 
 
 def result_message(output: object, call_id: str | None) -> ToolMessage | None:

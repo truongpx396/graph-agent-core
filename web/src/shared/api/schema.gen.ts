@@ -1135,6 +1135,11 @@ export interface components {
             tier?: ("read_only" | "mutating" | "outward") | null;
             /** At */
             at?: string | null;
+            /**
+             * Subject
+             * @description What this call is about, in a few words: a search, a name, a filter. Scrubbed and cut short; absent when there is nothing to add.
+             */
+            subject?: string | null;
         };
         /**
          * UsageEvent

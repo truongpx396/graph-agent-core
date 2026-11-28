@@ -22,6 +22,7 @@ Item codes (A1, B2, C5) are the sections of [AGENT_PLATFORM_ALIGNMENT_PLAN.md](.
   - [x] B2 activity rail and B3 honest status, with reconnect from `Last-Event-ID`
   - [x] B1 approval card; the page sends `approval_id`
   - [x] B4 turn footer, B6 blocked and failed, B9 copy, B10 states
+- [x] asked for after phase 2: `tool_start.subject`, so a step says what it is about (4.2.0)
 
 ## Phase 3: discovery
 

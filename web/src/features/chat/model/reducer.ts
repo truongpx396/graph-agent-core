@@ -33,6 +33,7 @@ function stepFrom(event: Of<"tool_start">, position: number): Step {
     tool: event.tool,
     // The server names the step. Without a name (an older server) the person is told nothing they could not read.
     label: event.label ?? "A step",
+    subject: event.subject ?? null,
     tier: event.tier ?? null,
     subagent: event.subagent ?? null,
     outcome: "running",
