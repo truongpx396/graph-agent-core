@@ -36,6 +36,8 @@ EXPECTED_CLASS = {
     ("POST", "/chat/feedback"): "upload",  # a small write per rating: charged in the upload bucket, so it cannot be hammered
     ("POST", "/chat/cancel"): "cancel",
     ("GET", "/chat/sessions"): "read",
+    ("GET", "/chat/approvals"): "read",  # a bounded read of the caller's own checkpoints, polled by the page
+    ("GET", "/v1/runtime"): "read",
     ("DELETE", "/chat/sessions/{thread_id}"): "read",  # one indexed lookup and two small deletes, owner-scoped: as cheap as the GETs beside it, and throttling it would break "clear my history"
     ("GET", "/chat/sessions/{thread_id}/messages"): "read",
     ("GET", "/chat/sessions/{thread_id}/pending_approval"): "read",

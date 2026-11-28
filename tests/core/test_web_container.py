@@ -38,7 +38,7 @@ def test_the_containers_template_reads_the_same_settings_and_client_rule():
 def _requested_by_the_client() -> set[str]:
     """The API paths written in the client's sources, up to the first variable part."""
     sources = [path for path in (REPO / "web" / "src").rglob("*.ts*") if not path.name.endswith((".test.ts", ".test.tsx", ".gen.ts"))]
-    return {found for path in sources for found in re.findall(r'["`](/[a-z][a-z_/-]*)', path.read_text(encoding="utf-8"))}
+    return {found for path in sources for found in re.findall(r'["`](/[a-z][a-z0-9_/-]*)', path.read_text(encoding="utf-8"))}
 
 
 def test_the_container_passes_on_every_api_path_the_client_requests():

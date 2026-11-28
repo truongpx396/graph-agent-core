@@ -76,6 +76,8 @@ class CheckContext:
     skill_required_tools: tuple[str, ...]
     # This domain's bound tools: what an answer can have printed a call to instead of making it.
     tool_names: frozenset[str] = frozenset()
+    # The tools this turn may call, when that is fewer than the domain's (a read-only turn). A check demands only these.
+    offered_names: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,7 @@ def _skipped_tool(ctx: CheckContext) -> Any:
 
 
 def _skipped_step(ctx: CheckContext) -> Any:
-    return skipped_step(ctx.messages, ctx.content, ctx.tool_names, ctx.citations)
+    return skipped_step(ctx.messages, ctx.content, ctx.tool_names if ctx.offered_names is None else ctx.offered_names, ctx.citations)
 
 
 def _tool_failed_this_turn(messages: list[BaseMessage]) -> bool:

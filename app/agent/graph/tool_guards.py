@@ -25,6 +25,12 @@ from app.core import metrics
 BatchProblem = Literal["too_many_tool_calls", "invalid_tool_call", "use_skill_without_search"]
 
 
+def offered_tools(state: State, tool_names: frozenset[str], read_only_names: frozenset[str] | None) -> frozenset[str]:
+    """The tools THIS turn may call: all of the domain's, or only those that read in a read-only turn (pattern 122). A call to any other is not
+    a call a turn can make, so it never reaches approval or the tools node."""
+    return tool_names & read_only_names if state.get("read_only") and read_only_names is not None else tool_names
+
+
 def invalid_tool_call_names(tool_calls: list[ToolCall], valid_tool_names: frozenset[str]) -> list[str]:
     """Names in this batch that aren't a registered tool at all — stricter than
     `tool_capability`'s "outward" default (which still assumes a real, just undeclared, tool).
@@ -76,11 +82,12 @@ _COUNTERS = {
 }
 
 
-def graph_node_tool_batch_guard(state: State, valid_tool_names: frozenset[str]) -> dict[str, Any]:
-    """Reject the pending batch without running it. `valid_tool_names` is bound per domain by
-    `build_graph` (`functools.partial`), the same set `graph_edge_route_after_agent` routed with."""
+def graph_node_tool_batch_guard(state: State, valid_tool_names: frozenset[str], read_only_tool_names: frozenset[str] | None = None) -> dict[str, Any]:
+    """Reject the pending batch without running it. The names are bound per domain by
+    `build_graph` (`functools.partial`), the same sets `graph_edge_route_after_agent` routed with."""
     last_ai = cast(AIMessage, state["messages"][-1])
     tool_calls = last_ai.tool_calls or []
+    valid_tool_names = offered_tools(state, valid_tool_names, read_only_tool_names)
     problem = batch_problem(tool_calls, state["messages"], valid_tool_names)
     if problem is None:  # graph_edge_route_after_agent only routes here for a real problem
         return {}

@@ -36,7 +36,8 @@ async def test_llm_factory_is_called_with_the_domains_tools_and_its_client_runs_
     g = build_graph(GraphDeps(llm_factory=factory))
     result = await g.ainvoke({"messages": [HumanMessage(content="hello there")]}, config=cfg())
 
-    assert offered == [set(ECORP_TOOL_NAMES)]
+    # Twice: every tool, then the reading ones alone for a read-only turn (pattern 122).
+    assert offered[0] == set(ECORP_TOOL_NAMES) and offered[1] < offered[0] and len(offered) == 2
     assert result["messages"][-1].content == "The factory's client answered this turn."
 
 

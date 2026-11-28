@@ -109,6 +109,7 @@ async def paused_approval_async(graph: AgentGraph, config: RunnableConfig) -> di
         "resumable": _resumability_error_from_state(state) is None,
         "approval_id": asked.get("approval_id"),
         "items": asked.get("items", []),
+        "requested_at": state.created_at,  # when the pause was checkpointed
     }
 
 

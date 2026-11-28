@@ -462,7 +462,7 @@ class TestChatStreamQueuedSubmissionDedup:
         await chat_router.chat_stream_queued(req, ctx=TEST_CTX, domain="ecorp")
 
         # Simulate the dedup key's own TTL having already expired.
-        digest = chat_router.hashlib.sha256(json.dumps(["hello", []]).encode()).hexdigest()
+        digest = chat_router.hashlib.sha256(json.dumps(["hello", [], False, False]).encode()).hexdigest()
         del client.kv[queue._submission_dedup_key("t1", digest)]
 
         await chat_router.chat_stream_queued(req, ctx=TEST_CTX, domain="ecorp")
@@ -490,7 +490,7 @@ class TestChatStreamQueuedPublishFailure:
         with pytest.raises(ConnectionError):
             await chat_router.chat_stream_queued(req, ctx=TEST_CTX, domain="ecorp")
 
-        digest = chat_router.hashlib.sha256(json.dumps(["hello", []]).encode()).hexdigest()
+        digest = chat_router.hashlib.sha256(json.dumps(["hello", [], False, False]).encode()).hexdigest()
         assert queue._submission_dedup_key("t1", digest) not in client.kv
 
     async def test_a_retry_after_the_failure_is_treated_as_a_fresh_submission(self, monkeypatch):
@@ -787,7 +787,7 @@ class TestTheStricterOnlyRequestFields:
         await chat_router.chat_stream_queued(ChatRequest(message="hi", thread_id="t1"), ctx=TEST_CTX, domain="ecorp")
 
         job = self._job(redis)
-        assert (job["unattended"], job["require_approval"]) == (False, False)
+        assert (job["unattended"], job["require_approval"], job["read_only"]) == (False, False, False)
 
     async def test_unattended_and_require_approval_reach_the_job(self, redis):
         await chat_router.chat_stream_queued(
@@ -796,6 +796,19 @@ class TestTheStricterOnlyRequestFields:
 
         job = self._job(redis)
         assert (job["unattended"], job["require_approval"]) == (True, True)
+
+    async def test_read_only_reaches_the_job(self, redis):
+        await chat_router.chat_stream_queued(ChatRequest(message="hi", thread_id="t1", read_only=True), ctx=TEST_CTX, domain="ecorp")
+
+        assert self._job(redis)["read_only"] is True
+
+    @pytest.mark.parametrize("stricter", [{"read_only": True}, {"require_approval": True}])
+    async def test_a_quick_repeat_that_asks_to_be_stricter_is_not_handed_the_first_turn(self, redis, stricter):
+        # Same words within the dedup window: the repeat used to be given the turn that had neither flag.
+        for flags in ({}, stricter, stricter):
+            await chat_router.chat_stream_queued(ChatRequest(message="delete it", thread_id="t1", **flags), ctx=TEST_CTX, domain="ecorp")
+
+        assert len(redis.streams[jobs.requests_stream_key("ecorp")]) == 2
 
     async def test_a_replay_key_makes_a_repeat_one_turn_even_when_the_words_differ(self, redis):
         for words in ("hello", "hello again"):
@@ -896,6 +909,19 @@ class TestChatSessions:
         assert captured["domain"] == "ecorp"
         assert [r["thread_id"] for r in result] == ["t1"]
         assert result[0]["title"] == "Refund question"
+
+    async def test_a_star_asks_for_every_domain_of_the_same_caller(self, monkeypatch):
+        captured = {}
+
+        async def fake_list_sessions(ctx, domain):
+            captured.update(ctx=ctx, domain=domain)
+            return []
+
+        monkeypatch.setattr(sessions, "list_sessions", fake_list_sessions)
+
+        await chat_router.chat_sessions(ctx=TEST_CTX, domain="ecorp", every_domain="*")
+
+        assert captured == {"ctx": TEST_CTX, "domain": None}
 
     async def test_a_different_domain_is_passed_through_too(self, monkeypatch):
         captured = {}

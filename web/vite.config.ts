@@ -14,7 +14,7 @@ export default defineConfig(({ command, isPreview }) => ({
   base: command === "build" || isPreview ? "/static/" : "/",
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { proxy: Object.fromEntries(["/chat", "/ingest", "/health", "/usage"].map((path) => [path, API])) },
+  server: { proxy: Object.fromEntries(["/chat", "/ingest", "/health", "/usage", "/v1"].map((path) => [path, API])) },
   build: { outDir: "dist", emptyOutDir: true },
   test: { environment: "jsdom", setupFiles: ["./src/test/setup.ts"], restoreMocks: true, unstubGlobals: true },
 }));

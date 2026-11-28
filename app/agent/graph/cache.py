@@ -134,6 +134,8 @@ def make_graph_node_write_semantic_cache(
             return {}  # the other half of the rule in check_semantic_cache: only a first question is ever stored, so none is replayed against a follow-up
         if _turn_acted(state, tool_capabilities):
             return {}
+        if state.get("read_only"):
+            return {}  # an answer that says "I can't do that in read-only mode" must not be replayed to a turn that could
         last_human = last_human_message(state["messages"])
         last = state["messages"][-1]
         content = getattr(last, "content", "") or ""

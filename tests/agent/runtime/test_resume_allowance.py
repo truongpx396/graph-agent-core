@@ -148,7 +148,7 @@ class TestUnattendedDeclineChain:
     async def test_every_decline_round_is_passed_as_already_admitted(self, monkeypatch):
         seen = []
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None):
             yield {"type": "approval_required", "tool_calls": [{"name": "add_note"}]}
 
         async def fake_resume(thread_id, approved, ctx, *, admitted=False):

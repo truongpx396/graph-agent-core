@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.adapters.inbound.api.events import ApprovalItem
+from app.adapters.inbound.api.events import ApprovalItem, Tier
 from app.core.config import (
     CHAT_IMAGE_MAX_CHARS,
     CHAT_MAX_IMAGES,
@@ -38,11 +38,18 @@ class ChatRequest(BaseModel):
             "fetched or decoded by this app itself."
         ),
     )
-    # The three below only ever make a turn STRICTER or safer to repeat: none can approve a call, skip the gate or widen what a person may
+    # The four below only ever make a turn STRICTER or safer to repeat: none can approve a call, skip the gate or widen what a person may
     # do (constitution Principle II), so a caller may set them freely. A channel that cannot show an approval sets `unattended`.
     require_approval: bool = Field(
         default=False,
         description="Ask for an approval before EVERY tool call, read-only ones included (`make chat-hitl`). Can only add approvals.",
+    )
+    read_only: bool = Field(
+        default=False,
+        description=(
+            "Offer the model only the tools that read (tier `read_only`) for this turn, its approval pauses included. Nothing that changes data or "
+            "reaches outside is bound, and a call to one is rejected. Can only remove tools."
+        ),
     )
     unattended: bool = Field(
         default=False,
@@ -160,6 +167,7 @@ class SessionSummary(BaseModel):
     title: str = Field(..., description="The opening message that started this session, truncated.")
     created_at: datetime = Field(..., description="When this thread_id was first seen.")
     last_active_at: datetime = Field(..., description="Most recent turn on this thread_id.")
+    domain: str | None = Field(default=None, description="Set when the list was asked for every domain (`?domain=*`).")
 
 
 class SessionMessage(BaseModel):
@@ -188,6 +196,70 @@ class PendingApproval(BaseModel):
     )
     approval_id: str | None = Field(default=None, description="Send it with the answer. Null for a pause recorded by an older build.")
     items: list[ApprovalItem] = Field(default_factory=list, description="One per tool call, in order: the same as the `approval_required` event's.")
+
+
+class WaitingApproval(BaseModel):
+    """One of the caller's conversations that is waiting for a person (`GET /chat/approvals`)."""
+
+    thread_id: str
+    session_title: str
+    domain: str = Field(..., description="The conversation's domain: send it as `X-Domain` to open or answer it.")
+    approval_id: str | None = Field(default=None, description="Send it with the answer. Null for a pause recorded by an older build.")
+    items: list[ApprovalItem] = Field(default_factory=list, description="The same as the `approval_required` event's.")
+    resumable: bool = Field(..., description="False when this build cannot resume it: show it as unanswerable.")
+    requested_at: datetime | None = None
+
+
+class RuntimeTool(BaseModel):
+    name: str
+    label: str
+    tier: Tier
+
+
+class RuntimeAgent(BaseModel):
+    id: str = Field(..., description="Send it as `X-Domain`.")
+    display_name: str
+    description: str
+    icon: str | None = None
+    tools: list[RuntimeTool]
+
+
+class RuntimeApprovals(BaseModel):
+    required_for: list[str] = Field(..., description="The tiers a person always approves.")
+    modes: list[str] = Field(..., description="Request flags that make a turn stricter.")
+    auto_approve: bool
+
+
+class RuntimeCapabilities(BaseModel):
+    """What the runtime can do. False is a statement: the control does not exist."""
+
+    streaming: str
+    resume_stream: bool
+    sessions: bool
+    approvals: RuntimeApprovals
+    cancel: bool
+    steer: bool
+    queued_followups: bool
+    images: bool
+    citations: bool
+    usage: bool
+    idempotency: list[str]
+
+
+class RuntimeAuth(BaseModel):
+    mode: str = Field(..., description="`identity` (a bearer token through the front door) or `headers` (development).", json_schema_extra={"x-extensible-enum": ["identity", "headers"]})
+    door: bool
+
+
+class RuntimeCard(BaseModel):
+    """`GET /v1/runtime`: a static description of this deployment (specs/025)."""
+
+    runtime: str
+    version: str = Field(..., description="The API contract's version, the same as the OpenAPI document's.")
+    api: str = Field(..., description="Where the OpenAPI document is.")
+    agents: list[RuntimeAgent]
+    capabilities: RuntimeCapabilities
+    auth: RuntimeAuth
 
 
 class HealthResponse(BaseModel):

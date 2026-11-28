@@ -50,7 +50,7 @@ from app.agent.graph.state import (
     MAX_TOKENS_PER_TURN,
     State,
 )
-from app.agent.graph.tool_guards import batch_problem
+from app.agent.graph.tool_guards import batch_problem, offered_tools
 from app.core import metrics
 from app.core.config import MAX_COST_USD_PER_TURN
 
@@ -63,6 +63,8 @@ def graph_edge_route_after_agent(
     max_iterations: int = MAX_ITERATIONS,
     max_tokens: int = MAX_TOKENS_PER_TURN,
     max_cost_usd: float = MAX_COST_USD_PER_TURN,
+    *,
+    read_only_tool_names: frozenset[str] | None = None,
 ) -> Literal[
     "tools",
     "human_approval",
@@ -124,7 +126,7 @@ def graph_edge_route_after_agent(
     if result != "tools":
         return "check_output"
     tool_calls = cast(AIMessage, state["messages"][-1]).tool_calls or []
-    if batch_problem(tool_calls, state["messages"], valid_tool_names):
+    if batch_problem(tool_calls, state["messages"], offered_tools(state, valid_tool_names, read_only_tool_names)):
         return "tool_batch_guard"
     if consecutive_repeat_count(state["messages"]) >= MAX_REPEATED_ACTIONS:
         # Checked independently of MAX_ITERATIONS — a run looping on one
@@ -157,6 +159,7 @@ def graph_node_check_output(
     tool_names: frozenset[str] = frozenset(),
     skip_on_routed_tiers: frozenset[str] = frozenset(),
     checks_off: frozenset[str] = frozenset(),
+    read_only_tool_names: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Judge the final answer: strip a fabricated reference footer, cut a closing offer off a complete answer,
     repair a missing citation marker and drop an unsupported one, then run every check in `graph/output_checks.py`'s registry. Returns
@@ -182,6 +185,10 @@ def graph_node_check_output(
     list, so no `[n]` marker is shown.
     """
     tier = tier_of(state.get("model_route"))
+    # No check may demand a call this turn was not offered: "remember this" in a read-only turn is answered by saying it cannot.
+    offered = offered_tools(state, tool_names, read_only_tool_names)
+    if state.get("read_only") and read_only_tool_names is not None:
+        skill_required_tools = tuple(t for t in skill_required_tools if t in read_only_tool_names)
     last = state["messages"][-1]
     content = getattr(last, "content", "") or ""
     citations = state.get("citations") or []
@@ -288,6 +295,7 @@ def graph_node_check_output(
             enforce_citations=enforce_citations,
             skill_required_tools=skill_required_tools,
             tool_names=tool_names,
+            offered_names=offered,
         ),
         skip=checks_off | (skip_on_routed_tiers if tier in ROUTED_TIERS else frozenset()),
     )

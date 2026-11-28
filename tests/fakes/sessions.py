@@ -44,8 +44,8 @@ class InMemorySessionStore:
     async def owns(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
         return self._owned(tenant, principal, thread_id, domain)
 
-    async def list(self, tenant: str, principal: str, domain: str) -> list[dict[str, Any]]:
-        mine = [r for r in self.rows.values() if (r["tenant"], r["principal"], r["domain"]) == (tenant, principal, domain)]
+    async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
+        mine = [r for r in self.rows.values() if (r["tenant"], r["principal"]) == (tenant, principal) and domain in (None, r["domain"])]
         return sorted(mine, key=lambda r: r["last_active_at"], reverse=True)
 
     async def list_inactive(self, before: datetime, limit: int, after: tuple[datetime, str] | None = None) -> builtins.list[dict[str, Any]]:

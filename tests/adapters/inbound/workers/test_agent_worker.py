@@ -96,7 +96,7 @@ def _entry(
 
 class TestProcessRequestTurn:
     async def test_publishes_every_yielded_event_and_acks(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "token", "content": "Hel"}
             yield {"type": "token", "content": "lo"}
             yield {"type": "done"}
@@ -119,7 +119,7 @@ class TestProcessRequestTurn:
         """Backward compatibility: any payload published before `kind`
         existed (or any future producer that forgets it) is still a
         `"turn"` job, not a dispatch error."""
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "done"}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", fake_turn)
@@ -151,7 +151,7 @@ class TestProcessRequestTurn:
 
         seen_cancelled = []
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             seen_cancelled.append(await cancel_check())
             yield {"type": "done"}
 
@@ -175,7 +175,7 @@ class TestProcessRequestTurn:
 
         captured = {}
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             captured["cancel_check"] = cancel_check
             yield {"type": "done"}
 
@@ -195,7 +195,7 @@ class TestProcessRequestTurn:
     async def test_passes_the_decoded_payload_fields_through(self, monkeypatch):
         captured = {}
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             captured.update(text=text, thread_id=thread_id, ctx=ctx, require_approval=require_approval)
             yield {"type": "done"}
 
@@ -216,7 +216,7 @@ class TestProcessRequestTurn:
     async def test_passes_images_through_when_attached(self, monkeypatch):
         captured = {}
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             captured["images"] = images
             yield {"type": "done"}
 
@@ -235,7 +235,7 @@ class TestProcessRequestTurn:
         was explicitly sent" by reading the call, not by re-deriving it."""
         captured = {}
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             captured["images"] = images
             yield {"type": "done"}
 
@@ -251,7 +251,7 @@ class TestProcessRequestTurn:
         """The class alone cannot say where a bare IndexError came from (it could not be traced in #171's CI);
         the message cannot be logged (pattern 30), so the origin is: file, line and function, innermost in `app/`."""
 
-        async def failing_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def failing_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             raise IndexError("list index out of range, in internal-db-host.example")
             yield  # pragma: no cover - makes this a generator
 
@@ -267,7 +267,7 @@ class TestProcessRequestTurn:
         assert "internal-db-host" not in record.origin and "out of range" not in record.origin
 
     async def test_a_failure_publishes_an_error_event_and_still_acks(self, monkeypatch):
-        async def failing_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def failing_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             raise RuntimeError("could not connect to internal-db-host.example:5432")
             yield  # pragma: no cover - unreachable, makes this a generator
 
@@ -349,7 +349,7 @@ class TestUnattendedJobs:
     async def test_an_unattended_turn_runs_through_the_decline_loop(self, monkeypatch):
         captured = {}
 
-        async def fake_unattended(text, thread_id, ctx, require_approval=False, images=None):
+        async def fake_unattended(text, thread_id, ctx, require_approval=False, read_only=False, images=None):
             captured.update(text=text, thread_id=thread_id, ctx=ctx, require_approval=require_approval)
             yield {"type": "token", "content": "No, I can't do that."}
             yield {"type": "done"}
@@ -399,7 +399,7 @@ class TestUnattendedJobs:
     async def test_a_job_with_no_flag_stays_on_the_attended_path(self, monkeypatch):
         """The HTTP API's jobs, and any entry published before the flag existed."""
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "approval_required", "tool_calls": []}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", fake_turn)
@@ -586,7 +586,7 @@ class TestTheClientIsToldAWorkerTookTheJob:
             if event.get("state") == "started":
                 await redis_client.set("agent:cancel:t1", "1")
 
-        async def turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             stopped.append(await cancel_check())
             yield {"type": "done"}
 
@@ -872,7 +872,7 @@ class TestAnAcknowledgedJobLeavesTheStream:
         return entry_id, response[0][1][0][1]
 
     async def test_a_finished_job_is_gone_from_the_requests_stream(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "done"}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", fake_turn)
@@ -885,7 +885,7 @@ class TestAnAcknowledgedJobLeavesTheStream:
         assert client.streams[REQUESTS_STREAM] == []
 
     async def test_a_failed_job_is_gone_too(self, monkeypatch):
-        async def failing_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def failing_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             raise RuntimeError("boom")
             yield  # pragma: no cover
 
@@ -925,7 +925,7 @@ class TestRunLoop:
         published request to process_request — not a re-test of
         FakeRedis's own semantics (see tests/adapters/outbound/redis/test_queue.py for those)."""
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "done"}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", fake_turn)
@@ -965,7 +965,7 @@ class TestConcurrentDispatch:
         peak = 0
         count_lock = asyncio.Lock()
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             nonlocal current, peak
             async with count_lock:
                 current += 1
@@ -1121,7 +1121,7 @@ class TestSameThreadJobsAreSerialized:
         release_handler = asyncio.Event()
         calls = []
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             calls.append(1)
             handler_started.set()
             await release_handler.wait()
@@ -1169,7 +1169,7 @@ class TestSameThreadJobsAreSerialized:
         release_trailing_cleanup = asyncio.Event()
         calls = 0
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             # Only the FIRST call (r1) does the slow trailing-cleanup
             # dance — r2 reuses this same monkeypatched function (both
             # jobs target the same thread_id), and must complete
@@ -1214,7 +1214,7 @@ class TestSameThreadJobsAreSerialized:
         handler_started = asyncio.Event()
         release_handler = asyncio.Event()
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             handler_started.set()
             await release_handler.wait()
             yield {"type": "done"}
@@ -1238,7 +1238,7 @@ class TestSameThreadJobsAreSerialized:
         assert r2_events[0]["code"] == "thread_busy"
 
     async def test_a_third_job_proceeds_normally_once_the_lock_is_released(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "done"}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", fake_turn)
@@ -1253,7 +1253,7 @@ class TestSameThreadJobsAreSerialized:
         assert r2_events == [{"type": "done"}]
 
     async def test_different_thread_ids_never_contend(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             yield {"type": "done"}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", fake_turn)
@@ -2176,7 +2176,7 @@ class TestReclaimSweepsEveryDomain:
 
 class TestJobLogLines:
     async def test_every_line_of_a_job_carries_its_ids_and_the_job_is_timed(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None, cancel_check=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None, cancel_check=None):
             logging.getLogger("app.somewhere.deep").info("inside_the_turn")
             yield {"type": "done"}
 

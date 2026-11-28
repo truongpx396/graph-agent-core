@@ -156,6 +156,15 @@ class TestListSessions:
 
         assert fake.captured["params"] == ["ecorp", "p1", "support"]
 
+    async def test_every_domain_is_still_one_tenant_and_one_person(self, monkeypatch):
+        fake = _FakeConnection(rows=[])
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        await sessions.list_sessions(TEST_CTX, domain=None)
+
+        assert "WHERE tenant = %s AND principal = %s ORDER BY" in fake.captured["sql"] and "domain FROM" in fake.captured["sql"]
+        assert fake.captured["params"] == ["ecorp", "p1"]
+
     async def test_orders_most_recently_active_first(self, monkeypatch):
         fake = _FakeConnection(rows=[])
         monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))

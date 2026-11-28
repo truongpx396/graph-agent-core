@@ -34,7 +34,7 @@
 	}
 
 	# The same paths `make web-dev` proxies (vite.config.ts; a test holds the two equal). SSE must not be buffered.
-	@api path /chat /chat/* /ingest /ingest/* /health /health/* /usage /usage/*
+	@api path /chat /chat/* /ingest /ingest/* /health /health/* /usage /usage/* /v1/*
 	handle @api {
 		reverse_proxy {$API_UPSTREAM:api:8000} {
 			flush_interval -1

@@ -653,6 +653,7 @@ async def astream_events_turn(
     ctx: SecurityCtx,
     *,
     require_approval: bool = False,
+    read_only: bool = False,
     images: list[str] | None = None,
     cancel_check: CancelCheck | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
@@ -726,7 +727,8 @@ async def astream_events_turn(
             }
         await runtime_module.upsert_session(ctx, thread_id, text)
         def build_input() -> dict[str, Any]:  # called inside the trace: a failure here (a bad image) must still finish it as an error
-            return {"messages": [HumanMessage(content=_build_human_content(text, images))], "require_approval": require_approval}
+            # Both flags are written by every new turn, so one turn's strictness never carries into the next.
+            return {"messages": [HumanMessage(content=_build_human_content(text, images))], "require_approval": require_approval, "read_only": read_only}
 
         async with aclosing(_run_turn("chat-turn-stream", graph, thread_id, ctx, build_input, text, cancel_check)) as events:
             async for event in events:
@@ -823,6 +825,7 @@ async def astream_events_turn_unattended(
     ctx: SecurityCtx,
     *,
     require_approval: bool = False,
+    read_only: bool = False,
     images: list[str] | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """astream_events_turn, but auto-declines an approval_required pause instead of yielding it, for callers with
@@ -842,7 +845,7 @@ async def astream_events_turn_unattended(
     """
     async with aclosing(
         _decline_every_pause(
-            astream_events_turn(text, thread_id, ctx, require_approval=require_approval, images=images),
+            astream_events_turn(text, thread_id, ctx, require_approval=require_approval, read_only=read_only, images=images),
             thread_id,
             ctx,
         )

@@ -241,6 +241,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Approvals
+         * @description The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
+         *     list; only their most recently active conversations are looked at (`CHAT_APPROVALS_SCAN_LIMIT`).
+         */
+        get: operations["chat_approvals_chat_approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/feedback": {
         parameters: {
             query?: never;
@@ -333,6 +354,27 @@ export interface paths {
          *     has no tenant/principal/domain of its own to check).
          */
         get: operations["chat_session_pending_approval_chat_sessions__thread_id__pending_approval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Runtime
+         * @description The agents (domains) this runtime serves with their tools and tiers, what it supports, and what it does not. A client switches features on
+         *     from this and hardcodes none of it.
+         */
+        get: operations["runtime_v1_runtime_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -592,6 +634,12 @@ export interface components {
              * @default false
              */
             require_approval: boolean;
+            /**
+             * Read Only
+             * @description Offer the model only the tools that read (tier `read_only`) for this turn, its approval pauses included. Nothing that changes data or reaches outside is bound, and a call to one is rejected. Can only remove tools.
+             * @default false
+             */
+            read_only: boolean;
             /**
              * Unattended
              * @description Nobody can answer an approval (the Telegram channel): the worker declines a pause and never approves it, and the conversation is left ready for the next message (GRAPH_PATTERNS.md 89).
@@ -964,6 +1012,108 @@ export interface components {
              */
             type: "retry";
         };
+        /** RuntimeAgent */
+        RuntimeAgent: {
+            /**
+             * Id
+             * @description Send it as `X-Domain`.
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon?: string | null;
+            /** Tools */
+            tools: components["schemas"]["RuntimeTool"][];
+        };
+        /** RuntimeApprovals */
+        RuntimeApprovals: {
+            /**
+             * Required For
+             * @description The tiers a person always approves.
+             */
+            required_for: string[];
+            /**
+             * Modes
+             * @description Request flags that make a turn stricter.
+             */
+            modes: string[];
+            /** Auto Approve */
+            auto_approve: boolean;
+        };
+        /** RuntimeAuth */
+        RuntimeAuth: {
+            /**
+             * Mode
+             * @description `identity` (a bearer token through the front door) or `headers` (development).
+             */
+            mode: string;
+            /** Door */
+            door: boolean;
+        };
+        /**
+         * RuntimeCapabilities
+         * @description What the runtime can do. False is a statement: the control does not exist.
+         */
+        RuntimeCapabilities: {
+            /** Streaming */
+            streaming: string;
+            /** Resume Stream */
+            resume_stream: boolean;
+            /** Sessions */
+            sessions: boolean;
+            approvals: components["schemas"]["RuntimeApprovals"];
+            /** Cancel */
+            cancel: boolean;
+            /** Steer */
+            steer: boolean;
+            /** Queued Followups */
+            queued_followups: boolean;
+            /** Images */
+            images: boolean;
+            /** Citations */
+            citations: boolean;
+            /** Usage */
+            usage: boolean;
+            /** Idempotency */
+            idempotency: string[];
+        };
+        /**
+         * RuntimeCard
+         * @description `GET /v1/runtime`: a static description of this deployment (specs/025).
+         */
+        RuntimeCard: {
+            /** Runtime */
+            runtime: string;
+            /**
+             * Version
+             * @description The API contract's version, the same as the OpenAPI document's.
+             */
+            version: string;
+            /**
+             * Api
+             * @description Where the OpenAPI document is.
+             */
+            api: string;
+            /** Agents */
+            agents: components["schemas"]["RuntimeAgent"][];
+            capabilities: components["schemas"]["RuntimeCapabilities"];
+            auth: components["schemas"]["RuntimeAuth"];
+        };
+        /** RuntimeTool */
+        RuntimeTool: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "read_only" | "mutating" | "outward";
+        };
         /** SessionMessage */
         SessionMessage: {
             /**
@@ -1006,6 +1156,11 @@ export interface components {
              * @description Most recent turn on this thread_id.
              */
             last_active_at: string;
+            /**
+             * Domain
+             * @description Set when the list was asked for every domain (`?domain=*`).
+             */
+            domain?: string | null;
         };
         /**
          * StatusEvent
@@ -1221,6 +1376,38 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WaitingApproval
+         * @description One of the caller's conversations that is waiting for a person (`GET /chat/approvals`).
+         */
+        WaitingApproval: {
+            /** Thread Id */
+            thread_id: string;
+            /** Session Title */
+            session_title: string;
+            /**
+             * Domain
+             * @description The conversation's domain: send it as `X-Domain` to open or answer it.
+             */
+            domain: string;
+            /**
+             * Approval Id
+             * @description Send it with the answer. Null for a pause recorded by an older build.
+             */
+            approval_id?: string | null;
+            /**
+             * Items
+             * @description The same as the `approval_required` event's.
+             */
+            items?: components["schemas"]["ApprovalItem"][];
+            /**
+             * Resumable
+             * @description False when this build cannot resume it: show it as unanswerable.
+             */
+            resumable: boolean;
+            /** Requested At */
+            requested_at?: string | null;
         };
     };
     responses: never;
@@ -1468,7 +1655,10 @@ export interface operations {
     };
     chat_sessions_chat_sessions_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `*` for every domain; otherwise the `X-Domain` one. */
+                domain?: "*" | null;
+            };
             header?: {
                 /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
                 "x-tenant-id"?: string | null;
@@ -1491,6 +1681,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_approvals_chat_approvals_get: {
+        parameters: {
+            query?: {
+                /** @description `*` for every domain; otherwise the `X-Domain` one. */
+                domain?: "*" | null;
+            };
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingApproval"][];
                 };
             };
             /** @description Validation Error */
@@ -1677,6 +1908,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingApproval"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runtime_v1_runtime_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeCard"];
                 };
             };
             /** @description Validation Error */

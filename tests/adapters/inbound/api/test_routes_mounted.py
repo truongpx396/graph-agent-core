@@ -24,6 +24,8 @@ EXPECTED = {
     ("DELETE", "/chat/sessions/{thread_id}"),
     ("GET", "/chat/sessions/{thread_id}/messages"),
     ("GET", "/chat/sessions/{thread_id}/pending_approval"),
+    ("GET", "/chat/approvals"),
+    ("GET", "/v1/runtime"),
     ("POST", "/ingest/upload"),
     ("DELETE", "/ingest/documents"),
     ("GET", "/chat/stream/{request_id}"),

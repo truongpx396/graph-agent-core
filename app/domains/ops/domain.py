@@ -96,6 +96,14 @@ OPS_MANIFEST = AgentManifest(
     name="ops",
     system_prompt=OPS_SYSTEM_PROMPT,
     allowed_tools=tuple(t.name for t in OPS_DOMAIN_PLUGIN.tools()),
+    display_name="Internal Ops Assistant",
+    description=(
+        "Reads this app's own live operational metrics (turn error rate, latency, tool errors, moderation blocks, rate limiting) and flags anything "
+        "past its alert threshold. Can log/list/resolve durable incidents, check a vendor's live status page, and — for real computation calculator's"
+        " plain arithmetic can't do — run a short script inside an isolated sandbox. Posting to the team channel and every sandbox/status-page action"
+        " need your explicit approval every time — none of them ever run on its own initiative."
+    ),
+    icon="activity",
     # Answers here usually end in an action, not a reading list: no second model call for follow-up chips on every cited answer (R30).
     suggest_followups=False,
 )

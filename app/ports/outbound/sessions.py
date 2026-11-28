@@ -29,8 +29,9 @@ class SessionStore(Protocol):
         """Whether the thread exists and belongs to exactly this tenant, person and domain. Does not create it."""
         ...
 
-    async def list(self, tenant: str, principal: str, domain: str) -> list[dict[str, Any]]:
-        """The person's threads in the domain, most recently active first: `thread_id`, `title`, `created_at`, `last_active_at`."""
+    async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
+        """The person's threads in the domain, most recently active first: `thread_id`, `title`, `created_at`, `last_active_at`. With no domain,
+        all of theirs in every domain, each row also saying its `domain`."""
         ...
 
     async def list_inactive(self, before: datetime, limit: int, after: tuple[datetime, str] | None = None) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name

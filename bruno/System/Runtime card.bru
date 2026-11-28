@@ -1,0 +1,25 @@
+meta {
+  name: Runtime card
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/runtime
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("says what it cannot do", function () {
+    expect(res.getBody().capabilities.steer).to.equal(false);
+  });
+}
+
+docs {
+  The agents (domains) with their tools and tiers, what the runtime supports and what it does not. Needs a caller, unlike the health checks.
+}

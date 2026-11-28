@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.1.0"
+    "version": "4.3.0"
   },
   "servers": [
     {
@@ -836,6 +836,25 @@
         "operationId": "chat_sessions_chat_sessions_get",
         "parameters": [
           {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "*",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`*` for every domain; otherwise the `X-Domain` one.",
+              "title": "Domain"
+            },
+            "description": "`*` for every domain; otherwise the `X-Domain` one."
+          },
+          {
             "name": "x-tenant-id",
             "in": "header",
             "required": false,
@@ -913,6 +932,129 @@
                     "$ref": "#/components/schemas/SessionSummary"
                   },
                   "title": "Response Chat Sessions Chat Sessions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/approvals": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Chat Approvals",
+        "description": "The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session\nlist; only their most recently active conversations are looked at (`CHAT_APPROVALS_SCAN_LIMIT`).",
+        "operationId": "chat_approvals_chat_approvals_get",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "*",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`*` for every domain; otherwise the `X-Domain` one.",
+              "title": "Domain"
+            },
+            "description": "`*` for every domain; otherwise the `X-Domain` one."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitingApproval"
+                  },
+                  "title": "Response Chat Approvals Chat Approvals Get"
                 }
               }
             }
@@ -1403,6 +1545,94 @@
                     }
                   ],
                   "title": "Response Chat Session Pending Approval Chat Sessions  Thread Id  Pending Approval Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runtime": {
+      "get": {
+        "tags": [
+          "runtime"
+        ],
+        "summary": "Runtime",
+        "description": "The agents (domains) this runtime serves with their tools and tiers, what it supports, and what it does not. A client switches features on\nfrom this and hardcodes none of it.",
+        "operationId": "runtime_v1_runtime_get",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeCard"
                 }
               }
             }
@@ -2022,6 +2252,12 @@
             "type": "boolean",
             "title": "Require Approval",
             "description": "Ask for an approval before EVERY tool call, read-only ones included (`make chat-hitl`). Can only add approvals.",
+            "default": false
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only",
+            "description": "Offer the model only the tools that read (tier `read_only`) for this turn, its approval pauses included. Nothing that changes data or reaches outside is bound, and a call to one is rejected. Can only remove tools.",
             "default": false
           },
           "unattended": {
@@ -2710,6 +2946,239 @@
         "title": "RetryEvent",
         "description": "Not terminal. Discard everything streamed so far: the answer was rejected or replaced, or the model's stream broke and was started again, and fresh tokens (or a corrected one) follow."
       },
+      "RuntimeAgent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Send it as `X-Domain`."
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeTool"
+            },
+            "type": "array",
+            "title": "Tools"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "description",
+          "tools"
+        ],
+        "title": "RuntimeAgent"
+      },
+      "RuntimeApprovals": {
+        "properties": {
+          "required_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required For",
+            "description": "The tiers a person always approves."
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Modes",
+            "description": "Request flags that make a turn stricter."
+          },
+          "auto_approve": {
+            "type": "boolean",
+            "title": "Auto Approve"
+          }
+        },
+        "type": "object",
+        "required": [
+          "required_for",
+          "modes",
+          "auto_approve"
+        ],
+        "title": "RuntimeApprovals"
+      },
+      "RuntimeAuth": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "`identity` (a bearer token through the front door) or `headers` (development).",
+            "x-extensible-enum": [
+              "identity",
+              "headers"
+            ]
+          },
+          "door": {
+            "type": "boolean",
+            "title": "Door"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "door"
+        ],
+        "title": "RuntimeAuth"
+      },
+      "RuntimeCapabilities": {
+        "properties": {
+          "streaming": {
+            "type": "string",
+            "title": "Streaming"
+          },
+          "resume_stream": {
+            "type": "boolean",
+            "title": "Resume Stream"
+          },
+          "sessions": {
+            "type": "boolean",
+            "title": "Sessions"
+          },
+          "approvals": {
+            "$ref": "#/components/schemas/RuntimeApprovals"
+          },
+          "cancel": {
+            "type": "boolean",
+            "title": "Cancel"
+          },
+          "steer": {
+            "type": "boolean",
+            "title": "Steer"
+          },
+          "queued_followups": {
+            "type": "boolean",
+            "title": "Queued Followups"
+          },
+          "images": {
+            "type": "boolean",
+            "title": "Images"
+          },
+          "citations": {
+            "type": "boolean",
+            "title": "Citations"
+          },
+          "usage": {
+            "type": "boolean",
+            "title": "Usage"
+          },
+          "idempotency": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Idempotency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "streaming",
+          "resume_stream",
+          "sessions",
+          "approvals",
+          "cancel",
+          "steer",
+          "queued_followups",
+          "images",
+          "citations",
+          "usage",
+          "idempotency"
+        ],
+        "title": "RuntimeCapabilities",
+        "description": "What the runtime can do. False is a statement: the control does not exist."
+      },
+      "RuntimeCard": {
+        "properties": {
+          "runtime": {
+            "type": "string",
+            "title": "Runtime"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "The API contract's version, the same as the OpenAPI document's."
+          },
+          "api": {
+            "type": "string",
+            "title": "Api",
+            "description": "Where the OpenAPI document is."
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeAgent"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/RuntimeCapabilities"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/RuntimeAuth"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runtime",
+          "version",
+          "api",
+          "agents",
+          "capabilities",
+          "auth"
+        ],
+        "title": "RuntimeCard",
+        "description": "`GET /v1/runtime`: a static description of this deployment (specs/025)."
+      },
+      "RuntimeTool": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "read_only",
+              "mutating",
+              "outward"
+            ],
+            "title": "Tier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "tier"
+        ],
+        "title": "RuntimeTool"
+      },
       "SessionMessage": {
         "properties": {
           "index": {
@@ -2760,6 +3229,18 @@
             "format": "date-time",
             "title": "Last Active At",
             "description": "Most recent turn on this thread_id."
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain",
+            "description": "Set when the list was asked for every domain (`?domain=*`)."
           }
         },
         "type": "object",
@@ -3237,6 +3718,69 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WaitingApproval": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "session_title": {
+            "type": "string",
+            "title": "Session Title"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "description": "The conversation's domain: send it as `X-Domain` to open or answer it."
+          },
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id",
+            "description": "Send it with the answer. Null for a pause recorded by an older build."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The same as the `approval_required` event's."
+          },
+          "resumable": {
+            "type": "boolean",
+            "title": "Resumable",
+            "description": "False when this build cannot resume it: show it as unanswerable."
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "session_title",
+          "domain",
+          "resumable"
+        ],
+        "title": "WaitingApproval",
+        "description": "One of the caller's conversations that is waiting for a person (`GET /chat/approvals`)."
       }
     },
     "securitySchemes": {
@@ -3255,7 +3799,11 @@
     },
     {
       "name": "sessions",
-      "description": "The caller's own past threads and their transcripts, for the given domain."
+      "description": "The caller's own past threads, their transcripts and what is waiting for the person, for the given domain or all."
+    },
+    {
+      "name": "runtime",
+      "description": "What this deployment offers, for a client that should not hardcode it."
     },
     {
       "name": "usage",

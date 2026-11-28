@@ -51,7 +51,7 @@ from app.adapters.inbound.api.openapi import (
 )
 from app.adapters.inbound.api.rate_limit import WebhookRateLimitMiddleware
 from app.adapters.inbound.api.request_log import RequestLogMiddleware
-from app.adapters.inbound.api.routers import chat, ingest, system, usage
+from app.adapters.inbound.api.routers import chat, discovery, ingest, system, usage
 from app.agent.runtime.core import close_checkpointer_pool, init_graph_async
 from app.billing_integration import http as billing_http
 from app.bootstrap import close_adapters, verify_wired, wire
@@ -147,6 +147,7 @@ app.add_middleware(RequestLogMiddleware)
 
 app.include_router(system.router)
 app.include_router(chat.router)
+app.include_router(discovery.router)
 app.include_router(usage.router)
 app.include_router(billing_http.router)
 app.include_router(ingest.router)

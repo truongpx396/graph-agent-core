@@ -33,7 +33,7 @@ class TestAstreamEventsTurnUnattended:
     """
 
     async def test_forwards_every_event_unchanged_when_never_paused(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None):
             yield {"type": "token", "content": "hi"}
             yield {"type": "done"}
 
@@ -53,7 +53,7 @@ class TestAstreamEventsTurnUnattended:
     async def test_swallows_approval_required_and_forwards_the_auto_decline_resume(
         self, monkeypatch
     ):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None):
             yield {"type": "token", "content": "hi"}
             yield {"type": "approval_required", "tool_calls": []}
 
@@ -83,7 +83,7 @@ class TestAstreamEventsTurnUnattended:
         assert _count(metrics.agent_unattended_pause_total) == before + 1
 
     async def test_never_calls_resume_when_never_paused(self, monkeypatch):
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None):
             yield {"type": "done"}
 
         def fail_if_called(*a, **kw):
@@ -109,7 +109,7 @@ class TestAstreamEventsTurnUnattended:
         event loop's finalizer. Checked straight after `aclose()`, with no loop turn in between."""
         closed = []
 
-        async def fake_turn(text, thread_id, ctx, require_approval=False, images=None):
+        async def fake_turn(text, thread_id, ctx, require_approval=False, read_only=False, images=None):
             try:
                 yield {"type": "token", "content": "hi"}
                 yield {"type": "done"}

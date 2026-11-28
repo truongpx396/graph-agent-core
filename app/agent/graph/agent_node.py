@@ -67,6 +67,11 @@ CITATION_REMINDER = (
 )
 
 
+# A read-only turn (pattern 122). The model has no tool that could do it; this stops it saying it did.
+READ_ONLY_REMINDER = (
+    "Reminder: this turn is read-only. You have no tool that changes or sends anything. If you are asked to, say that you cannot in "
+    "read-only mode, and do not claim that you did."
+)
 # Goes where the pre-fetched block's reminder was, on the one call made after that block was taken away (`context_gap`, pattern 105). Measured wording: the
 # bare question invented a CEO ("John Doe", with sources) where this line made the model search, and the roster question still calls the directory tool.
 NO_BLOCK_REMINDER = (
@@ -146,6 +151,8 @@ def make_graph_node_agent(
     system_prompt: str,
     stale_tool_result_max_chars: int | None = None,
     hold_context_gap: bool = False,
+    read_only_llm: ChatModel | None = None,
+    read_only_tool_names: frozenset[str] | None = None,
 ) -> Callable[..., Awaitable[dict[str, Any]]]:
     """Factory, not a plain function, because `agent` needs an LLM client; tests build it with a fake (e.g.
     GenericFakeChatModel) via `make_graph_node_agent(fake_llm)(state)` to cover message assembly without a network
@@ -165,6 +172,8 @@ def make_graph_node_agent(
       `None` is the configured `STALE_TOOL_RESULT_MAX_CHARS`, 0 keeps them whole.
     - `hold_context_gap`: tell the stream to keep this answer back until it is known not to be taken back (`context_gap`, pattern 105), so a person
       never reads a "not found" that is about to be replaced. `build_graph` passes it when that check is on.
+    - `read_only_llm`, `read_only_tool_names`: the client bound to the domain's reading tools only, and their names, for a turn that asks for
+      `read_only` (pattern 122). Such a turn's model is never told another tool exists.
     - `system_prompt`: the calling domain's (`manifest.system_prompt`, bound by `build_graph`), the first
       message of EVERY call, taken from the manifest at call time rather than from the thread. Nothing
       persists a prompt in the checkpoint, so a prompt edit reaches every conversation on the next call with
@@ -251,8 +260,13 @@ def make_graph_node_agent(
             # For the whole second look, tool rounds included: the line is on the question, and the question is the same message on every call of the turn.
             after.append(NO_BLOCK_REMINDER)
 
+        read_only = bool(state.get("read_only")) and read_only_llm is not None
+        if read_only:
+            after.append(READ_ONLY_REMINDER)
+
+        demandable = tuple(t for t in skill_required_tools if not read_only or t in (read_only_tool_names or ()))
         pending_tool = pending_skill_required_tool(
-            current_turn_messages(state["messages"]), skill_required_tools
+            current_turn_messages(state["messages"]), demandable
         )
         if pending_tool:
             # Same recency-weighted reminder, for the SAME reason (see
@@ -304,6 +318,7 @@ def make_graph_node_agent(
         # on the default alias (the next call tries the routed alias again). This lives here and not in the
         # gateway's `fallbacks`, which would price and record the routed alias that did not answer.
         routed = routed_alias(state.get("model_route"))
+        client = read_only_llm if read_only else llm
         if config is not None:
             # Before the call, so the stream knows what to do with the first token (runtime/held_answer.py). Every call of a second look is held until
             # check_output has judged it: its answer may be swapped for the first one or lose its markers, and either would redraw the page. A first
@@ -315,7 +330,7 @@ def make_graph_node_agent(
         try:
             if routed is None:
                 call = await metering.metered_invoke(
-                    llm,
+                    client,
                     messages,
                     config=config,
                     kind=kind,
@@ -324,7 +339,7 @@ def make_graph_node_agent(
             else:
                 try:
                     call = await metering.metered_invoke(
-                        llm, messages, config=config, kind=kind, model_alias=routed, invoke_model=routed,
+                        client, messages, config=config, kind=kind, model_alias=routed, invoke_model=routed,
                         # Short enough that the repeat below still has time to answer inside the turn.
                         read_timeout_seconds=ROUTED_LLM_READ_TIMEOUT_SECONDS,
                     )
@@ -337,7 +352,7 @@ def make_graph_node_agent(
                         extra={"alias": routed, "error_class": type(exc).__name__, "run_id": state.get("run_id", "-")},
                     )
                     call = await metering.metered_invoke(
-                        llm,
+                        client,
                         messages,
                         config=config,
                         kind=kind,

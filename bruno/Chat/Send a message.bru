@@ -43,4 +43,6 @@ docs {
   continue the conversation. The same message within 10 s streams the first attempt instead.
 
   Every frame carries an `id:` and the response an `X-Request-Id` (saved here as `requestId`): `Read a turn again` uses them to pick up a dropped stream.
+
+  Add `"read_only": true` to offer the model only tools that read, or `"require_approval": true` to be asked before every tool call.
 }

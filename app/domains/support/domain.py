@@ -89,6 +89,13 @@ SUPPORT_MANIFEST = AgentManifest(
     name="support",
     system_prompt=SUPPORT_SYSTEM_PROMPT,
     allowed_tools=tuple(t.name for t in SUPPORT_DOMAIN_PLUGIN.tools()),
+    display_name="Tier-1 Support Copilot",
+    description=(
+        "Answers from the knowledge base and manages support tickets — opens one, checks status, adds a follow-up comment, lists yours. Can read a "
+        "customer-linked third-party page live (never adds it to the knowledge base). Can't process a refund or change your account itself (no tool "
+        "for that, by design) — escalates those to a human agent instead of guessing."
+    ),
+    icon="lifebuoy",
     # Answers here usually end in an action, not a reading list: no second model call for follow-up chips on every cited answer (R30).
     suggest_followups=False,
 )

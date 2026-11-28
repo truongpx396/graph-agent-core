@@ -104,4 +104,11 @@ ECORP_MANIFEST = AgentManifest(
     name="ecorp",
     system_prompt=ECORP_SYSTEM_PROMPT,
     allowed_tools=tuple(t.name for t in ECORP_DOMAIN_PLUGIN.tools()),
+    display_name="General Assistant",
+    description=(
+        "Answers from Ecorp's knowledge base and general knowledge (with citations), does math, and looks up Ecorp staff. Can search for and follow a"
+        " bundled skill's playbook, delegate a self-contained lookup to a subagent, and remember facts across conversations (memory writes need your "
+        "approval first)."
+    ),
+    icon="sparkles",
 )

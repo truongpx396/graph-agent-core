@@ -87,8 +87,8 @@ async def claim_session(
     return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, _display_title(title), domain)
 
 
-async def list_sessions(ctx: SecurityCtx | None, domain: str = "ecorp") -> list[dict[str, Any]]:
-    """Every session for ctx's tenant+principal AND `domain`, most
+async def list_sessions(ctx: SecurityCtx | None, domain: str | None = "ecorp") -> list[dict[str, Any]]:
+    """Every session for ctx's tenant+principal AND `domain` (None: every domain, each row then saying which), most
     recently active first. Owner-level isolation (like `Policy.lower` for
     memories, not tenant-shared documents), with domain as a third
     scoping axis: the same principal's "support" and "sales" conversations

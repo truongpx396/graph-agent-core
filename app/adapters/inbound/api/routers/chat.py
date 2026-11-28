@@ -14,7 +14,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import AsyncIterator
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -30,8 +30,9 @@ from app.adapters.inbound.api.schemas import (
     ResumeRequest,
     SessionMessage,
     SessionSummary,
+    WaitingApproval,
 )
-from app.agent.runtime import feedback, sessions
+from app.agent.runtime import feedback, inbox, sessions
 from app.agent.runtime.stream import get_pending_approval, get_session_messages
 from app.core import log_context
 from app.core.config import (
@@ -195,12 +196,13 @@ async def chat_stream_queued(
     await _require_conversation_owner(ctx, req.thread_id, domain, claim_with=req.message)
     # A replay key names the attempt (a channel that is redelivered its input: GRAPH_PATTERNS.md 89) and holds for as long as the results
     # stream lives, so a hit finds the first attempt's events and never a stream that expired under a live claim. Without one, identical content
-    # in a short window is the same attempt. Both claims are scoped to `thread_id`, which the check above made this caller's.
+    # AND identical strictness in a short window is the same attempt: a repeat that asks for read-only or for approvals must not be handed the
+    # turn that had neither. Both claims are scoped to `thread_id`, which the check above made this caller's.
     if req.replay_key is not None:
         digest = hashlib.sha256(json.dumps(["replay", req.replay_key]).encode()).hexdigest()
         claim_ttl = RESULTS_STREAM_TTL_SECONDS
     else:
-        digest = hashlib.sha256(json.dumps([req.message, req.images or []]).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([req.message, req.images or [], req.require_approval, req.read_only]).encode()).hexdigest()
         claim_ttl = CHAT_SUBMIT_DEDUP_TTL_SECONDS
     candidate_request_id = uuid.uuid4().hex
     request_id, is_new = await turn_queue.get().claim_or_get_existing_submission(
@@ -221,6 +223,7 @@ async def chat_stream_queued(
                 require_approval=req.require_approval,
                 images=req.images or None,
                 unattended=req.unattended,
+                read_only=req.read_only,
             )
         except Exception:
             # The claim above already landed — left as-is, it points at a
@@ -332,16 +335,29 @@ async def chat_cancel(
     return _queued_sse_response(request_id)
 
 
+# `?domain=*` asks across domains; without it, `X-Domain` picks the one, as on every route about a conversation.
+EveryDomain = Annotated[Literal["*"] | None, Query(alias="domain", description="`*` for every domain; otherwise the `X-Domain` one.")]
+
+
 @router.get("/chat/sessions", response_model=list[SessionSummary], tags=["sessions"])
 async def chat_sessions(
-    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)
+    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None
 ) -> list[SessionSummary]:
     """This caller's own past conversation threads, most recently active
     first — the session switcher's list. Scoped to tenant+principal+domain,
     never tenant alone: a session belongs to whoever started it, same axis
     as Policy.lower's memory scoping (pattern 49 added the domain part), so
     switching domains in the web UI also switches which sessions list."""
-    return await sessions.list_sessions(ctx, domain)  # type: ignore[return-value]  # response_model coerces dict -> SessionSummary at the HTTP boundary; a direct Python call (see tests/adapters/inbound/api/test_api.py) intentionally gets the raw dicts back
+    return await sessions.list_sessions(ctx, None if every_domain else domain)  # type: ignore[return-value]  # response_model coerces dict -> SessionSummary at the HTTP boundary; a direct Python call (see tests/adapters/inbound/api/test_api.py) intentionally gets the raw dicts back
+
+
+@router.get("/chat/approvals", response_model=list[WaitingApproval], tags=["sessions"])
+async def chat_approvals(
+    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None
+) -> list[WaitingApproval]:
+    """The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
+    list; only their most recently active conversations are looked at (`CHAT_APPROVALS_SCAN_LIMIT`)."""
+    return await inbox.pending_approvals(ctx, None if every_domain else domain)  # type: ignore[return-value]  # response_model coercion, as above
 
 
 @router.post(

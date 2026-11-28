@@ -132,6 +132,8 @@ class State(TypedDict):
     # reducer); reset by validate_input, so it covers the turn across an approval pause. Nothing routes on
     # it. No STATE_SCHEMA_VERSION bump: a checkpoint without the key resumes with an empty list.
     require_approval: bool  # Opt-in: gate tool calls behind human_approval.
+    read_only: bool  # Opt-in: the model is offered only tools that read (pattern 122). Set by every new turn's input, so it covers a pause and
+    # its resume; absent in an older checkpoint means False. No STATE_SCHEMA_VERSION bump.
     approved: bool  # Set by human_approval; read by graph_edge_route_after_human_approval. Reset
     # every turn by validate_input (it is not re-run on a resume, so a pause's
     # own decision is never cleared out from under it).

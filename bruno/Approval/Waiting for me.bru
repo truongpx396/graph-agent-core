@@ -1,0 +1,24 @@
+meta {
+  name: Waiting for me
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/chat/approvals
+  body: none
+  auth: inherit
+}
+
+params:query {
+  domain: *
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The caller's own conversations that are paused for a person, in every domain (`domain=*`) or in the `X-Domain` one. Each says which
+  domain it is in: send that as `X-Domain` to answer it. Only the most recently active conversations are looked at.
+}

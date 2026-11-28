@@ -89,6 +89,13 @@ SALES_MANIFEST = AgentManifest(
     name="sales",
     system_prompt=SALES_SYSTEM_PROMPT,
     allowed_tools=tuple(t.name for t in SALES_DOMAIN_PLUGIN.tools()),
+    display_name="Sales / CRM Concierge",
+    description=(
+        "Logs lead interactions, schedules and tracks follow-ups, packages a brief on a lead's history, researches a lead's company website live, and"
+        " hands a hot lead to a human rep — or marks one lost. Has no tool that sends anything to a lead: every reply it drafts is for a human to "
+        "review and send."
+    ),
+    icon="handshake",
     # Answers here usually end in an action, not a reading list: no second model call for follow-up chips on every cited answer (R30).
     suggest_followups=False,
 )

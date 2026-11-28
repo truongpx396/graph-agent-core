@@ -48,13 +48,20 @@ class PgSessionStore:
             )
             return await cur.fetchone() is not None
 
-    async def list(self, tenant: str, principal: str, domain: str) -> list[dict[str, Any]]:
+    async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
         async with get_connection() as conn:
-            cur = await conn.execute(
-                "SELECT thread_id, title, created_at, last_active_at FROM chat_sessions "
-                "WHERE tenant = %s AND principal = %s AND domain = %s ORDER BY last_active_at DESC",
-                (tenant, principal, domain),
-            )
+            if domain is None:
+                cur = await conn.execute(
+                    "SELECT thread_id, title, created_at, last_active_at, domain FROM chat_sessions "
+                    "WHERE tenant = %s AND principal = %s ORDER BY last_active_at DESC",
+                    (tenant, principal),
+                )
+            else:
+                cur = await conn.execute(
+                    "SELECT thread_id, title, created_at, last_active_at FROM chat_sessions "
+                    "WHERE tenant = %s AND principal = %s AND domain = %s ORDER BY last_active_at DESC",
+                    (tenant, principal, domain),
+                )
             return await fetch_dicts(cur)
 
     async def list_inactive(self, before: datetime, limit: int, after: tuple[datetime, str] | None = None) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name

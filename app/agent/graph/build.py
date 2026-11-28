@@ -65,6 +65,7 @@ from app.agent.graph.hitl import (
     make_graph_node_human_approval,
 )
 from app.agent.graph.links import cannot_open_links
+from app.agent.graph.loop_guards import tool_capability
 from app.agent.graph.model_route import make_graph_node_route_model
 from app.agent.graph.output_checks import parse_checks_off_on_routed_tiers
 from app.agent.graph.retrieval import make_graph_node_retrieve_context
@@ -299,6 +300,9 @@ def build_graph(
 
     llm_client = deps.llm or (deps.llm_factory or make_llm)(domain_tools)
     model_alias = deps.model_alias or CHAT_MODEL
+    # A read-only turn's model (pattern 122) is bound to the tools that only read, and routing refuses a call to any other.
+    read_only_names = frozenset(name for name in valid_tool_names if tool_capability(name, tool_capabilities) == "read_only")
+    read_only_llm = deps.llm or (deps.llm_factory or make_llm)([t for t in domain_tools if t.name in read_only_names])
 
     # What the model is sent, and what the leak check compares an answer against: the domain's prompt plus the platform's rules. Composed
     # here, the one builder, so a domain or a subagent cannot be built without them (pattern 114).
@@ -317,6 +321,7 @@ def build_graph(
         max_iterations=max_iterations if max_iterations is not None else MAX_ITERATIONS,
         max_tokens=max_tokens_per_turn if max_tokens_per_turn is not None else MAX_TOKENS_PER_TURN,
         max_cost_usd=max_cost_usd_per_turn if max_cost_usd_per_turn is not None else MAX_COST_USD_PER_TURN,
+        read_only_tool_names=read_only_names,
     )
     graph_node_check_output_bound = functools.partial(
         graph_node_check_output,
@@ -327,8 +332,9 @@ def build_graph(
         # Validated here, at build, so a typo or a protected check stops the process at start-up instead of leaving a check running that the operator thinks is off.
         skip_on_routed_tiers=parse_checks_off_on_routed_tiers(OUTPUT_CHECKS_OFF_ON_ROUTED_TIERS),
         checks_off=frozenset() if CONTEXT_GAP_REASK_ENABLED else frozenset({CONTEXT_GAP_REASON}),
+        read_only_tool_names=read_only_names,
     )
-    graph_node_tool_batch_guard_bound = functools.partial(graph_node_tool_batch_guard, valid_tool_names=valid_tool_names)
+    graph_node_tool_batch_guard_bound = functools.partial(graph_node_tool_batch_guard, valid_tool_names=valid_tool_names, read_only_tool_names=read_only_names)
 
     graph_node_agent = make_graph_node_agent(
         llm_client,
@@ -339,6 +345,8 @@ def build_graph(
         cannot_open_links=cannot_open_links(valid_tool_names),
         system_prompt=system_prompt,
         hold_context_gap=CONTEXT_GAP_REASK_ENABLED,
+        read_only_llm=read_only_llm,
+        read_only_tool_names=read_only_names,
     )
     graph_node_retrieve_context = make_graph_node_retrieve_context(deps.search_docs or default_search)
 
@@ -391,6 +399,7 @@ def build_graph(
             enforce_citations=profile.enforce_citations,
             skill_required_tools=skill_required_tools,
             tool_names=valid_tool_names,
+            read_only_tool_names=read_only_names,
         ),
     )
 

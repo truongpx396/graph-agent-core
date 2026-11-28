@@ -469,7 +469,7 @@ class Settings(BillingSettings):
 
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an
-    # identical (thread_id, text, images) resubmission within this window
+    # identical (thread_id, text, images, require_approval, read_only) resubmission within this window
     # reuses the first attempt's request_id instead of publishing a second,
     # independent turn (see that function's own docstring for the gap this
     # closes: the thread lock alone doesn't cover a retry that arrives
@@ -479,6 +479,8 @@ class Settings(BillingSettings):
     # the exact same short message on purpose a bit later isn't silently
     # merged into their earlier one.
     chat_submit_dedup_ttl_seconds: int = 10
+    # How many of a person's most recently active conversations `GET /chat/approvals` looks at for a pause (pattern 123). Each is a checkpoint read.
+    chat_approvals_scan_limit: int = Field(default=50, ge=1, le=200)
 
     # How long a queued chat job may go with no event AND no worker holding its
     # conversation's lock before the reader reports that nobody took it
@@ -918,6 +920,7 @@ MINIO_SECRET_KEY = settings.minio_secret_key
 MINIO_BUCKET = settings.minio_bucket
 MINIO_SECURE = settings.minio_secure
 CHAT_SUBMIT_DEDUP_TTL_SECONDS = settings.chat_submit_dedup_ttl_seconds
+CHAT_APPROVALS_SCAN_LIMIT = settings.chat_approvals_scan_limit
 CHAT_FIRST_RESPONSE_DEADLINE_SECONDS = settings.chat_first_response_deadline_seconds
 SSE_KEEPALIVE_SECONDS = settings.sse_keepalive_seconds
 INGEST_FIRST_RESPONSE_DEADLINE_SECONDS = settings.ingest_first_response_deadline_seconds

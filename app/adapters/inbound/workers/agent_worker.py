@@ -301,6 +301,7 @@ async def _process_turn(client: redis.Redis, request_id: str, payload: dict[str,
             thread_id,
             payload["ctx"],
             require_approval=payload.get("require_approval", False),
+            read_only=payload.get("read_only", False),
             images=payload.get("images") or None,
         )
     else:
@@ -309,6 +310,7 @@ async def _process_turn(client: redis.Redis, request_id: str, payload: dict[str,
             thread_id,
             payload["ctx"],
             require_approval=payload.get("require_approval", False),
+            read_only=payload.get("read_only", False),
             images=payload.get("images") or None,
             cancel_check=cancel_check,
         )

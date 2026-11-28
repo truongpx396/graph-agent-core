@@ -101,6 +101,10 @@ class AgentManifest:
     # the `search_docs` tool and its prompt must tell the model to call it. "always" is the shipped behaviour, for every domain: switching one over
     # changes what its answers are grounded on, which `make eval` and the domain's promptfoo suite judge, not a unit test.
     prefetch: Literal["always", "never"] = "always"
+    # How a person or a platform is told which agent this is (the runtime card, pattern 123). Empty is allowed: the card falls back to the name.
+    display_name: str = ""
+    description: str = ""
+    icon: str = ""
 
 
 class DomainCatalog(Protocol):

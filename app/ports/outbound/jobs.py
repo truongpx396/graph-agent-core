@@ -103,6 +103,7 @@ class TurnQueue(Protocol):
         require_approval: bool = False,
         images: list[str] | None = None,
         unattended: bool = False,
+        read_only: bool = False,
     ) -> None:
         """Enqueues a new turn on `domain`'s requests stream; only a worker serving that domain reads it. The caller makes `request_id`, so it can listen
         before publishing. `unattended` is a property of the job and survives a reclaim: nobody is there to approve. The results stream starts
