@@ -25,8 +25,11 @@ Item codes (A1, B2, C5) are the sections of [AGENT_PLATFORM_ALIGNMENT_PLAN.md](.
 
 ## Phase 3: discovery
 
-- [ ] **PR9** A6 `GET /v1/runtime`, manifest display fields, A7 `read_only` (after PR2)
-- [ ] **PR10** A5 `GET /chat/approvals`, B5 "Needs you", B7 domains, B8 composer (after PR3, PR9)
+- [x] **PR9 and PR10**, one pull request at the owner's request (4.3.0)
+  - [x] A6 `GET /v1/runtime` and the manifests' display fields
+  - [x] A7 `read_only`
+  - [x] A5 `GET /chat/approvals`, `?domain=*` on the session list
+  - [x] B5 "Needs you", B7 domains from the card, B8 composer
 
 ## Phase 4: integration
 

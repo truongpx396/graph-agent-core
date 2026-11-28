@@ -37,10 +37,10 @@ src/
     auth/             sign-in (authorization code with PKCE) and the Authorization header
     chat/             the live conversation: model/ (messages, event reducer, turn store, reconnect, usage), ui/ (message,
                       activity rail, approval card, composer)
-    sessions/         the sidebar's conversation list (grouped by last activity), history pages, restoring a pause
+    sessions/         the sidebar: "Needs you" and its notifications, conversations (by domain, then last activity), history, restoring a pause
     theme/            light and dark
     uploads/          documents for the knowledge base, with per-file progress
-    workspace/        tenant, principal, domain, and each domain's text
+    workspace/        tenant, principal, domain (from the runtime card), its example questions and the empty view
   shared/             api/ (the client, the stream parser, the contract's types), lib/
   test/               test setup, a fake API, the architecture and design tests
 ```
@@ -79,7 +79,7 @@ changed route description included, since the file carries them).
 `tests/live/` and `scripts/checks/authlimit_web_check.py` find things by id (`#input`, `#send`, `#messages`, `#authBox`, ...), by class
 (`msg`, `user`, `assistant`, `status`, `answer-text`, `draft-text`, `activity-summary`, `tool-activity-line`, `declined`, `notice` with its
 `data-tone`, `approval`, `approval-question`, `approval-item`, `approval-details`, `citations`, `citation-item`) and by the button name
-"Approve". Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
+"Approve". `needsYou`, `composerDomain`, `readOnly` and `askFirst` are ids the tests use too. Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
 `activity-summary` is clicked.
 
 ## Adding a feature

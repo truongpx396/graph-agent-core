@@ -115,3 +115,10 @@ Each tool call is a row with the server's label, tier, outcome, duration and sum
 - **"Waiting to start" after 10 s without `started`.** The server gives up on a worker after 30 s (`CHAT_FIRST_RESPONSE_DEADLINE_SECONDS`), so a later threshold would never be seen.
 - **A dropped stream is read again** from `Last-Event-ID`, five attempts over about 30 s. A refusal is an answer and is not retried. A response without `X-Request-Id` cannot be read again.
 - **Gaps:** the model named is the one configured for the alias, so a gateway fallback is not seen (COST_GOVERNANCE.md 120). No queue position (the server sends none). History is text only, so a reopened conversation has no tool rows or usage, and the header's total covers only turns answered in this tab since the conversation was opened. The sidebar's "Try asking" tags name tools on purpose. The CLI and Telegram show neither the rows nor the usage.
+
+### 123. The runtime says what it offers, and what waits for a person
+`GET /v1/runtime` lists each domain (its manifest's name and description) with its tools, labels and tiers, and what the runtime supports, `false` included (`steer`, `queued_followups`, `auto_approve`). `GET /chat/approvals` lists the caller's own paused conversations, in one domain or all (`?domain=*`). The web page builds its domain picker and its "Needs you" list from these and names no domain itself.
+- **Why:** a client had to hardcode the domains, and a pause was found only by opening the conversation that had it.
+- **A pause lives in the checkpoint,** not in the session directory, so the person's most recently active conversations are each read (`CHAT_APPROVALS_SCAN_LIMIT`, 50; five at a time). Only ids the directory says are theirs are ever opened.
+- **A notification** is shown for a new approval only while the tab is hidden, only after the person asked for them, and carries the call's title, not its effect, which can quote a message.
+- **Gaps:** a pause behind 50 more recent conversations is not listed. Each poll (every minute, and after a turn settles) is up to 50 checkpoint reads per open page; a column the worker keeps would be cheaper and needs a migration.

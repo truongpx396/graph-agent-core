@@ -50,6 +50,20 @@ One pull request at the owner's request. What the page does is RUNTIME_PATTERNS.
 
 The browser tests' failure report no longer has the arguments of a call that needed no approval: the page no longer holds them.
 
+## Phase 3, discovery
+
+One pull request at the owner's request. Patterns 122 (read-only) and 123 (the card and the approvals list).
+
+| Decision | Why |
+|---|---|
+| `read_only` binds a second model client and routing judges calls against the same set | Binding alone is words to a model; a call it invents must not reach approval or the tools node |
+| `GET /v1/runtime` needs a caller | It names every tool |
+| `GET /chat/approvals` reads the 50 most recently active conversations' checkpoints | No migration; a column the worker keeps is the cheaper design if the reads show up |
+| `?domain=*` on `GET /chat/sessions` too | B7 groups the sidebar by domain |
+| The sidebar keeps its age groups for the current domain, with the other domains folded below | Grouping by domain alone would drop what was there |
+| The example questions stay in the page, keyed by domain id | They are checked against the router and the tools (`make route-suggestions`); an unknown domain simply has none |
+| Notifications are asked for by a button | A page that asks on load is refused for good |
+
 ## Later steps
 
 As the source plan's section 8, with these differences: every PR after step 1 is a minor version (phase 1 ends at 4.1.0, and phase 2 changes no contract); the web phases target `web/` (a `web/DESIGN.md` and a vitest guard replace the `static/` ones, and the ES-module split no longer applies).

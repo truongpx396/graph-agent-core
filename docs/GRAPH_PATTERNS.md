@@ -259,12 +259,18 @@ A pause carries `approval_id` and one item per call (title, effect, target, who 
 - **A call nothing describes is shown cautiously:** its name as words, "Runs with the details below", not reversible. A `describe` that raises costs the words, never the pause.
 - **All or nothing:** one decision for every call of a pause, and no editing of arguments. A pause checkpointed by an older build has no id.
 
+### 122. A read-only turn offers no tool that writes
+`ChatRequest.read_only` gives the turn a second model client, bound to the domain's `read_only` tools alone (`build_graph`). A model can still name a tool it was never given, so routing judges the batch against the same set: such a call goes to `tool_batch_guard` and is answered, never approved or run. The flag is in `State`, written by every new turn's input, so it covers a pause and its resume. Output checks that demand a call (`skipped_tool`, `skipped_step`) demand only an offered one, the model is reminded not to claim it did what it could not, and the answer is not cached.
+- **Why:** a platform running an agent unattended, or a person asking only a question, had no way to rule writes out; approval asks, it does not remove.
+- **Bug (found building it):** the resubmission dedup keyed on the words and images alone, so a quick repeat asking for read-only, or for approvals, was handed the turn that had neither. Both flags are in the key now.
+- **Gaps:** the reminder is words to a model: the guarantee is that nothing runs, not that the answer never overstates. The CLI and Telegram cannot ask for it.
+
 ### Where the other numbers live
 These are not patterns of the graph. Their numbers are kept so references ("pattern 58") resolve.
 
 | Patterns | Now in |
 |---|---|
-| 11, 29, 30, 31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121: metrics, logs, tracing, web UI, error envelope, pools, the queue and the workers | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) |
+| 11, 29, 30, 31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123: metrics, logs, tracing, web UI, error envelope, pools, the queue and the workers | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) |
 | 82, 84, 85, 86, 97, 98: the front door, identity, the MCP gateway, production routing | [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) |
 | 42, 89, 91, 92, 93, 94: the CLI and Telegram | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) |
 | 21, 28, 32, 50, 78, 87, 108, 110: data tools, MCP, scrubbing, crawl and sandbox, web search, metrics, ticket escalation | [TOOL_PATTERNS.md](TOOL_PATTERNS.md) |
