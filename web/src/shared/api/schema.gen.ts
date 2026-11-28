@@ -251,7 +251,7 @@ export interface paths {
         /**
          * Chat Approvals
          * @description The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
-         *     list; only their most recently active conversations are looked at (`CHAT_APPROVALS_SCAN_LIMIT`).
+         *     list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting.
          */
         get: operations["chat_approvals_chat_approvals_get"];
         put?: never;

@@ -160,6 +160,11 @@ agent_human_approval_total = Counter(
     "agent_human_approval_total", "HITL approval decisions", ["decision"]
 )  # decision: approved | rejected | cancelled | superseded (the pause answered had been replaced)
 
+agent_approval_mark_failed_total = Counter(
+    "agent_approval_mark_failed_total",
+    "Writes of a conversation's may-be-waiting mark that failed (app/agent/runtime/sessions.py): GET /chat/approvals can then leave a paused conversation out",
+)
+
 agent_retry_total = Counter(
     "agent_retry_total", "Output-quality retries triggered by graph_edge_route_after_check_output"
 )

@@ -26,8 +26,8 @@ class _Cursor:
         return self._rows
 
 
-def _database(monkeypatch, missing=(), fails=False):
-    """The appdata pool, with these tables missing (Postgres does the filtering; the fake returns what it
+def _database(monkeypatch, missing=(), fails=False, columns=()):
+    """The appdata pool, with these tables and `table.column`s missing (Postgres does the filtering; the fake returns what it
     would). Every test in this file gets one with nothing missing: these tests are about the other sources,
     and without it the schema source would read whatever database the machine running them happens to have."""
 
@@ -37,8 +37,8 @@ def _database(monkeypatch, missing=(), fails=False):
             raise ConnectionError("appdata unreachable")
 
         class _Conn:
-            async def execute(self, _sql, _params=None):
-                return _Cursor([(name,) for name in missing])
+            async def execute(self, sql, _params=None):
+                return _Cursor([(name,) for name in (columns if "information_schema" in sql else missing)])
 
         yield _Conn()
 
@@ -227,6 +227,24 @@ async def test_the_warning_cautions_about_the_script_that_drops_columns(monkeypa
 
     _database(monkeypatch, missing=["usage_events"])
     assert "drops" not in (await health.readiness_warnings())[0]
+
+
+async def test_a_column_a_later_script_added_to_an_existing_table_is_named_with_that_script(monkeypatch):
+    """Without it, a database that predates 27 failed `GET /chat/approvals` and said "ready" with no warning."""
+    monkeypatch.setattr(qdrant_store, "identity_status", _status("absent"))
+    _ml(monkeypatch, {"models": {}})
+    _database(monkeypatch, columns=["chat_sessions.approval_waiting"])
+
+    (warning,) = await health.readiness_warnings()
+
+    assert "missing 1 column(s)" in warning and "chat_sessions.approval_waiting" in warning
+    assert "postgres-init/27-chat-sessions-approval-waiting.sql" in warning
+
+
+def test_every_column_named_is_one_its_script_adds():
+    for table, column, script in health.APPDATA_COLUMNS:
+        sql = (_INIT / script).read_text(encoding="utf-8")
+        assert re.search(rf"ALTER TABLE {table} ADD COLUMN(?: IF NOT EXISTS)? {column}\b", sql), (table, column, script)
 
 
 async def test_a_complete_schema_says_nothing(monkeypatch):

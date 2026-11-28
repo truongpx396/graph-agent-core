@@ -784,6 +784,20 @@ groups:
             this exact window could duplicate a real side effect
             (a ticket, an incident, a sent note).
 
+      - alert: ApprovalMarkFailing
+        expr: increase(agent_approval_mark_failed_total[15m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Conversations waiting for approval may be missing from the list"
+          description: >-
+            agent_approval_mark_failed_total increased — app/agent/runtime/sessions.py
+            couldn't record whether a conversation may be waiting for a person
+            (chat_sessions.approval_waiting), so GET /chat/approvals can leave a
+            paused one out; it is still shown when opened. Check appdata Postgres
+            and that postgres-init/27 has been applied (GET /health/ready says).
+
       - alert: IngestUploadFailing
         expr: increase(agent_upload_failed_total[15m]) > 0
         for: 15m

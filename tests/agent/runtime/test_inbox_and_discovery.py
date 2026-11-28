@@ -55,11 +55,64 @@ async def test_every_domain_says_which_domain_each_is_in(store, asked):
     assert [(w["thread_id"], w["domain"]) for w in waiting] == [("mine-waiting", "ecorp"), ("mine-support", "support")]
 
 
-async def test_only_the_most_recently_active_conversations_are_looked_at(store, asked, monkeypatch):
+async def test_a_pause_behind_many_newer_conversations_is_listed(store, asked):
+    """The first version read the 50 most recently active conversations, so a pause behind them was not listed (pattern 123)."""
+    for n in range(60):
+        store.add(f"newer-{n}", last_active_at=NOW - timedelta(seconds=n))
+        store.rows[f"newer-{n}"]["approval_waiting"] = False
+    store.rows["mine-idle"]["approval_waiting"] = False
+    store.rows["mine-waiting"]["approval_waiting"] = True
+
+    waiting = await inbox.pending_approvals(ALICE, "ecorp")
+
+    assert [w["thread_id"] for w in waiting] == ["mine-waiting"]
+    assert asked == ["mine-waiting"], "a conversation marked as not waiting is never read"
+
+
+async def test_a_conversation_nothing_was_recorded_about_is_read_once_and_recorded(store, asked):
+    await inbox.pending_approvals(ALICE, "ecorp")
+    del asked[:]
+
+    waiting = await inbox.pending_approvals(ALICE, "ecorp")
+
+    assert [w["thread_id"] for w in waiting] == ["mine-waiting"] and asked == ["mine-waiting"]
+    assert (store.rows["mine-idle"]["approval_waiting"], store.rows["mine-waiting"]["approval_waiting"]) == (False, True)
+    assert store.rows["someone-elses"]["approval_waiting"] is None and store.rows["another-tenants"]["approval_waiting"] is None
+
+
+async def test_conversations_never_recorded_cannot_push_a_marked_one_past_the_limit(store, asked, monkeypatch):
     monkeypatch.setattr(inbox, "CHAT_APPROVALS_SCAN_LIMIT", 1)
+    store.rows["mine-waiting"]["approval_waiting"] = True  # older than `mine-idle`, which nothing was recorded about
+
+    assert [w["thread_id"] for w in await inbox.pending_approvals(ALICE, "ecorp")] == ["mine-waiting"]
+    assert asked == ["mine-waiting"]
+
+
+async def test_the_most_recently_active_comes_first_whether_or_not_it_was_marked(store, asked):
+    store.rows["mine-support"]["approval_waiting"] = True  # the oldest: the store hands it over first
+
+    assert [w["thread_id"] for w in await inbox.pending_approvals(ALICE, None)] == ["mine-waiting", "mine-support"]
+
+
+async def test_reading_never_overwrites_a_mark_a_run_wrote_meanwhile(store, monkeypatch):
+    async def a_run_pauses_just_after_the_read(thread_id):
+        await store.set_approval_waiting("acme", "alice", thread_id, "ecorp", waiting=True)
+
+    monkeypatch.setattr(inbox, "get_pending_approval", a_run_pauses_just_after_the_read)
+
+    await inbox.pending_approvals(ALICE, "ecorp")
+
+    assert store.rows["mine-waiting"]["approval_waiting"] is True and store.rows["mine-idle"]["approval_waiting"] is True
+
+
+async def test_a_conversation_that_could_not_be_read_is_not_recorded_as_idle(store, monkeypatch):
+    async def unreachable(thread_id):
+        raise ConnectionError("the checkpointer is unreachable")
+
+    monkeypatch.setattr(inbox, "get_pending_approval", unreachable)
 
     assert await inbox.pending_approvals(ALICE, "ecorp") == []
-    assert asked == ["mine-idle"]
+    assert store.rows["mine-waiting"]["approval_waiting"] is None
 
 
 async def test_a_conversation_that_cannot_be_read_does_not_hide_the_others(store, monkeypatch):

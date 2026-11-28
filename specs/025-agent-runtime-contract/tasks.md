@@ -30,6 +30,7 @@ Item codes (A1, B2, C5) are the sections of [AGENT_PLATFORM_ALIGNMENT_PLAN.md](.
   - [x] A7 `read_only`
   - [x] A5 `GET /chat/approvals`, `?domain=*` on the session list
   - [x] B5 "Needs you", B7 domains from the card, B8 composer
+- [x] **Follow-up**: `chat_sessions.approval_waiting` (`postgres-init/27`), so the approvals list reads marked conversations, not the 50 newest
 
 ## Phase 4: integration
 

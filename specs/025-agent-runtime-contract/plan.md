@@ -58,7 +58,7 @@ One pull request at the owner's request. Patterns 122 (read-only) and 123 (the c
 |---|---|
 | `read_only` binds a second model client and routing judges calls against the same set | Binding alone is words to a model; a call it invents must not reach approval or the tools node |
 | `GET /v1/runtime` needs a caller | It names every tool |
-| `GET /chat/approvals` reads the 50 most recently active conversations' checkpoints | No migration; a column the worker keeps is the cheaper design if the reads show up |
+| `GET /chat/approvals` reads the checkpoints of conversations marked in `chat_sessions.approval_waiting` (`postgres-init/27`), a follow-up to phase 3 | The first version read the 50 most recently active and missed a pause behind them. The mark may say "waiting" when nothing is, never the reverse, so the checkpoint stays the record |
 | `?domain=*` on `GET /chat/sessions` too | B7 groups the sidebar by domain |
 | The sidebar keeps its age groups for the current domain, with the other domains folded below | Grouping by domain alone would drop what was there |
 | The example questions stay in the page, keyed by domain id | They are checked against the router and the tools (`make route-suggestions`); an unknown domain simply has none |

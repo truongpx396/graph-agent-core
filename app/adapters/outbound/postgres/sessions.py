@@ -64,6 +64,28 @@ class PgSessionStore:
                 )
             return await fetch_dicts(cur)
 
+    async def set_approval_waiting(self, tenant: str, principal: str, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
+        sql = "UPDATE chat_sessions SET approval_waiting = %s WHERE thread_id = %s AND tenant = %s AND principal = %s AND domain = %s"
+        if only_unchecked:
+            sql += " AND approval_waiting IS NULL"
+        async with get_connection() as conn:
+            await conn.execute(sql, (waiting, thread_id, tenant, principal, domain))
+
+    async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        # `IS NOT FALSE` is the partial index's predicate (postgres-init/27): marked or never recorded. TRUE sorts first, so never-recorded rows cannot
+        # push a marked one past the limit.
+        sql = (
+            "SELECT thread_id, title, domain, last_active_at, approval_waiting IS NOT NULL AS checked FROM chat_sessions "
+            "WHERE tenant = %s AND principal = %s AND approval_waiting IS NOT FALSE"
+        )
+        params: tuple[Any, ...] = (tenant, principal)
+        if domain is not None:
+            sql += " AND domain = %s"
+            params += (domain,)
+        async with get_connection() as conn:
+            cur = await conn.execute(sql + " ORDER BY approval_waiting DESC NULLS LAST, last_active_at DESC LIMIT %s", (*params, limit))
+            return await fetch_dicts(cur)
+
     async def list_inactive(self, before: datetime, limit: int, after: tuple[datetime, str] | None = None) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
 
         # Keyset order on (last_active_at, thread_id): stable when two threads share a timestamp, and a page never repeats a row whether or not the caller

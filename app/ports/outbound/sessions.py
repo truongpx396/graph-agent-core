@@ -34,6 +34,16 @@ class SessionStore(Protocol):
         all of theirs in every domain, each row also saying its `domain`."""
         ...
 
+    async def set_approval_waiting(self, tenant: str, principal: str, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
+        """Records whether the thread may be paused for a person. With `only_unchecked`, only while nothing has been recorded: a reader settling an old
+        thread must not overwrite what a run wrote in the meantime."""
+        ...
+
+    async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        """The person's threads that may be paused, in the domain or (None) in all: the marked ones first, then the never recorded, each most recently
+        active first, at most `limit`. `thread_id`, `title`, `domain`, `last_active_at` and `checked` (False when nothing has been recorded)."""
+        ...
+
     async def list_inactive(self, before: datetime, limit: int, after: tuple[datetime, str] | None = None) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
 
         """Threads whose `last_active_at` is before `before`, oldest first, at most `limit`: `thread_id`, `tenant`, `principal`, `domain`, `last_active_at`.

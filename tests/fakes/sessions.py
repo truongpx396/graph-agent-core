@@ -24,6 +24,7 @@ class InMemorySessionStore:
         self.rows[thread_id] = {
             "thread_id": thread_id, "tenant": tenant, "principal": principal, "domain": domain, "title": "t",
             "created_at": now, "last_active_at": last_active_at or now,
+            "approval_waiting": None,  # as a new row: nothing recorded
         }
 
     def _owned(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
@@ -47,6 +48,15 @@ class InMemorySessionStore:
     async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
         mine = [r for r in self.rows.values() if (r["tenant"], r["principal"]) == (tenant, principal) and domain in (None, r["domain"])]
         return sorted(mine, key=lambda r: r["last_active_at"], reverse=True)
+
+    async def set_approval_waiting(self, tenant: str, principal: str, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
+        if self._owned(tenant, principal, thread_id, domain) and not (only_unchecked and self.rows[thread_id]["approval_waiting"] is not None):
+            self.rows[thread_id]["approval_waiting"] = waiting
+
+    async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:
+        rows = [r for r in await self.list(tenant, principal, domain) if r["approval_waiting"] is not False]
+        rows.sort(key=lambda r: r["approval_waiting"] is None)  # stable: marked first, each still most recently active first
+        return [{**r, "checked": r["approval_waiting"] is not None} for r in rows[:limit]]
 
     async def list_inactive(self, before: datetime, limit: int, after: tuple[datetime, str] | None = None) -> builtins.list[dict[str, Any]]:
         quiet = sorted((r for r in self.rows.values() if r["last_active_at"] < before), key=lambda r: (r["last_active_at"], r["thread_id"]))

@@ -356,7 +356,7 @@ async def chat_approvals(
     ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None
 ) -> list[WaitingApproval]:
     """The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
-    list; only their most recently active conversations are looked at (`CHAT_APPROVALS_SCAN_LIMIT`)."""
+    list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting."""
     return await inbox.pending_approvals(ctx, None if every_domain else domain)  # type: ignore[return-value]  # response_model coercion, as above
 
 

@@ -11,9 +11,11 @@ tools/prompt against history never built around them (see
 defaults to `"ecorp"` and is set ONLY on first insert — immutable after,
 like `title`.
 """
+import asyncio
 import logging
 from typing import Any
 
+from app.core import metrics
 from app.core.security import SecurityCtx, valid_ctx
 from app.ports.outbound.checkpointing import checkpointing
 from app.ports.outbound.jobs import turn_queue
@@ -22,6 +24,7 @@ from app.ports.outbound.sessions import session_store
 logger = logging.getLogger(__name__)
 
 TITLE_MAX_CHARS = 60
+_MARK_TIMEOUT_SECONDS = 2.0
 
 # Thread ids the Telegram channel derives itself (`app/adapters/inbound/channels/telegram/bot.py::
 # _thread_id` — `telegram:<person>:<chat id>`, the person being the caller's own id).
@@ -96,6 +99,30 @@ async def list_sessions(ctx: SecurityCtx | None, domain: str | None = "ecorp") -
     if not valid_ctx(ctx):
         return []
     return await session_store.get().list(ctx["tenant"], ctx["principal"], domain)
+
+
+async def mark_approval_waiting(ctx: SecurityCtx | None, thread_id: str, *, waiting: bool, domain: str = "ecorp", only_unchecked: bool = False) -> None:
+    """Records whether the conversation may be paused for a person, so `GET /chat/approvals` reads only those (RUNTIME_PATTERNS.md 123).
+
+    Best-effort and bounded: it runs beside a turn and must neither fail nor hold one. A pause is marked twice (when its run starts and when it pauses),
+    and a row never marked is looked at anyway, so hiding one takes both writes failing."""
+    if not valid_ctx(ctx) or not thread_id:
+        return
+    try:
+        await asyncio.wait_for(
+            session_store.get().set_approval_waiting(ctx["tenant"], ctx["principal"], thread_id, domain, waiting=waiting, only_unchecked=only_unchecked),
+            timeout=_MARK_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:  # noqa: BLE001 - bookkeeping beside a turn: counted and alerted (ApprovalMarkFailing)
+        metrics.agent_approval_mark_failed_total.inc()
+        logger.warning("approval_mark_failed", extra={"error_class": type(exc).__name__})
+
+
+async def waiting_sessions(ctx: SecurityCtx | None, domain: str | None, limit: int) -> list[dict[str, Any]]:
+    """The caller's own conversations that may be paused (`SessionStore.list_waiting`); `domain` None is every domain."""
+    if not valid_ctx(ctx):
+        return []
+    return await session_store.get().list_waiting(ctx["tenant"], ctx["principal"], domain, limit)
 
 
 async def session_belongs_to(ctx: SecurityCtx | None, thread_id: str, domain: str = "ecorp") -> bool:

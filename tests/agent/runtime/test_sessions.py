@@ -317,3 +317,48 @@ class TestClaimSession:
 
         with pytest.raises(ConnectionError):
             await sessions.claim_session(TEST_CTX, "t1", "hi")
+
+
+class TestApprovalMark:
+    """The statements behind `GET /chat/approvals` (RUNTIME_PATTERNS.md 123). The ordering and the NULL handling are held against a real Postgres
+    (tests/integration/test_approval_mark_real_postgres.py)."""
+
+    async def test_a_mark_is_written_only_to_the_callers_own_row_in_that_domain(self, monkeypatch):
+        fake = _FakeConnection()
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        await sessions.mark_approval_waiting(TEST_CTX, "t1", waiting=True, domain="support")
+
+        assert "WHERE thread_id = %s AND tenant = %s AND principal = %s AND domain = %s" in fake.captured["sql"]
+        assert "IS NULL" not in fake.captured["sql"]
+        assert fake.captured["params"] == [True, "t1", "ecorp", "p1", "support"]
+
+    async def test_a_reader_writes_only_where_nothing_was_recorded(self, monkeypatch):
+        fake = _FakeConnection()
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        await sessions.mark_approval_waiting(TEST_CTX, "t1", waiting=False, only_unchecked=True)
+
+        assert fake.captured["sql"].endswith("AND approval_waiting IS NULL")
+
+    async def test_no_identity_or_no_thread_writes_nothing(self, monkeypatch):
+        fake = _FakeConnection()
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        await sessions.mark_approval_waiting(None, "t1", waiting=True)
+        await sessions.mark_approval_waiting(TEST_CTX, "", waiting=True)
+
+        assert fake.captured == {}
+
+    async def test_the_list_is_scoped_to_the_caller_and_bounded(self, monkeypatch):
+        fake = _FakeConnection()
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        await sessions.waiting_sessions(TEST_CTX, "support", 50)
+        assert "tenant = %s AND principal = %s AND approval_waiting IS NOT FALSE AND domain = %s" in fake.captured["sql"]
+        assert fake.captured["params"] == ["ecorp", "p1", "support", 50]
+
+        await sessions.waiting_sessions(TEST_CTX, None, 50)
+        assert "domain = %s" not in fake.captured["sql"] and fake.captured["params"] == ["ecorp", "p1", 50]
+
+        assert await sessions.waiting_sessions(None, None, 50) == []

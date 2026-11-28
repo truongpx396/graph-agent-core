@@ -339,7 +339,7 @@ suspecting the app.
 | `GET /chat/stream/{request_id}` | Read a turn again after a dropped connection: send the last frame's `id:` as `Last-Event-ID` and only later events come. The caller's own conversations only; the events are kept five minutes after the last one |
 | `POST /chat/resume` · `POST /chat/cancel` | Approve/reject a paused tool call · stop a run |
 | `GET /chat/sessions` · `…/{id}/messages` · `…/{id}/pending_approval` | Conversation history and any pending approval; `?domain=*` on the list asks for every domain's |
-| `GET /chat/approvals` | The caller's own conversations that are waiting for a person (`?domain=*` for every domain); looks at the `CHAT_APPROVALS_SCAN_LIMIT` (50) most recently active |
+| `GET /chat/approvals` | The caller's own conversations that are waiting for a person (`?domain=*` for every domain); reads only those marked as possibly waiting, at most `CHAT_APPROVALS_SCAN_LIMIT` (50) a call ([pattern 123](docs/RUNTIME_PATTERNS.md)) |
 | `GET /v1/runtime` | The runtime card: each domain with its tools and tiers, what the runtime supports and what it does not ([pattern 123](docs/RUNTIME_PATTERNS.md)) |
 | `POST /chat/feedback` | Rate one answer, thumbs up or down, with an optional comment (`message_index` or `request_id` says which). Advisory: counted and stored for a reviewer; nothing the agent does depends on it. The caller's own conversations only |
 | `DELETE /chat/sessions/{id}` | Delete one of the caller's own conversations (its saved state and its list entry). 404 for anyone else's or an unknown one; 409 `thread_busy` while a turn runs on it |
@@ -712,7 +712,7 @@ asks one question per turn ([BILLING_INTEGRATION.md](docs/BILLING_INTEGRATION.md
 `postgres-init/*.sql` runs on a **fresh** volume only, in dev and prod. On an existing volume, apply each file you lack by
 hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 
-- **Detection:** `GET /health/ready` lists, under `warnings`, the tables the app uses that the database lacks and the scripts that create them (it stays `ready`: a restart can't fix one). It checks tables, not columns (`11`, `14`). Without it, an old database failed one tool at a time (`UndefinedTable`), ran the duplicate-call guard degraded, metered nothing and let the budget check fail open, each only a log warning.
+- **Detection:** `GET /health/ready` lists, under `warnings`, the tables the app uses that the database lacks and the scripts that create them (it stays `ready`: a restart can't fix one). It checks tables, and the columns it names (`27`; not `11`, `14`). Without it, an old database failed one tool at a time (`UndefinedTable`), ran the duplicate-call guard degraded, metered nothing and let the budget check fail open, each only a log warning.
 - **Billing scripts** (`20`, `22`, `24`, `25`) belong to the billing package: `make billing-migrate` ([Credit billing](#credit-billing-optional)), before deploying a change to them. Upgrading across the meter's move into the package (spec 013) has its own order: [RUNBOOK.md](packages/billing/docs/RUNBOOK.md#upgrading-from-the-apps-own-billing-spec-013).
 
 <details>
@@ -731,6 +731,7 @@ hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 | `18-budget-policies` | Per-tenant and per-person limit overrides (`make budget-policy`) | Overrides are ignored (one warning); limits come from `Settings` alone |
 | `19-usage-events` | One immutable row per model call: **the spend the dollar caps and `GET /usage` sum** | Nothing is metered (`UsageEventTableMissing`) **and the caps' spend read fails**: under `BUDGET_CHECK_FAILURE_POLICY=open` every turn runs unchecked and `TenantAllowanceUnenforced` pages. Apply it **before** the change that reads the caps from it, then run `make usage-events-carry-over` |
 | `26-chat-feedback` | A person's thumbs up or down on one answer (`POST /chat/feedback`), advisory | A rating fails with a 5xx; `/health/ready` warns that the table is missing and names this script. Apply it once: `dc exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/26-chat-feedback.sql` |
+| `27-chat-sessions-approval-waiting` | `chat_sessions.approval_waiting`: which conversations `GET /chat/approvals` reads | `GET /chat/approvals` answers 5xx, so "Needs you" stays empty, and each mark fails (counted, alerted); turns are unaffected. Apply it **before** the release: `dc exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/27-chat-sessions-approval-waiting.sql` |
 | `20`, `22`, `24`, `25` | The billing package's wallet, webhook inbox, usage record and export outbox | Billing writes fail (counted, paged); the agent's own meter is unaffected |
 
 </details>

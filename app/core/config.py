@@ -479,7 +479,7 @@ class Settings(BillingSettings):
     # the exact same short message on purpose a bit later isn't silently
     # merged into their earlier one.
     chat_submit_dedup_ttl_seconds: int = 10
-    # How many of a person's most recently active conversations `GET /chat/approvals` looks at for a pause (pattern 123). Each is a checkpoint read.
+    # The most conversations one `GET /chat/approvals` reads: those marked as possibly waiting, then those nothing was recorded about (pattern 123). Each is a checkpoint read.
     chat_approvals_scan_limit: int = Field(default=50, ge=1, le=200)
 
     # How long a queued chat job may go with no event AND no worker holding its

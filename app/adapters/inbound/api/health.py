@@ -158,7 +158,7 @@ async def _ml_service_warnings() -> list[str]:
 # each as a warning in a log nobody was reading, while this endpoint said "ready" (Langfuse traces `e0ca1456`, `de85f4e8`).
 # Not listed: `12-tenant-budget-reservations` (superseded by `16`, nothing reads it) and the billing package's own scripts
 # (`20`, `22`, `24`, `25`), which ship their own tool (`make billing-migrate-status`). A test keeps this list equal to what
-# the scripts create. Tables only: a column added to an existing table (`11`, `14`) is not seen.
+# the scripts create. A column added to an existing table is seen only if `APPDATA_COLUMNS` names it (`11` and `14` are not).
 APPDATA_TABLES: tuple[tuple[str, str], ...] = (
     ("employees", "02-appdata.sql"),
     ("usage_ledger", "03-meter.sql"),
@@ -175,6 +175,7 @@ APPDATA_TABLES: tuple[tuple[str, str], ...] = (
     ("usage_events", "19-usage-events.sql"),
     ("chat_feedback", "26-chat-feedback.sql"),
 )
+APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),)
 
 
 async def _appdata_schema_warnings() -> list[str]:
@@ -184,15 +185,29 @@ async def _appdata_schema_warnings() -> list[str]:
             ([name for name, _ in APPDATA_TABLES],),
         )
         missing = {row[0] for row in await cursor.fetchall()}
-    if not missing:
-        return []
-    scripts = list(dict.fromkeys(script for name, script in APPDATA_TABLES if name in missing))
-    names = ", ".join(name for name, _ in APPDATA_TABLES if name in missing)
-    caution = " Read the README's note on 15 first: it drops the `notes` columns without carrying their data over." if "15-append-notes-as-rows.sql" in scripts else ""
-    return [
-        (f"appdata is missing {len(missing)} table(s) the app uses: {names}. Their features fail or run degraded "
-         f"(no metering, no budget limits, no duplicate-call guard). Apply, in this order: {', '.join('postgres-init/' + s for s in scripts)}.{caution}")
-    ]
+        # Only of tables that are there: a missing table is already named above, with the script that creates it.
+        cursor = await conn.execute(
+            "SELECT t || '.' || c FROM unnest(%s::text[], %s::text[]) AS w(t, c) WHERE to_regclass('public.' || quote_ident(t)) IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = t AND column_name = c)",
+            ([table for table, _, _ in APPDATA_COLUMNS], [column for _, column, _ in APPDATA_COLUMNS]),
+        )
+        absent = {row[0] for row in await cursor.fetchall()}
+    warnings = []
+    if missing:
+        scripts = list(dict.fromkeys(script for name, script in APPDATA_TABLES if name in missing))
+        names = ", ".join(name for name, _ in APPDATA_TABLES if name in missing)
+        caution = " Read the README's note on 15 first: it drops the `notes` columns without carrying their data over." if "15-append-notes-as-rows.sql" in scripts else ""
+        warnings.append(
+            f"appdata is missing {len(missing)} table(s) the app uses: {names}. Their features fail or run degraded "
+            f"(no metering, no budget limits, no duplicate-call guard). Apply, in this order: {', '.join('postgres-init/' + s for s in scripts)}.{caution}"
+        )
+    if absent:
+        wanted = [(f"{table}.{column}", script) for table, column, script in APPDATA_COLUMNS if f"{table}.{column}" in absent]
+        warnings.append(
+            f"appdata is missing {len(wanted)} column(s) the app uses: {', '.join(name for name, _ in wanted)}. Their features fail. "
+            f"Apply: {', '.join('postgres-init/' + script for _, script in wanted)}."
+        )
+    return warnings
 
 
 async def readiness_warnings() -> list[str]:
