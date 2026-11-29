@@ -21,9 +21,8 @@
 -- every turn through a short in-process cache (BUDGET_POLICY_REFRESH_SECONDS), so a change
 -- takes up to that long to reach a running worker.
 --
--- Applying it: the init scripts only run on a fresh volume. Against an existing one, apply by
--- hand once:
---   psql -U langfuse -d appdata -f postgres-init/18-budget-policies.sql
+-- Applying it: the init scripts only run on a fresh volume. deploy/shared/appdata-migrate.sh
+-- applies this one to an existing database (every `up` and release).
 -- Until then overrides are simply ignored (the read finds no table, logs once and uses the
 -- Settings defaults), so a SUSPEND set before this is applied is not enforced.
 \connect appdata

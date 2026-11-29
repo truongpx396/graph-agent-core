@@ -52,7 +52,8 @@ Constitution Principles I–IV apply. Use `app/domains/support/tools.py::create_
 
 - New numbered file continuing the sequence; prefer it over editing an applied one. The header
   comment says what changes and how an existing volume applies it (init scripts only auto-run on
-  a fresh volume), and the README's list of tables is updated.
+  a fresh volume), and the README's list of tables is updated. A script that is safe to run again and
+  needs no step around it goes in `deploy/shared/appdata-migrate.sh` (a test fails a newer one left out).
 - A child table carries its own `tenant` column rather than relying only on its parent's.
 
 ## Tests and docs

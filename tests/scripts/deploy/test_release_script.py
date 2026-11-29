@@ -10,11 +10,11 @@ REPO = Path(__file__).resolve().parents[3]
 OLD, NEW = "a" * 40, "b" * 40
 PLAIN = "compose --project-directory . -f deploy/prod/docker-compose.yml"
 FAKES = {
-    # Logs the tag compose would interpolate with each call; `run` (the billing check) answers FAKE_MIGRATE, `restart` (the collectors)
-    # FAKE_RESTART and `exec` (Caddy's reload) FAKE_RELOAD.
+    # Logs the tag compose would interpolate with each call; the app's schema run answers FAKE_SCHEMA, any other `run` (the billing check)
+    # FAKE_MIGRATE, `restart` (the collectors) FAKE_RESTART and `exec` (Caddy's reload) FAKE_RELOAD.
     "docker": (
         'printf "%s | %s\\n" "$IMAGE_TAG" "$*" >> "$FAKE_LOG"\n'
-        'case "$*" in *" run "*) exit "${FAKE_MIGRATE:-0}";; *" restart "*) exit "${FAKE_RESTART:-0}";; *" exec "*) exit "${FAKE_RELOAD:-0}";; esac\n'
+        'case "$*" in *" appdata-migrate") exit "${FAKE_SCHEMA:-0}";; *" run "*) exit "${FAKE_MIGRATE:-0}";; *" restart "*) exit "${FAKE_RESTART:-0}";; *" exec "*) exit "${FAKE_RELOAD:-0}";; esac\n'
     ),
     "curl": "exit 0\n",
     "sleep": "exit 0\n",  # between the reload's retries
@@ -55,6 +55,7 @@ def test_a_release_pulls_starts_records_the_tag_and_prunes_only_once_ready(dropl
     assert result.returncode == 0, result.stderr
     assert calls == [
         f"{NEW} | {PLAIN} pull",
+        f"{NEW} | {PLAIN} run --rm -T appdata-migrate",
         f"{NEW} | {PLAIN} up -d --remove-orphans",
         f"{NEW} | {PLAIN} restart promtail otel-collector-agent",
         f"{NEW} | {PLAIN} exec -T caddy caddy reload --config /deploy/prod/caddy/Caddyfile --adapter caddyfile",
@@ -90,11 +91,18 @@ def test_with_credits_priced_a_schema_that_is_not_current_stops_before_anything_
     assert not any(" up " in call for call in calls) and recorded == OLD
 
 
+def test_an_app_schema_that_cannot_be_applied_stops_before_anything_restarts(droplet):
+    result, calls, recorded = release(droplet, NEW, FAKE_SCHEMA="1")
+    assert result.returncode == 1 and "schema could not be applied" in result.stderr
+    assert calls[-1].endswith("run --rm -T appdata-migrate")
+    assert not any(" up " in call for call in calls) and recorded == OLD
+
+
 @pytest.mark.parametrize("env_line", ["CREDITS_PER_USD=\n", "# CREDITS_PER_USD=1000\n", ""])
 def test_without_a_price_for_credits_there_is_no_schema_check(droplet, env_line):
     (droplet / ".env").write_text(f"API_DOMAIN=api.example.test\n{env_line}", encoding="utf-8")
     result, calls, _ = release(droplet, NEW)
-    assert result.returncode == 0 and not any("migrate" in call for call in calls)
+    assert result.returncode == 0 and not any("credit_billing" in call for call in calls)
 
 
 def test_a_release_that_never_answers_fails_names_the_way_back_and_keeps_the_old_images(droplet):

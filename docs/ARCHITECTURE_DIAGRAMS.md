@@ -344,7 +344,7 @@ flowchart LR
 ```
 
 - **The same code runs in dev and prod**; only configuration and the compose file differ ([README](../README.md#-environments)).
-- **Schema changes are not applied by the deploy.** `postgres-init/*.sql` runs on a fresh volume only; the billing scripts have their own `make billing-migrate`, which runs before the code that needs them ([README](../README.md#database-migrations)).
+- **Only the re-runnable schema scripts are applied by themselves.** `postgres-init/*.sql` runs on a fresh volume only; `appdata-migrate` brings an existing one up to date on every `up` and before a release (ENGINEERING_PATTERNS.md 125); the billing scripts have their own `make billing-migrate`, which runs before the code that needs them ([README](../README.md#database-migrations)).
 - **A graph change needs the workers drained first**: a renamed router or node can hide a mid-flight turn's pending node (pattern 16). The runbook is [deploy/README.md](../deploy/README.md).
 
 ## Part 2: Flows

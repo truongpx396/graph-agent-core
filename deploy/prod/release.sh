@@ -26,6 +26,13 @@ if grep -qE '^CREDITS_PER_USD=.+' .env 2>/dev/null; then
   }
 fi
 
+# The app's own schema (the scripts that are safe to run again), before code that reads it starts: postgres-init/ runs on a new volume only. A failure
+# leaves the running release as it is.
+deploy/prod/compose.sh run --rm -T appdata-migrate || {
+  echo "the app's schema could not be applied (the log above names the script): fix that, then release again" >&2
+  exit 1
+}
+
 deploy/prod/compose.sh up -d --remove-orphans
 printf '%s\n' "$tag" > .image-tag
 

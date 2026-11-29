@@ -121,13 +121,14 @@ jobs:
             deploy/prod/docker-compose.yml deploy/prod/infra.yml deploy/prod/app.yml \
             deploy/prod/gateway.yml deploy/prod/collectors.yml deploy/prod/tools.yml \
             deploy/prod/compose.sh deploy/prod/release.sh deploy/prod/crawler-firewall.sh \
+            deploy/shared/appdata-migrate.sh \
             deploy/prod/caddy/Caddyfile deploy/shared/caddy/gateway.caddyfile deploy/shared/caddy/redacted-format.caddyfile \
             deploy/prod/litellm-config.yaml \
             "$DROPLET_HOST":/opt/graph-agent-core/
           rsync -az --delete postgres-init/ "$DROPLET_HOST":/opt/graph-agent-core/postgres-init/
           rsync -az --delete observability/ "$DROPLET_HOST":/opt/graph-agent-core/observability/
 
-      # Pull, billing schema check, up, wait for /health/ready through the front door, prune (deploy/prod/release.sh).
+      # Pull, billing schema check, the app's schema, up, wait for /health/ready through the front door, prune (deploy/prod/release.sh).
       - name: Release
         run: |
           # shellcheck disable=SC2029  # the tag is meant to expand here; the guard job checked it is 40 hex characters

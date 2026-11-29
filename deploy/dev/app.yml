@@ -151,6 +151,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
@@ -194,6 +196,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     # Scale with replicas (pattern 43): docker compose --profile app up -d --scale agent-worker=3. Each pushes its own OTLP metrics, so no scrape change.
@@ -211,6 +215,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       minio:
@@ -247,6 +253,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       casdoor:
         condition: service_healthy
     # Stateless: scale behind caddy-gateway's `dynamic a` (deploy/dev/caddy/Caddyfile):

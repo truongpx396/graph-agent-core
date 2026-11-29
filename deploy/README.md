@@ -175,7 +175,8 @@ Merge to `main`. In that commit's `CI` run:
 2. `promote`, once every job has passed and the commit is still main's newest, tags those four `:latest`.
 3. `deploy` calls [`deploy.yml`](../.github/workflows/deploy.yml), only when `DEPLOY_ENABLED` is `true`. Its `app` job syncs the
    compose and config files of that commit and runs [`prod/release.sh <sha>`](prod/release.sh) on the app droplet: pull, check the
-   billing schema (only when `CREDITS_PER_USD` is set in `.env`), `up -d`, record the tag in `.image-tag`, wait for `/health/ready`
+   billing schema (only when `CREDITS_PER_USD` is set in `.env`), apply the app's re-runnable schema scripts (`appdata-migrate`; a failure
+   leaves the running release as it is), `up -d`, record the tag in `.image-tag`, wait for `/health/ready`
    through the front door, then remove images unused for a week. Its `observability` job does the same sync and `up -d` for the
    monitoring droplet. Both then apply the config files that changed: `release.sh` reloads Caddy and restarts Promtail and the collector, and the
    `observability` job restarts that stack. LiteLLM's config is the exception: restart it by hand (`dc restart litellm`) after editing it.
@@ -437,7 +438,7 @@ on are not removed by turning it off.
 **Rollback**: Actions -> Deploy -> Run workflow on `main`, with `image_tag` = the full SHA of an earlier commit on main. It syncs that
 commit's compose files and releases that commit's images, so both go back together. Without GitHub, on the droplet:
 `deploy/prod/release.sh <sha>` (images only; it needs `docker login ghcr.io` with a token that can read packages). A failed release prints
-the previous SHA. Database schema changes are not undone by either. The observability images are pinned in
+the previous SHA. Database schema changes are not undone by either (the ones a release applies only add). The observability images are pinned in
 `deploy/prod/observability.yml` and `collectors.yml`: bump them there.
 
 **Destroying a droplet**: `cd deploy/terraform/prod && terraform destroy` removes
@@ -630,11 +631,7 @@ Both database pools (`appdata` and `checkpointer`) are `SelfHealingPool`s (PRODU
 Two advisory signals, both from real traffic (PRODUCTION_REVIEW.md R28; the offline tier, `make eval` and promptfoo, stays the gate).
 
 **Ratings.** `POST /chat/feedback` stores a thumbs up or down and an optional comment on one answer, for the signed-in person's own conversation (anyone else's is a 404). It is counted as `agent_feedback_total{rating}` (a person changing their mind replaces their rating and is not counted twice) and kept in `chat_feedback` for a reviewer to read; nothing the agent does depends on it,
-and the comment is never logged. **An existing deployment needs the table once**: `/health/ready` warns that it is missing and names the script. Apply it:
-
-```
-dc exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/26-chat-feedback.sql      # idempotent
-```
+and the comment is never logged. An existing deployment gets the table from the next release or `up` (`appdata-migrate`, [README](../README.md#database-migrations)).
 
 The web page and the CLI have no thumbs yet, and a rating is not yet attached to a trace as a score: that waits for traces in production (R17 part 2). Read the ratings with SQL, for example `SELECT rating, count(*) FROM chat_feedback WHERE created_at > now() - interval '7 days' GROUP BY 1`.
 

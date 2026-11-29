@@ -24,6 +24,7 @@ Lessons about how this repository is built and checked, not about the agent. Num
 | 102 | A pool's "check on checkout" can turn a restart into a stall |
 | 106 | A trigger filtered by branch name lets a fork deploy |
 | 107 | A gate has to be able to fail, and one required check stands for all of them |
+| 125 | A migration that is only documented is not applied |
 
 ### 40. Eval statistical rigor
 `scripts/checks/eval.py` has two gates: each case runs `EVAL_REPETITIONS` (5) times and passes only if `REPETITION_PASS_THRESHOLD` (80%) pass (a stochastic system graded once is a coin flip), and a grounded-claims gate over the whole set (at least 95% of markers real), computed from the runtime's own counts, never a model's opinion of itself. The thresholds are demo defaults.
@@ -175,4 +176,11 @@ Lessons that were long comments in ci.yml:
 - **Trivy** scans the lock file (ranges resolve to nothing) and skips `deploy/terraform` (it calls the necessary 80/443 ingress CRITICAL; Checkov owns that).
 - **Timeouts:** 28 of 300 runs (2026-10-07 to 11-08) had a job past 45 minutes, `test-integration` 20 times (healthy: 10). Each limit is at least 2.5x the longest healthy run; deepeval's sits above a slow tail of 56-140.
 - **Gaps:** the coverage floor counts lines under the hermetic tier only; only fixable CRITICAL findings gate; the monitoring images and the Ollama pin are bumped by hand; a failed nightly run is reported by GitHub's own email and nothing else.
+
+### 125. A migration that is only documented is not applied
+`postgres-init/` runs on a new volume only. `27` added `chat_sessions.approval_waiting`, and its header, the README and `/health/ready` all said to apply it by hand to an existing database.
+- **What happened:** nobody did. After a rebuild of the images, `GET /chat/approvals` answered 500 (`UndefinedColumn`) on every poll, the page showed "Couldn't check what needs you", and each mark failed in the worker. The readiness warning was right, and nothing reads a 200 `ready`. Found on a development stack on 2026-11-29; a production release would have done the same.
+- **What replaced it:** the `appdata-migrate` service (`deploy/shared/appdata-migrate.sh`) applies the scripts that are safe to run again on every `up`; the app's containers wait for it to exit 0, and `release.sh` runs it before `up -d`, so a failure leaves the running release as it is. `lock_timeout` makes it give up rather than queue every query behind a schema change.
+- **What holds it:** a script from `26` on that is not on the list fails `tests/core/test_appdata_migrate.py`; the integration test takes the newer column and tables away and runs the script twice.
+- **Gaps:** only `18`, `26` and `27` are applied. The older ones are not all re-runnable (`15` drops columns, `19` has a carry-over step) and the billing package's have `make billing-migrate`. A host process (`make serve`) on a stack that is already up needs `make appdata-migrate` after a pull that added a script.
 

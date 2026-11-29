@@ -8,8 +8,8 @@
 -- taken for idle. After rolling back to an older build and forward again, have every conversation looked at once more:
 --   UPDATE chat_sessions SET approval_waiting = NULL;
 --
--- Existing deployments: this runs on a NEW volume only. Apply it to an existing one BEFORE the code that reads it (idempotent):
---   docker compose ... exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/27-chat-sessions-approval-waiting.sql
+-- Existing deployments: the init run is for a NEW volume only; deploy/shared/appdata-migrate.sh applies this one to an existing database, BEFORE the code that
+-- reads it (every `up` and release).
 \connect appdata
 
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS approval_waiting BOOLEAN;

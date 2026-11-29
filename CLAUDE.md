@@ -42,6 +42,7 @@ make openapi-version  # fails a change to an OpenAPI contract that did not raise
 make test            # pytest -n auto -q — hermetic, no services needed (CI gate); then the billing package's own tests
 make test-billing-package   # only the package's hermetic tests, from its directory (the app is not on the path)
 make contract-record        # re-record tests/contract/recordings after a deliberate change to what a client receives (part of `make test` otherwise)
+make appdata-migrate        # bring an existing database up to the schema the app reads (`make up` does it too)
 make billing-migrate        # apply the billing package's schema scripts to an existing database (billing-migrate-status: read-only)
 pytest tests/core/test_tool_idempotency.py::test_name -q   # one test; marked tiers are skipped by default
 make test-integration  # real Postgres/Redis/Qdrant via testcontainers — needs Docker, not `make up`
@@ -94,7 +95,7 @@ they delete volumes or kill running processes.
 - `deploy/` — what runs the processes, one directory per environment with the same file names: `dev/` is the local stack, `prod/` the two droplets. In each, `docker-compose.yml`
   is the entry and only `include`s the parts: `infra.yml` (Postgres, PgBouncer, Redis, Qdrant, LiteLLM, ...), `app.yml` (what this repo builds: the API, the web client, the workers, the ML service, the MCP gateway),
   `gateway.yml` (Caddy, authlimit, Casdoor) and `collectors.yml` (exporters and agents; a part in prod, in dev an overlay of only the three database exporters, the services that need the app's network); `observability.yml` is a project of its own (dev's holds the agents that feed it too, and SonarQube, profile `quality`); each has its `litellm-config.yaml`, a `caddy/Caddyfile` and a `tools.yml` (the crawler: dev's is part of the project, with the sandbox server; prod's is an opt-in overlay). Dev adds `hosted-llm.yml` (an overlay: a hosted LLM,
-  for the dev droplet), `droplet.env.example`, `loadtest.yml` and `litellm-patches/`; prod adds `compose.sh` (compose on the project plus the crawler overlay when `.env` says `CRAWLER_ENABLED=true`, at the released image tag), `release.sh` (one release on the app droplet: pull, billing schema check, up, health; CI's `deploy.yml` and a manual rollback run it), `crawler-firewall.sh`
+  for the dev droplet), `droplet.env.example`, `loadtest.yml` and `litellm-patches/`; prod adds `compose.sh` (compose on the project plus the crawler overlay when `.env` says `CRAWLER_ENABLED=true`, at the released image tag), `release.sh` (one release on the app droplet: pull, billing schema check, `appdata-migrate`, up, health; CI's `deploy.yml` and a manual rollback run it), `crawler-firewall.sh`
   (the crawler's host firewall; `compose.sh` refuses to start the crawler without it), `backup.sh`, `prod.env.example` and `observability.env.example`. `shared/caddy/gateway.caddyfile` is the front door's routing, imported by both Caddyfiles: change it once (pattern 98). `images/` (the sandbox image builds) and
   `terraform/{prod,dev}/` (the droplets, one root per environment over a shared `cloud-init.tpl.yaml`; dev is the whole stack on one droplet; `deploy/README.md` is the runbook) are not per environment. Every path in the compose files, the `include` paths too, is relative to the repo root, so run compose via the
   Makefile's `COMPOSE` or with `--project-directory .`; a bare `docker compose up` fails with "no such file". The app's `Dockerfile` stays at the root (build context).
@@ -127,7 +128,7 @@ they delete volumes or kill running processes.
   package's alert rules in `observability/prometheus/alerts.yml` and its dashboard panels are guarded by
   `tests/core/test_billing_package_copies.py`. Found by path (Makefile `PYTHONPATH`, pytest `pythonpath`);
   not in the lock file. The agent's own meter (`usage_events`, its caps, its gateway reconciliation) stays in `app/agent/`.
-- `postgres-init/NN-*.sql` — numbered schema; auto-runs on a fresh volume only.
+- `postgres-init/NN-*.sql` — numbered schema; auto-runs on a fresh volume only. An existing one gets the re-runnable app scripts listed in `deploy/shared/appdata-migrate.sh` on every `up` and release (ENGINEERING_PATTERNS.md 125); a new script goes on that list.
 - `scripts/` — run as `python -m scripts.<group>.<name>`: `jobs/` (scheduled one-shots), `checks/` (against a live stack or model: smokes, probes, `eval`), `tools/` (operator and developer CLIs); `model_eval/` and `ai_review/` are packages.
 - `observability/prometheus/alerts.yml` — alert rules over `app/core/metrics.py` metrics.
 - `scripts/model_eval/` + `evals/` — the model-evaluation harness and its frozen data: `evals/{candidates,datasets,baselines,sources}`

@@ -32,6 +32,31 @@ services:
       timeout: 5s
       retries: 10
 
+  # --- Brings an EXISTING database up to the schema the app reads, then exits: postgres-init/ runs on a new volume only (ENGINEERING_PATTERNS.md 125). Runs on every `up`, and the
+  # app's containers wait for it. Straight to Postgres, not the pooler: schema changes are not for a transaction pooler. The tmpfs keeps the image's VOLUME from leaving one behind. ---
+  appdata-migrate:
+    image: postgres:16
+    restart: "no"
+    cpus: "0.1"
+    mem_limit: 64m
+    user: postgres
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs:
+      - /var/lib/postgresql/data:size=1m
+    command: ["sh", "/appdata-migrate.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: langfuse
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./postgres-init:/postgres-init:ro
+      - ./deploy/shared/appdata-migrate.sh:/appdata-migrate.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # PgBouncer in front of the app's two databases (specs/022): the dev stack's image, settings and hardening (deploy/dev/infra.yml says why). No host
   # port. Postgres sees at most 2 x MAX_DB_CONNECTIONS from the app however many replicas run; LiteLLM connects directly.
   pgbouncer:

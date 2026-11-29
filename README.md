@@ -675,7 +675,7 @@ Full runbook, scaling, backups, rollback and teardown: **[deploy/README.md](depl
 
 - 🔓 **Production runs in identity mode behind the same front door as the dev stack** (`deploy/prod/`: Caddy on three real names, `authlimit`, Casdoor, the MCP gateway; [deploy/README.md](deploy/README.md)). A domain is required, and `AUTH_MODE=headers` is never set there. `AUTH_MODE=headers` trusts `X-Tenant-Id`/`X-Principal-Id` as sent: use it only for local runs, or behind a gateway of your own that sets both and discards client copies.
 - 📦 **The images ship no installer.** Built in stages with uv, the prod `api`, `web`, worker and `ml-service` containers run read-only with all capabilities dropped, so a change that writes to the image filesystem at runtime fails ([ENGINEERING_PATTERNS.md](docs/ENGINEERING_PATTERNS.md) pattern 76).
-- 🗄️ **SQL migrations aren't applied to an existing volume.** `postgres-init/*.sql` runs only on a fresh volume and the deploy only syncs the files ([Database migrations](#database-migrations)).
+- 🗄️ **Only some SQL reaches an existing volume by itself.** `postgres-init/*.sql` runs only on a fresh volume; `up` and a release also apply `18`, `26` and `27`, every other file is yours to apply ([Database migrations](#database-migrations)).
 - 🕵️ **The production gateway does not store prompts or answers** (`store_prompts_in_spend_logs: false`; the development file turns it on so the admin UI's log page shows bodies). Its spend log keeps the metadata the caps read. Turning bodies on in production is a deliberate choice with a retention period ([deploy/README.md](deploy/README.md#everyday-operations)).
 - 📒 **Upgrading from a release whose spend caps read `usage_ledger`:** apply `postgres-init/19`, run `make usage-events-carry-over` (`ARGS=--dry-run` first), deploy, then run it once more. Skipping the first makes every cap read fail open; skipping the second makes a monthly cap forget the month so far ([runbook](deploy/README.md#upgrading-carry-the-ledgers-history-into-the-usage-events)).
 
@@ -710,7 +710,9 @@ asks one question per turn ([BILLING_INTEGRATION.md](docs/BILLING_INTEGRATION.md
 
 ### Database migrations
 
-`postgres-init/*.sql` runs on a **fresh** volume only, in dev and prod. On an existing volume, apply each file you lack by
+`postgres-init/*.sql` runs on a **fresh** volume only, in dev and prod. An existing volume gets the scripts that are safe to run again (`18`, `26`, `27`) from the
+`appdata-migrate` service: every `up` runs it, the app's containers wait for it, and `release.sh` runs it before a release replaces anything. A stack that is already up:
+`make appdata-migrate`. Every other file you lack, apply by
 hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 
 - **Detection:** `GET /health/ready` lists, under `warnings`, the tables the app uses that the database lacks and the scripts that create them (it stays `ready`: a restart can't fix one). It checks tables, and the columns it names (`27`; not `11`, `14`). Without it, an old database failed one tool at a time (`UndefinedTable`), ran the duplicate-call guard degraded, metered nothing and let the budget check fail open, each only a log warning.
@@ -729,10 +731,10 @@ hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 | `15-append-notes-as-rows` | `support_ticket_comments`, `crm_lead_notes` | Adding a comment or note fails. ⚠️ **Drops `support_tickets.notes` and `crm_leads.notes` with no data carried over**: copy first |
 | `16-tenant-budget-holds` | One budget hold per in-flight turn | The daily cap stops counting running turns; the reserve fails open |
 | `17-usage-ledger-indexes` | Indexes on the retired `usage_ledger` | Nothing that matters: the caps read `usage_events` |
-| `18-budget-policies` | Per-tenant and per-person limit overrides (`make budget-policy`) | Overrides are ignored (one warning); limits come from `Settings` alone |
+| `18-budget-policies` | Per-tenant and per-person limit overrides (`make budget-policy`) | Overrides are ignored (one warning); limits come from `Settings` alone. Applied by `up` and a release (`make appdata-migrate`) |
 | `19-usage-events` | One immutable row per model call: **the spend the dollar caps and `GET /usage` sum** | Nothing is metered (`UsageEventTableMissing`) **and the caps' spend read fails**: under `BUDGET_CHECK_FAILURE_POLICY=open` every turn runs unchecked and `TenantAllowanceUnenforced` pages. Apply it **before** the change that reads the caps from it, then run `make usage-events-carry-over` |
-| `26-chat-feedback` | A person's thumbs up or down on one answer (`POST /chat/feedback`), advisory | A rating fails with a 5xx; `/health/ready` warns that the table is missing and names this script. Apply it once: `dc exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/26-chat-feedback.sql` |
-| `27-chat-sessions-approval-waiting` | `chat_sessions.approval_waiting`: which conversations `GET /chat/approvals` reads | `GET /chat/approvals` answers 5xx, so "Needs you" stays empty, and each mark fails (counted, alerted); turns are unaffected. Apply it **before** the release: `dc exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/27-chat-sessions-approval-waiting.sql` |
+| `26-chat-feedback` | A person's thumbs up or down on one answer (`POST /chat/feedback`), advisory | A rating fails with a 5xx; `/health/ready` warns that the table is missing and names this script. Applied by `up` and a release (`make appdata-migrate`) |
+| `27-chat-sessions-approval-waiting` | `chat_sessions.approval_waiting`: which conversations `GET /chat/approvals` reads | `GET /chat/approvals` answers 5xx, so "Needs you" stays empty, and each mark fails (counted, alerted); turns are unaffected. Applied by `up` and a release (`make appdata-migrate`) |
 | `20`, `22`, `24`, `25` | The billing package's wallet, webhook inbox, usage record and export outbox | Billing writes fail (counted, paged); the agent's own meter is unaffected |
 
 </details>
@@ -877,6 +879,7 @@ until configured**.
 | `make probe-tools` · `make gateway-check` · `make web-search-check` | Does the chat model emit usable tool calls · does the gateway keep identities from the model backend · does the Serper key work (spends a credit) |
 | **💵 Cost and billing** | |
 | `make litellm-key ARGS="…"` | Mint or inspect the app's scoped, budget-capped LiteLLM key |
+| `make appdata-migrate` | Apply the re-runnable app schema scripts to an existing database (`up` does it too) |
 | `make budget-policy ARGS="…"` | Per-tenant / per-person limit overrides (a plan limit, a personal limit, `0` to suspend, `none` to lift); workers apply it within `BUDGET_POLICY_REFRESH_SECONDS` |
 | `make credits` · `make credit-reconcile` · `make billing-migrate` | The wallet CLI · was every usage charged? · apply the package's schema |
 | `make usage-events-carry-over` · `make usage-events-sweep` | One-time copy of `usage_ledger` history (`ARGS=--dry-run` first) · delete events past `USAGE_EVENT_RETENTION_DAYS` (floor 35) |

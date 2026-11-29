@@ -48,6 +48,10 @@ litellm-key:  ## Mint or inspect the app's budget-capped LiteLLM key: LITELLM_MA
 credits:  ## Credit wallet CLI: ARGS="grant --tenant acme --amount 500 --by alice --reason '...'" (also adjust, show)
 	python -m credit_billing.cli.credits $(ARGS)
 
+# `make up` runs it too; this is for a database whose stack is already up (a pull that added a script).
+appdata-migrate:  ## Bring an existing database up to the schema the app reads (the scripts that are safe to re-run)
+	$(COMPOSE) run --rm -T appdata-migrate
+
 billing-migrate:  ## Apply the billing schema scripts in order; safe to re-run
 	python -m credit_billing.cli.migrate $(ARGS)
 

@@ -3,8 +3,7 @@
 -- same person REPLACES the earlier one (the primary key), so changing one's mind is not a second vote. `answer_ref` is `message:<index>` when the client knows the
 -- answer's place in the transcript, else `request:<id>`.
 --
--- Existing deployments: this runs on a NEW volume only. Apply it once to an existing one (idempotent):
---   docker compose ... exec -T postgres psql -U langfuse -d postgres -f /docker-entrypoint-initdb.d/26-chat-feedback.sql
+-- Existing deployments: the init run is for a NEW volume only; deploy/shared/appdata-migrate.sh applies this one to an existing database (every `up` and release).
 \connect appdata
 
 CREATE TABLE IF NOT EXISTS chat_feedback (

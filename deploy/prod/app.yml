@@ -167,6 +167,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
@@ -203,6 +205,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     # Scale when traffic warrants it (pattern 43): docker compose --project-directory . -f deploy/prod/docker-compose.yml up -d --scale agent-worker=3
@@ -220,6 +224,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
@@ -255,6 +261,8 @@ services:
     depends_on:
       pgbouncer:
         condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
       casdoor:
         condition: service_started
 

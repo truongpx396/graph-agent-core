@@ -24,6 +24,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # --- Brings an EXISTING database up to the schema the app reads, then exits: postgres-init/ runs on a new volume only (ENGINEERING_PATTERNS.md 125). Runs on every `up`, and the
+  # app's containers wait for it. Straight to Postgres, not the pooler: schema changes are not for a transaction pooler. The tmpfs keeps the image's VOLUME from leaving one behind. ---
+  appdata-migrate:
+    image: postgres:16
+    restart: "no"
+    user: postgres
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs:
+      - /var/lib/postgresql/data:size=1m
+    command: ["sh", "/appdata-migrate.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: langfuse
+      PGPASSWORD: langfuse
+    volumes:
+      - ./postgres-init:/postgres-init:ro
+      - ./deploy/shared/appdata-migrate.sh:/appdata-migrate.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # --- PgBouncer in front of `appdata` and `checkpointer` (specs/022). Transaction pooling: Postgres sees the pool size per database however many
   # processes connect (WORKER_CONCURRENCY.md, "Postgres connection budget"). LiteLLM, Langfuse and the exporters connect directly. The app's pools
   # disable prepared statements (app/platform/sql_store.py), the one thing a transaction pooler cannot carry. Hardened like the app roles
