@@ -32,6 +32,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 - A step the agent recovers from stays neutral.
 - An approval is only ever the person's action. The card does not take the focus, and its keys (⏎ approve, esc decline) work only while it has it:
   a global Enter would approve a write for someone typing. Every answer names the pause it was shown (`approval_id`).
+- A step reads: the server's label, then its `subject` (what the call is about). The page never takes either from the arguments.
 - A step's icon is its tier, by shape. Handing work to a specialist has its own (a robot): drawn like the others, never an emoji.
 - A composer toggle may only make a turn stricter, and the message it was sent with says so.
 - A browser notification is for a new approval while the tab is hidden, asked for by a click, and shows the title only.

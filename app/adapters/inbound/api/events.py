@@ -94,6 +94,9 @@ class ToolStartEvent(BaseModel):
     label: str | None = Field(default=None, description='What the tool does, for a person: "Create a support ticket".')
     tier: Tier | None = None
     at: datetime | None = None
+    subject: str | None = Field(
+        default=None, description="What this call is about, in a few words: a search, a name, a filter. Scrubbed and cut short; absent when there is nothing to add."
+    )
 
 
 class ToolEndEvent(BaseModel):

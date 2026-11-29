@@ -3,7 +3,7 @@ deletes a ticket or a comment, or that undoes an escalation."""
 from collections.abc import Mapping
 from typing import Any
 
-from app.agent.tools.display import arg, matched
+from app.agent.tools.display import arg, matched, numbered, quoted, site
 from app.domains.shared.display import page_fetch
 from app.ports.outbound.domains import Effect, ToolDisplay
 
@@ -16,18 +16,22 @@ def _new_ticket(args: Mapping[str, Any]) -> Effect:
 
 
 TOOL_DISPLAY: dict[str, ToolDisplay] = {
-    "create_ticket": ToolDisplay("Create a support ticket", describe=_new_ticket, summarize=matched(r"^Ticket #(\d+) opened", "Ticket #{} created")),
+    "create_ticket": ToolDisplay(
+        "Create a support ticket", describe=_new_ticket, summarize=matched(r"^Ticket #(\d+) opened", "Ticket #{} created"), subject=quoted("subject")
+    ),
     "escalate_to_human": ToolDisplay(
         "Escalate a ticket to a person",
         describe=lambda args: Effect(f"Escalates ticket #{arg(args, 'ticket_id')}: {arg(args, 'reason')}", target=_QUEUE, visible_to=_TEAM),
         summarize=matched(r"^Ticket #(\d+) escalated", "Ticket #{} escalated"),
+        subject=numbered("ticket_id"),
     ),
     "add_ticket_comment": ToolDisplay(
         "Add a comment to a ticket",
         describe=lambda args: Effect(f'Adds to ticket #{arg(args, "ticket_id")}: "{arg(args, "comment")}"', target=_QUEUE, visible_to=_TEAM),
         summarize=matched(r"^Added your follow-up to ticket #(\d+)", "Comment added to ticket #{}"),
+        subject=numbered("ticket_id"),
     ),
-    "fetch_external_reference": ToolDisplay("Read an outside web page", describe=page_fetch),
-    "check_ticket_status": ToolDisplay("Check a ticket"),
+    "fetch_external_reference": ToolDisplay("Read an outside web page", describe=page_fetch, subject=site("url")),
+    "check_ticket_status": ToolDisplay("Check a ticket", subject=numbered("ticket_id")),
     "list_my_tickets": ToolDisplay("List your tickets"),
 }

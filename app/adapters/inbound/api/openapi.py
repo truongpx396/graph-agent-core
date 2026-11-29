@@ -27,7 +27,8 @@ API_VERSION = "4.3.0"
 #        `approval_superseded` (not sent yet). Each is a break to a client that rejects an unknown value, so all are declared at once (specs/025).
 # 4.1.0: tool events carry `call_id`, `label`, `tier`, `at`, `outcome`, `kind`, `duration_ms`, `summary`; an approval carries `approval_id` and `items`
 #        (also on `pending_approval`), and a resume may name the `approval_id` it answers. `usage` is sent, and envelopes carry `details.kind`.
-# 4.3.0: `GET /v1/runtime`, `GET /chat/approvals`, `?domain=*` on the session list, and `read_only` on a chat request. 4.2.0 is `tool_start.subject`.
+# 4.2.0: `tool_start` can say what the call is about (`subject`, optional).
+# 4.3.0: `GET /v1/runtime`, `GET /chat/approvals`, `?domain=*` on the session list, and `read_only` on a chat request.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

@@ -29,7 +29,10 @@ function Row({ step }: { step: Step }) {
   return (
     <li className={cx("tool-activity-line flex items-center gap-1.5 py-0.5", step.outcome !== "running" && "done")}>
       <Icon {...iconOf(step)} />
-      <span className={cx("min-w-0 flex-1 truncate", step.outcome === "running" && "shimmer")}>{step.label}</span>
+      <span className={cx("min-w-0 flex-1 truncate", step.outcome === "running" && "shimmer")} title={step.subject ?? undefined}>
+        {step.label}
+        {step.subject && <span className="step-subject text-ink-2"> · {step.subject}</span>}
+      </span>
       {result && <span className="max-w-[50%] truncate text-ink-2">{result}</span>}
       {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
     </li>

@@ -5,11 +5,13 @@ A real graph with a scripted model, so the events are the ones the tools node an
 """
 from pathlib import Path
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.agent.graph.build import GraphDeps
+from app.agent.graph.tool_display import SUBJECT_CHARS
 from app.agent.runtime import stream as stream_module
 from app.agent.tools.run_subagent import run_subagent_impl
 from app.agent.tools.subagent_catalog import SubagentRecord
@@ -99,6 +101,42 @@ async def test_what_a_result_puts_in_a_summary_is_scrubbed_and_bounded():
 
     (end,) = _by_call(events, "tool_end").values()
     assert "hunter2" not in end["summary"] and len(end["summary"]) <= 120
+
+
+async def test_a_call_says_what_it_is_about_when_the_tool_has_something_to_say():
+    display = {"look_up": ToolDisplay("Look up", subject=lambda args: args["topic"] if args["topic"] != "tea" else None)}
+
+    events = await _events(_graph(_calls("tea", "coffee"), AIMessage(content=ANSWER), display=display))
+
+    starts = _by_call(events, "tool_start")
+    assert starts["call-coffee"]["subject"] == "coffee" and "subject" not in starts["call-tea"]
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("password=hunter2 " + "x" * 500, None),
+        ('"' + "y" * 500 + '"', None),
+        ("  two\nlines  ", "two lines"),
+    ],
+    ids=["a credential and too long", "a quoted search too long", "on one line"],
+)
+async def test_what_a_call_is_about_is_scrubbed_bounded_and_one_line(said, expected):
+    events = await _events(_graph(_calls("tea"), AIMessage(content=ANSWER), display={"look_up": ToolDisplay("Look up", subject=lambda args: said)}))
+
+    (start,) = _by_call(events, "tool_start").values()
+    assert "hunter2" not in start["subject"] and len(start["subject"]) <= SUBJECT_CHARS
+    assert start["subject"] == expected if expected else start["subject"].startswith('"') == start["subject"].endswith('"')
+
+
+async def test_a_subject_that_raises_costs_the_words_and_nothing_else():
+    def broken(args):
+        raise ValueError("an address nothing can parse")
+
+    events = await _events(_graph(_calls("tea"), AIMessage(content=ANSWER), display={"look_up": ToolDisplay("Look up", subject=broken)}))
+
+    (start,), (end,) = _by_call(events, "tool_start").values(), _by_call(events, "tool_end").values()
+    assert "subject" not in start and end["outcome"] == "ok"
 
 
 async def test_a_subagents_own_calls_are_labelled_and_tagged_with_whose_they_are():

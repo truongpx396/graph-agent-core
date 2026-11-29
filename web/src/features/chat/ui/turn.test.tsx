@@ -8,7 +8,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { StatusLine, WAITING_AFTER_MS } from "./StatusLine";
 
 const step = (over: Partial<Step> = {}): Step => ({
-  callId: "c1", tool: "search_docs", label: "Search the knowledge base", tier: "read_only", subagent: null,
+  callId: "c1", tool: "search_docs", label: "Search the knowledge base", subject: null, tier: "read_only", subagent: null,
   outcome: "ok", durationMs: 1200, summary: "6 results", ...over,
 });
 
@@ -44,6 +44,15 @@ describe("the activity rail", () => {
   it("does not call a very quick step zero seconds", () => {
     render(<ActivityRail steps={[step({ durationMs: 5 })]} done={false} workedMs={0} />);
     expect(screen.getByRole("listitem").textContent).toContain("<0.1 s");
+  });
+
+  it("says what each call is about, in the server's words, so two of one kind can be told apart", () => {
+    const steps = [step({ label: "Follow a skill", subject: "shift-handover", summary: null }), step({ callId: "c2", label: "Read the system metrics", summary: null })];
+    const { container } = render(<ActivityRail steps={steps} done={false} workedMs={0} />);
+    expect([...container.querySelectorAll(".tool-activity-line")].map((row) => row.textContent)).toEqual([
+      "Reads: Follow a skill · shift-handover1 s",
+      "Reads: Read the system metrics1 s",
+    ]);
   });
 
   it("gives handing work to a specialist a shape of its own, named for a screen reader", () => {

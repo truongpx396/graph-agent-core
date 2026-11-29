@@ -23,6 +23,7 @@ from app.agent.graph.tool_display import (
     label_of,
     outcome_of,
     result_message,
+    subject_of,
     summary_of,
 )
 from app.core.errors import ErrorKind
@@ -36,19 +37,18 @@ class AnnouncingToolNode(ToolNode):
 
     async def _arun_one(self, call: ToolCall, input_type: Any, config: RunnableConfig) -> Any:
         name, call_id = call["name"], call["id"]
-        await adispatch_custom_event(
-            STREAM_EVENT,
-            {
-                "type": "tool_start",
-                "tool": name,
-                "args": call["args"],
-                "call_id": call_id,
-                "label": label_of(name, self._display),
-                "tier": tool_capability(name, self._capabilities),
-                "at": datetime.now(UTC).isoformat(timespec="milliseconds"),
-            },
-            config=config,
-        )
+        start: dict[str, Any] = {
+            "type": "tool_start",
+            "tool": name,
+            "args": call["args"],
+            "call_id": call_id,
+            "label": label_of(name, self._display),
+            "tier": tool_capability(name, self._capabilities),
+            "at": datetime.now(UTC).isoformat(timespec="milliseconds"),
+        }
+        if subject := subject_of(call, self._display):
+            start["subject"] = subject
+        await adispatch_custom_event(STREAM_EVENT, start, config=config)
         started = time.monotonic()
         # A delegated run that fails has spent money its state never hands back: the turn's total is then unknown, not smaller.
         with metering.lost_usage() as lost:
