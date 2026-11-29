@@ -1,0 +1,138 @@
+{
+  "scenario": "worker-takeover",
+  "about": "A worker dies mid-answer and another takes the job over: `started` comes again and `retry` says to discard the text.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Anything urgent?"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "token",
+            "content": "There "
+          }
+        },
+        {
+          "id": "4-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "5-0",
+          "data": {
+            "type": "retry"
+          }
+        },
+        {
+          "id": "6-0",
+          "data": {
+            "type": "token",
+            "content": "There "
+          }
+        },
+        {
+          "id": "7-0",
+          "data": {
+            "type": "token",
+            "content": "is "
+          }
+        },
+        {
+          "id": "8-0",
+          "data": {
+            "type": "token",
+            "content": "nothing "
+          }
+        },
+        {
+          "id": "9-0",
+          "data": {
+            "type": "token",
+            "content": "urgent "
+          }
+        },
+        {
+          "id": "10-0",
+          "data": {
+            "type": "token",
+            "content": "in "
+          }
+        },
+        {
+          "id": "11-0",
+          "data": {
+            "type": "token",
+            "content": "the "
+          }
+        },
+        {
+          "id": "12-0",
+          "data": {
+            "type": "token",
+            "content": "queue "
+          }
+        },
+        {
+          "id": "13-0",
+          "data": {
+            "type": "token",
+            "content": "today."
+          }
+        },
+        {
+          "id": "14-0",
+          "data": {
+            "type": "usage",
+            "model": "example/small-model",
+            "route": "local",
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "cost_usd": 0.00014,
+            "model_calls": 1
+          }
+        },
+        {
+          "id": "15-0",
+          "data": {
+            "type": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "scenario": "cancel-while-paused",
+  "about": "Stop a turn that waits for approval: the write never runs and the conversation is free again.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Open a ticket: VPN down"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "approval_required",
+            "tool_calls": [
+              {
+                "name": "create_ticket",
+                "args": {
+                  "title": "VPN down"
+                }
+              }
+            ],
+            "approval_id": "apr_1",
+            "items": [
+              {
+                "call_id": "call_1",
+                "tier": "mutating",
+                "title": "Create a support ticket",
+                "effect": "Opens a ticket titled \"VPN down\"",
+                "target": "Support queue",
+                "visible_to": "Support team",
+                "reversible": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/cancel",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-2"
+      },
+      "frames": [
+        {
+          "id": "4-0",
+          "data": {
+            "type": "error",
+            "content": "Cancelled by user.",
+            "code": "cancelled",
+            "message": "Cancelled by user.",
+            "details": null
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/chat/sessions/thread-1/pending_approval",
+        "headers": {
+          "X-Domain": "support"
+        }
+      },
+      "status": 200,
+      "json": null
+    }
+  ]
+}

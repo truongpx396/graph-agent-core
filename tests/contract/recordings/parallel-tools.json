@@ -1,0 +1,147 @@
+{
+  "scenario": "parallel-tools",
+  "about": "Two calls of one tool at once. The second ends first: pair `tool_start` and `tool_end` by `call_id`, never by order or tool name.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "How are tickets 4821 and 4822?"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "tool_start",
+            "tool": "lookup_ticket",
+            "args": {
+              "ticket_id": 4821
+            },
+            "call_id": "call_1",
+            "label": "Look up a ticket",
+            "tier": "read_only",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "subject": "#4821"
+          }
+        },
+        {
+          "id": "4-0",
+          "data": {
+            "type": "tool_start",
+            "tool": "lookup_ticket",
+            "args": {
+              "ticket_id": 4822
+            },
+            "call_id": "call_2",
+            "label": "Look up a ticket",
+            "tier": "read_only",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "subject": "#4822"
+          }
+        },
+        {
+          "id": "5-0",
+          "data": {
+            "type": "tool_end",
+            "tool": "lookup_ticket",
+            "call_id": "call_2",
+            "outcome": "ok",
+            "duration_ms": 5,
+            "summary": "open"
+          }
+        },
+        {
+          "id": "6-0",
+          "data": {
+            "type": "tool_end",
+            "tool": "lookup_ticket",
+            "call_id": "call_1",
+            "outcome": "ok",
+            "duration_ms": 5,
+            "summary": "open"
+          }
+        },
+        {
+          "id": "7-0",
+          "data": {
+            "type": "token",
+            "content": "Both "
+          }
+        },
+        {
+          "id": "8-0",
+          "data": {
+            "type": "token",
+            "content": "tickets "
+          }
+        },
+        {
+          "id": "9-0",
+          "data": {
+            "type": "token",
+            "content": "are "
+          }
+        },
+        {
+          "id": "10-0",
+          "data": {
+            "type": "token",
+            "content": "still "
+          }
+        },
+        {
+          "id": "11-0",
+          "data": {
+            "type": "token",
+            "content": "open."
+          }
+        },
+        {
+          "id": "12-0",
+          "data": {
+            "type": "usage",
+            "model": "example/small-model",
+            "route": "local",
+            "input_tokens": 200,
+            "output_tokens": 40,
+            "cost_usd": 0.00028,
+            "model_calls": 2
+          }
+        },
+        {
+          "id": "13-0",
+          "data": {
+            "type": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

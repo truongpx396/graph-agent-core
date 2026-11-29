@@ -1,0 +1,366 @@
+{
+  "scenario": "stale-approval",
+  "about": "An answer to a pause that was replaced decides nothing, and an answer when nothing waits is `checkpoint_lost`.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Open a ticket for the VPN, then one for the printer"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "approval_required",
+            "tool_calls": [
+              {
+                "name": "create_ticket",
+                "args": {
+                  "title": "VPN down"
+                }
+              }
+            ],
+            "approval_id": "apr_1",
+            "items": [
+              {
+                "call_id": "call_1",
+                "tier": "mutating",
+                "title": "Create a support ticket",
+                "effect": "Opens a ticket titled \"VPN down\"",
+                "target": "Support queue",
+                "visible_to": "Support team",
+                "reversible": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/resume",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "approved": true,
+          "approval_id": "apr_1"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-2"
+      },
+      "frames": [
+        {
+          "id": "4-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "5-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "6-0",
+          "data": {
+            "type": "tool_start",
+            "tool": "create_ticket",
+            "args": {
+              "title": "VPN down"
+            },
+            "call_id": "call_1",
+            "label": "Create a support ticket",
+            "tier": "mutating",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "subject": "\"VPN down\""
+          }
+        },
+        {
+          "id": "7-0",
+          "data": {
+            "type": "tool_end",
+            "tool": "create_ticket",
+            "call_id": "call_1",
+            "outcome": "ok",
+            "duration_ms": 5,
+            "summary": "Ticket #5001 created"
+          }
+        },
+        {
+          "id": "8-0",
+          "data": {
+            "type": "approval_required",
+            "tool_calls": [
+              {
+                "name": "create_ticket",
+                "args": {
+                  "title": "Printer jammed"
+                }
+              }
+            ],
+            "approval_id": "apr_2",
+            "items": [
+              {
+                "call_id": "call_2",
+                "tier": "mutating",
+                "title": "Create a support ticket",
+                "effect": "Opens a ticket titled \"Printer jammed\"",
+                "target": "Support queue",
+                "visible_to": "Support team",
+                "reversible": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "note": "a double click or an old tab: refused, the second pause still waits",
+      "request": {
+        "method": "POST",
+        "path": "/chat/resume",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "approved": true,
+          "approval_id": "apr_1"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-3"
+      },
+      "frames": [
+        {
+          "id": "9-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "10-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "11-0",
+          "data": {
+            "type": "error",
+            "content": "This request was replaced by a newer one, so nothing was decided.",
+            "code": "approval_superseded",
+            "message": "This request was replaced by a newer one, so nothing was decided.",
+            "details": {
+              "kind": "lost"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/resume",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "approved": true,
+          "approval_id": "apr_2"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-4"
+      },
+      "frames": [
+        {
+          "id": "12-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "13-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "14-0",
+          "data": {
+            "type": "tool_start",
+            "tool": "create_ticket",
+            "args": {
+              "title": "Printer jammed"
+            },
+            "call_id": "call_2",
+            "label": "Create a support ticket",
+            "tier": "mutating",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "subject": "\"Printer jammed\""
+          }
+        },
+        {
+          "id": "15-0",
+          "data": {
+            "type": "tool_end",
+            "tool": "create_ticket",
+            "call_id": "call_2",
+            "outcome": "ok",
+            "duration_ms": 5,
+            "summary": "Ticket #5001 created"
+          }
+        },
+        {
+          "id": "16-0",
+          "data": {
+            "type": "token",
+            "content": "I "
+          }
+        },
+        {
+          "id": "17-0",
+          "data": {
+            "type": "token",
+            "content": "opened "
+          }
+        },
+        {
+          "id": "18-0",
+          "data": {
+            "type": "token",
+            "content": "both "
+          }
+        },
+        {
+          "id": "19-0",
+          "data": {
+            "type": "token",
+            "content": "tickets."
+          }
+        },
+        {
+          "id": "20-0",
+          "data": {
+            "type": "usage",
+            "model": "example/small-model",
+            "route": "local",
+            "input_tokens": 300,
+            "output_tokens": 60,
+            "cost_usd": 0.00042,
+            "model_calls": 3
+          }
+        },
+        {
+          "id": "21-0",
+          "data": {
+            "type": "done"
+          }
+        }
+      ]
+    },
+    {
+      "note": "nothing waits any more",
+      "request": {
+        "method": "POST",
+        "path": "/chat/resume",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "approved": true,
+          "approval_id": "apr_2"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-5"
+      },
+      "frames": [
+        {
+          "id": "22-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "23-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "24-0",
+          "data": {
+            "type": "error",
+            "content": "checkpoint_lost: no paused run found for this thread — it may have completed, never existed, its checkpoint was lost, or it's still actively running (not yet paused at an approval gate).",
+            "code": "checkpoint_lost",
+            "message": "checkpoint_lost: no paused run found for this thread — it may have completed, never existed, its checkpoint was lost, or it's still actively running (not yet paused at an approval gate).",
+            "details": {
+              "kind": "lost"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

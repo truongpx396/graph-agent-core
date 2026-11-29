@@ -1,0 +1,46 @@
+{
+  "scenario": "worker-unreachable",
+  "about": "No worker takes the job: the stream says `queued`, never `started`, and ends with an error.",
+  "steps": [
+    {
+      "note": "the job stays queued and runs when a worker is free",
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Anything urgent?"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "1-0",
+          "data": {
+            "type": "error",
+            "content": "No response for 'request-1' after 30s — is an agent-worker running for this domain?",
+            "code": "worker_unreachable",
+            "message": "No response for 'request-1' after 30s — is an agent-worker running for this domain?",
+            "details": {
+              "kind": "lost"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

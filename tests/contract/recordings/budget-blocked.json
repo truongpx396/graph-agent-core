@@ -1,0 +1,56 @@
+{
+  "scenario": "budget-blocked",
+  "about": "A spending limit refuses the turn before any model call: `details.kind` is `blocked`, not a failure.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Anything urgent?"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "error",
+            "content": "This tenant's daily usage budget has been reached. Please try again later.",
+            "code": "tenant_budget_exceeded",
+            "message": "This tenant's daily usage budget has been reached. Please try again later.",
+            "details": {
+              "scope": "tenant",
+              "window": "day",
+              "kind": "blocked"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

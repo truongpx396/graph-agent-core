@@ -1,0 +1,165 @@
+{
+  "scenario": "approval-declined",
+  "about": "The person declines: nothing runs, and the model answers knowing that.",
+  "steps": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Open a ticket: VPN down"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "approval_required",
+            "tool_calls": [
+              {
+                "name": "create_ticket",
+                "args": {
+                  "title": "VPN down"
+                }
+              }
+            ],
+            "approval_id": "apr_1",
+            "items": [
+              {
+                "call_id": "call_1",
+                "tier": "mutating",
+                "title": "Create a support ticket",
+                "effect": "Opens a ticket titled \"VPN down\"",
+                "target": "Support queue",
+                "visible_to": "Support team",
+                "reversible": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/chat/resume",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "approved": false,
+          "approval_id": "apr_1"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-2"
+      },
+      "frames": [
+        {
+          "id": "4-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "5-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "6-0",
+          "data": {
+            "type": "token",
+            "content": "I "
+          }
+        },
+        {
+          "id": "7-0",
+          "data": {
+            "type": "token",
+            "content": "have "
+          }
+        },
+        {
+          "id": "8-0",
+          "data": {
+            "type": "token",
+            "content": "not "
+          }
+        },
+        {
+          "id": "9-0",
+          "data": {
+            "type": "token",
+            "content": "opened "
+          }
+        },
+        {
+          "id": "10-0",
+          "data": {
+            "type": "token",
+            "content": "a "
+          }
+        },
+        {
+          "id": "11-0",
+          "data": {
+            "type": "token",
+            "content": "ticket."
+          }
+        },
+        {
+          "id": "12-0",
+          "data": {
+            "type": "usage",
+            "model": "example/small-model",
+            "route": "local",
+            "input_tokens": 200,
+            "output_tokens": 40,
+            "cost_usd": 0.00028,
+            "model_calls": 2
+          }
+        },
+        {
+          "id": "13-0",
+          "data": {
+            "type": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

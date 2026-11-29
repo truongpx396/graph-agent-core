@@ -1,0 +1,110 @@
+{
+  "scenario": "cancel-mid-stream",
+  "about": "Stop while the answer streams: the turn's OWN stream ends with `cancelled`. The cancel request's stream is not the turn's outcome.",
+  "steps": [
+    {
+      "note": "the turn being stopped: read its end here",
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Review every open ticket"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-1"
+      },
+      "frames": [
+        {
+          "id": "1-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "2-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "3-0",
+          "data": {
+            "type": "token",
+            "content": "I "
+          }
+        },
+        {
+          "id": "4-0",
+          "data": {
+            "type": "token",
+            "content": "will "
+          }
+        },
+        {
+          "id": "5-0",
+          "data": {
+            "type": "error",
+            "content": "Cancelled by user.",
+            "code": "cancelled",
+            "message": "Cancelled by user.",
+            "details": null
+          }
+        }
+      ]
+    },
+    {
+      "note": "sent while the turn above was streaming. `thread_busy` here does not mean the stop failed",
+      "request": {
+        "method": "POST",
+        "path": "/chat/cancel",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-2"
+      },
+      "frames": [
+        {
+          "id": "6-0",
+          "data": {
+            "type": "error",
+            "content": "Another turn is already in progress on this conversation. Please wait for it to finish.",
+            "code": "thread_busy",
+            "message": "Another turn is already in progress on this conversation. Please wait for it to finish.",
+            "details": {
+              "kind": "blocked"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "a stopped turn in which no tool ran is taken out of the conversation",
+      "request": {
+        "method": "GET",
+        "path": "/chat/sessions/thread-1/messages",
+        "headers": {
+          "X-Domain": "support"
+        }
+      },
+      "status": 200,
+      "json": []
+    }
+  ]
+}

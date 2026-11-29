@@ -9,6 +9,9 @@ test:  ## Hermetic test suite in parallel, then the billing package's tests in a
 test-billing-package:  ## The billing package's hermetic tests alone
 	cd packages/billing && pytest -q
 
+contract-record:  ## Re-record tests/contract/recordings after a deliberate change to what a client receives; review the diff
+	CONTRACT_RECORD=1 pytest -q tests/contract/test_recordings.py
+
 # --dist=loadgroup: test_worker_scaling.py's xdist_group marker is ignored by plain `load`.
 test-integration:  ## Real Postgres/Redis/Qdrant/ml-service/crawl4ai via testcontainers (needs Docker, not `make up`)
 	pytest -n auto -m integration -q --dist=loadgroup
