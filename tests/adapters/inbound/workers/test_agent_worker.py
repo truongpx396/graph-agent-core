@@ -27,9 +27,12 @@ from app.agent.runtime.core import current_domain
 from app.core import metrics
 from app.ports.outbound.jobs import (
     CONSUMER_GROUP,
+    JOB_WITHDRAWN,
     THREAD_LOCK_TTL_SECONDS,
+    job_claim_key,
     requests_stream_key,
     results_stream_key,
+    thread_lock_key,
 )
 from tests.adapters.outbound.redis.test_queue import FakeRedis
 from tests.conftest import metric_value as _count
@@ -287,6 +290,25 @@ class TestProcessRequestTurn:
         assert "internal-db-host" not in json.dumps(error)
         assert error["details"] == {"error_class": "RuntimeError", "kind": "failed"}
         assert client.acked == [entry_id]
+
+
+class TestAWithdrawnJobIsNotRun:
+    @pytest.mark.parametrize("kind", ["turn", "resume", "cancel"])
+    async def test_nothing_runs_nothing_is_written_and_the_job_is_gone(self, monkeypatch, kind):
+        for entry_point in ("astream_events_turn", "astream_events_resume", "cancel_run"):
+            monkeypatch.setattr(agent_worker, entry_point, TestAWithdrawnJobIsNotRun._never)
+        client = FakeRedis()
+        await client.set(job_claim_key("r1"), JOB_WITHDRAWN)
+        entry_id, fields = _entry(kind=kind, request_id="r1")
+
+        await _process(client, entry_id, fields)
+
+        assert results_stream_key("r1") not in client.streams and client.acked == [entry_id]
+        assert thread_lock_key("t1") not in client.kv, "the conversation is free"
+
+    @staticmethod
+    def _never(*args, **kwargs):
+        raise AssertionError("a withdrawn job was run")
 
 
 class TestProcessRequestTurnContinue:

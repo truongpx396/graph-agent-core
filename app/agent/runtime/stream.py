@@ -1044,19 +1044,11 @@ async def astream_events_continue_turn(thread_id: str, ctx: SecurityCtx, cancel_
         graph = await runtime_module.init_graph_async()
         state = await graph.aget_state({"configurable": {"thread_id": thread_id}})
         if state.next and any(task.interrupts for task in state.tasks):
-            # The crashed attempt reached human_approval's interrupt() but
-            # died before its own ack (`process_request` acks a job the
-            # instant its generator finishes — reaching a real pause counts —
-            # so a "turn" job only ever gets reclaimed if the crash happened
-            # strictly before that point; this is the sliver where it happened
-            # strictly after). Feeding a bare `None` into an interrupted task
-            # supplies no resume value — that path belongs to
-            # `astream_events_resume`'s `Command(resume=...)`, not this one.
-            envelope = ErrorEnvelope(
-                code=ErrorCode.PENDING_APPROVAL,
-                message="This turn paused for approval right before a worker crash — resume or cancel it instead of retrying.",
-            )
-            yield {"type": "error", "content": envelope.message, **envelope.to_dict()}
+            # The crashed attempt reached a pause and died before it could say so: a turn that paused just after it was judged, or a reclaimed
+            # resume whose approved call had led to a second pause. Feeding `None` into an interrupted task supplies no resume value, so the pause
+            # is told as the dead worker would have told it, for a person to answer.
+            asked = next(intr.value for task in state.tasks for intr in task.interrupts)
+            yield {"type": "approval_required", "tool_calls": asked["tool_calls"], **{key: asked[key] for key in ("approval_id", "items") if key in asked}}
             return
 
         async with aclosing(

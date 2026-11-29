@@ -63,7 +63,9 @@ session; the pattern documents (`docs/README.md` maps each number to its file) h
   safe under redelivery.
 - Reclaim never restarts blindly. A crashed `"turn"` is judged by `_classify_reclaimed_turn` and
   continued via `astream_events_continue_turn`, because a restart re-asks the LLM and mints new
-  `tool_call_id`s.
+  `tool_call_id`s. A `"resume"` whose decision is already in the turn is continued the same way (GRAPH_PATTERNS.md 119).
+- A worker claims a job (`streams.claim_job`) before doing anything with it, and the API withdraws, with the same key, one it stops waiting for
+  (RUNTIME_PATTERNS.md 117). A new job kind or consumer does the same, or a client told "nobody took it" is overtaken.
 - One requests stream per domain (`requests_stream_key`). Domain is inferred from the stream a
   job landed on, never from its payload; an unknown `X-Domain` is a 422.
 - A blocking `XREAD` needs `socket_timeout=None` on the redis-py async client (its 5s default

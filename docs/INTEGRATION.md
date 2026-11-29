@@ -127,11 +127,13 @@ not yours, 422 for a bad request.
   stream; after that it is a new turn. Without a key, the same message, images, `read_only` and `require_approval` within 10 seconds do the same. An
   approval answer needs no key: a repeat is refused (`thread_busy` while the first still runs, then `approval_superseded` or `checkpoint_lost`).
 - **One turn at a time** for each conversation: a second is refused (`thread_busy`).
-- **No worker yet:** `queued`, then after 30 seconds `worker_unreachable`. That error repeats the last position. **The turn stays queued and runs when a
-  worker is free.** Send the same `replay_key` to read it, or cancel it; a new key runs it twice.
-- **A worker dies mid-turn:** after some minutes another may take the job over. `started` arrives again, then `retry`. If it cannot be continued the
-  stream ends with `worker_lost`. An approval answer taken over this way can end in `checkpoint_lost` **although the approved call ran**: read the
-  conversation before doing anything again.
+- **No worker:** `queued`, then `worker_unreachable` if no worker took the job within 30 seconds, whether none is running or all are busy. **The job is
+  withdrawn and will not run,** so sending it again is safe, with the same `replay_key` or a new one. An approval answer withdrawn this way decided
+  nothing: the pause still waits.
+- **A worker dies mid-turn:** after some minutes another may take the job over, an approval answer included. `started` arrives again, then `retry`.
+  A call that was running when the first died may be announced again under the same `call_id`; the runtime's write tools take the same call twice
+  without writing twice. A turn that had reached another pause ends with its `approval_required`. If the turn cannot be continued the stream ends with
+  `worker_lost`.
 
 ## Errors
 
@@ -253,5 +255,6 @@ Values that differ on every run (times, ids, positions) are replaced with fixed 
 | [answer-rewritten](../tests/contract/recordings/answer-rewritten.json) | `retry` |
 | [dropped-connection](../tests/contract/recordings/dropped-connection.json) | Reading on from a position |
 | [worker-takeover](../tests/contract/recordings/worker-takeover.json) | A worker dies and another continues |
-| [worker-unreachable](../tests/contract/recordings/worker-unreachable.json) | No worker takes the job |
+| [approval-worker-takeover](../tests/contract/recordings/approval-worker-takeover.json) | A worker dies after the approved call ran |
+| [worker-unreachable](../tests/contract/recordings/worker-unreachable.json) | No worker takes the job; it is withdrawn and sent again |
 | [budget-blocked](../tests/contract/recordings/budget-blocked.json) | A spending limit refuses the turn |

@@ -262,6 +262,22 @@ async def test_a_reader_that_only_saw_queued_is_told_when_no_worker_takes_the_jo
     assert [event["code"] async for _, event in waiting] == ["worker_unreachable"]
 
 
+async def test_a_job_given_up_on_is_withdrawn_and_its_ending_is_in_the_real_stream():
+    """The `SET NX` claim both sides make, and the id `pipeline.execute()` gives the event the API writes (pattern 117)."""
+    client = queue.get_client()
+    request_id, thread_id = str(uuid.uuid4()), str(uuid.uuid4())
+    await queue.publish_request(client, request_id=request_id, text="hi", thread_id=thread_id, ctx=TEST_CTX)
+
+    read = [pair async for pair in queue.read_results_from(client, request_id, block_ms=100, first_event_deadline_seconds=0.2)]
+
+    assert [event["type"] for _, event in read] == ["status", "error"]
+    assert await streams.claim_job(client, request_id) is False
+    later = [pair async for pair in queue.read_results_from(client, request_id, block_ms=100, first_event_deadline_seconds=5)]
+    assert later == read, "the same events at the same real positions"
+    other = str(uuid.uuid4())
+    assert await streams.claim_job(client, other) is True and await streams.claim_job(client, other) is True
+
+
 async def test_the_stop_script_keeps_a_stop_sent_after_the_job_was_queued_and_removes_an_older_one_on_a_real_server():
     """The compare-and-delete is a Lua script (specs/025): its number parsing, its missing-key case and its reply need a real server."""
     client = queue.get_client()

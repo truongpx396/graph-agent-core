@@ -596,8 +596,10 @@ sequenceDiagram
     end
     R-->>W2: the abandoned entry
     W2->>K: read the thread's checkpoint, read-only
-    alt a resume or cancel job
+    alt a cancel job, or a resume whose decision was not yet taken
         W2->>R: republish it, the tool ledger makes a resume safe to repeat
+    else a resume whose decision is already part of the turn
+        W2->>R: republish as turn_continue, the turn is finished and not answered again
     else a turn that cannot be continued safely
         Note over W2,K: unreadable, already answered, or paused at a real approval
         W2->>R: WORKER_LOST error on the results stream, copy to the dead-letter stream, XACK and XDEL

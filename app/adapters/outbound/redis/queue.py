@@ -27,10 +27,13 @@ from app.core.security import SecurityCtx
 from app.platform.redis_client import UNAVAILABLE_ERRORS, StreamReadResponse, get_client
 from app.ports.outbound.jobs import (
     CANCEL_FLAG_TTL_SECONDS,
+    JOB_CLAIM_TTL_SECONDS,
+    JOB_WITHDRAWN,
     RESULTS_STREAM_TTL_SECONDS,
     TERMINAL_EVENT_TYPES,
     cancel_flag_key,
     is_queued_status,
+    job_claim_key,
     request_thread_key,
     requests_stream_key,
     results_stream_key,
@@ -224,7 +227,15 @@ async def claim_or_get_existing_submission(
     # decode_responses=True (get_client's own contract) means this is
     # always str at runtime; see StreamReadResponse's own comment on the
     # same redis-py stub-typing gap.
-    return cast(str, existing), False
+    previous = cast(str, existing)
+    if await client.get(job_claim_key(previous)) != JOB_WITHDRAWN:
+        return previous, False
+    # The first attempt was withdrawn: it never ran and never will, so this one is new. Of several repeats, only one may start it.
+    successor = f"chat:submit_successor:{previous}"
+    if await client.set(successor, request_id, nx=True, ex=ttl_seconds):
+        await client.set(key, request_id, ex=ttl_seconds)
+        return request_id, True
+    return cast(str, await client.get(successor)), False
 
 
 async def release_submission_claim(client: redis.Redis, *, thread_id: str, digest: str) -> None:
@@ -292,6 +303,30 @@ async def _a_worker_has_written(client: redis.Redis, key: str) -> bool:
     return any(not is_queued_status(json.loads(fields["payload"])) for _, fields in entries)
 
 
+async def _withdraw(client: redis.Redis, request_id: str, *, even_if_taken: bool) -> str:
+    """Takes a job back from the queue as the API stops waiting for it. "now": it is ours and will not run. "already": another reader of the same
+    request withdrew it. "taken": a worker claimed it first (left alone unless `even_if_taken`)."""
+    key = job_claim_key(request_id)
+    if await client.set(key, JOB_WITHDRAWN, nx=True, ex=JOB_CLAIM_TTL_SECONDS):
+        return "now"
+    if await client.get(key) == JOB_WITHDRAWN:
+        return "already"
+    if not even_if_taken:
+        return "taken"
+    await client.set(key, JOB_WITHDRAWN, ex=JOB_CLAIM_TTL_SECONDS)
+    return "now"
+
+
+async def _end_results(client: redis.Redis, request_id: str, event: dict[str, Any]) -> str:
+    """Writes a request's last event where every reader of it will find it, and returns its position."""
+    key = results_stream_key(request_id)
+    async with client.pipeline(transaction=True) as pipe:
+        pipe.xadd(key, {"payload": json.dumps(event)})
+        pipe.expire(key, RESULTS_STREAM_TTL_SECONDS)
+        entry_id, _ = await pipe.execute()
+    return cast(str, entry_id)
+
+
 async def read_results(
     client: redis.Redis,
     request_id: str,
@@ -328,7 +363,9 @@ async def read_results_from(
     "queued" status is written with the job and says nothing about a worker. Silence alone does not mean no worker (one
     from before the "started" status publishes nothing until its first token, and a tool call has none): when the deadline
     passes and a worker holds the conversation, it starts again. Once cleared, a legitimately long job is never cut short.
-    Otherwise it yields one `error` event, the same terminal shape a worker-reported failure has, and returns.
+    Otherwise the job is WITHDRAWN (`_withdraw`), so that it never runs, and one `error` event, the same terminal shape a worker-reported
+    failure has, is written to the stream, yielded and ends the read. A job a worker claimed but has shown no sign of since (no lock, no event)
+    gets one more wait: it is starting this moment, or its worker died.
     """
     key = results_stream_key(request_id)
     last_id = after
@@ -336,6 +373,8 @@ async def read_results_from(
     deadline = None
     if first_event_deadline_seconds is not None and (after == "0" or not await _a_worker_has_written(client, key)):
         deadline = time.monotonic() + first_event_deadline_seconds
+    waited_for_a_claimant = False
+    outcome = "taken"
     while True:
         expired = deadline is not None and time.monotonic() >= deadline
         if expired and first_event_deadline_seconds is not None and await _a_worker_has_the_conversation(client, request_id):
@@ -343,8 +382,11 @@ async def read_results_from(
         # One short last read once the time is up: a worker releases the lock just before it publishes its terminal event.
         response = await read_events(client, key, last_id, LAST_LOOK_MS if expired else block_ms)
         if not response:
-            if expired:
-                break
+            if expired and first_event_deadline_seconds is not None:
+                outcome = await _withdraw(client, request_id, even_if_taken=waited_for_a_claimant)
+                if outcome != "taken":
+                    break
+                waited_for_a_claimant, deadline = True, time.monotonic() + first_event_deadline_seconds
             continue  # no new entries within block_ms — poll again
         _, entries = response[0]
         for entry_id, fields in entries:
@@ -365,10 +407,12 @@ async def read_results_from(
         message=(
             f"No response for {request_id!r} after "
             f"{first_event_deadline_seconds:.0f}s — is an agent-worker "
-            "running for this domain?"
+            "running for this domain? The request was withdrawn and will not run."
         ),
     )
-    yield last_id, {"type": "error", "content": envelope.message, **envelope.to_dict()}
+    event = {"type": "error", "content": envelope.message, **envelope.to_dict()}
+    # Written by whoever withdrew it, so a reader that comes later finds it. Another reader's withdrawal is writing its own.
+    yield (await _end_results(client, request_id, event) if outcome == "now" else last_id), event
 
 
 async def delete_results_stream(client: redis.Redis, request_id: str) -> None:

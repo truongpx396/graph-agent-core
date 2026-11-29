@@ -484,7 +484,7 @@ class Settings(BillingSettings):
 
     # How long a queued chat job may go with no event AND no worker holding its
     # conversation's lock before the reader reports that nobody took it
-    # (app/adapters/outbound/redis/queue.py::read_results). Not a bound on the
+    # (app/adapters/outbound/redis/queue.py::read_results), after which the job is withdrawn and never runs. Not a bound on the
     # turn: that is request_timeout_seconds, enforced worker-side. Without it a
     # job nobody will ever answer (no agent-worker for the domain, or a failed
     # publish behind a dedup claim) hangs the SSE response for ever.
