@@ -19,7 +19,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.adapters.inbound.api.main import app
 from app.adapters.inbound.api.routers import chat as chat_router
 from app.adapters.inbound.workers import agent_worker
-from app.adapters.inbound.workers.streams import publish_result
+from app.adapters.inbound.workers.streams import claim_job, publish_result
 from app.adapters.outbound.redis import queue
 from app.agent.cost import pricing
 from app.agent.graph.build import GraphDeps, build_graph
@@ -233,24 +233,31 @@ class Runtime:
             await asyncio.sleep(0.002)
 
     def no_worker(self) -> None:
-        """No worker serves the domain, and the API gives up almost at once (30 s in a deployment)."""
+        """No worker serves the domain, and the API gives up almost at once (30 s in a deployment). Set `worker_running` to bring one back."""
         self.worker_running = False
         self.monkeypatch.setitem(chat_router._queued_sse_response.__kwdefaults__, "first_event_deadline_seconds", 0.05)
 
-    async def lose_the_worker_after_its_first_word(self) -> None:
-        """The first worker takes the job, sends one word and dies; the reclaim path, the real one, hands the job to another."""
+    async def lose_the_worker_after(self, event_type: str) -> None:
+        """The first worker takes the next job, sends events up to the first `event_type` and dies; the reclaim path, the real one, hands the job on."""
         self.worker_running = False
         stream = requests_stream_key(DOMAIN)
         while not self.redis.streams.get(stream):
             await asyncio.sleep(0.002)
         entry_id, fields = self.redis.streams[stream][0]
         job = json.loads(fields["payload"])
+        request_id = job["request_id"]
         with bind_domain(DOMAIN):
-            await publish_result(self.redis, job["request_id"], status_event("started", worker=agent_worker.WORKER_LABEL))
-            async with aclosing(stream_module.astream_events_turn(job["text"], job["thread_id"], job["ctx"])) as events:
+            await claim_job(self.redis, request_id)
+            await publish_result(self.redis, request_id, status_event("started", worker=agent_worker.WORKER_LABEL))
+            if job["kind"] == "turn":
+                run = stream_module.astream_events_turn(job["text"], job["thread_id"], job["ctx"])
+            else:
+                answered = await agent_worker._answered_pause(self.redis, request_id, job)
+                run = stream_module.astream_events_resume(job["thread_id"], approved=job["approved"], ctx=job["ctx"], approval_id=answered)
+            async with aclosing(run) as events:
                 async for event in events:
-                    await publish_result(self.redis, job["request_id"], event)
-                    if event["type"] == "token":
+                    await publish_result(self.redis, request_id, event)
+                    if event["type"] == event_type:
                         break  # nothing after this: no end of turn, and the job is never acknowledged
         await agent_worker._handle_reclaimed_job(self.redis, entry_id, fields, graph=self.graph, domain=DOMAIN)
         self.worker_running = True

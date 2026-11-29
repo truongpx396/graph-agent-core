@@ -18,9 +18,13 @@ from app.core import metrics
 from app.core.config import REQUESTS_STREAM_MAX_AGE_SECONDS
 from app.ports.outbound.jobs import (
     CONSUMER_GROUP,
+    JOB_CLAIM_TTL_SECONDS,
+    JOB_TAKEN,
+    JOB_WITHDRAWN,
     RESULTS_STREAM_TTL_SECONDS,
     THREAD_LOCK_TTL_SECONDS,
     cancel_flag_key,
+    job_claim_key,
     request_thread_key,
     requests_stream_key,
     results_stream_key,
@@ -129,6 +133,15 @@ async def release_thread_lock(client: redis.Redis, thread_id: str, token: str) -
     a later job already acquired it; this caller no longer holds anything
     worth releasing."""
     await client.eval(_RELEASE_LOCK_SCRIPT, 1, thread_lock_key(thread_id), token)
+
+
+async def claim_job(client: redis.Redis, request_id: str) -> bool:
+    """Claims a job before anything is done with it. False when the API withdrew it, having told its client that no worker took it: it must not run. A
+    job run again after a crash finds its own claim."""
+    key = job_claim_key(request_id)
+    if await client.set(key, JOB_TAKEN, nx=True, ex=JOB_CLAIM_TTL_SECONDS):
+        return True
+    return await client.get(key) != JOB_WITHDRAWN
 
 
 def _answered_pause_key(request_id: str) -> str:

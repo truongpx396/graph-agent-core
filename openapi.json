@@ -2278,7 +2278,7 @@
               }
             ],
             "title": "Replay Key",
-            "description": "Makes this request one attempt however often it is sent: a second request for the same conversation with the same key streams the FIRST attempt's turn and starts none, for five minutes from the first one. Scoped to the conversation, and so to its owner."
+            "description": "Makes this request one attempt however often it is sent: a second request for the same conversation with the same key streams the FIRST attempt's turn and starts none, for five minutes from the first one, unless that attempt was withdrawn (`worker_unreachable`). Scoped to the conversation, and so to its owner."
           }
         },
         "type": "object",

@@ -60,7 +60,9 @@ request pending; `_reclaim_loop` (every worker runs one) sweeps those via `strea
 - `"cancel"`: always (idempotent).
 - `"resume"`: always, because `app/core/tool_idempotency.py` guards every `mutating`/`outward` tool and a
   resume re-invokes the pending calls under the same `tool_call_id`s, so finished ones return their cached
-  result. It answers only the pause it was first run against (`_answered_pause`), never a later one.
+  result. It answers only the pause it was first run against (`_answered_pause`), never a later one. If the dead
+  worker's answer is already part of the turn (`_answer_was_taken`), it is republished as `"turn_continue"`:
+  answering again found nothing waiting, after the approved call had run.
 - `"turn"`/`"turn_continue"`: `_classify_reclaimed_turn` reads the checkpoint since the last `HumanMessage`:
   - `"dead_letter"`: the checkpoint can't be read; the turn already produced its final answer
     (`reclaimed_turn.turn_already_completed`; a retry would double-record its cost); or it crashed between a real
@@ -100,6 +102,7 @@ from app.adapters.inbound.workers.streams import (
     ack_and_delete,
     acquire_thread_lock,
     claim_free_slots,
+    claim_job,
     ensure_consumer_group,
     is_cancelled,
     observe_queue_wait,
@@ -473,6 +476,9 @@ async def process_request(client: redis.Redis, entry_id: str, fields: dict[str, 
             thread_id = payload["thread_id"]
             if handler is None:
                 raise ValueError(f"unknown job kind: {kind!r}")
+            if not await claim_job(client, request_id):
+                logger.info("agent_job_withdrawn", extra={"kind": kind})  # its client has its answer already; acked below, never run
+                return
             if not await acquire_thread_lock(client, thread_id, lock_token):
                 envelope = ErrorEnvelope(
                     code=ErrorCode.THREAD_BUSY,
@@ -586,6 +592,26 @@ async def _classify_reclaimed_turn(graph: AgentGraph, thread_id: str) -> str:
     return "retry_continue"
 
 
+async def _answer_was_taken(graph: AgentGraph, thread_id: str, approval_id: str | None) -> bool:
+    """Whether a reclaimed resume's decision is already in the turn: the pause it answered is no longer the one waiting, and the current turn is the one
+    that asked it. Answering again then found nothing waiting (`checkpoint_lost`) although the approved call had run, and left the turn unfinished,
+    or, at a LATER pause, said nothing had been decided (pattern 119). Continued instead, the turn ends, or shows the pause it reached.
+
+    False whenever that cannot be shown (no id, an unreadable checkpoint, another turn since): the resume is then run again, as before."""
+    if approval_id is None:
+        return False
+    try:
+        state = await graph.aget_state({"configurable": {"thread_id": thread_id}})
+    except Exception as exc:  # noqa: BLE001 - the resume job reads it again and says what it finds
+        logger.warning("agent_worker_reclaim_checkpoint_unreadable", extra={"thread_id": thread_id, "error_class": type(exc).__name__})
+        return False
+    waiting = next((intr.value for task in state.tasks for intr in task.interrupts), None) if state.next else None
+    if waiting is not None and waiting.get("approval_id") == approval_id:
+        return False  # not decided yet
+    turn = reclaimed_turn.last_turn_messages((state.values or {}).get("messages", []))
+    return turn is not None and reclaimed_turn.asked_for(turn, approval_id)
+
+
 async def _handle_reclaimed_job(client: redis.Redis, entry_id: str, fields: dict[str, Any], *, graph: AgentGraph, domain: str) -> None:
     """One entry `_reclaim_loop` found idle past
     `AGENT_WORKER_RECLAIM_IDLE_SECONDS` — its original consumer almost
@@ -621,8 +647,13 @@ async def _handle_reclaimed_job(client: redis.Redis, entry_id: str, fields: dict
         },
     )
 
-    if kind in ("cancel", "resume"):
+    if kind == "cancel":
         safe_to_retry = True
+    elif kind == "resume":
+        safe_to_retry = True
+        answered = payload.get("approval_id") or (await remember_answered_pause(client, request_id, None) if request_id else None)
+        if thread_id is not None and await _answer_was_taken(graph, thread_id, answered):
+            payload["kind"] = "turn_continue"  # the decision is part of the turn already: finish the turn, do not answer again
     elif kind in ("turn", "turn_continue") and thread_id is not None:
         action = await _classify_reclaimed_turn(graph, thread_id)
         safe_to_retry = action != "dead_letter"

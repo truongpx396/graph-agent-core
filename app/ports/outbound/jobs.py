@@ -78,6 +78,17 @@ def thread_lock_key(thread_id: str) -> str:
     return f"agent:lock:{thread_id}"
 
 
+def job_claim_key(request_id: str) -> str:
+    """Who has a job. Written once, atomically, either by the worker that starts it (`JOB_TAKEN`) or by the API as it gives up waiting
+    (`JOB_WITHDRAWN`), so a client told that nothing took its request is never overtaken by a worker that then runs it (RUNTIME_PATTERNS.md 117)."""
+    return f"agent:job_claim:{request_id}"
+
+
+JOB_TAKEN = "taken"
+JOB_WITHDRAWN = "withdrawn"
+JOB_CLAIM_TTL_SECONDS = REQUESTS_STREAM_MAX_AGE_SECONDS  # as long as a job can wait in the queue
+
+
 def ingest_results_stream_key(job_id: str) -> str:
     return f"ingest:results:{job_id}"
 

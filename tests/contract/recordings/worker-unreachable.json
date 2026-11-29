@@ -1,9 +1,9 @@
 {
   "scenario": "worker-unreachable",
-  "about": "No worker takes the job: the stream says `queued`, never `started`, and ends with an error.",
+  "about": "No worker takes the job: `queued`, never `started`, then an error. The job is withdrawn, so sending it again is safe.",
   "steps": [
     {
-      "note": "the job stays queued and runs when a worker is free",
+      "note": "withdrawn: no worker will run it",
       "request": {
         "method": "POST",
         "path": "/chat/stream/queued",
@@ -12,7 +12,8 @@
         },
         "body": {
           "thread_id": "thread-1",
-          "message": "Anything urgent?"
+          "message": "Anything urgent?",
+          "replay_key": "run-1"
         }
       },
       "status": 200,
@@ -29,15 +30,127 @@
           }
         },
         {
-          "id": "1-0",
+          "id": "2-0",
           "data": {
             "type": "error",
-            "content": "No response for 'request-1' after 30s — is an agent-worker running for this domain?",
+            "content": "No response for 'request-1' after 30s — is an agent-worker running for this domain? The request was withdrawn and will not run.",
             "code": "worker_unreachable",
-            "message": "No response for 'request-1' after 30s — is an agent-worker running for this domain?",
+            "message": "No response for 'request-1' after 30s — is an agent-worker running for this domain? The request was withdrawn and will not run.",
             "details": {
               "kind": "lost"
             }
+          }
+        }
+      ]
+    },
+    {
+      "note": "the same key after a withdrawal starts a new turn, once",
+      "request": {
+        "method": "POST",
+        "path": "/chat/stream/queued",
+        "headers": {
+          "X-Domain": "support"
+        },
+        "body": {
+          "thread_id": "thread-1",
+          "message": "Anything urgent?",
+          "replay_key": "run-1"
+        }
+      },
+      "status": 200,
+      "response_headers": {
+        "X-Request-Id": "request-2"
+      },
+      "frames": [
+        {
+          "id": "3-0",
+          "data": {
+            "type": "status",
+            "state": "queued",
+            "at": "2026-01-01T00:00:00.000+00:00"
+          }
+        },
+        {
+          "id": "4-0",
+          "data": {
+            "type": "status",
+            "state": "started",
+            "at": "2026-01-01T00:00:00.000+00:00",
+            "worker": "w-00000000"
+          }
+        },
+        {
+          "id": "5-0",
+          "data": {
+            "type": "token",
+            "content": "There "
+          }
+        },
+        {
+          "id": "6-0",
+          "data": {
+            "type": "token",
+            "content": "is "
+          }
+        },
+        {
+          "id": "7-0",
+          "data": {
+            "type": "token",
+            "content": "nothing "
+          }
+        },
+        {
+          "id": "8-0",
+          "data": {
+            "type": "token",
+            "content": "urgent "
+          }
+        },
+        {
+          "id": "9-0",
+          "data": {
+            "type": "token",
+            "content": "in "
+          }
+        },
+        {
+          "id": "10-0",
+          "data": {
+            "type": "token",
+            "content": "the "
+          }
+        },
+        {
+          "id": "11-0",
+          "data": {
+            "type": "token",
+            "content": "queue "
+          }
+        },
+        {
+          "id": "12-0",
+          "data": {
+            "type": "token",
+            "content": "today."
+          }
+        },
+        {
+          "id": "13-0",
+          "data": {
+            "type": "usage",
+            "model": "example/small-model",
+            "route": "local",
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "cost_usd": 0.00014,
+            "model_calls": 1
+          }
+        },
+        {
+          "id": "14-0",
+          "data": {
+            "type": "done"
           }
         }
       ]

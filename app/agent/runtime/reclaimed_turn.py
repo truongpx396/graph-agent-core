@@ -8,6 +8,7 @@ graph's retry artifacts (`graph/messages.py`), and an inbound adapter reaches th
 from langchain_core.messages import AIMessage, BaseMessage
 
 from app.agent.graph.messages import is_retry_artifact, is_user_message
+from app.agent.graph.tool_display import approval_id as pause_id
 
 
 def last_turn_messages(messages: list[BaseMessage]) -> list[BaseMessage] | None:
@@ -22,6 +23,11 @@ def last_turn_messages(messages: list[BaseMessage]) -> list[BaseMessage] | None:
     if last_human_index is None:
         return None
     return messages[last_human_index + 1 :]
+
+
+def asked_for(turn_messages: list[BaseMessage], approval_id: str) -> bool:
+    """True if this turn made the tool calls that the pause `approval_id` asked about: an approval's id is a digest of exactly those calls."""
+    return any(isinstance(m, AIMessage) and m.tool_calls and pause_id(m.tool_calls) == approval_id for m in turn_messages)
 
 
 def turn_already_completed(turn_messages: list[BaseMessage]) -> bool:

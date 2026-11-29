@@ -146,14 +146,27 @@ async def worker_takeover(rt: Runtime) -> Steps:
     rt.model.script = [Say("There is nothing urgent in the queue today."), Say("There is nothing urgent in the queue today.")]
     rt.worker_running = False
     turn = asyncio.create_task(rt.turn("Anything urgent?"))
-    await asyncio.wait_for(rt.lose_the_worker_after_its_first_word(), timeout=10)
+    await asyncio.wait_for(rt.lose_the_worker_after("token"), timeout=10)
     return [await turn]
 
 
+async def approval_worker_takeover(rt: Runtime) -> Steps:
+    """A worker dies after the approved call ran: another finishes the turn. The call may be announced again, under the same `call_id`."""
+    rt.model.script = [OPEN_VPN, Say("I opened ticket 5001 for the VPN.")]
+    paused = await rt.turn("Open a ticket: VPN down")
+    rt.worker_running = False
+    answer = asyncio.create_task(rt.resume(last_event(paused)["approval_id"], approved=True))
+    await asyncio.wait_for(rt.lose_the_worker_after("tool_end"), timeout=10)
+    return [paused, await answer]
+
+
 async def worker_unreachable(rt: Runtime) -> Steps:
-    """No worker takes the job: the stream says `queued`, never `started`, and ends with an error."""
+    """No worker takes the job: `queued`, never `started`, then an error. The job is withdrawn, so sending it again is safe."""
+    rt.model.script = [Say("There is nothing urgent in the queue today.")]
     rt.no_worker()
-    return [noted(await rt.turn("Anything urgent?"), "the job stays queued and runs when a worker is free")]
+    given_up = noted(await rt.turn("Anything urgent?", replay_key="run-1"), "withdrawn: no worker will run it")
+    rt.worker_running = True
+    return [given_up, noted(await rt.turn("Anything urgent?", replay_key="run-1"), "the same key after a withdrawal starts a new turn, once")]
 
 
 async def budget_blocked(rt: Runtime, monkeypatch: Any) -> Steps:
@@ -167,6 +180,7 @@ SCENARIOS: dict[str, Callable[..., Awaitable[Steps]]] = {
     function.__name__.replace("_", "-"): function
     for function in (
         plain_answer, tool_call, parallel_tools, approval_approved, approval_declined, stale_approval, cancel_mid_stream, cancel_while_paused,
-        message_while_paused, unattended_write, answer_rewritten, dropped_connection, worker_takeover, worker_unreachable, budget_blocked,
+        message_while_paused, unattended_write, answer_rewritten, dropped_connection, worker_takeover, approval_worker_takeover, worker_unreachable,
+        budget_blocked,
     )
 }

@@ -952,6 +952,60 @@ class _SuspendingXRead(FakeRedis):
         return result
 
 
+class TestAJobNobodyTookIsWithdrawn:
+    """A client told `worker_unreachable` used to be overtaken: the job stayed queued, ran when a worker was free, and sending the request again ran it
+    twice (pattern 117)."""
+
+    async def test_the_job_never_runs_and_every_reader_is_told_the_same(self):
+        client = FakeRedis()
+        await queue.publish_request(client, request_id="r1", text="hi", thread_id="t1", ctx=TEST_CTX)
+
+        events = [event async for event in queue.read_results(client, "r1", first_event_deadline_seconds=0.01)]
+
+        assert [e.get("code") for e in events if e["type"] == "error"] == ["worker_unreachable"] and "will not run" in events[-1]["content"]
+        assert await streams.claim_job(client, "r1") is False, "a worker that gets to it now must not run it"
+        later = [event async for event in queue.read_results(client, "r1", first_event_deadline_seconds=5)]
+        assert later == events, "a second reader finds the same ending in the stream, without waiting for a deadline of its own"
+
+    async def test_a_job_a_worker_claimed_gets_one_more_wait_and_its_events_are_read(self):
+        class _StartsDuringTheSecondWait(_SuspendingXRead):
+            async def get(self, key):
+                if key == jobs.job_claim_key("r1") and self.kv.get(key) == jobs.JOB_TAKEN:
+                    await streams.publish_result(self, "r1", {"type": "done"})  # it was only just starting
+                return await super().get(key)
+
+        client = _StartsDuringTheSecondWait()
+        await streams.claim_job(client, "r1")
+
+        events = [event async for event in queue.read_results(client, "r1", block_ms=1, first_event_deadline_seconds=0.02)]
+
+        assert events == [{"type": "done"}] and client.kv[jobs.job_claim_key("r1")] == jobs.JOB_TAKEN
+
+    async def test_a_claimant_that_never_shows_itself_is_given_up_on_and_its_job_will_not_run_again(self):
+        client = _SuspendingXRead()
+        await streams.claim_job(client, "r1")  # and then the worker died: no lock, no event
+
+        events = [event async for event in queue.read_results(client, "r1", block_ms=1, first_event_deadline_seconds=0.02)]
+
+        assert [e["code"] for e in events] == ["worker_unreachable"]
+        assert await streams.claim_job(client, "r1") is False, "the reclaim that comes minutes later must drop it"
+
+    async def test_a_job_run_again_after_a_crash_finds_its_own_claim(self):
+        client = FakeRedis()
+        assert await streams.claim_job(client, "r1") is True
+        assert await streams.claim_job(client, "r1") is True
+
+    async def test_a_repeat_of_a_withdrawn_submission_is_a_new_one_and_only_one_repeat_starts_it(self):
+        client = FakeRedis()
+        claim = {"thread_id": "t", "digest": "d", "ttl_seconds": 60}
+        await queue.claim_or_get_existing_submission(client, request_id="r1", **claim)
+        [event async for event in queue.read_results(client, "r1", first_event_deadline_seconds=0.01)]
+
+        assert await queue.claim_or_get_existing_submission(client, request_id="r2", **claim) == ("r2", True)
+        client.kv[queue._submission_dedup_key("t", "d")] = "r1"  # as a repeat that read the old claim just before r2 was written
+        assert await queue.claim_or_get_existing_submission(client, request_id="r3", **claim) == ("r2", False)
+
+
 class TestReadResultsFromAPosition:
     """PRODUCTION_REVIEW.md R13: each event comes with its stream entry id, and a reader can start after a position it last saw."""
 

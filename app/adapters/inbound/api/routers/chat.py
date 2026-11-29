@@ -111,7 +111,7 @@ def _queued_sse_response(
     WORKER publishes to this `request_id`'s stream (the `queued` status is written here, with the job). It closes a real hang when no worker will ever publish
     (no agent-worker for this domain, or a dedup claim left pointing at a request_id whose publish failed, see
     `chat_stream_queued`'s compensating delete below). A slow-but-alive turn is unaffected: the bound clears
-    when the worker's first event arrives.
+    when the worker's first event arrives. A job given up on this way is withdrawn: it never runs.
     """
     events = turn_queue.get().read_results_from(request_id, after=after, first_event_deadline_seconds=first_event_deadline_seconds)
     return StreamingResponse(
