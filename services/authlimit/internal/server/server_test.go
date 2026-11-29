@@ -37,8 +37,16 @@ type fakeLimiter struct {
 	mu           sync.Mutex
 	calls        []call
 	addressCalls []addressCall
+	platforms    []platformCall
 	decision     limiter.Decision
 	err          error
+	// platformDecision answers TakePlatform when set; otherwise `decision` does.
+	platformDecision *limiter.Decision
+}
+
+type platformCall struct {
+	name   string
+	bucket limiter.Bucket
 }
 
 type call struct {
@@ -62,6 +70,16 @@ func (f *fakeLimiter) TakeAddress(_ context.Context, name, address string, b lim
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.addressCalls = append(f.addressCalls, addressCall{name, address, b})
+	return f.decision, f.err
+}
+
+func (f *fakeLimiter) TakePlatform(_ context.Context, name string, b limiter.Bucket) (limiter.Decision, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.platforms = append(f.platforms, platformCall{name, b})
+	if f.platformDecision != nil {
+		return *f.platformDecision, f.err
+	}
 	return f.decision, f.err
 }
 

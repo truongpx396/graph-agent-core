@@ -10,6 +10,7 @@ front-door-secrets:  # internal: create the generated passwords once (never over
 
 authlimit-keys-ensure:  # internal: create the first signing key if there is none (never replaces one)
 	@test -f $(AUTHLIMIT_KEYS_DIR)/keyset.json || $(MAKE) --no-print-directory authlimit-keys
+	@mkdir -p $(AUTHLIMIT_DIR)/platforms  # made by us, so Docker does not make it as root for the read-only mount (specs/026)
 
 # Casdoor's own declarative config, the way its documentation has it (`initDataFile`): written once BEFORE Casdoor first starts, so a fresh stack comes up with its organizations,
 # the chat API's clients and the demo users already in it, and no second step to forget. `front-door-bootstrap` writes it again on purpose.

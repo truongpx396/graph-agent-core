@@ -40,6 +40,7 @@ from tests.identity_support import (
 )
 
 GOLDEN = json.loads((Path(__file__).resolve().parents[2] / "testdata" / "auth-vectors" / "identity.json").read_text(encoding="utf-8"))
+PLATFORM_VECTORS = json.loads((Path(__file__).resolve().parents[2] / "testdata" / "auth-vectors" / "platform.json").read_text(encoding="utf-8"))["vectors"]
 
 
 def _setup(*signers: Signer):
@@ -85,6 +86,17 @@ async def test_that_same_identity_is_refused_once_it_has_expired_in_real_time():
     verdict = await InternalIdentityVerifier(keys).verify(GOLDEN["token"])
 
     assert verdict == Refusal("expired")
+
+
+@pytest.mark.parametrize("vector", PLATFORM_VECTORS, ids=[v["name"] for v in PLATFORM_VECTORS])
+async def test_a_registered_platforms_own_token_is_not_an_identity(vector):
+    """specs/026 FR-003: the API accepts no caller's own statement of who it is. A platform's token goes to the front door; sent to the API as the
+    identity header it is refused, whatever the door would make of it."""
+    _door, _clock, _keys, verifier = _setup()
+
+    verdict = await verifier.verify(vector["token"])
+
+    assert isinstance(verdict, Refusal) and not verdict.unavailable
 
 
 # --- an identity that is right ----------------------------------------------------------------------------------------------------------

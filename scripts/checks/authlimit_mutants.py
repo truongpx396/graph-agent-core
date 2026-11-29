@@ -34,11 +34,10 @@ M = [
     ("an encoded slash is not refused", "internal/limiter/routes.go", 'strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") ||', 'strings.Contains(lower, "%5c") ||', "./internal/limiter"),
     ("a stale revocation copy is trusted for ever", "internal/revoke/revoke.go", 'if !l.Fresh() && l.policy == Closed {', 'if false {', "./internal/revoke"),
     ("a token issued in the revocation second works", "internal/revoke/revoke.go", 'if ok && iat <= at {', 'if ok && iat < at {', "./internal/revoke"),
-    ("error details not allow-listed", "internal/errenv/errenv.go", 'if allowedDetails[k] {', 'if true {', "./internal/errenv"),
     ("revocation checked AFTER the limiter", "internal/server/server.go",
      'if v := s.Revoked.Check(claims.Tenant, claims.Principal, claims.IssuedAt); v != revoke.OK {\n\t\ts.refuse(w, class, revocationReason(v), start) // BEFORE the limiter: a revoked person consumes nothing\n\t\treturn\n\t}\n\tif blocked := s.limit(ctx, w, class, claims, start); blocked {\n\t\treturn\n\t}',
      'if blocked := s.limit(ctx, w, class, claims, start); blocked {\n\t\treturn\n\t}\n\tif v := s.Revoked.Check(claims.Tenant, claims.Principal, claims.IssuedAt); v != revoke.OK {\n\t\ts.refuse(w, class, revocationReason(v), start)\n\t\treturn\n\t}', "./internal/server"),
-    ("the limiter keyed on an unverified header", "internal/server/server.go", 'if blocked := s.limit(ctx, w, class, claims, start); blocked {\n\t\treturn\n\t}\n\tid, err', 'if blocked := s.limit(ctx, w, class, extjwt.Claims{Tenant: r.Header.Get("X-Tenant-Id"), Principal: claims.Principal}, start); blocked {\n\t\treturn\n\t}\n\tid, err', "./internal/server"),
+    ("the limiter keyed on an unverified header", "internal/server/server.go", 'if blocked := s.limit(ctx, w, class, claims, start); blocked {\n\t\treturn\n\t}\n\t// AFTER', 'if blocked := s.limit(ctx, w, class, extjwt.Claims{Tenant: r.Header.Get("X-Tenant-Id"), Principal: claims.Principal}, start); blocked {\n\t\treturn\n\t}\n\t// AFTER', "./internal/server"),
     ("the limiter fails closed", "internal/server/server.go", 's.Log.Warn("limiter_store_failed", "route_class", string(class)) // fail open: serve; the counter and the alert are the signal\n\t\treturn false', 's.Log.Warn("limiter_store_failed", "route_class", string(class))\n\t\treturn true', "./internal/server"),
     ("read and cancel are limited too", "internal/server/server.go", 'if !limited {\n\t\treturn false // read, cancel: verified and never limited\n\t}', 'if !limited && false {\n\t\treturn false\n\t}', "./internal/server"),
     ("a duplicated X-Forwarded-Uri is trusted", "internal/server/server.go", 'len(m) == 1 && len(u) == 1 {', 'len(m) >= 1 && len(u) >= 1 {', "./internal/server"),
@@ -47,6 +46,19 @@ M = [
     ("a repeated X-Client-Ip is trusted", "internal/server/address.go", 'if len(vals) != 1 {', 'if len(vals) < 1 {', "./internal/server"),
     ("an address limit fails closed on a store failure", "internal/server/address.go", 's.Log.Warn("limiter_store_failed", "route_class", string(label)) // fail open: the counter and the alert are the signal\n\t\ts.done(w, label, reason.Allowed, why, start)', 's.Log.Warn("limiter_store_failed", "route_class", string(label))\n\t\terrenv.Write(w, errenv.Internal, nil, nil)', "./internal/server"),
     ("an unusable key set answers 401 about the token, not 503", "internal/extjwt/verify.go", 'case err != nil:\n\t\treturn Claims{}, reason.KeysUnavailable', 'case err != nil:\n\t\treturn Claims{}, reason.BadSignature', "./internal/server"),
+    # specs/026, registered platforms
+    ("a platform names any tenant", "internal/extjwt/platform.go", 'if !p.HasTenant(tenant) {', 'if false && !p.HasTenant(tenant) {', "./internal/server"),
+    ("a platform's ids are not marked with its name", "internal/extjwt/platform.go", 'Tenant: p.Name + PlatformSeparator + tenant,', 'Tenant: tenant,', "./internal/server"),
+    ("a platform's token may live for ever", "internal/extjwt/platform.go", 'if time.Duration(exp-iat)*time.Second > PlatformMaxLifetime {', 'if false && time.Duration(exp-iat)*time.Second > PlatformMaxLifetime {', "./internal/server"),
+    ("a platform reaches any domain", "internal/server/platform.go", 'if !p.HasDomain(domain) {', 'if false && !p.HasDomain(domain) {', "./internal/server"),
+    ("a platform's second domain header is ignored", "internal/server/platform.go", 'default:\n\t\treturn extjwt.Claims{}, reason.DomainNotListed\n\t}', 'default:\n\t\tdomain = values[0]\n\t}', "./internal/server"),
+    ("a platform reaches a route nobody listed", "internal/server/platform.go", 'if !listed {', 'if false && !listed {', "./internal/server"),
+    ("the approval switch is ignored", "internal/server/platform.go", 'if !p.Approve && answersAnApproval(method, uri) {', 'if false && answersAnApproval(method, uri) {', "./internal/server"),
+    ("a misspelled registration switch is skipped", "internal/extjwt/registry.go", 'dec.DisallowUnknownFields()', '', "./internal/extjwt"),
+    ("no platform-wide limit", "internal/server/platform.go", 'd, err := s.Limiter.TakePlatform(ctx, p.Name, limiter.Bucket{Capacity: p.PerMinute, PerMinute: p.PerMinute})\n\treturn s.answerLimit(w, class, slog.String("platform", p.Name), d, err, start)', '_, _, _ = ctx, w, slog.String\n\treturn false', "./internal/server"),
+    ("a sign-in token may use a platform's marked names", "internal/server/server.go", 'if why == reason.None && s.looksLikeAPlatforms(claims) {', 'if false && s.looksLikeAPlatforms(claims) {', "./internal/server"),
+    ("a revocation shortens a block", "internal/revoke/revoke.go", 'pipe.ZAddGT(ctx, l.key,', 'pipe.ZAdd(ctx, l.key,', "./internal/revoke"),
+    ("unblock lifts a plain revocation too", "internal/revoke/revoke.go", 'XX: true, LT: true, Ch: true,', 'Ch: true,', "./internal/revoke"),
 ]
 
 

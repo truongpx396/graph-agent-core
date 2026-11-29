@@ -25,9 +25,11 @@ type Decision struct {
 	RetryAfter time.Duration
 }
 
-// Limiter charges a request to the tenant's and the person's buckets, or, for a request that carries no identity, to its address's.
+// Limiter charges a request to the tenant's and the person's buckets, to a registered platform's as a whole, or, for a request that
+// carries no identity, to its address's.
 type Limiter interface {
 	Take(ctx context.Context, tenant, person string, class Class, lim Limits) (Decision, error)
+	TakePlatform(ctx context.Context, name string, b Bucket) (Decision, error)
 	TakeAddress(ctx context.Context, name, address string, b Bucket) (Decision, error)
 }
 
@@ -84,16 +86,25 @@ func (r *Redis) Take(ctx context.Context, tenant, person string, class Class, li
 }
 
 // TakeAddress charges one request to the bucket of a named address limit (routes.json "address_limits") for one network address.
+func (r *Redis) TakeAddress(ctx context.Context, name, address string, b Bucket) (Decision, error) {
+	// `a:` cannot collide with the `b:` keys of the tenant and person buckets. The address is escaped like an id: an IPv6 address is
+	// full of the separator.
+	return r.takeOne(ctx, fmt.Sprintf("%sa:%s:%s", r.prefix, escape.Replace(name), escape.Replace(address)), b)
+}
+
+// TakePlatform charges one request to a registered platform's own bucket: one for all its tenants, people and route classes.
+func (r *Redis) TakePlatform(ctx context.Context, name string, b Bucket) (Decision, error) {
+	return r.takeOne(ctx, r.prefix+"p:"+escape.Replace(name), b)
+}
+
+// takeOne charges one bucket.
 //
 // It runs the same script as Take with ONE bucket named twice: both of the script's views read and write the same hash, so they always
 // agree and the one token is taken once. Reusing the script keeps a single copy of the refill arithmetic, which is the part that was
 // audited and mutation-tested, rather than a second one to keep in step.
-func (r *Redis) TakeAddress(ctx context.Context, name, address string, b Bucket) (Decision, error) {
+func (r *Redis) takeOne(ctx context.Context, key string, b Bucket) (Decision, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	// `a:` cannot collide with the `b:` keys of the tenant and person buckets. The address is escaped like an id: an IPv6 address is
-	// full of the separator.
-	key := fmt.Sprintf("%sa:%s:%s", r.prefix, escape.Replace(name), escape.Replace(address))
 	capTicks, rate := int64(b.Capacity)*ticksPerToken, int64(b.PerMinute)
 	var now int64
 	if r.nowMS != nil {

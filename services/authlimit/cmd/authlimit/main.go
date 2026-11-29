@@ -4,7 +4,8 @@
 //	authlimit healthcheck [--ready]                  exit 0 if this replica answers /healthz (or /readyz); the container healthcheck
 //	authlimit keys init|rotate|list --dir D          manage the internal signing keys
 //	authlimit revoke --tenant T --sub S              void every token issued to a person up to now, on every replica
-//	authlimit revoke --list                          show the current revocations
+//	authlimit revoke --list                          show the current revocations and blocks
+//	authlimit block|unblock --tenant T --sub S       refuse every request for a person until unblocked
 //
 // The image has no shell and no curl, which is why the healthcheck is a subcommand of the one binary.
 package main
@@ -30,8 +31,10 @@ func main() {
 		code = keys(args)
 	case "revoke":
 		code = revokeCmd(args)
+	case "block", "unblock":
+		code = blockCmd(cmd, args)
 	case "help", "-h", "--help":
-		fmt.Fprint(os.Stderr, "usage: authlimit [serve | healthcheck [--ready] | keys init|rotate|list --dir D | revoke --tenant T --sub S | revoke --list]\n")
+		fmt.Fprint(os.Stderr, "usage: authlimit [serve | healthcheck [--ready] | keys init|rotate|list --dir D | revoke --tenant T --sub S | revoke --list | block|unblock --tenant T --sub S]\n")
 	default:
 		fmt.Fprintf(os.Stderr, "authlimit: unknown command %q\n", cmd)
 		code = 2

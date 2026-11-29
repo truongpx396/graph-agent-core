@@ -12,6 +12,7 @@ is enqueued or any Redis key is written; the worker does not repeat it.
 import asyncio
 import hashlib
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any, Literal
@@ -45,6 +46,7 @@ from app.core.security import SecurityCtx
 from app.ports.outbound.jobs import RESULTS_STREAM_TTL_SECONDS, turn_queue
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # What the document says of every route here: the body is a stream of events, and the schema is that of ONE event (events.py).
 _EVENT_STREAM: dict[str, Any] = {
@@ -290,6 +292,8 @@ async def chat_resume(
     await _require_conversation_owner(ctx, req.thread_id, domain)
     request_id = uuid.uuid4().hex
     log_context.add(request_id=request_id)
+    # The one record of who answered a pause (specs/026 FR-008): the line carries the tenant and person, which name the platform when one answered.
+    logger.info("approval_answered", extra={"approved": req.approved, "approval_id": req.approval_id})
     await turn_queue.get().publish_resume_request(
         request_id=request_id,
         thread_id=req.thread_id,

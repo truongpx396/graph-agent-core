@@ -32,6 +32,7 @@ JWKS = json.loads((VECTORS_DIR / "jwks.json").read_text(encoding="utf-8"))
 CONFIG = FILE["config"]
 NOW = FILE["now"]
 VECTORS = FILE["vectors"]
+PLATFORM_VECTORS = json.loads((VECTORS_DIR / "platform.json").read_text(encoding="utf-8"))["vectors"]
 
 
 class _FrozenDatetime(real_datetime):
@@ -82,6 +83,13 @@ async def test_the_gateway_reaches_the_verdict_the_vector_expects(vector):
 
     got = "valid" if access is not None else "refused"
     assert got == expect["result"], f"{vector['name']}: {vector['note']} (the file expects {expect})"
+
+
+@pytest.mark.parametrize("vector", PLATFORM_VECTORS, ids=[v["name"] for v in PLATFORM_VECTORS])
+async def test_the_gateway_refuses_every_registered_platforms_token(vector):
+    """specs/026: a platform signs for its own users and the FRONT DOOR is what trusts it, on the chat API. The gateway trusts the authorization
+    server only, and the front door passes an MCP request it cannot identify straight through to the gateway."""
+    assert await _verifier().verify_token(vector["token"]) is None
 
 
 def test_the_limit_only_profile_never_refuses_what_the_gateway_accepts():

@@ -101,9 +101,13 @@ services:
       AUTHLIMIT_REVOCATION_POLL_MS: ${AUTHLIMIT_REVOCATION_POLL_MS:-1000}
       AUTHLIMIT_MCP_METADATA_URL_TEMPLATE: ${MCP_GATEWAY_PUBLIC_URL:-https://mcp.localhost:8443}/.well-known/oauth-protected-resource{path}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${AUTHLIMIT_OTLP_ENDPOINT-http://host.docker.internal:4318}
+      # Registered platforms (specs/026): empty means none. `/platforms/platforms.json` reads the file in the directory mounted below.
+      AUTHLIMIT_PLATFORMS_FILE: ${AUTHLIMIT_PLATFORMS_FILE:-}
     volumes:
       # The signing keys, read-only, outside the repo (see `make authlimit-keys`).
       - ${AUTHLIMIT_KEYS_DIR:-${HOME:-/tmp}/.cache/graph-agent-core-authlimit/keys}:/keys:ro
+      # The platform registrations and their PUBLIC keys, read-only, outside the repo.
+      - ${AUTHLIMIT_PLATFORMS_DIR:-${HOME:-/tmp}/.cache/graph-agent-core-authlimit/platforms}:/platforms:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"   # so OTEL_EXPORTER_OTLP_ENDPOINT resolves on native Linux Docker too
     # Ready = a signing key, usable Casdoor keys and a trustworthy revocation list; Caddy's `health_uri /readyz` drops a replica that is not.

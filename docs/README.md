@@ -19,7 +19,7 @@ Each pattern states the mechanism, the real bug behind it and the gap still open
 |---|---|---|
 | [GRAPH_PATTERNS.md](GRAPH_PATTERNS.md) | 1-10, 12-17, 19, 22, 23, 25, 27, 34-36, 39, 41, 44-47, 70, 71, 79-81, 104, 105, 109, 111, 114, 115, 118, 119, 122 | The graph: loop, approval, cancellation, context and cache nodes, checkpointing, composition |
 | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) | 11, 29-31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123, 124 | The queue, the workers, pools, metrics, logs, tracing, the error envelope, the web UI and its container |
-| [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) | 82, 84-86, 97, 98, 103 | The front door, signed identity, revocation, the MCP gateway, production routing |
+| [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) | 82, 84-86, 97, 98, 103, 126 | The front door, signed identity, revocation, the MCP gateway, production routing, registered platforms |
 | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) | 42, 89, 91-94 | The CLI and Telegram as clients of the chat API |
 | [TOOL_PATTERNS.md](TOOL_PATTERNS.md) | 21, 28, 32, 50, 78, 87, 108, 110 | Data tools, MCP in and out, scrubbing, crawl and sandbox, web search |
 | [RETRIEVAL_AND_MODEL_PATTERNS.md](RETRIEVAL_AND_MODEL_PATTERNS.md) | 18, 20, 24, 33, 38, 67, 68, 73, 74 | Memory, retrieval, ingestion, embeddings, model choice and routing |

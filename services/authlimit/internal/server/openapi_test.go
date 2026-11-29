@@ -157,6 +157,10 @@ func TestEveryAnswerTheHandlersGiveIsDocumentedWithTheHeadersThatComeWithIt(t *t
 		{"missing scope", "GET /v1/check", 403, func(t *testing.T, b *bed) *httptest.ResponseRecorder {
 			return b.check("POST", "/chat/stream/queued", b.vf.token(t, "missing_scope"))
 		}},
+		{"a platform asking for more than it was given", "GET /v1/check", 403, func(t *testing.T, _ *bed) *httptest.ResponseRecorder {
+			p := newPlatforms(t)
+			return p.check("POST", "/chat/stream/queued", p.sign(t, "acme", nil), domain("ops"))
+		}},
 		{"bucket empty", "GET /v1/check", 429, func(t *testing.T, b *bed) *httptest.ResponseRecorder {
 			b.lim.decision = limiter.Decision{Allowed: false, RetryAfter: 6 * time.Second}
 			return b.check("POST", "/chat/stream/queued", b.vf.token(t, "valid_chat"))

@@ -5,6 +5,9 @@
 //
 //	classify the route  →  verify the token  →  revocation  →  rate limit  →  mint the internal identity
 //
+// A registered platform's token (specs/026) takes the same path with one more step: after its own verification, and before revocation,
+// what its registration allows (the route, the domain, answering an approval) is checked. See platform.go.
+//
 // The ORDER is a security property, not a style choice:
 //
 //   - Revocation comes before the limiter. A revoked person must be refused without consuming a token from any bucket; the other order
@@ -62,14 +65,16 @@ type Deps struct {
 	Cfg      config.Config
 	Table    *limiter.Table
 	Verifier *extjwt.Verifier
-	Keys     KeyStatus
-	Keyset   *identity.Keyset
-	Minter   *identity.Minter
-	Limiter  limiter.Limiter
-	Revoked  Revocations
-	Metrics  *telemetry.Metrics
-	Log      *slog.Logger
-	Now      func() time.Time
+	// Platforms are the registered platforms (specs/026); nil when there are none.
+	Platforms extjwt.Registry
+	Keys      KeyStatus
+	Keyset    *identity.Keyset
+	Minter    *identity.Minter
+	Limiter   limiter.Limiter
+	Revoked   Revocations
+	Metrics   *telemetry.Metrics
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 // Server answers the check and the health endpoints.
@@ -130,11 +135,11 @@ func (s *Server) Check(w http.ResponseWriter, r *http.Request) {
 	case limiter.MCP:
 		s.checkMCP(ctx, w, r, class, uri, start)
 	default:
-		s.checkVerified(ctx, w, r, class, listed, start)
+		s.checkVerified(ctx, w, r, class, listed, method, uri, start)
 	}
 }
 
-func (s *Server) checkVerified(ctx context.Context, w http.ResponseWriter, r *http.Request, class limiter.Class, listed bool, start time.Time) {
+func (s *Server) checkVerified(ctx context.Context, w http.ResponseWriter, r *http.Request, class limiter.Class, listed bool, method, uri string, start time.Time) {
 	routeReason := reason.None
 	if !listed {
 		routeReason = reason.UnlistedRoute
@@ -144,8 +149,20 @@ func (s *Server) checkVerified(ctx context.Context, w http.ResponseWriter, r *ht
 		s.refuse(w, class, why, start)
 		return
 	}
-	claims, why := s.Verifier.Verify(ctx, token, extjwt.Chat)
+	platform := s.Platforms.Claimed(token)
+	var claims extjwt.Claims
+	if platform != nil {
+		claims, why = s.verifyPlatform(token, platform, r, listed, method, uri)
+	} else {
+		claims, why = s.Verifier.Verify(ctx, token, extjwt.Chat)
+		if why == reason.None && s.looksLikeAPlatforms(claims) {
+			why = reason.BadClaims
+		}
+	}
 	if why != reason.None {
+		if platform != nil {
+			s.Log.Info("platform_refused", "platform", platform.Name, "route_class", string(class), "reason", string(why))
+		}
 		s.refuse(w, class, why, start)
 		return
 	}
@@ -155,6 +172,12 @@ func (s *Server) checkVerified(ctx context.Context, w http.ResponseWriter, r *ht
 	}
 	if blocked := s.limit(ctx, w, class, claims, start); blocked {
 		return
+	}
+	// AFTER the person's buckets: one noisy user is stopped by its own and never spends the platform's, which everyone on it shares.
+	if platform != nil {
+		if blocked := s.limitPlatform(ctx, w, class, platform, start); blocked {
+			return
+		}
 	}
 	id, err := s.Minter.Mint(claims.Tenant, claims.Principal, claims.Scopes)
 	if err != nil {
@@ -202,6 +225,12 @@ func (s *Server) limit(ctx context.Context, w http.ResponseWriter, class limiter
 		return false // read, cancel: verified and never limited
 	}
 	d, err := s.Limiter.Take(ctx, c.Tenant, c.Principal, class, lim)
+	return s.answerLimit(w, class, slog.String("tenant", c.Tenant), d, err, start)
+}
+
+// answerLimit acts on one limiter decision: it reports whether the request was refused (and the response written). `who` names whose
+// bucket it was in the log.
+func (s *Server) answerLimit(w http.ResponseWriter, class limiter.Class, who slog.Attr, d limiter.Decision, err error, start time.Time) (blocked bool) {
 	if err != nil {
 		s.Metrics.StoreError(telemetry.StoreLimiter)
 		s.Log.Warn("limiter_store_failed", "route_class", string(class)) // fail open: serve; the counter and the alert are the signal
@@ -212,11 +241,11 @@ func (s *Server) limit(ctx context.Context, w http.ResponseWriter, class limiter
 	}
 	secs := int(d.RetryAfter / time.Second)
 	if s.Cfg.LimitMode == "observe" {
-		s.Log.Info("would_limit", "route_class", string(class), "tenant", c.Tenant, "retry_after_seconds", secs)
+		s.Log.Info("would_limit", "route_class", string(class), who, "retry_after_seconds", secs)
 		s.Metrics.Request(string(class), string(reason.WouldLimit), "", s.Now().Sub(start))
 		return false
 	}
-	s.Log.Info("limited", "route_class", string(class), "tenant", c.Tenant, "retry_after_seconds", secs)
+	s.Log.Info("limited", "route_class", string(class), who, "retry_after_seconds", secs)
 	s.Metrics.Request(string(class), string(reason.Limited), "", s.Now().Sub(start))
 	errenv.Write(w, errenv.RateLimited, map[string]any{errenv.DetailRetryAfterSeconds: secs}, http.Header{"Retry-After": {strconv.Itoa(secs)}})
 	return true
@@ -236,6 +265,9 @@ func (s *Server) refuse(w http.ResponseWriter, class limiter.Class, why reason.R
 	switch why {
 	case reason.MissingToken:
 		errenv.Write(w, errenv.Unauthenticated, nil, http.Header{"WWW-Authenticate": {`Bearer realm="` + Realm + `"`}})
+	case reason.TenantNotListed, reason.DomainNotListed, reason.RouteNotAllowed, reason.ApprovalNotAllowed:
+		// A good token asking for more than its registration gives. The body does not say which: the log line and the counter do.
+		errenv.Write(w, errenv.Forbidden, nil, http.Header{"WWW-Authenticate": {`Bearer realm="` + Realm + `", error="insufficient_scope"`}})
 	case reason.BadScope:
 		errenv.Write(w, errenv.Forbidden, map[string]any{errenv.DetailRequiredScope: s.Cfg.RequiredScope},
 			http.Header{"WWW-Authenticate": {`Bearer realm="` + Realm + `", error="insufficient_scope", scope="` + s.Cfg.RequiredScope + `"`}})

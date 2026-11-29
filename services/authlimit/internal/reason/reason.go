@@ -29,6 +29,11 @@ const (
 
 	// Policy refusals.
 	Revoked Reason = "revoked"
+	// What a registered platform asked for that its registration does not give it (specs/026). The token itself was good.
+	TenantNotListed    Reason = "tenant_not_listed"
+	DomainNotListed    Reason = "domain_not_listed"
+	RouteNotAllowed    Reason = "route_not_allowed" // a route the table does not list: its domain and approval rules cannot be applied
+	ApprovalNotAllowed Reason = "approval_not_allowed"
 
 	// Availability: the service cannot decide, so it refuses (fail closed) or, for the limiter only, serves.
 	KeysUnavailable       Reason = "keys_unavailable"

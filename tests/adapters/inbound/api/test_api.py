@@ -25,12 +25,13 @@ from app.adapters.inbound.workers import ingest_streams, streams
 from app.adapters.outbound.minio import object_store as minio_object_store
 from app.adapters.outbound.redis import ingest_queue, queue
 from app.agent.runtime import sessions
-from app.core import metrics
+from app.core import log_context, metrics
 from app.ports.outbound import jobs
 from credit_billing import credits
 from tests.adapters.outbound.redis.test_queue import FakeRedis
 from tests.conftest import TEST_CTX
 from tests.conftest import metric_value as _count
+from tests.fakes.json_logs import json_logs
 
 
 class _Ownership:
@@ -573,6 +574,30 @@ class TestChatResume:
         await chat_router.chat_resume(ResumeRequest(thread_id="t3", approved=True, approval_id="apr_1"), ctx=TEST_CTX, domain="ecorp")
 
         assert json.loads(client.streams[jobs.requests_stream_key("ecorp")][0][1]["payload"])["approval_id"] == "apr_1"
+
+    async def test_every_answer_is_logged_with_who_gave_it(self, monkeypatch, ownership):
+        """specs/026 FR-008: a platform's answer stands for its user's, so the log has to say who answered which pause, and how. The names are the
+        ones the front door signed, which for a platform start with its name."""
+        monkeypatch.setattr(queue, "get_client", lambda: FakeRedis())
+        ctx = {"tenant": "acme~north", "principal": "acme~alice", "claims": {}}
+        await ownership.claim(ctx, "t4")
+
+        with json_logs() as lines, log_context.scope(tenant=ctx["tenant"], principal=ctx["principal"]):  # what get_ctx binds on a real request
+            await chat_router.chat_resume(ResumeRequest(thread_id="t4", approved=False, approval_id="apr_2"), ctx=ctx, domain="ecorp")
+
+        answers = [line for line in lines() if line["message"] == "approval_answered"]
+        assert [(a["tenant"], a["principal"], a["thread_id"], a["approval_id"], a["approved"]) for a in answers] == [
+            ("acme~north", "acme~alice", "t4", "apr_2", False)
+        ]
+
+    async def test_an_answer_to_someone_elses_conversation_is_not_logged_as_an_answer(self, monkeypatch, ownership):
+        monkeypatch.setattr(queue, "get_client", lambda: FakeRedis())
+        await ownership.claim(TEST_CTX, "t5")
+
+        with json_logs() as lines, pytest.raises(HTTPException):
+            await chat_router.chat_resume(ResumeRequest(thread_id="t5", approved=True), ctx={"tenant": "other", "principal": "x", "claims": {}}, domain="ecorp")
+
+        assert not [line for line in lines() if line["message"] == "approval_answered"]
 
 
 class TestChatCancel:

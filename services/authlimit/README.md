@@ -21,6 +21,13 @@ On the MCP routes it runs **limit-only**: the MCP gateway verifies the token its
 
 **A second question for requests that carry no token** (`internal/server/address.go`, GRAPH_PATTERNS.md 97): Caddy asks `/v1/limit/signin` for the credential and token endpoints of the authorization server and `/v1/limit/webhook` for the payment webhook. Nothing is verified and no identity is minted; the request is charged to one bucket per network address (`address_limits` in `routes.json`), taken from the `X-Client-Ip` header Caddy sets from its own `{client_ip}`. An address it cannot read is charged to one shared bucket and counted as `no_address`; an IPv6 address is its /64; a store outage serves the request.
 
+## Registered platforms (specs/026)
+
+A system with its own users signs for them: `AUTHLIMIT_PLATFORMS_FILE` names the registrations (name, public key, tenants, domains, whether it may approve, a
+limit). A token whose `iss` is a registered name is verified with that platform's key only, and the identity names the tenant and person as `<name>~<id>`. What the
+registration does not give is a 403, checked before revocation and the limiter. The exact rules:
+[`specs/026-trusted-platforms/contracts/platform-token.md`](../../specs/026-trusted-platforms/contracts/platform-token.md).
+
 ## Failure policy
 
 | Failure | Policy |
@@ -30,6 +37,7 @@ On the MCP routes it runs **limit-only**: the MCP gateway verifies the token its
 | Revocation copy older than 30 s | refuse (503) by default, or serve: configurable |
 | Redis down or slow for the limiter | **serve**, count it, alert: a protection must not become an outage |
 | No signing key at start | refuse to start |
+| A platforms file that cannot be read exactly | refuse to start |
 
 ## Commands
 
@@ -39,9 +47,10 @@ authlimit healthcheck [--ready]                   # exit 0 if this replica answe
 authlimit keys init|rotate|list --dir D           # the internal signing keys; never prints key material
 authlimit revoke --tenant T --sub S               # void every token issued to S up to now, on every replica
 authlimit revoke --list
+authlimit block|unblock --tenant T --sub S        # refuse a person until unblocked, however new their token
 ```
 
-`make authlimit-test` runs the tests; `make authlimit-up` / `-smoke` / `-keys` / `-revoke` / `-latency` / `-mutants` are the stack and its checks (see the repository README). Settings are environment variables, validated at start with an error that names the variable and never its value; the list with defaults is in `specs/018-authlimit-edge-auth/contracts/authlimit.md` section E.
+`make authlimit-test` runs the tests; `make authlimit-up` / `-smoke` / `-keys` / `-revoke` / `-block` / `-unblock` / `-latency` / `-mutants` are the stack and its checks (see the repository README). Settings are environment variables, validated at start with an error that names the variable and never its value; the list with defaults is in `specs/018-authlimit-edge-auth/contracts/authlimit.md` section E.
 
 ## Layout
 
@@ -49,7 +58,7 @@ authlimit revoke --list
 cmd/authlimit/       serve, healthcheck, keys, revoke   (cmd_test.go runs the real wiring end to end)
 cmd/echo/            the stub upstream of the smoke check (a test fixture)
 internal/config      environment -> validated Config
-internal/extjwt      the external token verifier and the Casdoor key cache (with the stale grace)
+internal/extjwt      the external token verifier and the Casdoor key cache (with the stale grace); the platform registry and verifier
 internal/identity    the key directory, rotation, minting the internal identity
 internal/limiter     routes.json and the Redis token-bucket script (bucket.lua), for a person's buckets and an address's
 internal/revoke      the revocation list and its local copy

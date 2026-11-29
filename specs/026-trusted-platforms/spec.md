@@ -1,10 +1,10 @@
 # Feature Specification: trusted platforms, for systems with their own users
 
-**Feature Branch**: `docs/platform-sign-in` (this design; nothing is built)
+**Feature Branch**: designed on `docs/platform-sign-in`, built on `feat/trusted-platforms`
 
 **Created**: 2026-11-29, rewritten 2026-11-30
 
-**Status**: Draft, for review before any code
+**Status**: Built 2026-11-30. The exact rules: [contracts/platform-token.md](contracts/platform-token.md)
 
 **Input**: "when integration with other platform, the traffic would go directly to agent's apis (with knowned tenant/users)"; "the platforms have its own users"; "let it to be able to approve too by default too as it operates on its own tenant/user data any way"
 

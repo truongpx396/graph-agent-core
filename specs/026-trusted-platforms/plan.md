@@ -1,6 +1,6 @@
 # Design: trusted platforms
 
-**Spec**: [spec.md](spec.md). Nothing here is built.
+**Spec**: [spec.md](spec.md). Built 2026-11-30 in one pull request; [contracts/platform-token.md](contracts/platform-token.md) holds the exact rules.
 
 ## How a request travels
 
@@ -32,8 +32,6 @@ A registration, and the claims of a token it signs:
 
 **Blocking one user** needs something new. `authlimit revoke` voids only tokens signed before it, and a platform signs a new one for each request, so the build adds a block that stays until it is removed.
 
-About 500 hand-written lines and their tests, mostly Go, in two pull requests: verification and registry, then domains, approval switch, limits and guide.
-
 ## Approval is on by default
 
 The reason is that a platform acts on its own tenants' data. What that does and does not cover:
@@ -47,7 +45,7 @@ The reason is that a platform acts on its own tenants' data. What that does and 
 
 Tenants are listed one by one, so a platform cannot create tenants to get past a per-tenant spend cap.
 
-**What you are trusting.** The pause still happens, but its answer comes from the platform, and nothing proves a person gave it. The constitution (II) says an unattended caller must never approve. So the build includes an amendment saying that a registered platform's answer stands for its user's, on the condition in FR-010, with `unattended` where there is nobody to ask. It goes through `/speckit-constitution` in the same pull request.
+**What you are trusting.** The pause still happens, but its answer comes from the platform, and nothing proves a person gave it. The constitution (II) says an unattended caller must never approve. So the build amended it (2.0.0): a registered platform's answer stands for its user's, on the condition in FR-010, with `unattended` where there is nobody to ask.
 
 ## Decisions taken here (change any)
 
@@ -59,11 +57,12 @@ Tenants are listed one by one, so a platform cannot create tenants to get past a
 | Which tenants | Listed in the registration; no wildcard |
 | Where the key comes from | A public key file. A key URL the door fetches can follow |
 
-## To verify while building
+## Checked while building
 
-- That Caddy passes `X-Domain` to the door, and that the door and the API cannot read it differently (a repeated header).
-- A separator for marking names that is safe everywhere a tenant or user id is used (queue keys, vector filters, conversation ids) and that a native id cannot contain.
-- With credits enforced, a new tenant has none until topped up.
+- **Caddy passes `X-Domain` to the door**, repeated ones included (run through a real Caddy with the shared routing). FastAPI reads the *first* of a repeated header, so the door refuses a second one for a platform.
+- **The separator is `~`**: allowed in no platform name, tenant or user, and refused in a sign-in token while a platform is registered.
+- **The assumption about credits was wrong.** A tenant with *no* wallet is never gated (`credit_billing/admission.py`), so a platform's new tenant is bounded by the app's spend caps only, or by a wallet the operator opens. The guide says so.
+- **Added while building:** a platform's request on a route the table does not list is refused, because the domain and approval checks cannot be applied to it.
 
 ## Later: platforms acting for people who have accounts here
 

@@ -471,6 +471,7 @@ sequenceDiagram
 - **A request with no token is charged to its address instead** (`address_limits` in the same file, asked as `/v1/limit/signin` and `/v1/limit/webhook`, pattern 97): the credential and token endpoints of Casdoor, and the payment webhook. The address is Caddy's own `{client_ip}`, which a client cannot set. It bounds how fast one address can guess passwords or flood a webhook; it does not stop someone locking one person out (Casdoor locks an account after five wrong passwords, whoever sent them).
 - **Where this fails:** a store outage serves the request (a protection fails open); authlimit unreachable is a 502 at Caddy, so sign-in is down with the door, like everything else behind it.
 - The CLI and Telegram are clients of this same path (spec 020): they never touch the queue or the graph (`tests/adapters/inbound/channels/test_channels_use_the_door.py`).
+- **A registered platform has no sign-in step** (specs/026, pattern 126): it signs its own token for its user, the door verifies it with that platform's public key, applies the registration (tenants, domains, approval, its own rate limit) and signs the same identity, naming `<platform>~<tenant>`.
 
 ### 10. Human approval: pause, decide, resume
 

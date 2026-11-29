@@ -5,8 +5,8 @@
 //
 //   - The message is fixed text per code (errorcodes.json). It is written for the caller and never contains a token, a claim, an
 //     exception's text or anything else that came from a request: a library error can echo its input.
-//   - `details` accepts only the keys in allowedDetails. A new key is a conscious change to this file, so a claim value or a token
-//     fragment cannot be slipped into a response by a caller deep in the stack.
+//   - `details` holds only the keys openapi.json declares: its type is generated from the document and has no field for any other, so
+//     a claim value or a token fragment cannot be slipped into a response by a caller deep in the stack.
 //
 // The registry file is shared with the Python side (PR 2 checks `ErrorCode` against it), which is why the codes are data, not just
 // constants: the constants below exist so Go code cannot misspell a code, and a test fails if they and the file disagree.

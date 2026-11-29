@@ -58,6 +58,7 @@ type Config struct {
 	RevocationUnavailable  string // "closed" or "open"
 
 	RoutesFile             string // empty: the embedded table
+	PlatformsFile          string // empty: no platform is trusted (specs/026)
 	MCPMetadataURLTemplate string
 
 	LogLevel     string
@@ -101,7 +102,8 @@ func Load(get Getenv) (Config, error) {
 		RevocationMaxStaleness: l.seconds("AUTHLIMIT_REVOCATION_MAX_STALENESS_SECONDS", 30, 1, 3600),
 		RevocationUnavailable:  l.oneOf("AUTHLIMIT_REVOCATION_UNAVAILABLE", "closed", "closed", "open"),
 
-		RoutesFile: l.str("AUTHLIMIT_ROUTES_FILE", ""),
+		RoutesFile:    l.str("AUTHLIMIT_ROUTES_FILE", ""),
+		PlatformsFile: l.str("AUTHLIMIT_PLATFORMS_FILE", ""),
 
 		LogLevel:     l.oneOf("AUTHLIMIT_LOG_LEVEL", "info", "debug", "info", "warn", "error"),
 		OTLPEndpoint: strings.TrimSpace(get("OTEL_EXPORTER_OTLP_ENDPOINT")),

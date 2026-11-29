@@ -76,3 +76,11 @@ telegram-person: front-door-secrets  ## Add, disable or enable a Telegram person
 authlimit-revoke:  ## Void a person's tokens on every authlimit replica within seconds: TENANT=ecorp SUB=<person id>
 	@test -n "$(TENANT)" -a -n "$(SUB)" || { echo "usage: make authlimit-revoke TENANT=<tenant> SUB=<subject>"; exit 2; }
 	$(GATEWAY_COMPOSE) exec -T --index 1 authlimit /authlimit revoke --tenant "$(TENANT)" --sub "$(SUB)"
+
+authlimit-block:  ## Refuse a person until unblocked (a platform's user: TENANT=acme~north SUB=acme~alice)
+	@test -n "$(TENANT)" -a -n "$(SUB)" || { echo "usage: make authlimit-block TENANT=<tenant> SUB=<subject>"; exit 2; }
+	$(GATEWAY_COMPOSE) exec -T --index 1 authlimit /authlimit block --tenant "$(TENANT)" --sub "$(SUB)"
+
+authlimit-unblock:  ## Lift authlimit-block: TENANT=<tenant> SUB=<subject>
+	@test -n "$(TENANT)" -a -n "$(SUB)" || { echo "usage: make authlimit-unblock TENANT=<tenant> SUB=<subject>"; exit 2; }
+	$(GATEWAY_COMPOSE) exec -T --index 1 authlimit /authlimit unblock --tenant "$(TENANT)" --sub "$(SUB)"

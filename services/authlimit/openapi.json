@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "authlimit",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "The edge authentication and rate-limit service. Caddy asks it about every request to the chat API and the MCP routes (`forward_auth`) before the request goes any further, and acts on the answer: a 200 lets the request through, anything else goes straight back to the client. Nothing here is routed to the public; the caller is the reverse proxy.\n\nTwo questions are asked. `/v1/check` is for a request that carries a token: the route is classified, the token verified, the person charged. `/v1/limit/{class}` is for a request that carries none and cannot (a sign-in, a webhook): it is charged to the caller's network address, nothing is verified, and no identity is minted.\n\nFor one request, in this order: classify the route (routes.json), verify the access token, refuse a revoked person, charge the rate limit, mint the internal identity. The order is a security property: a revoked person consumes no bucket, and a refused or limited request is never handed an identity.\n\nThe server's routing and the types of its bodies are GENERATED from this document (internal/api, `make authlimit-generate`), so a route or a field exists in the code only if it is written here; internal/server/openapi_test.go holds each answer and its headers to it, and its error codes to errorcodes.json. The behaviour, class by class, is section A of specs/018-authlimit-edge-auth/contracts/authlimit.md; that is the contract, and this is its machine-readable form."
   },
   "servers": [
@@ -20,7 +20,7 @@
         "tags": ["check"],
         "operationId": "check",
         "summary": "Decide one request",
-        "description": "Called by Caddy once per request to a non-public route, with the client's own `Authorization` header forwarded unchanged and the original method and URI in the two `X-Forwarded-*` headers. The route's class decides what is checked: `public` is not; `turn` and `upload` are verified and rate limited; `read` and `cancel` are verified and never limited; `mcp` is limit-only (the MCP gateway verifies the token itself, so a missing or invalid one is passed through with a 200 and no identity, and only a revoked person is refused). A route nobody listed is classified like a turn.\n\nThe token is optional only in that a `public` or `mcp` route does not need one. On every other route no usable token is a 401.\n\n`X-Forwarded-Method` and `X-Forwarded-Uri` carry the method and the path and query of the request Caddy is asking about. They are deliberately not declared as parameters: a generated server binds a declared parameter and answers a repeated one with a plain-text 400 before the handler runs, and this service must instead read the raw headers. A missing or repeated header is not an error: the request is classified as an unclean path, which can only mean the fallback class (verified and limited), never public. A path that is not plain (an escape, a dot segment, a double slash) is never public either.",
+        "description": "Called by Caddy once per request to a non-public route, with the client's own `Authorization` header forwarded unchanged and the original method and URI in the two `X-Forwarded-*` headers. The route's class decides what is checked: `public` is not; `turn` and `upload` are verified and rate limited; `read` and `cancel` are verified and never limited; `mcp` is limit-only (the MCP gateway verifies the token itself, so a missing or invalid one is passed through with a 200 and no identity, and only a revoked person is refused). A route nobody listed is classified like a turn.\n\nThe token is optional only in that a `public` or `mcp` route does not need one. On every other route no usable token is a 401.\n\n`X-Forwarded-Method` and `X-Forwarded-Uri` carry the method and the path and query of the request Caddy is asking about. They are deliberately not declared as parameters: a generated server binds a declared parameter and answers a repeated one with a plain-text 400 before the handler runs, and this service must instead read the raw headers. A missing or repeated header is not an error: the request is classified as an unclean path, which can only mean the fallback class (verified and limited), never public. A path that is not plain (an escape, a dot segment, a double slash) is never public either.\n\nA token whose `iss` names a registered platform (AUTHLIMIT_PLATFORMS_FILE, specs/026-trusted-platforms/contracts/platform-token.md) is verified with that platform's own public key instead. The identity then names the tenant and person marked with the platform's name (`acme~north`). The request is refused with a 403 unless the registration lists its tenant and its `X-Domain` (absent means `ecorp`; a repeated header is refused), the route is one the table lists, and, for `POST /chat/resume`, approval has not been switched off. The platform is also rate limited as a whole.",
         "security": [{ "bearerAuth": [] }, {}],
         "responses": {
           "200": {
@@ -118,14 +118,14 @@
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "Forbidden": {
-        "description": "A valid token without the required scope. `details.required_scope` names it.",
+        "description": "A valid token that may not do this: it lacks the required scope (`details.required_scope` names it), or it is a registered platform asking for a tenant, domain, route or approval its registration does not give (no detail: the service's log names the reason).",
         "headers": {
-          "WWW-Authenticate": { "description": "`Bearer realm=\"agent-core-api\", error=\"insufficient_scope\", scope=\"<scope>\"`.", "schema": { "type": "string" } }
+          "WWW-Authenticate": { "description": "`Bearer realm=\"agent-core-api\", error=\"insufficient_scope\"`, with `scope=\"<scope>\"` when a scope is what is missing.", "schema": { "type": "string" } }
         },
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "RateLimited": {
-        "description": "The tenant's or the person's bucket is empty, or, on `/v1/limit/{class}`, the caller's address's (enforce mode; observe mode answers 200 and counts it).",
+        "description": "The tenant's, the person's or the registered platform's bucket is empty, or, on `/v1/limit/{class}`, the caller's address's (enforce mode; observe mode answers 200 and counts it).",
         "headers": {
           "Retry-After": { "description": "Whole seconds until a token is available.", "schema": { "type": "integer", "minimum": 0 } }
         },

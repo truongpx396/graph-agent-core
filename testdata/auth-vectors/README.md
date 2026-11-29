@@ -7,6 +7,10 @@ One file of tokens, read by two verifiers in two languages, so they cannot quiet
 
 `vectors.json` is the cases, `jwks.json` is the public key set that verifies them. Both are produced by `scripts/tools/gen_auth_vectors.py`.
 
+`platform.json` is a second set (spec 026): one registered platform, its public key, and the tokens the service must accept or refuse
+when it verifies them against that key. The MCP gateway and the API's identity verifier must refuse every one of them.
+`python -m scripts.tools.gen_auth_vectors platform` writes it alone.
+
 ## No secret is kept here
 
 Every token was signed once with a throwaway RSA key generated in memory, and the key was discarded. Only the public half (`jwks.json`)

@@ -82,6 +82,18 @@ func run(ctx context.Context, cfg config.Config) int {
 		return fail("metrics: %v", err)
 	}
 
+	// A registration that cannot be read stops the start: serving without it would refuse that platform with no word why, and a file
+	// half understood could grant more than the operator wrote.
+	var platforms extjwt.Registry
+	if cfg.PlatformsFile != "" {
+		if platforms, err = extjwt.LoadRegistry(cfg.PlatformsFile); err != nil {
+			return fail("AUTHLIMIT_PLATFORMS_FILE: %v", err)
+		}
+		for _, p := range platforms {
+			log.Info("platform_registered", "platform", p.Name, "tenants", p.Tenants(), "domains", p.Domains(), "approve", p.Approve, "per_minute", p.PerMinute)
+		}
+	}
+
 	// A replica with nothing to sign with must not start: it could verify tokens and never answer, and look healthy while doing it.
 	keyset, err := identity.LoadKeyset(cfg.KeysDir, cfg.KeysLoosePerms, nil)
 	if err != nil {
@@ -102,7 +114,7 @@ func run(ctx context.Context, cfg config.Config) int {
 	}, nil, metrics, log)
 
 	srv := server.New(server.Deps{
-		Cfg: cfg, Table: table,
+		Cfg: cfg, Table: table, Platforms: platforms,
 		Verifier: extjwt.NewVerifier(extjwt.Settings{
 			Issuer: cfg.Issuer, Audience: cfg.Audience, RequiredScope: cfg.RequiredScope, TenantClaim: cfg.TenantClaim,
 			PrincipalClaim: cfg.PrincipalClaim, MaxLifetime: cfg.MaxTokenLifetime, Leeway: cfg.ClockLeeway,

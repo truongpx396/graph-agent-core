@@ -31,10 +31,12 @@ describe the runtime, and this guide ties them together:
 | Health | `GET /health`, `GET /health/ready` |
 | Discovery | `GET /v1/runtime` |
 | Act for a person | A token for that person, below |
+| Your platform has its own users | Register it once; it signs for them ([below](#a-platform-with-its-own-users)) |
 
 ## Identity
 
-In production every request goes through the front door with `Authorization: Bearer <access token>`. The deployment's authorization server issues the
+In production every request goes through the front door with `Authorization: Bearer <access token>`. For a person with an account here (a platform with
+its own users signs its [own tokens](#a-platform-with-its-own-users) instead), the deployment's authorization server issues the
 token for the client `api-<tenant>`, with the API's address as its audience (ask for it with `resource`) and the scope `api:chat`. The tenant is the
 token's `owner` and the person its `sub`. **No request field names a tenant or a user.** (`X-Tenant-Id` and `X-Principal-Id` are read only by a
 deployment run with `AUTH_MODE=headers`, which is for development.)
@@ -50,6 +52,44 @@ The client allows the authorization-code flow with PKCE, and refresh tokens. It 
 
 **Who can approve.** The runtime cannot tell whether a person made a decision: whoever holds the conversation owner's token can approve its pauses.
 Send `approved: true` only for a decision a person made. Nobody else's token can answer it (404), so an approvals inbox is per person.
+
+### A platform with its own users
+
+Its users need no account here. An operator **registers** the platform once, with its public key; the platform then signs a short token for the user it is
+serving, and sends it like any access token. The rules are in [the contract](../specs/026-trusted-platforms/contracts/platform-token.md).
+
+1. Make an RSA key (2048 bits or more) and keep the private half. Send the operator the public half, the tenants and the domains you need.
+2. The operator adds it to `platforms.json` and restarts the front door.
+3. For each request, sign (RS256): `{"iss": "<your name>", "aud": "<the API's address>", "tenant": "north", "sub": "<your user>", "iat": now, "exp": now + 120}`.
+   At most five minutes.
+4. Send `X-Domain` with **every** request, once. Without it the domain is `ecorp`.
+
+What you get:
+
+- Your tenants and users are new here, named `<your name>~<tenant>` and `<your name>~<user>`. They share nothing with anyone else's, even under the same names.
+- Approvals: your user's answer goes through you (`POST /chat/resume`). It is allowed unless your registration switched it off; then you can only cancel.
+- `GET /chat/approvals?domain=*` lists what waits for that user.
+- Limits for each tenant and user as above, and one for your platform as a whole. A 403 means the registration does not give what you asked for: the tenant,
+  the domain, the route or the approval.
+- Your users cannot sign in to this web page, and the MCP gateway does not accept your tokens.
+
+**What you promise:** you send an answer to an approval only when a person made it. Where nobody can be asked (a schedule, a routine), send `unattended`,
+which declines every pause, or `read_only`.
+
+**For the operator, before registering:**
+
+| What an approved or automatic call reaches | Whose |
+|---|---|
+| Conversations, memories, documents, support tickets, CRM records, sandboxes | The platform's own tenant |
+| The `ops` domain: the incident log and the deployment's metrics | **Everyone's.** Do not list it unless you mean that |
+| Team channel: a support escalation, a sales handoff | **Yours.** The message starts with the tenant, so it names the platform |
+| Web fetches and searches, model calls | Your network and your bill |
+
+- **Spend.** A platform's tenant has no credit wallet, and a tenant without one is never refused for credits, even with `CREDITS_ENFORCEMENT` on. What bounds it
+  is the app's caps (`MAX_COST_USD_PER_TENANT_PER_DAY`, 20 by default; `make budget-policy` for one tenant) or a wallet you open for it.
+- **To stop a user:** `make authlimit-block TENANT=<name>~<tenant> SUB=<name>~<user>`. **To stop the platform:** remove its entry and restart the front door.
+- **A new key without a gap:** list both public keys in the file, restart, let the platform switch, remove the old one.
+- Nothing proves a person gave an approval: you are trusting the platform's promise. Each answer is logged (`approval_answered`) with the tenant and user.
 
 **Limits at the door.** Starting a turn and answering an approval are limited for each tenant and each person (30 and 10 a minute by default, bursts
 of 10 and 5: [`routes.json`](../services/authlimit/routes.json)). Reading and cancelling are never limited. A refusal is HTTP 429 with `Retry-After`.

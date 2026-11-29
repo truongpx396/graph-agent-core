@@ -244,3 +244,59 @@ func TestEntriesRoundTripTenantAndPerson(t *testing.T) {
 		t.Fatalf("%+v %v", entries, err)
 	}
 }
+
+func TestABlockRefusesTokensIssuedAfterItUntilItIsLifted(t *testing.T) {
+	b := newBed(t, Closed)
+	ctx := context.Background()
+	later := t0.Unix() + 3600
+	if err := b.list.Block(ctx, "acme~north", "acme~alice"); err != nil {
+		t.Fatal(err)
+	}
+	// A revocation of a blocked person must not turn the block into a cut-off, and must not trim it away later.
+	b.revoke(t, "acme~north", "acme~alice", t0)
+	b.revoke(t, "ecorp", "bob", t0.Add(10*b.maxLf))
+	b.poll(t, b.list)
+	if v := b.list.Check("acme~north", "acme~alice", later); v != Revoked {
+		t.Fatalf("a token issued after the block: %v", v)
+	}
+	entries, err := b.list.Entries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := 0
+	for _, e := range entries {
+		if e.Blocked {
+			blocked++
+		}
+	}
+	if blocked != 1 {
+		t.Fatalf("the list names the block: %+v", entries)
+	}
+
+	was, err := b.list.Unblock(ctx, "acme~north", "acme~alice", t0)
+	if err != nil || !was {
+		t.Fatalf("unblock: %v %v", was, err)
+	}
+	b.poll(t, b.list)
+	if v := b.list.Check("acme~north", "acme~alice", later); v != OK {
+		t.Errorf("a token issued after the unblock: %v", v)
+	}
+	if v := b.list.Check("acme~north", "acme~alice", t0.Unix()); v != Revoked {
+		t.Errorf("one issued up to the unblock stays void: %v", v)
+	}
+}
+
+func TestUnblockingSomeoneNotBlockedChangesNothing(t *testing.T) {
+	b := newBed(t, Closed)
+	ctx := context.Background()
+	b.revoke(t, "ecorp", "alice", t0)
+	for _, who := range []string{"alice", "stranger"} {
+		if was, err := b.list.Unblock(ctx, "ecorp", who, t0.Add(time.Hour)); err != nil || was {
+			t.Errorf("%s: %v %v", who, was, err)
+		}
+	}
+	b.poll(t, b.list)
+	if b.list.Check("ecorp", "alice", t0.Unix()+1) != OK || b.list.Check("ecorp", "stranger", 0) != OK {
+		t.Error("unblock moved a revocation, or added one")
+	}
+}

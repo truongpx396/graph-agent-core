@@ -73,12 +73,16 @@ services:
       AUTHLIMIT_REDIS_URL: redis://redis:6379
       AUTHLIMIT_KEYS_DIR: /keys
       AUTHLIMIT_LIMIT_MODE: ${AUTHLIMIT_LIMIT_MODE:-enforce}
+      # Registered platforms (specs/026): empty means none. `/platforms/platforms.json` reads the file in the directory mounted below.
+      AUTHLIMIT_PLATFORMS_FILE: ${AUTHLIMIT_PLATFORMS_FILE:-}
       AUTHLIMIT_MCP_METADATA_URL_TEMPLATE: https://${MCP_DOMAIN:?set MCP_DOMAIN in .env}/.well-known/oauth-protected-resource{path}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318
     volumes:
       # Read-only, owned by uid 65532 with mode 700 (deploy/README.md creates it with `authlimit keys init`); `keys rotate` runs the same way and the
       # replicas pick a new key up without a restart.
       - ${AUTHLIMIT_KEYS_DIR:-/opt/graph-agent-core/authlimit-keys}:/keys:ro
+      # The platform registrations and their PUBLIC keys, read-only (deploy/README.md). Empty until a platform is registered.
+      - ${AUTHLIMIT_PLATFORMS_DIR:-/opt/graph-agent-core/authlimit-platforms}:/platforms:ro
     # Ready = a signing key, usable Casdoor keys and a trustworthy revocation list; Caddy's `health_uri /readyz` drops a replica that is not.
     healthcheck:
       test: ["CMD", "/authlimit", "healthcheck", "--ready"]

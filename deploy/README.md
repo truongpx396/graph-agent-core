@@ -327,6 +327,22 @@ dc ps authlimit            # both replicas healthy
 replicas and the API pick it up without a restart. The directory is a secret: back it up with the `.env`, and never put it in the repo or an image.
 If it is lost, run `keys init` again: every replica and the API fetch the new public key, and requests in flight with the old identity (30 seconds) fail once.
 
+### Registering a platform with its own users (optional, specs/026)
+
+Read [what a platform reaches and promises](../docs/INTEGRATION.md#a-platform-with-its-own-users) first, spend included. On the app droplet, put its **public** key and
+the registry where authlimit mounts them, name the file in `.env`, and recreate authlimit:
+
+```bash
+sudo install -d -m 755 /opt/graph-agent-core/authlimit-platforms
+sudo cp acme-crm.pem platforms.json /opt/graph-agent-core/authlimit-platforms/    # world-readable: public keys and names, no secret
+# .env: AUTHLIMIT_PLATFORMS_FILE=/platforms/platforms.json
+dc up -d authlimit
+dc logs authlimit | grep platform_registered    # what each replica actually loaded
+```
+
+A file it cannot read exactly stops authlimit, which then answers nothing: check the log before leaving. Remove an entry (or the variable) and recreate to take
+access away.
+
 ### 9. Create the tenants and sign-in clients (once)
 
 Casdoor starts empty. `front_door_bootstrap` creates, idempotently, one Casdoor organization per tenant, the chat API's public sign-in client for it
@@ -565,7 +581,7 @@ dc up -d                                                                    # th
 ```
 
 `--clean --if-exists` drops and recreates each object, so it is safe over the empty schema the init scripts leave. Read `pg_restore`'s exit status: a non-zero one is a failed restore. `qdrant_backup --restore` refuses a collection that already exists (`--overwrite` replaces it).
-Redis is the one that needs care: do **not** just copy `redis.rdb` into place, because with AOF on Redis ignores a snapshot and starts empty (ENGINEERING_PATTERNS.md 100). Either accept an empty Redis (the queue and locks rebuild themselves, and you re-apply revocations from your own record with `authlimit revoke`), or restore it as the drill does:
+Redis is the one that needs care: do **not** just copy `redis.rdb` into place, because with AOF on Redis ignores a snapshot and starts empty (ENGINEERING_PATTERNS.md 100). Either accept an empty Redis (the queue and locks rebuild themselves, and you re-apply revocations and blocks from your own record with `authlimit revoke` and `authlimit block`), or restore it as the drill does:
 stop `redis`, put the file in its volume as `dump.rdb`, start it once with `REDIS_ARGS=--appendonly no` so it loads it, run `redis-cli config set appendonly yes`, wait until `info persistence` shows `aof_rewrite_in_progress:0`, then start it with its normal flags. Then check: `dc exec authlimit authlimit revoke --list`,
 `curl https://<API_DOMAIN>/health/ready`, and one real turn.
 

@@ -15,6 +15,8 @@
 //     configured policy apply: refuse (closed, the default) or serve (open). Principle V: no unbounded wait, no silent degradation.
 //   - The list is small by nature (people revoked in the last token lifetime). It is bounded at 10,000 entries and exceeding that is
 //     logged, not truncated: dropping a revocation silently would be the worst failure this package could have.
+//   - A BLOCK is an entry dated so far ahead that every token is "issued at or before" it, and so never trimmed. It exists for a
+//     registered platform's users (specs/026): the platform signs a new token for each request, so voiding the old ones stops nothing.
 package revoke
 
 import (
@@ -53,11 +55,15 @@ const (
 	Unavailable
 )
 
-// Entry is one revocation.
+// blockedAt is a block's date: the largest issue time the token verifier accepts, so no token of the person is newer.
+const blockedAt = 1_000_000_000_000
+
+// Entry is one revocation, or one block (Blocked; At is then meaningless).
 type Entry struct {
 	Tenant    string
 	Principal string
 	At        time.Time
+	Blocked   bool
 }
 
 func member(tenant, principal string) string { return tenant + "\x00" + principal }
@@ -210,12 +216,40 @@ func (l *List) Add(ctx context.Context, tenant, principal string, at time.Time, 
 	ctx, cancel := context.WithTimeout(ctx, l.timeout)
 	defer cancel()
 	pipe := l.rdb.TxPipeline()
-	pipe.ZAdd(ctx, l.key, redis.Z{Score: float64(at.Unix()), Member: member(tenant, principal)})
+	pipe.ZAddGT(ctx, l.key, redis.Z{Score: float64(at.Unix()), Member: member(tenant, principal)}) // GT: a revocation never shortens a block
 	pipe.ZRemRangeByScore(ctx, l.key, "-inf", "("+strconv.FormatInt(at.Add(-maxLife).Unix(), 10))
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("revoke: %w", err)
 	}
 	return nil
+}
+
+// Block refuses every request for a person, whenever their token was issued, until Unblock.
+func (l *List) Block(ctx context.Context, tenant, principal string) error {
+	if tenant == "" || principal == "" {
+		return errors.New("revoke: tenant and principal are both required")
+	}
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
+	defer cancel()
+	if err := l.rdb.ZAdd(ctx, l.key, redis.Z{Score: blockedAt, Member: member(tenant, principal)}).Err(); err != nil {
+		return fmt.Errorf("block: %w", err)
+	}
+	return nil
+}
+
+// Unblock turns a block into a revocation as of `at`: tokens issued up to then stay void, newer ones work. It reports whether the person
+// was blocked.
+func (l *List) Unblock(ctx context.Context, tenant, principal string, at time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, l.timeout)
+	defer cancel()
+	// XX and LT in one command: only an entry that exists and is dated later than `at` changes, which is a block and nothing else.
+	n, err := l.rdb.ZAddArgs(ctx, l.key, redis.ZAddArgs{
+		XX: true, LT: true, Ch: true, Members: []redis.Z{{Score: float64(at.Unix()), Member: member(tenant, principal)}},
+	}).Result()
+	if err != nil {
+		return false, fmt.Errorf("unblock: %w", err)
+	}
+	return n == 1, nil
 }
 
 // Entries lists the current revocations from the store (not this replica's copy), oldest first.
@@ -233,7 +267,7 @@ func (l *List) Entries(ctx context.Context) ([]Entry, error) {
 		if !ok {
 			continue
 		}
-		out = append(out, Entry{Tenant: tenant, Principal: principal, At: time.Unix(int64(z.Score), 0)})
+		out = append(out, Entry{Tenant: tenant, Principal: principal, At: time.Unix(int64(z.Score), 0), Blocked: z.Score >= blockedAt})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out, nil

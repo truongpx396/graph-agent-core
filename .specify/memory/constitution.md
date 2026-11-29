@@ -25,6 +25,13 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
 - A tool missing from the capability mapping MUST be treated as `outward` (fail closed).
 - Unattended callers (Telegram long-poll, fire-and-forget queue jobs) MUST auto-decline a pause
   via `astream_events_turn_unattended`; they MUST NOT auto-approve.
+- The answer to a pause MUST be a person's. It comes from the conversation's owner, or from a
+  platform an operator has registered at the front door to sign for its own users (specs/026),
+  delivering the answer of the user it signed for. Such a platform MUST send an answer only when a
+  person made it and MUST NOT answer on its own; where nobody can be asked it is an unattended
+  caller, and the rule above applies. No code can check that promise, so: only an operator registers
+  a platform, a registration MAY switch approval off, and every answer MUST be logged with the
+  tenant and person.
 - Subagents MUST be restricted to `read_only` tools, enforced at catalog-build time, and MUST
   NOT be able to spawn subagents.
 - Cron or other unattended jobs that need a write MUST call the domain's `_impl` functions
@@ -309,4 +316,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 1.5.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-11-26
+**Version**: 2.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-11-30
