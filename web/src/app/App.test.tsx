@@ -168,6 +168,15 @@ describe("the page", () => {
     expect(api.sent("GET /chat/approvals")[0]?.url).toBe("/chat/approvals?domain=*");
   });
 
+  // jsdom lays nothing out, so this holds the classes that do it: the list is the part that scrolls, and a narrow screen has its own limit.
+  it("scrolls the list of what needs the person under a heading that stays, at any width", async () => {
+    const { element } = start({ "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [], resumable: true }]) });
+    await screen.findByRole("button", { name: /Run an action/ });
+    expect([...element("#needsYou ul").classList]).toEqual(expect.arrayContaining(["min-h-0", "overflow-y-auto"]));
+    expect([...element("#needsYou").classList]).toEqual(expect.arrayContaining(["flex", "flex-col", "max-h-[40%]", "max-[700px]:max-h-[30vh]"]));
+    expect(element("#needsYou").classList.contains("overflow-y-auto")).toBe(false);
+  });
+
   it("groups conversations by domain, the other domains folded", async () => {
     const { element, container } = start({ "GET /chat/sessions": () => json([{ ...session, domain: "ecorp" }, { ...session, thread_id: "t-s", title: "A ticket", domain: "support" }]) });
     await screen.findByRole("button", { name: "An older chat" });

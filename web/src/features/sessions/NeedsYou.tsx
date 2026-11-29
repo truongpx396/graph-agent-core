@@ -20,8 +20,9 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
   // Nothing waiting is the usual state, and says nothing.
   if (signedOut || (count === 0 && !isError)) return null;
   return (
-    <section id="needsYou" aria-label="Needs you" className="max-h-[40%] shrink-0 overflow-y-auto border-b border-line px-2 pt-3 pb-2">
-      <div className="flex items-center gap-2 px-2">
+    // The list scrolls, not the section: the heading and "Notify me" stay. Narrow, the sidebar has no height of its own, so a percentage limits nothing.
+    <section id="needsYou" aria-label="Needs you" className="flex max-h-[40%] shrink-0 flex-col border-b border-line px-2 pt-3 pb-2 max-[700px]:max-h-[30vh]">
+      <div className="flex shrink-0 items-center gap-2 px-2">
         <h2 className={label}>Needs you</h2>
         {count > 0 && <span className="needs-you-count rounded-full bg-accent px-1.5 text-[0.65rem] font-bold text-accent-contrast">{count}</span>}
         {permission === "default" && (
@@ -38,7 +39,7 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
           </button>
         </p>
       )}
-      <ul>
+      <ul className="min-h-0 overflow-y-auto">
         {waiting?.map(({ items = [], ...approval }) => (
           <li key={approval.thread_id}>
             <button
