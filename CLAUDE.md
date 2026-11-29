@@ -20,6 +20,7 @@ Read these before changing behavior; they hold the reasoning this file deliberat
   and the billing package keeps its own (`packages/billing/docs/PATTERNS.md`, see the constitution's
   "Self-contained packages").
 - `docs/PRODUCTION_REVIEW.md` — the work orders from the 2026-11-13 review (R01 to R35), each with its evidence, the change, the tests and the docs to update; the evidence the pattern files leave out is here. Most are done; **R12, R19 and R34 are open**. Pick work from its table; mark the row done in the PR that closes it.
+- `docs/INTEGRATION.md` — how another system drives the runtime; its adapter and tables are tested, and `tests/contract/` holds the event sequences it describes.
 - `README.md` — architecture, make targets, testing tiers. `docs/WORKER_CONCURRENCY.md` — worker sizing.
   `docs/BILLING_INTEGRATION.md` — the app's side of the billing seam; everything else about billing (patterns,
   runbook, roadmap, specs) is in `packages/billing/`.
@@ -40,6 +41,7 @@ make openapi-breaking # oasdiff against origin/main (CI's `openapi` job); a deli
 make openapi-version  # fails a change to an OpenAPI contract that did not raise info.version (scripts/tools/openapi_version.py)
 make test            # pytest -n auto -q — hermetic, no services needed (CI gate); then the billing package's own tests
 make test-billing-package   # only the package's hermetic tests, from its directory (the app is not on the path)
+make contract-record        # re-record tests/contract/recordings after a deliberate change to what a client receives (part of `make test` otherwise)
 make billing-migrate        # apply the billing package's schema scripts to an existing database (billing-migrate-status: read-only)
 pytest tests/core/test_tool_idempotency.py::test_name -q   # one test; marked tiers are skipped by default
 make test-integration  # real Postgres/Redis/Qdrant via testcontainers — needs Docker, not `make up`

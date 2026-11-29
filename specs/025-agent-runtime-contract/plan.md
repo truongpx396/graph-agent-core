@@ -64,6 +64,20 @@ One pull request at the owner's request. Patterns 122 (read-only) and 123 (the c
 | The example questions stay in the page, keyed by domain id | They are checked against the router and the tools (`make route-suggestions`); an unknown domain simply has none |
 | Notifications are asked for by a button | A page that asks on load is refused for good |
 
+## Phase 4, integration
+
+One pull request. Pattern 124. The run API (A9) is not built: nothing needs it yet.
+
+| Decision | Why |
+|---|---|
+| Recordings come from the real routes, queue, worker and graph, over an in-memory Redis, with a scripted model | Hand-written event lists would record what we believe is sent |
+| Volatile values are replaced with fixed ones of the same shape | A recording stays valid against the document, so an adapter can replay it |
+| The guide's adapter is executed by a test | The source plan's sketch ignored `retry`, which would have shown rejected text |
+| The platform "as itself" is an ordinary user, not a client-credentials token | The `api-<tenant>` clients have no such grant, and what its token would carry is unchecked (differs from the source plan's C3) |
+| `retry` before a reclaimed turn's continuation | The recordings showed the answer appended to itself |
+
+Constitution check: no tool or tier changes; nothing approves (II). The guide states that the runtime cannot tell a person's approval from a platform's holding that person's token. Recordings hold invented data only.
+
 ## Later steps
 
 As the source plan's section 8, with these differences: every PR after step 1 is a minor version (phase 1 ends at 4.1.0, and phase 2 changes no contract); the web phases target `web/` (a `web/DESIGN.md` and a vitest guard replace the `static/` ones, and the ES-module split no longer applies).

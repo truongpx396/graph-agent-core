@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-28
 
-**Status**: In progress. Phases 1 to 3 (the contract, the web UI, discovery) are built; [tasks.md](tasks.md) says what is left.
+**Status**: Phases 1 to 3 (the contract, the web UI, discovery) and the integration guide are built. The run API with callbacks waits for a consumer; [tasks.md](tasks.md) says what is left.
 
 **Input**: "pls apply this plan": [AGENT_PLATFORM_ALIGNMENT_PLAN.md](../../docs/AGENT_PLATFORM_ALIGNMENT_PLAN.md), Parts A and C, with Part B's web UI work as later phases.
 

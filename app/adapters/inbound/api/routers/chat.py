@@ -194,8 +194,8 @@ async def chat_stream_queued(
     doesn't already cover this.
     """
     await _require_conversation_owner(ctx, req.thread_id, domain, claim_with=req.message)
-    # A replay key names the attempt (a channel that is redelivered its input: GRAPH_PATTERNS.md 89) and holds for as long as the results
-    # stream lives, so a hit finds the first attempt's events and never a stream that expired under a live claim. Without one, identical content
+    # A replay key names the attempt (a channel that is redelivered its input: GRAPH_PATTERNS.md 89). Its claim lasts as long from the first request
+    # as an unread results stream does, so a hit never finds a stream that expired under a live claim. Without one, identical content
     # AND identical strictness in a short window is the same attempt: a repeat that asks for read-only or for approvals must not be handed the
     # turn that had neither. Both claims are scoped to `thread_id`, which the check above made this caller's.
     if req.replay_key is not None:

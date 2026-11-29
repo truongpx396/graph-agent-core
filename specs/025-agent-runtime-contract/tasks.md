@@ -35,5 +35,6 @@ Item codes (A1, B2, C5) are the sections of [AGENT_PLATFORM_ALIGNMENT_PLAN.md](.
 
 ## Phase 4: integration
 
-- [ ] **PR11** C5 recorded sequences in `tests/contract/` and an `INTEGRATION.md` with C1 to C4 (after phase 1)
-- [ ] **PR12** A9 run API with signed callbacks, only when a consumer needs it
+- [x] **PR11** C5 recorded sequences in `tests/contract/` and [`docs/INTEGRATION.md`](../../docs/INTEGRATION.md) with C1 to C4
+  - [x] a turn taken over from a dead worker now says `retry` before writing the answer again (found by the recordings)
+- [ ] **PR12** A9 run API with signed callbacks, only when a consumer needs it (none yet, so not built)

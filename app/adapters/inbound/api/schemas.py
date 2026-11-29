@@ -64,7 +64,7 @@ class ChatRequest(BaseModel):
         max_length=200,
         description=(
             "Makes this request one attempt however often it is sent: a second request for the same conversation with the same key "
-            "streams the FIRST attempt's turn and starts none, for as long as its results stream lives. Scoped to the conversation, "
+            "streams the FIRST attempt's turn and starts none, for five minutes from the first one. Scoped to the conversation, "
             "and so to its owner."
         ),
     )

@@ -360,7 +360,7 @@ A **replay** sees the same `tool_call_id` twice; a **re-ask** arrives under a ne
 | Gap | Fix |
 |---|---|
 | A tool call runs twice (a reclaimed `resume`) | `app/core/tool_idempotency.py::idempotent` wraps every `mutating`/`outward` tool, keyed by `tool_call_id` in `tool_call_dedup`; resuming re-invokes pending calls under their **original** ids. Fails open (`agent_tool_dedup_degraded_total`) |
-| A worker dies mid-turn; a restart would mint new ids | `reclaim_stale_entries` (`XAUTOCLAIM`) runs in both workers. `_classify_reclaimed_turn` reads the checkpoint, never re-running anything: no `HumanMessage` yet, rerun; checkpointed and unfinished, **continue** (`astream_events_continue_turn`), even after a write; finished, approval-paused or unreadable, dead-letter. Capped by `MAX_AUTO_RECLAIM_RETRIES` |
+| A worker dies mid-turn; a restart would mint new ids | `reclaim_stale_entries` (`XAUTOCLAIM`) runs in both workers. `_classify_reclaimed_turn` reads the checkpoint, never re-running anything: no `HumanMessage` yet, rerun; checkpointed and unfinished, **continue** (`astream_events_continue_turn`), even after a write, behind a `retry` for what was already sent (RUNTIME_PATTERNS.md 124); finished, approval-paused or unreadable, dead-letter. Capped by `MAX_AUTO_RECLAIM_RETRIES` |
 | A finished zero-tool turn is reclaimed before its ack | `reclaimed_turn.turn_already_completed` refuses it |
 | A client resubmits the same message | `claim_or_get_existing_submission` reuses the first `request_id` within `CHAT_SUBMIT_DEDUP_TTL_SECONDS`; `release_submission_claim` undoes a claim whose publish failed |
 | A tool times out but its write lands | `MutatingToolTimedOutError` steers the agent to verify with a read-only tool first (a retry would be a fresh id) |
