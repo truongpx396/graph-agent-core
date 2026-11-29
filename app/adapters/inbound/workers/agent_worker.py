@@ -341,7 +341,20 @@ async def _process_turn_continue(client: redis.Redis, request_id: str, payload: 
         events = astream_events_continue_turn_unattended(thread_id, payload["ctx"])
     else:
         events = astream_events_continue_turn(thread_id, payload["ctx"], cancel_check=cancel_check)
-    await _publish_events(client, request_id, events, release_lock)
+    await _publish_events(client, request_id, _discard_what_was_sent(events), release_lock)
+
+
+async def _discard_what_was_sent(events: AsyncGenerator[dict[str, Any], None]) -> AsyncGenerator[dict[str, Any], None]:
+    """`retry` ahead of a continued turn's first event. The worker that died may have sent part of an answer and the continued run writes it again:
+    a reader appended the whole answer to the half it had (pattern 124). Whether or not anything was sent: the results stream may have expired before
+    the job was reclaimed. Ahead of the first event, not of the run, so that a publish failing here still closes the run's stream."""
+    async with aclosing(events) as stream:
+        first = True
+        async for event in stream:
+            if first:
+                first = False
+                yield {"type": "retry"}
+            yield event
 
 
 async def _process_resume(client: redis.Redis, request_id: str, payload: dict[str, Any], release_lock: ReleaseLock) -> None:

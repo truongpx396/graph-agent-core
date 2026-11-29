@@ -20,7 +20,7 @@ import redis.asyncio as redis_module
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.adapters.inbound.workers import agent_worker, streams
-from app.adapters.inbound.workers.streams import dead_letter_stream_key
+from app.adapters.inbound.workers.streams import dead_letter_stream_key, publish_result
 from app.adapters.outbound.redis.queue import set_cancel_flag
 from app.agent.graph.messages import RETRY_ARTIFACT_KEY
 from app.agent.runtime.core import current_domain
@@ -311,8 +311,24 @@ class TestProcessRequestTurnContinue:
 
         assert captured == {"thread_id": "t10", "ctx": ctx}
         events = _published(client, "r10")
-        assert events == [{"type": "done"}]
+        assert events == [{"type": "retry"}, {"type": "done"}]
         assert client.acked == [entry_id]
+
+    async def test_the_reader_is_told_to_discard_what_the_dead_worker_sent(self, monkeypatch):
+        """The continued run writes the interrupted answer again. With no `retry` a reader showed "There There is nothing urgent" (pattern 124)."""
+
+        async def fake_continue(thread_id, ctx, cancel_check=None):
+            yield {"type": "token", "content": "There is nothing urgent."}
+            yield {"type": "done"}
+
+        monkeypatch.setattr(agent_worker, "astream_events_continue_turn", fake_continue)
+        client = FakeRedis()
+        await publish_result(client, "r12", {"type": "token", "content": "There "})  # all the first worker managed to send
+        entry_id, fields = _entry(kind="turn_continue", request_id="r12", thread_id="t12")
+
+        await _process(client, entry_id, fields)
+
+        assert [event["type"] for event in _published(client, "r12")] == ["token", "retry", "token", "done"]
 
     async def test_a_continue_failure_publishes_an_error_and_still_acks(self, monkeypatch):
         async def failing_continue(thread_id, ctx, cancel_check=None):
@@ -394,7 +410,7 @@ class TestUnattendedJobs:
 
         assert captured["thread_id"] == "telegram:7"
         events = _published(client, "r21")
-        assert events == [{"type": "done"}]
+        assert events == [{"type": "retry"}, {"type": "done"}]
 
     async def test_a_job_with_no_flag_stays_on_the_attended_path(self, monkeypatch):
         """The HTTP API's jobs, and any entry published before the flag existed."""
@@ -569,8 +585,9 @@ class TestTheClientIsToldAWorkerTookTheJob:
         await _process(client, *_entry(kind=kind))
 
         assert seen_when_run == ["status"]
-        started, done = self._all(client)
-        assert (started["type"], started["state"], done["type"]) == ("status", "started", "done")
+        started, *rest = self._all(client)
+        assert (started["type"], started["state"]) == ("status", "started")
+        assert [event["type"] for event in rest] == (["retry", "done"] if kind == "turn_continue" else ["done"])
         assert started["worker"] == agent_worker.WORKER_LABEL and agent_worker.socket.gethostname() not in started["worker"]
         assert agent_worker.CONSUMER_NAME.endswith(started["worker"].removeprefix("w-")), "the logs can be matched to what the client was told"
 
