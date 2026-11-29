@@ -41,6 +41,10 @@ describe("applyEvent", () => {
     expect(entry.steps.map((step) => [step.callId, step.outcome, step.durationMs])).toEqual([["c1", "refused", 12], ["c2", "running", null]]);
   });
 
+  it("keeps what the server says a call is about, and nothing when it says nothing", () => {
+    expect(after(start("lookup", "c1", { subject: '"vpn"' }), start("lookup", "c2")).steps.map((step) => step.subject)).toEqual(['"vpn"', null]);
+  });
+
   it("copes with a server that sends no call id or label: the last running call of the tool, and no identifier shown", () => {
     const old: ChatEvent = { type: "tool_start", tool: "secret_tool", args: {} };
     const entry = after(old, old, { type: "tool_end", tool: "secret_tool" });

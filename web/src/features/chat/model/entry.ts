@@ -7,6 +7,8 @@ export interface Step {
   /** Never shown: the person reads `label`. */
   tool: string;
   label: string;
+  /** What this call is about, in the server's words: a search, a name, a filter. Null when there is nothing to add. */
+  subject: string | null;
   tier: Tier | null;
   /** The specialist that made the call, when one did. */
   subagent: string | null;

@@ -47,6 +47,7 @@ class ToolDisplay:
     label: str  # "Create a support ticket"
     describe: Callable[[Mapping[str, Any]], Effect] | None = None  # the call's arguments -> its effect; for every tool a person approves
     summarize: Callable[[str], str | None] | None = None  # the tool's result -> one line, or None when there is nothing to say
+    subject: Callable[[Mapping[str, Any]], str | None] | None = None  # the call's arguments -> what it is about, in a few words, or None
 
 
 class DomainPlugin(Protocol):

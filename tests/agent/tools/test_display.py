@@ -37,6 +37,33 @@ def test_every_description_copes_with_arguments_that_are_missing(domain):
             assert entry.describe({}).text
 
 
+@pytest.mark.parametrize("domain", sorted(PLUGINS))
+def test_every_subject_says_nothing_when_arguments_are_missing(domain):
+    for name, entry in PLUGINS[domain].tool_display().items():
+        if entry.subject is not None:
+            assert entry.subject({}) is None, name
+
+
+@pytest.mark.parametrize(
+    ("display", "tool", "args", "subject"),
+    [
+        (SHARED_TOOL_DISPLAY, "skill_search", {"query": "incident response"}, '"incident response"'),
+        (SHARED_TOOL_DISPLAY, "use_skill", {"name": "shift-handover"}, "shift-handover"),
+        (SHARED_TOOL_DISPLAY, "run_subagent", {"subagent_name": "researcher", "task": "Find the lead"}, "researcher: Find the lead"),
+        (OPS, "list_recent_incidents", {"status": "open"}, "open"),
+        (OPS, "list_recent_incidents", {"status": None}, None),
+        (OPS, "check_vendor_status_page", {"url": "https://status.example.com/api?token=abc"}, "status.example.com"),
+        (ECORP, "query_employees", {"department": "Support", "name_contains": "Dana"}, 'Support, "Dana"'),
+        (SUPPORT, "check_ticket_status", {"ticket_id": 4821}, "#4821"),
+        (SUPPORT, "create_ticket", {"subject": "VPN down", "description": "a long body"}, '"VPN down"'),
+        (SALES, "schedule_followup", {"contact": "priya@acme.example", "note": "a long body"}, "priya@acme.example"),
+        (WEB_SEARCH_DISPLAY, "web_search", {"query": "stripe status"}, '"stripe status"'),
+    ],
+)
+def test_a_subject_names_what_tells_one_call_from_another_and_never_a_body(display, tool, args, subject):
+    assert display[tool].subject(args) == subject
+
+
 @pytest.mark.parametrize(
     ("display", "tool", "result", "summary"),
     [
