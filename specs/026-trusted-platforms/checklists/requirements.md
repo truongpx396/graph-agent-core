@@ -1,4 +1,4 @@
-# Specification Quality Checklist: a platform sign-in that cannot approve
+# Specification Quality Checklist: trusted platforms
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-11-29
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- The technical design and the three open decisions are in [plan.md](../plan.md), not in the spec.
-- The spec names the file and page names a reader needs to find things (INTEGRATION.md, `authlimit revoke`), as earlier specs in this repository do.
+- The technical design and the decisions taken are in [plan.md](../plan.md), not in the spec.
+- The spec names `unattended`, the one request flag a platform must use, as earlier specs in this repository name the API a reader needs.
