@@ -2,6 +2,8 @@
 **/node_modules/
 # The web client is its own image, built from its own directory (web/Dockerfile).
 web/
+# What other products load to drive this runtime (specs/027): never part of what runs here.
+integrations/
 __pycache__/
 *.pyc
 .git/

@@ -3,7 +3,7 @@
 # with our secrets), but it also never updates itself: without this file the pins freeze at
 # today's versions and quietly miss security fixes in the actions themselves.
 #
-# github-actions, docker, authlimit's Go modules and the web client's npm lock. The docker entry reads the four Dockerfiles' pinned `FROM` lines (the
+# github-actions, docker, authlimit's Go modules and the npm locks of the web client and the Paperclip adapter. The docker entry reads the four Dockerfiles' pinned `FROM` lines (the
 # base images and uv, each pinned by digest, ENGINEERING_PATTERNS.md pattern 76) and proposes a new digest weekly: that is what keeps a pinned base
 # image fresh. authlimit's was not listed until 2026-11-26, and its image had fallen behind two standard-library security releases. The compose files are NOT read (the `docker-compose` ecosystem would also propose postgres major versions); the LiteLLM
 # image digest there is bumped by hand, with `make gateway-check`. The pip ecosystem is left out on purpose:
@@ -49,6 +49,25 @@ updates:
     ignore:
       # openapi-typescript needs TypeScript 5; a major is a decision, not a weekly bump.
       - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: infra
+
+  # The Paperclip adapter's development tools (nothing is installed to run it).
+  - package-ecosystem: npm
+    directory: /integrations/paperclip
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      paperclip-adapter:
+        patterns: ["*"]
+    ignore:
+      # TypeScript's and Node's majors are decisions: Node's moves with `engines` and CI's setup-node.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: infra

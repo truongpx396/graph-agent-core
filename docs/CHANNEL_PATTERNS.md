@@ -1,4 +1,4 @@
-# Channel patterns: the CLI and Telegram
+# Channel patterns: the CLI, Telegram and Paperclip
 
 Front doors that are clients of the chat API, signed in as a real person (specs/020, 021). Numbers are shared with the other pattern documents ([index](README.md#pattern-numbers)). How they sign in is [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md).
 
@@ -10,6 +10,7 @@ Front doors that are clients of the chat API, signed in as a real person (specs/
 | 92 | A button in a chat approves only when the person it was shown to presses it, once, in time |
 | 93 | Acknowledge an update when it is durable, not when it is answered |
 | 94 | Linking an account takes the person's own login |
+| 131 | A card in another product is an answer only after it is checked |
 
 ### 42. Telegram channel
 `app/adapters/inbound/channels/telegram/` resolves a stable conversation and person per chat, runs each message as a turn through the front door (89) and collects the events into one reply. It reaches the public internet by design; `TELEGRAM_BOT_TOKEN` is empty by default and `run()` refuses to start without one. Approvals are buttons (92), updates are acknowledged when durable (93), accounts link by the person's own login (94).
@@ -56,3 +57,13 @@ One sequential loop meant one slow turn delayed every chat, `/cancel` could not 
 - **Only a refresh token is kept, sealed with Fernet (`TELEGRAM_LINK_KEY`).** Each turn refreshes it into a token the door verifies, so a disabled person is cut off at the next refresh. The tenant comes from the token (Principle I). Refreshes of one person are serialized, since a rotating server would otherwise revoke the link.
 - `/login` is private-chat only; the pages set `no-store`, no referrer and a locked-down CSP.
 - **Gaps:** whoever controls the linked Telegram account acts as the person (SIM swap); `/login` is not rate limited by the bot; losing `TELEGRAM_LINK_KEY` unlinks everyone; refresh-token rotation was not measured against real Casdoor.
+
+### 131. A card in another product is an answer only after it is checked
+`integrations/paperclip/` (specs/027) shows a pause as a Paperclip confirmation card and sends the answer back as a registered platform (ACCESS_PATTERNS.md 126). "The card says accepted" is not "the person approved this":
+- **Who answered:** only the addressee, and not through an agent: Paperclip lets an agent record a person's reply, and can accept some cards itself. Each is told apart by the resolver fields, not by the status.
+- **What they answered:** the card is rebuilt from the pause waiting now and compared. Only the newest card of a pause counts, or an old altered one would raise a new card on every run.
+- **Where nobody can be named,** send `unattended` (Paperclip without sign-in calls everyone `local-board`).
+- **A card's answer wakes the task again.** If there is nothing to deliver, send nothing: the task sent again would be done twice.
+- **Settings that name a tenant or an address are the host operator's,** never the agent's: whoever edits an agent would otherwise choose the tenant.
+- **Gap:** whatever runs as the host server's user can read the key and claim any approval. Never run against a real Paperclip.
+

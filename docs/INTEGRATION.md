@@ -16,6 +16,7 @@ describe the runtime, and this guide ties them together:
 | **HTTP with server-sent events** (this guide) | Running turns | The runtime is a service: there is no local program to start |
 | **MCP gateway** | Letting another agent *read* the employee directory or operations data | Read tools only: no turns and no writes. A token with scope `ecorp:read` for `/ecorp/mcp`, or `ops:read` for `/ops/mcp` (operators' tenants only) |
 | **Another agent protocol** | A platform that has standardised on one | Write a translator beside the API, not inside the agent ([ARCHITECTURE.md](ARCHITECTURE.md), driving adapters) |
+| **An adapter this repository has** | [Paperclip](https://github.com/paperclipai/paperclip) | [`integrations/paperclip/`](../integrations/paperclip/README.md): a registered platform, with approvals as Paperclip cards. Not yet run against a real Paperclip |
 
 ## What a platform needs, and where it is
 
