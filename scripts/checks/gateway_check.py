@@ -14,7 +14,8 @@ It checks what the app's design rests on and a mock can't show:
    to itself. That is a property of LiteLLM, not of this code, hence the check and why the image is pinned by
    digest; run it whenever the digest is bumped (deploy/README.md, "Bumping the LiteLLM image");
 4. an alias with backup keys walks them in `order`: with the first keys refused (429) the next one answers, and with every key
-   refused the alias's `fallbacks` answers, or a 429 comes back. Asked STREAMED, as the app asks, with Google's daily-quota wording, whose
+   refused the alias's `fallbacks` answers, or a 429 comes back. A reply that is not streamed names who answered in
+   `x-litellm-model-group` (`gateway_model.py` rests on it: a backup key is the alias, the fallback is not). Asked STREAMED, as the app asks, with Google's daily-quota wording, whose
    retry delay contains "403": unpatched, LiteLLM reads that as a 403 and tries nothing else. Also LiteLLM behaviour, not this code's,
    so the dev stack's patches (deploy/dev/litellm-patches) are mounted as `make up` mounts them.
 
@@ -100,14 +101,14 @@ def stub_key(variable: str) -> str:
 
 
 def check_backup_keys(config: dict[str, Any], call: Any) -> list[str]:
-    """Refuse the first key, then the first two, then all of them, and see which one answered. `call(alias)` posts one chat request."""
+    """Refuse the first key, then the first two, then all of them, and see which one answered. `call(alias, stream)` posts one chat request."""
     failures: list[str] = []
     falls_back = {alias for entry in config["litellm_settings"].get("fallbacks", []) for alias in entry}
     for alias, variables in backup_keys(config).items():
         for refused in range(1, len(variables) + 1):
             _Stub.refused = {stub_key(v) for v in variables[:refused]}
             _Stub.seen.clear()
-            response = call(alias)
+            response = call(alias, True)
             reached: dict[str, Any] = _Stub.seen[-1] if _Stub.seen else {"path": "nothing", "headers": {}}
             if refused < len(variables):
                 expected = variables[refused]
@@ -115,9 +116,13 @@ def check_backup_keys(config: dict[str, Any], call: Any) -> list[str]:
             else:
                 expected = "the fallback" if alias in falls_back else "an error"
                 ok = response.status_code == 200 and reached["path"].startswith("/api/chat") if alias in falls_back else response.status_code == 429
+            group = None
+            if ok and (refused < len(variables) or alias in falls_back):
+                group = call(alias, False).headers.get("x-litellm-model-group")  # what gateway_model.py reads to refuse a fallback's answer
+                ok = group == alias if refused < len(variables) else group not in (None, alias)
             print(f"{alias:<19} {refused} key(s) refused -> {expected:<24} {'ok' if ok else 'FAILED'}")
             if not ok:
-                failures.append(f"{alias}: with {refused} key(s) refused, expected {expected}; got {response.status_code} from {reached['path']}")
+                failures.append(f"{alias}: with {refused} key(s) refused, expected {expected}; got {response.status_code} from {reached['path']}, group {group}")
     _Stub.refused = set()
     return failures
 
@@ -239,8 +244,8 @@ def main() -> int:
                     failures.append(f"{alias}: the gateway priced the call at {cost!r}, expected {expected}")
 
             # 4. backup keys, in order
-            def ask(alias: str) -> httpx.Response:
-                return httpx.post(f"{base}/v1/chat/completions", headers=auth, json={"model": alias, "stream": True, "messages": [{"role": "user", "content": "hi"}]}, timeout=60)
+            def ask(alias: str, stream: bool) -> httpx.Response:
+                return httpx.post(f"{base}/v1/chat/completions", headers=auth, json={"model": alias, "stream": stream, "messages": [{"role": "user", "content": "hi"}]}, timeout=60)
 
             failures += check_backup_keys(dev, ask)
         finally:

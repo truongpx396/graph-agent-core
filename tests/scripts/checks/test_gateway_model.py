@@ -15,9 +15,10 @@ def _no_waiting(monkeypatch):
     monkeypatch.setattr(gateway_model, "WAITS_SECONDS", (0.0, 0.0))
 
 
-def _reply(message: dict, *, status: int = 200, fallbacks: str = "0") -> httpx.Response:
+def _reply(message: dict, *, status: int = 200, fallbacks: str = "0", group: str | None = None) -> httpx.Response:
     body = {"choices": [{"message": message, "finish_reason": "stop"}], "usage": {"completion_tokens": 7}}
-    return httpx.Response(status, json=body, headers={"x-litellm-attempted-fallbacks": fallbacks})
+    headers = {"x-litellm-attempted-fallbacks": fallbacks} | ({"x-litellm-model-group": group} if group else {})
+    return httpx.Response(status, json=body, headers=headers)
 
 
 def _client(*replies: httpx.Response, seen: list | None = None) -> httpx.Client:
@@ -67,6 +68,22 @@ def test_a_busy_provider_is_asked_again():
 def test_the_fallback_models_answer_is_never_counted_as_the_alias_own():
     """The gateway answers `chat` with the local model when the hosted one refuses; the reply still says `model: chat`."""
     client = _client(*[_reply({"content": "from qwen"}, fallbacks="1") for _ in range(3)])
+
+    with pytest.raises(SystemExit, match="fallback model"):
+        gateway_model.chat(client, "chat", [{"role": "user", "content": "x"}])
+
+
+def test_a_backup_keys_answer_is_the_aliases_own():
+    """The same model on another key: LiteLLM counts the move as a fallback, and counting it as one made `make prompt-check` give up
+    whenever the first key had spent its quota."""
+    client = _client(_reply({"content": "hi"}, fallbacks="1", group="chat"))
+
+    assert gateway_model.chat(client, "chat", [{"role": "user", "content": "x"}])["message"]["content"] == "hi"
+
+
+def test_another_groups_answer_is_not_counted_even_if_no_move_is_counted():
+    """A later call while every key is cooling down goes straight to the fallback."""
+    client = _client(*[_reply({"content": "from qwen"}, group="chat-backup") for _ in range(3)])
 
     with pytest.raises(SystemExit, match="fallback model"):
         gateway_model.chat(client, "chat", [{"role": "user", "content": "x"}])

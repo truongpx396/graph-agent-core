@@ -1,8 +1,10 @@
 """A hosted alias, asked through the running gateway (`make up`) and answered in the shape Ollama's `/api/chat` replies in, so `probe-tools`
 and `prompt-check` judge whatever really serves an alias.
 
-A reply from the alias's fallback model is never counted. LiteLLM says so in the `x-litellm-attempted-fallbacks` header; the reply's own
-`model` is the alias either way, so without the header a local model's answer would be scored as the hosted one's.
+A reply from the alias's fallback model is never counted. The reply's own `model` is the alias either way; the `x-litellm-model-group`
+header names the group that answered (`chat-backup`, say). A backup key of the alias answering is the alias: it is the same model, and its
+group is the alias's, although LiteLLM counts it in `x-litellm-attempted-fallbacks` too. (Both headers read on a reply that is not streamed,
+the only kind asked here: a streamed one names the alias even when the fallback answered. `make gateway-check` holds it on the pinned image.)
 """
 import json
 import time
@@ -57,6 +59,13 @@ def from_openai(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _answered_by_another_model(reply: httpx.Response, alias: str) -> bool:
+    group = reply.headers.get("x-litellm-model-group")
+    if group:
+        return bool(group != alias)
+    return bool(reply.headers.get("x-litellm-attempted-fallbacks", "0") != "0")  # a gateway that does not say who answered: trust nothing it moved
+
+
 def chat(client: httpx.Client, alias: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {"model": alias, "messages": to_openai(messages), "temperature": 0}
     if tools:
@@ -71,7 +80,7 @@ def chat(client: httpx.Client, alias: str, messages: list[dict[str, Any]], tools
         except httpx.ConnectError as exc:
             raise SystemExit(f"no gateway at {url} ({exc}): a hosted alias is asked through it, so run `make up` first") from exc
         else:
-            fell_back = reply.headers.get("x-litellm-attempted-fallbacks", "0") != "0"
+            fell_back = _answered_by_another_model(reply, alias)
             if reply.status_code == 200 and not fell_back:
                 return from_openai(reply.json())
             if reply.status_code != 200 and reply.status_code not in RETRY_STATUSES:
