@@ -5,7 +5,8 @@ name: LLM evals
 # broke (a crash, an unreachable model, a missing key), never that a judge disagreed: read the reasons, the summary and the artifact.
 on:
   schedule:
-    - cron: "0 6 * * *" # 06:00 UTC daily
+    # After Google's free-tier day resets (midnight Pacific: 08:00 UTC in winter, 07:00 in summer). Earlier, the run gets what the day left over.
+    - cron: "30 8 * * *" # 08:30 UTC daily
   workflow_dispatch: {}
   pull_request:
     types: [opened, synchronize, reopened, labeled]

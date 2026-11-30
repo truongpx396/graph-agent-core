@@ -73,5 +73,17 @@ def scorer(request, deepeval_judge, usage_event_sink):
     scoring.MODEL_CALLS[case] = len(usage_event_sink)  # one usage event per model call, subagents included
 
 
+def pytest_exception_interact(node, call, report):
+    """A per-DAY quota does not come back for a rerun or for the next case, so the run stops at the first one. The first CI run of this suite
+    spent 27 minutes rerunning 15 cases against a Gemini quota that would not reset for 12 hours. Google names it
+    `GenerateRequestsPerDayPerProjectPerModel`; the free tier allows `gemini-3.5-flash-lite` 500 a day per project (2026-12-01)."""
+    if "PerDay" in str(call.excinfo.value):
+        pytest.exit(
+            "a daily free-tier quota is spent, so no more cases can run today (Google resets at midnight Pacific time). "
+            "The cases that did run are in the report.",
+            returncode=1,
+        )
+
+
 def pytest_terminal_summary(terminalreporter):
     scoring.publish(terminalreporter.write_line)
