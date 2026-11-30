@@ -14,5 +14,7 @@ export const cancelTurn = (body: Schemas["CancelRequest"]) => apiFetch("/chat/ca
 export const rereadTurn = (requestId: string, lastEventId: string | null, signal: AbortSignal) =>
   apiFetch(`/chat/stream/${encodeURIComponent(requestId)}`, { signal, lastEventId });
 
+export const sendFeedback = (body: Schemas["FeedbackRequest"]) => apiFetch("/chat/feedback", { method: "POST", json: body });
+
 export const readPendingApproval = (threadId: string) =>
   apiJson<PendingApproval | null>(`/chat/sessions/${encodeURIComponent(threadId)}/pending_approval`);

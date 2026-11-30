@@ -273,12 +273,12 @@ export interface paths {
         put?: never;
         /**
          * Chat Feedback
-         * @description Rate one answer, thumbs up or down, with an optional comment (PRODUCTION_REVIEW.md R28). Advisory: it is counted and stored for a reviewer, and nothing the agent does
-         *     depends on it.
+         * @description Rate one answer, thumbs up or down, with an optional comment (PRODUCTION_REVIEW.md R28). Advisory: it is counted, stored, and put on the answer's Langfuse trace as
+         *     the `user-feedback` score with its comment, for a reviewer; nothing the agent does depends on it.
          *
          *     The conversation must be the caller's (`session_belongs_to`, as on every route about a thread); another person's reads as not found. The answer is identified by its
-         *     `message_index` (the transcript's own numbering) or, failing that, the `request_id` the response carried in `X-Request-Id`. Rating the same answer again replaces the
-         *     earlier rating and is not counted twice.
+         *     `message_id`, else its `message_index` (the transcript's own numbering), else the `request_id` the response carried in `X-Request-Id`; only the first two can reach a
+         *     trace. Rating the same answer again replaces the earlier rating and is not counted twice.
          */
         post: operations["chat_feedback_chat_feedback_post"];
         delete?: never;
@@ -326,7 +326,7 @@ export interface paths {
          *     Postgres checkpointer `get_session_messages` reads has no tenant/
          *     principal/domain of its own to scope by, so skipping this would let any
          *     caller read any thread_id's transcript by guessing ids. `domain` must
-         *     match too, extending the same check to a third axis.
+         *     match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one.
          */
         get: operations["chat_session_messages_chat_sessions__thread_id__messages_get"];
         put?: never;
@@ -736,6 +736,11 @@ export interface components {
              * @enum {string}
              */
             type: "done";
+            /**
+             * Message Id
+             * @description The answer's id, when the turn ended in one: what `POST /chat/feedback` names it by.
+             */
+            message_id?: string | null;
         };
         /**
          * ErrorCode
@@ -804,17 +809,22 @@ export interface components {
             rating: "up" | "down";
             /**
              * Comment
-             * @description Optional words about the answer. Stored for a reviewer to read; never shown to the agent.
+             * @description Optional words about the answer. Stored for a reviewer to read, and sent with the rating to the answer's trace, secrets removed. Never shown to the agent.
              */
             comment?: string | null;
             /**
+             * Message Id
+             * @description The answer's `message_id`, from the `done` event or `GET /chat/sessions/{thread_id}/messages`. Give this where it is known: it does not change when older messages are compacted away.
+             */
+            message_id?: string | null;
+            /**
              * Message Index
-             * @description The answer's place in the transcript (`index` in `GET /chat/sessions/{thread_id}/messages`). Give this or `request_id`.
+             * @description The answer's place in the transcript (`index` in `GET /chat/sessions/{thread_id}/messages`). Used when `message_id` is not given.
              */
             message_index?: number | null;
             /**
              * Request Id
-             * @description The `X-Request-Id` of the response that carried the answer. Used when `message_index` is not given.
+             * @description The `X-Request-Id` of the response that carried the answer. Used when neither of the others is given.
              */
             request_id?: string | null;
         };
@@ -1131,6 +1141,16 @@ export interface components {
              * @description The message's text content.
              */
             text: string;
+            /**
+             * Message Id
+             * @description Present on an answer, and only there: what `POST /chat/feedback` names it by.
+             */
+            message_id?: string | null;
+            /**
+             * Rating
+             * @description This person's rating of the answer, when they gave one.
+             */
+            rating?: ("up" | "down") | null;
         };
         /** SessionSummary */
         SessionSummary: {
