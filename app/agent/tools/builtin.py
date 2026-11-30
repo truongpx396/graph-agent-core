@@ -226,12 +226,20 @@ async def _memory_hits(ctx: SecurityCtx, query: str) -> list[SearchHit]:
     return await document_index.get().search(query, scope=scope, rerank=False)
 
 
+# What an empty search says. A bare "No relevant documents found." read as "try other words": a turn about something the knowledge base does not
+# hold searched 8 times, and one passed its token budget and ended in the apology (RETRIEVAL_AND_MODEL_PATTERNS.md 128). `tools/display.py` matches on the first sentence.
+NOTHING_FOUND = (
+    "No relevant documents found. If a second search in other words finds nothing either, stop searching and say the knowledge base "
+    "does not cover this."
+)
+
+
 async def _search_docs_impl(
     query: str, topic: Topic | None, ctx: SecurityCtx, doc_ids: list[str] | None = None
 ) -> str:
     hits = await _document_hits(ctx, query, topic, doc_ids)
     if not hits:
-        return "No relevant documents found."
+        return NOTHING_FOUND
     # Framed like the pre-fetched block: the same documents, reached by a call the model made.
     return frame_untrusted(_format_cited_context(hits))
 
