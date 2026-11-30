@@ -64,6 +64,10 @@ export interface AssistantEntry {
   answer: string;
   notice: Notice | null;
   clarification: { question: string; options: string[] } | null;
+  /** The server's id for the answer, once it is one: what a rating names. */
+  messageId: string | null;
+  /** This person's rating, as the server last gave it. */
+  rating: "up" | "down" | null;
   /** The answer restates a clarification already shown as buttons, so it is set back. */
   muted: boolean;
   approval: Approval | null;
@@ -90,6 +94,8 @@ export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): 
     draft: "",
     answer: "",
     notice: null,
+    messageId: null,
+    rating: null,
     clarification: null,
     muted: false,
     approval: null,
@@ -105,5 +111,6 @@ export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): 
 export function replayedEntry(message: SessionMessage): Entry {
   const id = `history-${message.index}`;
   if (message.role === "user" || message.role === "system") return { kind: message.role, id, text: message.text };
-  return assistantEntry(id, { status: null, started: true, done: true, answer: message.text });
+  const answer = { answer: message.text, messageId: message.message_id ?? null, rating: message.rating ?? null };
+  return assistantEntry(id, { status: null, started: true, done: true, ...answer });
 }

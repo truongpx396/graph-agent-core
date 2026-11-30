@@ -80,7 +80,7 @@ async def test_an_answer_to_an_earlier_pause_runs_nothing_and_leaves_the_current
     assert (await paused_approval_async(graph, config))["approval_id"] == second["approval_id"], "the current pause is still waiting"
 
     done = [event async for event in stream_module.astream_events_resume(thread, approved=True, ctx=TEST_CTX, approval_id=second["approval_id"])]
-    assert done[-1] == {"type": "done"} and SAVED == ["first", "second"]
+    assert done[-1]["type"] == "done" and SAVED == ["first", "second"]
 
 
 def test_the_id_is_the_calls_and_their_arguments_so_it_is_the_same_when_the_node_runs_again():

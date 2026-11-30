@@ -68,7 +68,7 @@ async def test_an_answer_no_check_fired_on_is_not_scored_at_all(monkeypatch):
     """No score is not "accurate": there is deliberately no passing value to filter by."""
     events, trace = await _turn(monkeypatch, AIMessage(content=GOOD))
 
-    assert events[-1] == {"type": "done"}
+    assert events[-1]["type"] == "done"
     assert trace.sent == []
 
 

@@ -137,7 +137,7 @@ not yours, 422 for a bad request.
 | `followups` | Suggested next questions | Optional |
 | `system_note` | Something about the conversation, not this answer | Show it |
 | `usage` | The turn's tokens and cost | Store it |
-| `done` | **Terminal.** Finished | |
+| `done` | **Terminal.** Finished. `message_id` names the answer, when the turn ended in one | Keep it to rate the answer |
 | `error` | **Terminal.** `code`, `message`, `details.kind` | See Errors |
 
 ## Approvals
@@ -192,6 +192,12 @@ Switch on `code`, show `message`, and use `details.kind` for the tone: `blocked`
 `usage` gives `model`, `route`, `input_tokens`, `output_tokens`, `cost_usd` and `model_calls` for the whole turn, delegated calls and the calls before
 a pause included. **`null` means unknown, never zero.** Only a turn that finishes sends it: a paused, failed or cancelled one does not, though the
 model calls that completed are still counted in `GET /usage`. After a worker takes a turn over, the call the dead one was making is not counted.
+
+## Ratings
+
+`POST /chat/feedback {"thread_id": …, "message_id": …, "rating": "up" | "down", "comment": …}` with the same `X-Domain` answers 204. `message_id` comes from
+`done`, or from `GET /chat/sessions/{thread_id}/messages`, which also returns the caller's `rating`. Rating again replaces. The rating and comment are put on
+the answer's trace for a person to read; nothing the agent does depends on them. Send it only for something a person actually said.
 
 ## Before sending work
 

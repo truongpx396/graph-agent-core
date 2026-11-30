@@ -28,3 +28,14 @@ class InMemoryFeedbackStore:
             "request_id": request_id if request_id is not None or previous is None else previous["request_id"],
         }
         return previous is None
+
+    async def ratings(self, tenant: str, principal: str, thread_id: str) -> dict[str, str]:
+        if self.fail is not None:
+            raise self.fail
+        return {key[3]: row["rating"] for key, row in self.rows.items() if key[:3] == (tenant, principal, thread_id)}
+
+    async def delete_thread(self, tenant: str, principal: str, thread_id: str) -> None:
+        if self.fail is not None:
+            raise self.fail
+        for key in [key for key in self.rows if key[:3] == (tenant, principal, thread_id)]:
+            del self.rows[key]

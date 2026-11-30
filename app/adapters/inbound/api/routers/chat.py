@@ -372,14 +372,21 @@ async def chat_approvals(
     responses={404: {"description": "No such session for the caller (another person's session reads the same as an unknown one)."}},
 )
 async def chat_feedback(req: FeedbackRequest, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> Response:
-    """Rate one answer, thumbs up or down, with an optional comment (PRODUCTION_REVIEW.md R28). Advisory: it is counted and stored for a reviewer, and nothing the agent does
-    depends on it.
+    """Rate one answer, thumbs up or down, with an optional comment (PRODUCTION_REVIEW.md R28). Advisory: it is counted, stored, and put on the answer's Langfuse trace as
+    the `user-feedback` score with its comment, for a reviewer; nothing the agent does depends on it.
 
     The conversation must be the caller's (`session_belongs_to`, as on every route about a thread); another person's reads as not found. The answer is identified by its
-    `message_index` (the transcript's own numbering) or, failing that, the `request_id` the response carried in `X-Request-Id`. Rating the same answer again replaces the
-    earlier rating and is not counted twice."""
+    `message_id`, else its `message_index` (the transcript's own numbering), else the `request_id` the response carried in `X-Request-Id`; only the first two can reach a
+    trace. Rating the same answer again replaces the earlier rating and is not counted twice."""
     recorded = await feedback.record_answer_feedback(
-        ctx, req.thread_id, domain, rating=req.rating, comment=req.comment, request_id=req.request_id, message_index=req.message_index
+        ctx,
+        req.thread_id,
+        domain,
+        rating=req.rating,
+        comment=req.comment,
+        request_id=req.request_id,
+        message_index=req.message_index,
+        message_id=req.message_id,
     )
     if not recorded:
         raise HTTPException(status_code=404, detail="session not found")
@@ -413,7 +420,7 @@ async def chat_delete_session(thread_id: str, ctx: SecurityCtx = Depends(get_ctx
     return Response(status_code=204)
 
 
-@router.get("/chat/sessions/{thread_id}/messages", response_model=list[SessionMessage], tags=["sessions"])
+@router.get("/chat/sessions/{thread_id}/messages", response_model=list[SessionMessage], response_model_exclude_none=True, tags=["sessions"])
 async def chat_session_messages(
     thread_id: str,
     limit: Annotated[int | None, Query(ge=1, le=500, description="Return only the last this many messages (of those before `before`). Omit for the whole transcript.")] = None,
@@ -426,10 +433,15 @@ async def chat_session_messages(
     Postgres checkpointer `get_session_messages` reads has no tenant/
     principal/domain of its own to scope by, so skipping this would let any
     caller read any thread_id's transcript by guessing ids. `domain` must
-    match too, extending the same check to a third axis."""
+    match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one."""
     if not await sessions.session_belongs_to(ctx, thread_id, domain):
         raise HTTPException(status_code=404, detail="session not found")
-    return await get_session_messages(thread_id, limit=limit, before=before)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
+    messages = await get_session_messages(thread_id, limit=limit, before=before)
+    ratings = await feedback.ratings_by_message(ctx, thread_id)
+    for message in messages:
+        if rating := ratings.get(message.get("message_id", "")):
+            message["rating"] = rating
+    return messages  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
 
 
 @router.get("/chat/sessions/{thread_id}/pending_approval", response_model=PendingApproval | None, tags=["sessions"])

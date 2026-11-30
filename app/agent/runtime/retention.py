@@ -1,8 +1,8 @@
 """Retention for conversations: the sweep behind `scripts/jobs/checkpoint_sweep.py` (PRODUCTION_REVIEW.md R11).
 
 Every step of every turn writes a checkpoint, and each change to `messages` stores the whole list again, so a long conversation costs far more than its
-text, and nothing ever removed any of it. This deletes a conversation `CHECKPOINT_RETENTION_DAYS` after its last message: its checkpoints and its row in
-the session directory.
+text, and nothing ever removed any of it. This deletes a conversation `CHECKPOINT_RETENTION_DAYS` after its last message: its checkpoints, its ratings
+and comments, and its row in the session directory.
 
 ## Order
 
@@ -11,7 +11,7 @@ is idempotent). The other order would leave checkpoints no row points at, which 
 
 ## What it does not touch
 
-Billing and spend (the usage events and the wallet), the person's cross-session memories, the copies in the gateway's spend logs and in Langfuse, and
+Billing and spend (the usage events and the wallet), the person's cross-session memories, the copies in the gateway's spend logs and in Langfuse (a rating's score and comment among them), and
 anything inside a conversation that is still within its retention: trimming old checkpoints of a LIVE conversation is not done here (it needs the saver's
 schema and its own tests).
 
@@ -33,6 +33,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.core import metrics
 from app.ports.outbound.checkpointing import checkpointing
+from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.sessions import session_store
 
 logger = logging.getLogger(__name__)
@@ -76,6 +77,7 @@ async def sweep_inactive_conversations(
                 deleted += 1
                 continue
             await checkpointing.get().delete_thread(row["thread_id"])
+            await feedback_store.get().delete_thread(row["tenant"], row["principal"], row["thread_id"])
             if await session_store.get().delete(
                 row["tenant"], row["principal"], row["thread_id"], row["domain"], inactive_before=cutoff
             ):

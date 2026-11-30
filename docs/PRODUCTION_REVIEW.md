@@ -141,7 +141,7 @@ pick silently. If the owner has not answered, implement the recommended default 
 | R14 | No size limit on a message, a conversation id or attached images | P1 | S | read from code | | done |
 | R15 | Production Redis: one instance for queue and cache, no persistence policy, floating image tags | P1 | M | read from code | R04 | done (both services on the Stack image, see pattern 100; sizes are the owner's; no password; not run on a droplet) |
 | R16 | The production gateway stores every prompt and answer | P1 | S | read from code | | done |
-| R17 | No queue depth, queue wait or first-token metric; no traces in production | P1 | M, then L | read from code | | done (part 1; part 2, traces, needs a spec) |
+| R17 | No queue depth, queue wait or first-token metric; no traces in production | P1 | M, then L | read from code | | done (part 1; part 2, traces: specs/024, not yet run on the live stack) |
 | R18 | A re-uploaded document leaves its old chunks; no way to delete a document | P1 | M | read from code | R09 | done (with a version order instead of "another ingest id", see pattern 24; no list route) |
 | R19 | The dependency ladder: Langfuse 2, LangChain 0.3, LangGraph 0.2 | P1 | L | from the field | R17 | open |
 | R20 | Web fetches: rebinding window, whole body read before the size check, crawler egress | P1 | M | read from code | | done (fetcher; the crawler is an opt-in overlay with a host-firewall script, tested on a real Docker daemon; not run on a droplet) |
@@ -152,7 +152,7 @@ pick silently. If the owner has not answered, implement the recommended default 
 | R25 | A pool hands out a connection that died while idle | P2 | S | read from code | | done (not with `check=`: measured, it stalls the first request 30 s after a restart; the pool's own `check()` once after the first failure instead, see pattern 102) |
 | R26 | Backups are a paragraph, not a job; no restore drill | P2 | M | read from code | | done (the job, a verified download and a performed drill; the drill found that production's Postgres could not initialise a new volume, now fixed; the end-to-end recovery time is not measured; not run on a droplet) |
 | R27 | A transcript is read whole | P2 | S | read from code | | done |
-| R28 | Nothing learns from production answers | P2 | M | from the field | R17 | done (ratings and the answer sample, both advisory; no thumbs in the web page or CLI yet; a rating is not attached to a trace, which waits for R17 part 2) |
+| R28 | Nothing learns from production answers | P2 | M | from the field | R17 | done (ratings and the answer sample, both advisory; thumbs in the web page, and a rating is a score on the answer's trace: RUNTIME_PATTERNS.md 129; none in the CLI or Telegram) |
 | R29 | Retrieval runs on every turn, after the router instead of beside it | P1 | M | read from code; reproduced (parallel join) | R17 | done (the parallel step and the `prefetch` switch; no domain is switched, see pattern 20) |
 | R30 | A second model call for follow-ups holds back `done` | P1 | S | read from code | | done |
 | R31 | Old tool results are re-sent to the model on every later call | P1 | S | read from code | | done |

@@ -1,10 +1,13 @@
 """`POST /chat/feedback` (PRODUCTION_REVIEW.md R28): the HTTP shape of rating one answer. The rules are `tests/agent/runtime/test_feedback.py`'s."""
+from types import SimpleNamespace
+
 import httpx
 import pytest
 from fastapi import FastAPI
 
 from app.adapters.inbound.api import deps
 from app.adapters.inbound.api.routers import chat as chat_router
+from app.agent.runtime import core as runtime_module
 from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.sessions import session_store
 from tests.conftest import TEST_CTX
@@ -19,6 +22,25 @@ def stores():
     sessions.add("theirs", tenant=TEST_CTX["tenant"], principal="someone-else")
     with session_store.overriding(sessions), feedback_store.overriding(store):
         yield store
+
+
+@pytest.fixture(autouse=True)
+def conversation(monkeypatch):
+    """What `GET .../messages` replays; the rating's own look at the checkpoint finds nothing in it."""
+    messages = [{"index": 0, "role": "user", "text": "refunds?"}, {"index": 1, "role": "assistant", "text": "Thirty days.", "message_id": "a1"}]
+
+    async def replay(thread_id, *, limit=None, before=None):
+        return [dict(m) for m in messages]
+
+    class _Empty:
+        async def aget_state(self, cfg):
+            return SimpleNamespace(values={})
+
+    async def init_graph_async():
+        return _Empty()
+
+    monkeypatch.setattr(chat_router, "get_session_messages", replay)
+    monkeypatch.setattr(runtime_module, "init_graph_async", init_graph_async)
 
 
 @pytest.fixture
@@ -63,11 +85,31 @@ async def test_another_persons_session_and_an_unknown_one_are_the_same_404_and_n
         {"thread_id": "", "rating": "up", "message_index": 1},
         {"thread_id": "t" * 201, "rating": "up", "message_index": 1},
         {"thread_id": "mine", "rating": "up", "request_id": ""},
+        {"thread_id": "mine", "rating": "up", "message_id": ""},
+        {"thread_id": "mine", "rating": "up", "message_id": "m" * 129},
         {"rating": "up", "message_index": 1},
     ],
-    ids=["unidentified", "bad rating", "negative index", "long comment", "empty thread", "long thread", "empty request id", "no thread"],
+    ids=["unidentified", "bad rating", "negative index", "long comment", "empty thread", "long thread", "empty request id", "empty message id", "long message id", "no thread"],
 )
 async def test_a_malformed_request_is_a_422_and_stores_nothing(client, stores, body):
     response = await client.post("/chat/feedback", json=body)
 
     assert response.status_code == 422 and stores.rows == {}
+
+
+async def test_a_rating_by_message_id_comes_back_with_the_transcript(client):
+    assert (await client.get("/chat/sessions/mine/messages")).json()[1] == {"index": 1, "role": "assistant", "text": "Thirty days.", "message_id": "a1"}
+
+    await client.post("/chat/feedback", json={"thread_id": "mine", "rating": "down", "message_id": "a1"})
+
+    question, answer = (await client.get("/chat/sessions/mine/messages")).json()
+    assert answer["rating"] == "down"
+    assert question == {"index": 0, "role": "user", "text": "refunds?"}, "no null fields on what cannot be rated"
+
+
+async def test_the_transcript_still_loads_when_the_ratings_cannot_be_read(client, stores):
+    stores.fail = ConnectionError("appdata away")
+
+    response = await client.get("/chat/sessions/mine/messages")
+
+    assert response.status_code == 200 and len(response.json()) == 2

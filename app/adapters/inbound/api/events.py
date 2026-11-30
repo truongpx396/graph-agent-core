@@ -171,6 +171,7 @@ class DoneEvent(BaseModel):
     """Terminal: the turn finished."""
 
     type: Literal["done"]
+    message_id: str | None = Field(default=None, description="The answer's id, when the turn ended in one: what `POST /chat/feedback` names it by.")
 
 
 class ErrorEvent(BaseModel):

@@ -72,3 +72,18 @@ async def test_a_rating_that_is_not_up_or_down_is_refused_by_the_table_itself(re
         await _record(store, thread, rating="sideways")
 
     assert await _rows(real_appdata, thread) == []
+
+
+async def test_a_conversations_ratings_are_read_and_deleted_for_one_person_only(real_appdata):
+    store, thread = pg_feedback.PgFeedbackStore(), f"fb-{uuid.uuid4().hex}"
+    await _record(store, thread, answer_ref="id:a1", rating="up")
+    await _record(store, thread, answer_ref="id:a2", rating="down", comment="wrong")
+    await _record(store, thread, principal="bob", answer_ref="id:a1")
+    await _record(store, thread, tenant="globex", answer_ref="id:a1")
+
+    assert await store.ratings("acme", "alice", thread) == {"id:a1": "up", "id:a2": "down"}
+    await store.delete_thread("acme", "alice", thread)
+    await store.delete_thread("acme", "alice", thread)  # idempotent
+
+    assert await store.ratings("acme", "alice", thread) == {}
+    assert len(await _rows(real_appdata, thread)) == 2, "another person's and another tenant's stay"

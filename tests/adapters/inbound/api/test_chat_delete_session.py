@@ -9,9 +9,11 @@ from fastapi import FastAPI
 from app.adapters.inbound.api import deps
 from app.adapters.inbound.api.routers import chat as chat_router
 from app.ports.outbound.checkpointing import checkpointing
+from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.jobs import turn_queue
 from app.ports.outbound.sessions import session_store
 from tests.conftest import TEST_CTX
+from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
 
 
@@ -29,7 +31,7 @@ def world():
     saver.opened = True
     store.add("mine", tenant=TEST_CTX["tenant"], principal=TEST_CTX["principal"])
     store.add("theirs", tenant=TEST_CTX["tenant"], principal="someone-else")
-    with session_store.overriding(store), checkpointing.overriding(saver), turn_queue.overriding(queue):
+    with session_store.overriding(store), checkpointing.overriding(saver), turn_queue.overriding(queue), feedback_store.overriding(InMemoryFeedbackStore()):
         yield store, saver, queue
 
 

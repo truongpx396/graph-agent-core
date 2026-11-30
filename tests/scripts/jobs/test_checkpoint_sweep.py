@@ -8,8 +8,10 @@ import pytest
 
 from app.agent.runtime.retention import SweepResult
 from app.ports.outbound.checkpointing import checkpointing
+from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.sessions import session_store
 from scripts.jobs import checkpoint_sweep
+from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
 
 
@@ -19,7 +21,7 @@ def world():
     old = datetime.now(UTC) - timedelta(days=100)
     sessions.add("old", last_active_at=old)
     sessions.add("fresh")
-    with session_store.overriding(sessions), checkpointing.overriding(saver):
+    with session_store.overriding(sessions), checkpointing.overriding(saver), feedback_store.overriding(InMemoryFeedbackStore()):
         yield sessions, saver
 
 

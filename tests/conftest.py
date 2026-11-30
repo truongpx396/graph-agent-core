@@ -245,6 +245,7 @@ def mock_semantic_cache(monkeypatch):
 def mock_appdata_postgres(monkeypatch):
     from app.adapters.outbound.postgres import (
         budget_holds,
+        feedback,
         sessions,
         tool_idempotency,
         usage_events,
@@ -260,6 +261,9 @@ def mock_appdata_postgres(monkeypatch):
     # turns one on must not reach a real database by forgetting to stub the wallet.
     monkeypatch.setattr(credits, "get_connection", _no_postgres_in_tests)
     monkeypatch.setattr(sessions, "get_connection", _no_postgres_in_tests)
+    # A conversation's ratings are read with its transcript and deleted with it: without this, a hermetic test of either reached whatever
+    # Postgres was running on the machine.
+    monkeypatch.setattr(feedback, "get_connection", _no_postgres_in_tests)
     # tool_idempotency.idempotent() degrades the SAME way (see its own
     # module docstring) — every mutating/outward tool test in this suite
     # exercises that real fail-open path by default, same guarantee as the

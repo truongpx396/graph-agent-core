@@ -230,7 +230,8 @@
         {
           "id": "20-0",
           "data": {
-            "type": "done"
+            "type": "done",
+            "message_id": "message-1"
           }
         }
       ]

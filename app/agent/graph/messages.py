@@ -71,6 +71,12 @@ COMPACTION_MARKER_KEY = "compaction_marker"
 CONTEXT_GAP_KEY = "context_gap_original"
 
 
+# On an answer: the Langfuse trace it was written in, so a person's later rating of it can find that trace (RUNTIME_PATTERNS.md 129). Under the same
+# name in `config["configurable"]`, where the runtime puts the turn's. On the message, so it is checkpointed with it and deleted with the conversation.
+# The model is never sent it: the OpenAI client forwards a fixed set of `additional_kwargs`.
+ANSWER_TRACE_KEY = "answer_trace_id"
+
+
 def is_compaction_marker(message: BaseMessage) -> bool:
     return bool((getattr(message, "additional_kwargs", None) or {}).get(COMPACTION_MARKER_KEY))
 

@@ -20,9 +20,15 @@ assert {
   res.body: isArray
 }
 
+script:post-response {
+  const answer = Array.isArray(res.body) && [...res.body].reverse().find((message) => message.message_id);
+  if (answer) bru.setVar("messageId", answer.message_id);
+}
+
 docs {
   The transcript of one thread. A thread that is not the caller's is a 404, the same as an unknown one.
 
   `limit` returns only the last that many messages (1 to 500; leave it out for the whole transcript). Each message carries its `index`, its place in the whole
   transcript: pass the smallest one of a page as `before` to read the page that precedes it. The web page reads the last 50 and offers "Load earlier messages".
+  An answer also carries its `message_id` (the last one is saved here as `messageId`) and the caller's `rating` of it, when they gave one.
 }

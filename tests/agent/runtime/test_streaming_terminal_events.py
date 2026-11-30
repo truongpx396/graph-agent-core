@@ -68,7 +68,7 @@ class TestRejectPathsSurfaceTheirText:
         token_events = [e for e in events if e["type"] == "token"]
         assert len(token_events) == 1
         assert "didn't receive a question" in token_events[0]["content"]
-        assert events[-1] == {"type": "done"}
+        assert events[-1]["type"] == "done"
 
     async def test_missing_ctx_streams_the_rejection_message(self, monkeypatch):
         llm = GenericFakeChatModel(messages=iter([]))
@@ -109,7 +109,7 @@ class TestSemanticCacheHitStreamsTheCachedAnswer:
         token_events = [e for e in events if e["type"] == "token"]
         assert len(token_events) == 1
         assert token_events[0]["content"] == "A cached answer, not freshly generated."
-        assert events[-1] == {"type": "done"}
+        assert events[-1]["type"] == "done"
 
 
 class _FakeTrace:
@@ -1083,7 +1083,7 @@ async def test_a_model_stream_that_fails_midway_and_is_retried_does_not_show_its
     last_retry = max(i for i, e in enumerate(events) if e["type"] == "retry")
     shown = "".join(e["content"] for e in events[last_retry + 1 :] if e["type"] == "token")
     assert shown == "The answer is 42."
-    assert events[-1] == {"type": "done"}
+    assert events[-1]["type"] == "done"
     assert metric_value(metrics.agent_stream_restarted_total) == retries_before + 1
 
 

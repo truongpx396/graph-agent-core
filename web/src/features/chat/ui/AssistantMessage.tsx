@@ -8,6 +8,7 @@ import { usageText } from "../model/usage";
 import { ActivityRail } from "./ActivityRail";
 import { Icon } from "./icons";
 import { Markdown } from "./Markdown";
+import { Rating } from "./Rating";
 import { StatusLine } from "./StatusLine";
 
 const box = "my-2 rounded-lg border border-line bg-surface px-3 py-2";
@@ -48,8 +49,8 @@ function NoticeLine({ notice }: { notice: Notice }) {
   );
 }
 
-export function AssistantMessage({ entry, onAsk }: { entry: AssistantEntry; onAsk: (text: string) => void }) {
-  const { status, started, since, steps, done, workedMs, draft, answer, notice, clarification, approval, declined, usage, citations, followups, muted } = entry;
+export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantEntry; onAsk: (text: string) => void; threadId: string }) {
+  const { status, started, since, steps, done, workedMs, draft, answer, notice, clarification, approval, declined, usage, citations, followups, muted, messageId, rating } = entry;
   // One element for what is committed and what is still streaming, so committing a draft changes nothing on screen.
   const text = [answer, draft].filter(Boolean).join("\n\n");
   // True from the first streamed text on; a message replayed from history never streams, so never fades.
@@ -86,6 +87,8 @@ export function AssistantMessage({ entry, onAsk }: { entry: AssistantEntry; onAs
         </div>
       )}
       {followups.length > 0 && <Choices className="followups mt-2.5" options={followups} onPick={onAsk} />}
+      {/* Keyed by the answer: another conversation's must never inherit a pressed thumb or a half-written comment. */}
+      {messageId && <Rating key={`${threadId}:${messageId}`} threadId={threadId} messageId={messageId} initial={rating} />}
       {usage && (
         <div className="usage mt-2 font-mono text-[0.68rem] text-muted" title={usage.model ?? undefined}>
           {usageText(usage)}

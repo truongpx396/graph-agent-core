@@ -64,6 +64,7 @@ src/
   the 2 KB answers checked, not measured on very long ones); a ```` ```markdown ```` block that itself holds a fenced block ends at the inner
   fence, as Markdown defines it; the highlighter's 37 languages are in the one bundle (about 200 KB gzipped in all, past Vite's size warning).
 - The transcript follows new text only while the reader is at the end (`Transcript.tsx`).
+- An answer the server named (`message_id`) can be rated (`Rating.tsx`, RUNTIME_PATTERNS.md 129).
 - A stream that drops is read again with `Last-Event-ID` (`features/chat/model/stream.ts`).
 - Colours are the tokens in `app/styles.css` (`bg-elevated`, `text-muted`, ...), never raw values, so both themes have one source
   (`src/test/design.test.ts`).

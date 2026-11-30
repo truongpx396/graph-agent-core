@@ -9,8 +9,10 @@ import pytest
 from app.agent.runtime import retention
 from app.core import metrics
 from app.ports.outbound.checkpointing import checkpointing
+from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.sessions import session_store
 from tests.conftest import metric_value
+from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
 
 NOW = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
@@ -25,7 +27,7 @@ def world():
     log: list[str] = []
     sessions, saver = InMemorySessionStore(log), InMemoryCheckpointing(log)
     saver.opened = True
-    with session_store.overriding(sessions), checkpointing.overriding(saver):
+    with session_store.overriding(sessions), checkpointing.overriding(saver), feedback_store.overriding(InMemoryFeedbackStore()):
         yield sessions, saver, log
 
 
@@ -190,3 +192,17 @@ async def test_a_second_run_with_nothing_new_to_sweep_deletes_nothing(world):
     again = await _sweep()
 
     assert (again.deleted, again.revived, again.complete) == (0, 0, True)
+
+
+async def test_a_swept_conversation_takes_its_ratings_with_it(world):
+    sessions, _, _ = world
+    sessions.add("old", last_active_at=_ago(40))
+    sessions.add("fresh", last_active_at=_ago(2))
+    owner = sessions.rows["old"]
+    rated = feedback_store.get()
+    for thread in ("old", "fresh"):
+        await rated.record(tenant=owner["tenant"], principal=owner["principal"], domain=owner["domain"], thread_id=thread, answer_ref="id:a1", rating="up", comment=None, request_id=None)
+
+    await _sweep()
+
+    assert {key[2] for key in rated.rows} == {"fresh"}

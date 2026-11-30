@@ -105,6 +105,7 @@ from app.agent.graph.utils import (
     RouterFn,
     friendly_tool_error,
     instrumented,
+    keeping_the_trace,
     make_llm,
     named_edge,
 )
@@ -369,7 +370,7 @@ def build_graph(
     # node functions themselves (pattern 14). Plain module-level functions stay undecorated so
     # they're directly callable from tests.
     def add(name: str, fn: NodeFn, **kwargs: Any) -> None:
-        builder.add_node(name, instrumented(name)(fn), **kwargs)
+        builder.add_node(name, instrumented(name)(keeping_the_trace(fn)), **kwargs)
 
     add("validate_input", graph_node_validate_input)
     add("reject_input", graph_node_reject_input)
