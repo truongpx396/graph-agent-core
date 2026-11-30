@@ -177,7 +177,7 @@ def fixed_embedding_identity(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_real_qdrant(request, monkeypatch):
     """A hermetic test never opens a connection to a real Qdrant."""
-    if any(request.node.get_closest_marker(m) for m in ("integration", "llm", "e2e", "deepeval", "crawl", "sandbox")):
+    if any(request.node.get_closest_marker(m) for m in ("integration", "llm", "e2e", "crawl", "sandbox")):
         return
     from app.adapters.outbound.qdrant import qdrant_store
 

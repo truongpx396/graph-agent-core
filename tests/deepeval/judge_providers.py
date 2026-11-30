@@ -1,40 +1,24 @@
-"""Which free providers sit at the END of a deepeval judge's failover chain, and in what order.
+"""Who grades, and in what order. Every judge is an OpenAI-compatible endpoint, so a provider is a base URL, a key and a model list.
 
-The chain itself (what is transient, the hand-off, the cooldown, the log line) is
-`tests/deepeval/fallback.py`; this module is only the registry of backups appended after the primary and its
-same-provider fallbacks, so there is one rule for "is this error worth handing off on", not one per provider.
+The chain itself (what counts as transient, the hand-over, the cooldown, the log line) is `tests/deepeval/fallback.py`. A provider is in the chain
+when its key is set; at least one must be. In try-order:
 
-Why backups: the primaries' free tiers are finite (GOOGLE_API_KEY 30 req/min, GROQ_API_KEY 1,000 RPD; see
-tests/deepeval/conftest.py). A backup engages only once the primary and its provider's other models were rate
-limited or overloaded past their own retry policy. With no backup key set a judge behaves exactly as without
-them.
+1. Groq (`GROQ_API_KEY`): `openai/gpt-oss-120b` first. It grades because it is a different model family from the Gemini under test, and it
+   spends none of Google's quota, which the target needs. Free tier: its own tokens-per-day limit per model.
+2. Google (`GOOGLE_API_KEY`): `gemini-3.1-flash-lite`, never the model under test (`gemini-3.5-flash-lite`, the dev `chat` alias): a model
+   grading its own answer is no check.
+3. Plugsky (`PLUGSKY_API_KEY`): `plugsky-micro`, then `plugsky-lite`. Kept on the owner's say. Its free tier refused every request on
+   2026-12-01 ("135 of 120 requests this minute for this free_global" after a handful of ours), so do not count on it; the chain moves past it.
+4. OpenRouter (`OPENROUTER_API_KEY`): two large `:free` models. Account-wide limits of 20 a minute and 50 a day. `:free` ids churn, and a
+   retired one returns 404, which is not transient and fails loudly: re-pick from openrouter.ai/models?variant=free.
 
-In try-order (`BACKUP_PROVIDERS`), each enabled by its own key alone:
-1. Plugsky (OpenAI-compatible, `PLUGSKY_API_KEY`): `plugsky-micro` (NVIDIA Nemotron 3 Super 120B), then
-   `plugsky-lite`. `DEEPEVAL_BACKUP_MODEL` overrides the list (the original knob name, kept so an existing
-   `.env` works).
-2. OpenRouter (`OPENROUTER_API_KEY`): `nvidia/nemotron-3-ultra-550b-a55b:free`, then `google/gemma-4-31b-it:free`.
-   `DEEPEVAL_OPENROUTER_MODEL` overrides. Last, because its free quota is thinnest.
+Each model list can be overridden (comma-separated; `none` switches that provider off even with its key set). Keep the model under test out of
+them. A longer chain is not more capacity where the limit is per account.
 
-Lists are comma-separated; `none` switches one provider's models off even with its key set.
+Why OpenAI-compatible for Google too: deepeval's `GeminiModel` sends a schema Google's API rejects for some metrics (`additionalProperties`,
+raised client-side by google-genai), which is why this suite once needed a second judge fixture. `LocalModel` asks for JSON in the prompt.
 
-A longer chain is not more capacity:
-- Plugsky's free plan is 30 req/min per PLAN, so `plugsky-lite` only rescues a per-model limit or an outage
-  specific to `plugsky-micro`'s upstream.
-- OpenRouter limits `:free` models ACCOUNT-WIDE: 20 req/min and 50/day (1,000/day after $10 of credits). A
-  second model adds an upstream, not quota; the value is a provider whose quota is separate from the others.
-  50/day can be exhausted by one `make deepeval` run.
-- `:free` ids churn (some carry an `expiration_date`). A retired id returns 404, deliberately not transient,
-  so it fails loudly; re-pick from openrouter.ai/models?variant=free. Both of the first defaults (chosen
-  2026-10-05) had left the list by 2026-10-31 and a CI run died on the 404. The current ones (chosen 2026-10-31) are
-  large (small models grade unreliably), carried no `expiration_date` in OpenRouter's model list that day, and have
-  distinct upstreams (NVIDIA, Google). Uptime is not in that list and was not checked.
-  `openrouter/free` (a random model per call) was left out: a changing grader makes scores irreproducible.
-- Neither OpenRouter default has been run against a real key, and how those reasoning models handle deepeval's
-  JSON-in-text parsing is untested.
-
-No deepeval, openai or SDK import at module level: the fast `test` job collects tests/deepeval/ without
-deepeval installed, and this registry is tested there.
+No deepeval, openai or SDK import at module level: the default suite collects this directory without deepeval installed.
 """
 import os
 from collections.abc import Mapping
@@ -45,11 +29,7 @@ from tests.deepeval.fallback import model_list
 
 
 @dataclass(frozen=True)
-class BackupProvider:
-    """One OpenAI-compatible free backup provider. It needs no dedicated model class: deepeval's `LocalModel`
-    is a generic OpenAI-SDK client (the one the Groq judge already uses), so a provider is only a base URL,
-    a key and a model list."""
-
+class JudgeProvider:
     name: str
     api_key_env: str
     base_url: str
@@ -57,42 +37,38 @@ class BackupProvider:
     default_models: tuple[str, ...]
 
 
-PLUGSKY = BackupProvider(
-    name="plugsky",
-    api_key_env="PLUGSKY_API_KEY",
-    base_url="https://api.plugsky.com/v1",
-    models_env="DEEPEVAL_BACKUP_MODEL",
-    default_models=("plugsky-micro", "plugsky-lite"),
+GROQ = JudgeProvider(
+    "groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1", "DEEPEVAL_GROQ_MODELS", ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 )
-OPENROUTER = BackupProvider(
-    name="openrouter",
-    api_key_env="OPENROUTER_API_KEY",
-    base_url="https://openrouter.ai/api/v1",
-    models_env="DEEPEVAL_OPENROUTER_MODEL",
-    default_models=("nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"),
+GOOGLE = JudgeProvider(
+    "google", "GOOGLE_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai/", "DEEPEVAL_GOOGLE_MODELS", ("gemini-3.1-flash-lite",)
 )
-# Try-order, not alphabetical: the provider with the thinnest quota goes last.
-BACKUP_PROVIDERS = (PLUGSKY, OPENROUTER)
+# `DEEPEVAL_BACKUP_MODEL` is the original name, kept so an existing `.env` works.
+PLUGSKY = JudgeProvider("plugsky", "PLUGSKY_API_KEY", "https://api.plugsky.com/v1", "DEEPEVAL_BACKUP_MODEL", ("plugsky-micro", "plugsky-lite"))
+OPENROUTER = JudgeProvider(
+    "openrouter",
+    "OPENROUTER_API_KEY",
+    "https://openrouter.ai/api/v1",
+    "DEEPEVAL_OPENROUTER_MODEL",
+    ("nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"),
+)
+JUDGE_PROVIDERS = (GROQ, GOOGLE, PLUGSKY, OPENROUTER)
 
 
-def backup_chain_spec(environ: Mapping[str, str] | None = None) -> list[tuple[BackupProvider, str]]:
-    """The enabled `(provider, model)` links in try-order: every provider whose key is set (a blank key, as CI
-    passes an unset secret, is not set), each expanded to its model list.
-    """
+def judge_chain_spec(environ: Mapping[str, str] | None = None) -> list[tuple[JudgeProvider, str]]:
+    """The enabled `(provider, model)` links in try-order. A blank key (how CI passes an unset secret) is not set."""
     env = os.environ if environ is None else environ
     return [
         (provider, model)
-        for provider in BACKUP_PROVIDERS
+        for provider in JUDGE_PROVIDERS
         if (env.get(provider.api_key_env) or "").strip()
         for model in model_list(env.get(provider.models_env), provider.default_models)
     ]
 
 
-def build_backup_models(environ: Mapping[str, str] | None = None) -> list[Any]:
-    """A deepeval `LocalModel` per link of `backup_chain_spec`, in order; `[]` (and no deepeval import) when
-    no provider's key is set. `temperature=0` like every judge here: a grader must not vary between
-    identical calls."""
-    spec = backup_chain_spec(environ)
+def build_judge_models(environ: Mapping[str, str] | None = None) -> list[Any]:
+    """A deepeval `LocalModel` per link, at temperature 0: a grader must not vary between identical calls."""
+    spec = judge_chain_spec(environ)
     if not spec:
         return []
     from deepeval.models import LocalModel

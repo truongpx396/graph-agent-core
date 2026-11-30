@@ -1,12 +1,12 @@
 """`GraphDeps` whose real chat client talks to a local Ollama container.
 
-The live and deepeval tiers run the REAL model. They used to point the graph at it by
+The live tier runs a REAL model. They used to point the graph at it by
 monkeypatching `CHAT_MODEL`/`OPENAI_API_BASE` onto a graph module; now the endpoint is an argument:
 `GraphDeps.llm_factory` builds the tool-bound `ChatOpenAI` from it, exactly the way production
 does, and `GraphDeps.model_alias` prices it. Anything else the test wants to override
 (`search_docs=...`, ...) is passed through.
 
-`endpoint` is the dict the `ollama_endpoint` / `deepeval_ollama` fixtures return.
+`endpoint` is the dict the `ollama_endpoint` fixture returns.
 """
 import functools
 

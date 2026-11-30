@@ -336,6 +336,45 @@ def _shipped_image(service: str) -> str:
     return str(yaml.safe_load((_REPO_ROOT / "deploy" / "dev" / "infra.yml").read_text(encoding="utf-8"))["services"][service]["image"])
 
 
+def ensure_litellm(config_text: str, environment: dict[str, str]) -> dict[str, str]:
+    """A LiteLLM proxy (the image and patches the dev stack runs) serving `config_text`, for the DeepEval tier (`tests/deepeval/gateway.py`).
+    `environment` carries the provider keys: it goes to the container and nowhere else, so the cached connection info holds no secret.
+    Returns `base_url` (ending in `/v1`)."""
+    _require_docker("a real LiteLLM gateway")
+    digest = hashlib.sha1(config_text.encode()).hexdigest()[:8]
+    config_path = _shared_root() / f"litellm-{digest}.yaml"
+    config_path.write_text(config_text, encoding="utf-8")
+
+    def _start() -> dict[str, Any]:
+        import httpx
+        from testcontainers.core.container import DockerContainer
+
+        container = (
+            DockerContainer(_shipped_image("litellm"))
+            .with_exposed_ports(4000)
+            .with_volume_mapping(str(config_path), "/app/config.yaml", "ro")
+            .with_volume_mapping(str(_REPO_ROOT / "deploy" / "dev" / "litellm-patches"), "/app/patches", "ro")
+            .with_env("PYTHONPATH", "/app/patches")
+            .with_command("--config /app/config.yaml --port 4000")
+        )
+        for name, value in environment.items():
+            container = container.with_env(name, value)
+        container.start()
+        url = f"http://{container.get_container_host_ip()}:{container.get_exposed_port(4000)}"
+        for attempt in range(180):
+            try:
+                if httpx.get(f"{url}/health/liveliness", timeout=2).status_code == 200:
+                    break
+            except Exception:  # noqa: BLE001,S110 - retry until the timeout below
+                pass
+            if attempt == 179:
+                raise RuntimeError(f"the LiteLLM gateway never became healthy: {url}")
+            time.sleep(1)
+        return {"container_id": container.get_wrapped_container().id, "base_url": f"{url}/v1"}
+
+    return _acquire(f"litellm-{digest}", _start)
+
+
 def ensure_redis() -> dict[str, str]:
     """Real Redis Stack (same image deploy/dev/infra.yml's `redis` service
     uses — plain `redis:*` doesn't ship RediSearch, which the semantic cache
