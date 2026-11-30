@@ -90,6 +90,10 @@ class ToolStartEvent(BaseModel):
     tool: str
     args: dict[str, Any]
     subagent: str | None = Field(default=None, description="Set when the call happened inside a subagent's nested run.")
+    parent_call_id: str | None = Field(
+        default=None,
+        description="With `subagent`: the `call_id` of the call that handed it the work. Show this step under that one; the name cannot tell two runs of one subagent apart.",
+    )
     call_id: str | None = Field(default=None, description="Pairs this with its `tool_end`, also between parallel calls of one tool.")
     label: str | None = Field(default=None, description='What the tool does, for a person: "Create a support ticket".')
     tier: Tier | None = None
@@ -103,6 +107,7 @@ class ToolEndEvent(BaseModel):
     type: Literal["tool_end"]
     tool: str
     subagent: str | None = None
+    parent_call_id: str | None = Field(default=None, description="As on `tool_start`: pair an end by this and `call_id` together.")
     call_id: str | None = None
     outcome: str | None = Field(
         default=None,

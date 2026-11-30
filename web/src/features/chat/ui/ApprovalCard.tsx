@@ -72,7 +72,7 @@ export function ApprovalCard({ approval, onDecide }: { approval: Approval; onDec
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       aria-labelledby="approvalQuestion"
-      className="approval group mb-2 max-h-[45vh] shrink-0 overflow-y-auto rounded-xl border border-line-strong bg-elevated px-3.5 py-2.5 shadow-card focus-visible:outline-2 focus-visible:outline-accent"
+      className="approval group relative mb-2 max-h-[45vh] shrink-0 overflow-y-auto rounded-xl border border-line-strong bg-elevated px-3.5 py-2.5 shadow-card focus-visible:outline-2 focus-visible:outline-accent"
       onKeyDown={onKeyDown}
     >
       <h2 id="approvalQuestion" className="approval-question text-xs font-semibold text-muted">

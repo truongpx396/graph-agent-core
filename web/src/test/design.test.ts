@@ -38,6 +38,15 @@ describe("web/DESIGN.md", () => {
     expect(outsideTheTokens("app/styles.css", ":root { --a: #fff; }\n.x { color: #000; }").match(RAW_COLOUR)).toEqual(["#000"]);
   });
 
+  it("positions every box that scrolls: a screen-reader label is absolute, and in an unpositioned box it stretches the whole page", () => {
+    const unpositioned = sources.flatMap(({ path, text }) =>
+      (text.match(/"[^"\n]*(?<![\w:-])overflow(?:-y)?-auto\b[^"\n]*"/g) ?? [])
+        .filter((classes) => !/(?<![\w:-])relative\b/.test(classes))
+        .map((classes) => `${path}: ${classes}`),
+    );
+    expect(unpositioned).toEqual([]);
+  });
+
   it("puts no tool's identifier on screen: the server's label or nothing", () => {
     // `call.name` and `step.tool` may be used to pair and to detect, and shown only inside the approval card's Technical details.
     const shown = sources

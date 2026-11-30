@@ -1777,10 +1777,11 @@ class TestMakeDomainSubagentTool:
         captured = {}
 
         async def fake_run_subagent_impl(
-            name, task, config, *, domain=None, registry=None, tools_by_name=None, llm=None, display=None, use_cache=False
+            name, task, config, *, domain=None, registry=None, tools_by_name=None, llm=None, display=None, use_cache=False, parent_call_id=None
         ):
             captured["tools_by_name"] = tools_by_name
             captured["registry"] = registry
+            captured["parent_call_id"] = parent_call_id
             return SubagentResult("ok", 0, 0.0)
 
         monkeypatch.setattr(subagent_tools, "run_subagent_impl", fake_run_subagent_impl)
@@ -1801,3 +1802,4 @@ class TestMakeDomainSubagentTool:
 
         assert captured["tools_by_name"] == {"a_support_only_tool": fake_support_tool}
         assert "ticket-researcher" in captured["registry"]
+        assert captured["parent_call_id"] == "test-call-id", "the run's own steps are shown under this call"

@@ -268,10 +268,32 @@ describe("the page", () => {
       "POST /ingest/upload": () => json([{ filename: "a.pdf", job_id: "j1" }, { filename: "b.pdf", job_id: null, error: "not a PDF" }]),
       "GET /ingest/stream/j1": () => sse({ type: "started" }, { type: "done", chunks: 3 }),
     });
+    await user.click(element("#documentsButton"));
+    expect((element("#uploadPanel") as unknown as HTMLDialogElement).open).toBe(true);
     await user.upload(element("#uploadFiles"), [new File(["a"], "a.pdf"), new File(["b"], "b.pdf")]);
     await user.click(element("#uploadSubmit"));
     expect(await screen.findByText("✓ indexed (3 chunks)")).toBeTruthy();
     expect(screen.getByText("✕ not a PDF")).toBeTruthy();
+  });
+
+  it("keeps an upload going when the dialog is closed, and the button says what is left and what failed", async () => {
+    const progress = openStream();
+    const { user, element } = start({
+      "POST /ingest/upload": () => json([{ filename: "a.pdf", job_id: "j1" }]),
+      "GET /ingest/stream/j1": () => progress.response,
+    });
+    await user.click(element("#documentsButton"));
+    await user.upload(element("#uploadFiles"), [new File(["a"], "a.pdf")]);
+    await user.click(element("#uploadSubmit"));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(element("#documentsButton").textContent).toBe("Upload documents · 1 processing"));
+    progress.send({ type: "error", content: "unreadable" });
+    progress.close();
+    await waitFor(() => expect(element("#documentsButton").textContent).toBe("Upload documents · 1 failed"));
+    // Once it has been looked at, it is not news.
+    await user.click(element("#documentsButton"));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(element("#documentsButton").textContent).toBe("Upload documents"));
   });
 
   it("shows who to sign in as, not the pickers, in identity mode", async () => {
@@ -279,6 +301,8 @@ describe("the page", () => {
     const { api, element, container } = start();
     expect(await screen.findByText("Sign in to chat.")).toBeTruthy();
     expect(element("#authOrg")).toBeTruthy();
+    // Nor is an upload offered that could only be refused.
+    await waitFor(() => expect(element("#documentsButton")).toBeNull());
     expect(container.querySelector("#tenant, #principal")).toBeNull();
     // Signed out, the list could only be refused: it is not asked for, and offers no retry that cannot work.
     expect(screen.getByText("Sign in to see your conversations.")).toBeTruthy();

@@ -39,7 +39,7 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
           </button>
         </p>
       )}
-      <ul className="min-h-0 overflow-y-auto">
+      <ul className="relative min-h-0 overflow-y-auto">
         {waiting?.map(({ items = [], ...approval }) => (
           <li key={approval.thread_id}>
             <button

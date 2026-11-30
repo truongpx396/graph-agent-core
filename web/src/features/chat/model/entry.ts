@@ -12,6 +12,8 @@ export interface Step {
   tier: Tier | null;
   /** The specialist that made the call, when one did. */
   subagent: string | null;
+  /** The `callId` of the call that handed the specialist this work. Null for the agent's own calls, and from an older server. */
+  parentCallId: string | null;
   outcome: "running" | "ok" | "error" | "refused";
   durationMs: number | null;
   summary: string | null;

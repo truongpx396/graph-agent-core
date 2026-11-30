@@ -13,6 +13,8 @@ from langchain_core.tools import tool
 from app.agent.graph.build import GraphDeps
 from app.agent.graph.tool_display import SUBJECT_CHARS
 from app.agent.runtime import stream as stream_module
+from app.agent.tools import run_subagent as subagent_module
+from app.agent.tools import run_subagent_domain as domain_module
 from app.agent.tools.run_subagent import run_subagent_impl
 from app.agent.tools.subagent_catalog import SubagentRecord
 from app.core.tool_runtime import NO_CTX_REFUSAL
@@ -160,6 +162,40 @@ async def test_a_subagents_own_calls_are_labelled_and_tagged_with_whose_they_are
     assert (starts["nested-1"]["subagent"], starts["nested-1"]["label"]) == ("researcher", "Look a topic up")
     assert starts["outer-1"]["label"] == "Delegate" and "subagent" not in starts["outer-1"]
     assert _by_call(events, "tool_end")["nested-1"]["subagent"] == "researcher"
+
+
+async def test_the_steps_of_one_specialist_asked_twice_at_once_say_which_call_each_belongs_to(monkeypatch):
+    """Both runs carry one name, so a client grouping by name showed their steps in a heap under neither call."""
+    record = SubagentRecord("researcher", "Looks things up.", "You look things up.", ("look_up",), None, ("shelf",), Path("researcher/AGENT.md"))
+
+    def specialist(messages):
+        task = messages[1].content
+        if any(message.type == "tool" for message in messages):
+            return AIMessage(content=f"{task.capitalize()} is grown in many places.")
+        return call("look_up", {"topic": task}, f"nested-{task}")
+
+    monkeypatch.setattr(subagent_module, "make_llm", lambda tools, model: scripted_llm(specialist))
+    monkeypatch.setattr(domain_module, "build_subagent_registry", lambda *args, **kwargs: {"researcher": (record, ("look_up",))})
+    delegate = domain_module.make_domain_subagent_tool("shelf", [look_up], {"look_up": "read_only"})
+    asks = AIMessage(
+        content="",
+        tool_calls=[{"name": "run_subagent", "args": {"subagent_name": "researcher", "task": task}, "id": f"outer-{task}"} for task in ("tea", "coffee")],
+    )
+    subagent_module.reset_subagent_graph_cache()
+    try:
+        events = await _events(_graph(asks, AIMessage(content=ANSWER), tools=(delegate, look_up), display={}))
+    finally:
+        subagent_module.reset_subagent_graph_cache()  # this graph holds the scripted model: no later test may be handed it
+
+    for kind in ("tool_start", "tool_end"):
+        by_call = _by_call(events, kind)
+        assert {call_id: event.get("parent_call_id") for call_id, event in by_call.items()} == {
+            "outer-tea": None,
+            "outer-coffee": None,
+            "nested-tea": "outer-tea",
+            "nested-coffee": "outer-coffee",
+        }
+        assert "parent_call_id" not in by_call["outer-tea"]
 
 
 async def test_a_delegation_that_fails_still_ends_and_makes_the_turns_usage_unknown_rather_than_smaller():

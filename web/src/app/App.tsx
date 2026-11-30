@@ -2,7 +2,7 @@ import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, pendingApproval, Transcript, UsageTotal, useChat } from "@/features/chat";
 import { NeedsYou, SessionList, useHistory } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
-import { UploadPanel } from "@/features/uploads";
+import { UploadDialog } from "@/features/uploads";
 import { DomainBrief, DomainSelect, IdentityPickers, useRuntime, useWorkspace, Welcome } from "@/features/workspace";
 
 export function App() {
@@ -28,12 +28,18 @@ export function App() {
           <div className="shrink-0 px-4 pt-5 pb-3.5">
             <DomainSelect agents={agents} failed={runtime.isError} onRetry={() => void runtime.refetch()} />
           </div>
-          <div id="domainScroll" className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-5 max-[700px]:max-h-[20vh] max-[700px]:flex-none">
+          <div id="domainScroll" className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-5 max-[700px]:max-h-[20vh] max-[700px]:flex-none">
             <DomainBrief agent={agent} onAsk={ask} />
           </div>
         </div>
         <NeedsYou ready={ready} signedOut={signedOut} names={names} />
         <SessionList ready={ready} signedOut={signedOut} names={names} className="min-h-0 flex-1 basis-0 border-t border-line max-[700px]:max-h-[20vh] max-[700px]:flex-none" />
+        {/* What the agent knows: apart from the conversation, and not offered to someone the upload would refuse. */}
+        {!signedOut && (
+          <div className="shrink-0 border-t border-line px-4 py-3">
+            <UploadDialog />
+          </div>
+        )}
       </aside>
       <main className="mx-auto flex h-screen w-full max-w-[760px] min-w-0 flex-1 flex-col px-5 py-4 max-[700px]:h-auto max-[700px]:min-h-[60vh]">
         {/* Who am I, top right: a different kind of scope from the two in the sidebar. */}
@@ -46,7 +52,6 @@ export function App() {
           {identity ? <AuthBox /> : <IdentityPickers />}
           <ThemeToggle />
         </header>
-        <UploadPanel />
         <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
         {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
         {approval && !history.loading && <ApprovalCard approval={approval} onDecide={(approved) => void decide(approved)} />}

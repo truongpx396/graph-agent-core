@@ -228,6 +228,7 @@ async def run_subagent_impl(
     llm: Any = None,
     display: Mapping[str, ToolDisplay] | None = None,
     use_cache: bool = False,
+    parent_call_id: str | None = None,
 ) -> SubagentResult:
     """Build and run one nested, isolated agent turn; return its final answer plus its own usage. Full design:
     GRAPH_PATTERNS.md pattern 46.
@@ -235,7 +236,8 @@ async def run_subagent_impl(
     `registry` and `tools_by_name` are the CALLING domain's own (built by `make_domain_subagent_tool`): an
     entry can name a tool only that domain has, so there is no shared default. `llm` is injectable for tests
     (like `build_graph(deps=...)`) and defaults to a real ChatOpenAI client. `domain` is only a
-    cache-key/tracing label; it does NOT select `registry`.
+    cache-key/tracing label; it does NOT select `registry`. `parent_call_id` is the delegating tool call's id:
+    the run's own tool events carry it, so a client can show them under that call.
 
     `use_cache` opts into reusing a compiled nested graph (`_subagent_graph_cache`). It is not inferred from
     whether `llm`/`registry`/`tools_by_name` were passed, because the production closures always pass their
@@ -321,6 +323,7 @@ async def run_subagent_impl(
         "metadata": {
             "subagent_name": record.name,
             "parent_thread_id": parent_thread_id,
+            "parent_call_id": parent_call_id,
             "domain": domain,
         },
         # LangGraph's own graph-step cap — coarser than MAX_SUBAGENT_ITERATIONS

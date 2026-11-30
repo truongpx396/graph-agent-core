@@ -326,7 +326,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
 
     - `{"type": "approval_required", "tool_calls": [...], "approval_id": ..., "items": [...]}`: paused at human_approval's interrupt
       (graph/hitl.py); resume via `astream_events_resume`.
-    - `{"type": "tool_start"}` / `{"type": "tool_end"}`: announced by the tools node (graph/tool_node.py), a subagent's calls included and tagged.
+    - `{"type": "tool_start"}` / `{"type": "tool_end"}`: announced by the tools node (graph/tool_node.py), a subagent's calls included, tagged with its name and the delegating call.
     - `{"type": "retry"}` (NOT terminal): discard everything streamed so far, because it was rejected or
       replaced (else old and retried answers render concatenated). A NODE announces it (`graph/stream_events.py`,
       `adispatch_custom_event`), and this function forwards the announcement without knowing which node it was:
@@ -434,7 +434,9 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
                 announced = event["data"]
                 subagent_name = event_metadata.get("subagent_name")
                 if announced["type"] in ("tool_start", "tool_end"):
-                    yield {**announced, "subagent": subagent_name} if subagent_name else announced
+                    # `parent_call_id`: the name alone cannot say whose a step is when one specialist is asked twice at once.
+                    whose = {"subagent": subagent_name, "parent_call_id": event_metadata.get("parent_call_id")} if subagent_name else {}
+                    yield {**announced, **whose}
                 elif subagent_name:
                     continue
                 elif announced["type"] == "hold":

@@ -39,7 +39,7 @@ src/
                       activity rail, approval card, composer)
     sessions/         the sidebar: "Needs you" and its notifications, conversations (by domain, then last activity), history, restoring a pause
     theme/            light and dark
-    uploads/          documents for the knowledge base, with per-file progress
+    uploads/          the dialog that adds documents to the knowledge base, with per-file progress
     workspace/        tenant, principal, domain (from the runtime card), its example questions and the empty view
   shared/             api/ (the client, the stream parser, the contract's types), lib/
   test/               test setup, a fake API, the architecture and design tests

@@ -41,6 +41,15 @@ describe("applyEvent", () => {
     expect(entry.steps.map((step) => [step.callId, step.outcome, step.durationMs])).toEqual([["c1", "refused", 12], ["c2", "running", null]]);
   });
 
+  it("pairs a specialist's call by whose it is as well, since nothing keeps two runs' call ids apart", () => {
+    const entry = after(
+      start("look", "a", { subagent: "researcher", parent_call_id: "p1" }),
+      start("look", "a", { subagent: "researcher", parent_call_id: "p2" }),
+      { type: "tool_end", tool: "look", call_id: "a", subagent: "researcher", parent_call_id: "p2", outcome: "ok", duration_ms: 12 },
+    );
+    expect(entry.steps.map((step) => [step.parentCallId, step.outcome])).toEqual([["p1", "running"], ["p2", "ok"]]);
+  });
+
   it("keeps what the server says a call is about, and nothing when it says nothing", () => {
     expect(after(start("lookup", "c1", { subject: '"vpn"' }), start("lookup", "c2")).steps.map((step) => step.subject)).toEqual(['"vpn"', null]);
   });

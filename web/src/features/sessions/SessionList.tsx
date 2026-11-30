@@ -58,7 +58,7 @@ export function SessionList({ ready, signedOut, names, className }: { ready: boo
           Start new
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+      <div className="relative min-h-0 flex-1 overflow-y-auto pb-3">
         {!listed && (
           <div className="rounded-lg bg-surface-hover px-2.5 py-1.5 text-[0.82rem] font-medium" aria-current="page">
             New conversation

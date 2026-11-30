@@ -1,1 +1,1 @@
-export { UploadPanel } from "./UploadPanel";
+export { UploadDialog } from "./UploadDialog";

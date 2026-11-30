@@ -1,5 +1,5 @@
-// What the agent did, one row per tool call, in the server's words. A tool's identifier is never shown. While the turn runs the rows are
-// open and only the running one moves; afterwards they fold to one line.
+// What the agent did, one row per tool call, in the server's words. A tool's identifier is never shown. A specialist's calls sit under the
+// call that handed it the work. While the turn runs the rows are open and only the running ones move; afterwards they fold to one line.
 import { useState } from "react";
 import { cx } from "@/shared/lib/classes";
 import type { Step } from "../model/entry";
@@ -24,22 +24,37 @@ function iconOf(step: Step): { name: IconName; label: string } {
   return { name: step.tier ?? "unknown", label: step.tier ? TIER_NAMES[step.tier] : "Step" };
 }
 
-function Row({ step }: { step: Step }) {
+/** Call ids are the model's, and nothing keeps two runs' ids apart: a key says whose the call is too. */
+const keyOf = (step: Step) => `${step.parentCallId ?? ""}/${step.callId}`;
+
+const NONE: Step[] = [];
+
+/** `own`: what a specialist did for this call. */
+function Row({ step, own = NONE }: { step: Step; own?: Step[] }) {
   const result = resultOf(step);
   return (
-    <li className={cx("tool-activity-line flex items-center gap-1.5 py-0.5", step.outcome !== "running" && "done")}>
-      <Icon {...iconOf(step)} />
-      <span className={cx("min-w-0 flex-1 truncate", step.outcome === "running" && "shimmer")} title={step.subject ?? undefined}>
-        {step.label}
-        {step.subject && <span className="step-subject text-ink-2"> · {step.subject}</span>}
-      </span>
-      {result && <span className="max-w-[50%] truncate text-ink-2">{result}</span>}
-      {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
+    <li>
+      <div className={cx("tool-activity-line flex items-center gap-1.5 py-0.5", step.outcome !== "running" && "done")}>
+        <Icon {...iconOf(step)} />
+        <span className={cx("min-w-0 flex-1 truncate", step.outcome === "running" && "shimmer")} title={step.subject ?? undefined}>
+          {step.label}
+          {step.subject && <span className="step-subject text-ink-2"> · {step.subject}</span>}
+        </span>
+        {result && <span className="max-w-[50%] truncate text-ink-2">{result}</span>}
+        {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
+      </div>
+      {own.length > 0 && (
+        <ul className="step-children ml-1.5 border-l border-line pl-3">
+          {own.map((child) => (
+            <Row key={keyOf(child)} step={child} />
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
 
-/** Consecutive calls by one specialist sit under its name. */
+/** A specialist's call that names no delegating call on screen (an older server) goes under the specialist's name instead. */
 function groups(steps: Step[]): { subagent: string | null; steps: Step[] }[] {
   return steps.reduce<{ subagent: string | null; steps: Step[] }[]>((all, step) => {
     const last = all.at(-1);
@@ -53,6 +68,8 @@ export function ActivityRail({ steps, done, workedMs }: { steps: Step[]; done: b
   const [opened, setOpened] = useState(false);
   if (steps.length === 0) return null;
   const open = !done || opened;
+  const delegations = new Set(steps.filter((step) => step.parentCallId === null).map((step) => step.callId));
+  const unnested = steps.filter((step) => step.parentCallId === null || !delegations.has(step.parentCallId));
   const count = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
   return (
     <div className="tool-activity mb-1.5 text-xs text-muted">
@@ -62,12 +79,12 @@ export function ActivityRail({ steps, done, workedMs }: { steps: Step[]; done: b
         </button>
       )}
       {open &&
-        groups(steps).map((group) => (
-          <div key={group.steps[0]?.callId} className={cx(group.subagent && "ml-2 border-l border-line pl-2.5")}>
+        groups(unnested).map((group) => (
+          <div key={group.steps[0] && keyOf(group.steps[0])} className={cx(group.subagent && "ml-2 border-l border-line pl-2.5")}>
             {group.subagent && <div className="py-0.5">Asked the {group.subagent} subagent</div>}
             <ul>
               {group.steps.map((step) => (
-                <Row key={step.callId} step={step} />
+                <Row key={keyOf(step)} step={step} own={steps.filter((child) => step.parentCallId === null && child.parentCallId === step.callId)} />
               ))}
             </ul>
           </div>

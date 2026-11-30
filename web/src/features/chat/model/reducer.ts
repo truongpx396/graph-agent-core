@@ -36,6 +36,7 @@ function stepFrom(event: Of<"tool_start">, position: number): Step {
     subject: event.subject ?? null,
     tier: event.tier ?? null,
     subagent: event.subagent ?? null,
+    parentCallId: event.parent_call_id ?? null,
     outcome: "running",
     durationMs: null,
     summary: null,
@@ -43,9 +44,10 @@ function stepFrom(event: Of<"tool_start">, position: number): Step {
 }
 
 function finish(steps: Step[], event: Of<"tool_end">): Step[] {
-  // By call id; an older server sends none, so then the last running call of that tool.
+  // By call id, and by whose it is (nothing keeps two runs' ids apart). An older server sends no id, so then the last running call of that tool.
+  const parent = event.parent_call_id ?? null;
   const index = event.call_id
-    ? steps.findIndex((step) => step.callId === event.call_id)
+    ? steps.findIndex((step) => step.callId === event.call_id && step.parentCallId === parent)
     : steps.findLastIndex((step) => step.tool === event.tool && step.outcome === "running");
   const outcome = event.outcome === "error" || event.outcome === "refused" ? event.outcome : "ok";
   return steps.map((step, i) => (i === index ? { ...step, outcome, durationMs: event.duration_ms ?? null, summary: event.summary ?? null } : step));

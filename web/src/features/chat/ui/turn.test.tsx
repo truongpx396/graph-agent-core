@@ -8,9 +8,13 @@ import { ApprovalCard } from "./ApprovalCard";
 import { StatusLine, WAITING_AFTER_MS } from "./StatusLine";
 
 const step = (over: Partial<Step> = {}): Step => ({
-  callId: "c1", tool: "search_docs", label: "Search the knowledge base", subject: null, tier: "read_only", subagent: null,
+  callId: "c1", tool: "search_docs", label: "Search the knowledge base", subject: null, tier: "read_only", subagent: null, parentCallId: null,
   outcome: "ok", durationMs: 1200, summary: "6 results", ...over,
 });
+
+const asked = (callId: string, subject: string) => step({ callId, tool: "run_subagent", label: "Ask a specialist", subject, summary: null });
+const did = (callId: string, parentCallId: string, label: string) => step({ callId, parentCallId, label, subagent: "researcher" });
+const nested = (row: Element) => [...row.querySelectorAll(".step-children .tool-activity-line")].map((line) => line.textContent);
 
 describe("the status line", () => {
   afterEach(() => void vi.useRealTimers());
@@ -69,7 +73,18 @@ describe("the activity rail", () => {
     expect(container.querySelectorAll(".tool-activity-line")).toHaveLength(2);
   });
 
-  it("puts a specialist's calls under its name and shows a refusal with a lock, not as an error", () => {
+  it("nests each specialist's steps under the call that asked for them, also when two of one name run at once", () => {
+    const { container } = render(
+      // In the order they arrive: the two runs interleave, and here use one call id between them.
+      <ActivityRail steps={[asked("p1", "metrics"), asked("p2", "history"), did("a", "p2", "List incidents"), did("a", "p1", "Read metrics"), did("b", "p2", "Read notes")]} done={false} workedMs={0} />,
+    );
+    const rows = [...container.querySelectorAll(".tool-activity > div > ul > li")];
+    expect(rows.map((row) => row.querySelector(".step-subject")?.textContent)).toEqual([" · metrics", " · history"]);
+    expect(rows.map(nested)).toEqual([[expect.stringContaining("Read metrics")], [expect.stringContaining("List incidents"), expect.stringContaining("Read notes")]]);
+    expect(screen.queryByText(/subagent/)).toBeNull();
+  });
+
+  it("puts a specialist's calls under its name when no delegating call is named, and shows a refusal with a lock, not as an error", () => {
     const { container } = render(
       <ActivityRail
         steps={[step({ label: "Ask a specialist" }), step({ callId: "n1", subagent: "researcher" }), step({ callId: "c3", outcome: "refused", summary: null })]}

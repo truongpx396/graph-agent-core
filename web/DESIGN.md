@@ -33,11 +33,19 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 - An approval is only ever the person's action. The card does not take the focus, and its keys (⏎ approve, esc decline) work only while it has it:
   a global Enter would approve a write for someone typing. Every answer names the pause it was shown (`approval_id`).
 - A step reads: the server's label, then its `subject` (what the call is about). The page never takes either from the arguments.
+- A specialist's steps are nested under the call that asked for them, by `parent_call_id`, never matched by name.
 - A step's icon is its tier, by shape. Handing work to a specialist has its own (a robot): drawn like the others, never an emoji.
 - A composer toggle may only make a turn stricter, and the message it was sent with says so.
 - A browser notification is for a new approval while the tab is hidden, asked for by a click, and shows the title only.
 - Say an answer took effect only once the stream goes on. A refused or failed answer reads the pause again and shows the card.
 - Show no control the server cannot honour: no "edit", no "always allow".
+
+## Layout
+
+- The middle column is the conversation: its transcript, its pause and the composer. What belongs to no conversation (uploading documents) opens from
+  the sidebar, in a dialog.
+- A box that scrolls is `relative`. A screen-reader label (`sr-only`) is `position: absolute`: with no positioned box around it, it stretches the
+  whole page.
 
 ## Numbers
 

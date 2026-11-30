@@ -107,6 +107,7 @@ def make_domain_subagent_tool(
             tools_by_name=tools_by_name,
             display=display,
             use_cache=True,
+            parent_call_id=tool_call_id,
         )
         return Command(
             update={

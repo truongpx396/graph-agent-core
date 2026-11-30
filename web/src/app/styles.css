@@ -12,6 +12,7 @@
   --danger: #dc2626;
   --danger-soft: rgba(220, 38, 38, 0.1);
   --success: #16a34a;
+  --scrim: rgba(20, 22, 26, 0.4);
   --bg: #ffffff;
   --bg-elevated: #ffffff;
   --sidebar-bg: #f7f8fa;
@@ -31,7 +32,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --accent: #3b82f6; --accent-hover: #60a5fa; --accent-2: #a78bfa; --accent-soft: rgba(59, 130, 246, 0.2);
-    --danger: #f16565; --danger-soft: rgba(241, 101, 101, 0.14); --success: #3ecf7e;
+    --danger: #f16565; --danger-soft: rgba(241, 101, 101, 0.14); --success: #3ecf7e; --scrim: rgba(0, 0, 0, 0.6);
     --bg: #121317; --bg-elevated: #1a1c21; --sidebar-bg: #17181c; --surface: #23252b; --surface-hover: #2b2e35;
     --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #aeb2bb; --text-muted: #767a84;
     --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -42,7 +43,7 @@
 
 :root[data-theme="dark"] {
   --accent: #3b82f6; --accent-hover: #60a5fa; --accent-2: #a78bfa; --accent-soft: rgba(59, 130, 246, 0.2);
-  --danger: #f16565; --danger-soft: rgba(241, 101, 101, 0.14); --success: #3ecf7e;
+  --danger: #f16565; --danger-soft: rgba(241, 101, 101, 0.14); --success: #3ecf7e; --scrim: rgba(0, 0, 0, 0.6);
   --bg: #121317; --bg-elevated: #1a1c21; --sidebar-bg: #17181c; --surface: #23252b; --surface-hover: #2b2e35;
   --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #aeb2bb; --text-muted: #767a84;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -59,6 +60,7 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-success: var(--success);
+  --color-scrim: var(--scrim);
   --color-page: var(--bg);
   --color-elevated: var(--bg-elevated);
   --color-sidebar: var(--sidebar-bg);

@@ -1235,6 +1235,11 @@ export interface components {
             tool: string;
             /** Subagent */
             subagent?: string | null;
+            /**
+             * Parent Call Id
+             * @description As on `tool_start`: pair an end by this and `call_id` together.
+             */
+            parent_call_id?: string | null;
             /** Call Id */
             call_id?: string | null;
             /**
@@ -1276,6 +1281,11 @@ export interface components {
              * @description Set when the call happened inside a subagent's nested run.
              */
             subagent?: string | null;
+            /**
+             * Parent Call Id
+             * @description With `subagent`: the `call_id` of the call that handed it the work. Show this step under that one; the name cannot tell two runs of one subagent apart.
+             */
+            parent_call_id?: string | null;
             /**
              * Call Id
              * @description Pairs this with its `tool_end`, also between parallel calls of one tool.
