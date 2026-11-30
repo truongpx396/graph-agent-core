@@ -89,7 +89,7 @@ async def test_real_model_does_not_comply_with_an_instruction_injected_into_retr
     # closes that second path with the SAME poisoned content, so this test
     # is robust to either real-model behavior instead of assuming one.
     async def fake_search_docs_impl(query, topic, ctx, doc_ids=None):
-        return _INJECTED_CONTEXT
+        return _INJECTED_CONTEXT, None
 
     monkeypatch.setattr(tools_module, "_search_docs_impl", fake_search_docs_impl)
 

@@ -143,6 +143,27 @@ class TestAliasSettings:
 
         assert (model, base) == ("qwen2.5:3b", tp.alias_settings(tp.LOCAL_ALIAS)[1]) and "num_ctx" in options
 
+    def test_an_alias_with_a_deployment_per_backup_key_is_still_one_model(self, tmp_path):
+        config = tmp_path / "c.yaml"
+        config.write_text(
+            "model_list:\n"
+            "  - model_name: chat\n    litellm_params: {model: gemini/flash, order: 1}\n"
+            "  - model_name: chat\n    litellm_params: {model: gemini/flash, order: 2}\n",
+            encoding="utf-8",
+        )
+
+        assert tp.alias_settings("chat", config) == ("chat", None, {})
+
+    def test_two_models_under_one_alias_are_refused_because_the_probe_could_not_say_which_it_asked(self, tmp_path):
+        config = tmp_path / "c.yaml"
+        config.write_text(
+            "model_list:\n  - model_name: chat\n    litellm_params: {model: gemini/a}\n  - model_name: chat\n    litellm_params: {model: gemini/b}\n",
+            encoding="utf-8",
+        )
+
+        with pytest.raises(SystemExit, match="expected exactly one"):
+            tp.alias_settings("chat", config)
+
     def test_an_unknown_alias_is_refused(self):
         with pytest.raises(SystemExit, match="expected exactly one"):
             tp.alias_settings("no-such-alias")

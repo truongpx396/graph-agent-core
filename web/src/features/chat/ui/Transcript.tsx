@@ -90,7 +90,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
       {empty && (welcome ?? <p className="empty-conversation mt-8 text-center text-sm text-muted">Ask a question to start.</p>)}
       {/* Live lines wait for the history they follow: a restored approval must not show up above an empty conversation. */}
       {(history.loading ? [] : [...history.entries, ...live]).map((entry) => {
-        if (entry.kind === "assistant") return <AssistantMessage key={entry.id} entry={entry} onAsk={ask} />;
+        if (entry.kind === "assistant") return <AssistantMessage key={entry.id} entry={entry} onAsk={ask} threadId={threadId} />;
         return (
           <div
             key={entry.id}

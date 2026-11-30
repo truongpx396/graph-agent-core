@@ -33,6 +33,7 @@ from app.agent.tools.builtin import (
     search_docs,
     skill_tools_first,
 )
+from app.agent.tools.display import SHARED_TOOL_DISPLAY
 from app.agent.tools.run_subagent import (
     SubagentResult,
     _resolve_subagent_tools,
@@ -289,6 +290,22 @@ class TestRunWithTimeoutScrubbing:
         # doesn't assume one — scrub() only applies to str results.
         result = tool_runtime.run_with_timeout(lambda: 42)
         assert result == 42
+
+
+class TestAnEmptySearch:
+    async def test_it_tells_the_model_when_to_stop_looking_and_the_person_still_reads_no_results(self, monkeypatch):
+        """A bare "No relevant documents found." read as "try other words": a "Try asking" turn searched 8 times for pricing the knowledge
+        base does not hold, passed its token budget and ended in the apology (2026-11-30)."""
+
+        async def nothing(query_text, topic=None, k=None, scope=None, rerank_results=True, doc_ids=None, min_score=None):
+            return []
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", nothing)
+
+        result = await search_docs.ainvoke({"query": "enterprise pricing"}, config=_cfg())
+
+        assert "stop searching" in result
+        assert SHARED_TOOL_DISPLAY["search_docs"].summarize(result) == "No results"
 
 
 class TestSearchDocsCtx:

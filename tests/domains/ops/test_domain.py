@@ -22,6 +22,8 @@ from langgraph.types import Command
 
 from app.adapters.outbound.notify import team_channel as notify
 from app.agent.graph.build import GraphDeps
+from app.agent.graph.output_guardrails import reveals_system_prompt
+from app.core.prompt_rules import compose_system_prompt
 from app.domains.ops.domain import OPS_DOMAIN_PLUGIN, OPS_MANIFEST
 from tests.conftest import TEST_CTX
 from tests.ecorp import ECORP_DOMAIN_PLUGIN, build_graph
@@ -358,3 +360,14 @@ async def test_approving_post_to_team_channel_runs_it_and_finishes(monkeypatch):
     assert not (await g.aget_state(_config())).next  # finished, not paused
     assert posted.get("ops-digest") == "all clear"
     assert result["messages"][-1].content == "Posted the update to the team channel."
+
+
+def test_a_status_summary_that_names_the_metrics_is_not_taken_for_a_prompt_leak():
+    """The prompt used to list the metrics in brackets, so an honest summary copied 60 characters of it: check_output called it a leak
+    twice and the person got "I wasn't able to put together a full answer" (a "Try asking" turn, 2026-11-30)."""
+    answer = (
+        "Most other key operational metrics (turn error rate, latency, tool error rate, moderation blocks, rate limiting, and checkpoint "
+        'issues) currently show as "unknown" due to query failures or no data.'
+    )
+
+    assert not reveals_system_prompt(answer, compose_system_prompt(OPS_MANIFEST.system_prompt))

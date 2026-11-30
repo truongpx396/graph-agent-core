@@ -266,13 +266,13 @@ def drop_all_citation_markers(content: str) -> str:
 
 
 def numbered_sources_offered(citations: list[dict[str, Any]], said_this_turn: Iterable[str]) -> bool:
-    """Is there anything this turn a `[n]` could mean? The pre-fetched sources, or brackets in `said_this_turn`: a tool result that numbers its own
-    (`search_docs` does, outside `citations`), or brackets the person wrote themselves."""
+    """Is there anything this turn a `[n]` could mean? The turn's sources (pre-fetched or found by `search_docs`), or brackets in `said_this_turn`:
+    another tool's result that numbers its own lines, or brackets the person wrote themselves."""
     return bool(citations) or any(_CITATION_MARKER_RE.search(text) for text in said_this_turn)
 
 
 def has_unsourced_marker(content: str, citations: list[dict[str, Any]], said_this_turn: Iterable[str]) -> bool:
-    """Does `content` cite a number that neither a pre-fetched source nor any bracket in `said_this_turn` (a tool numbering its own results) offered?"""
+    """Does `content` cite a number that neither a source of the turn nor any bracket in `said_this_turn` (a tool numbering its own lines) offered?"""
     offered = {int(n) for text in said_this_turn for n in _CITATION_MARKER_RE.findall(text)}
     offered |= {int(c["marker"].strip("[]")) for c in citations if c["marker"].strip("[]").isdigit()}
     return any(int(n) not in offered for n in _CITATION_MARKER_RE.findall(content))

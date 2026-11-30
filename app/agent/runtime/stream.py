@@ -21,7 +21,7 @@ from contextlib import aclosing, contextmanager
 from contextvars import ContextVar
 from typing import Any, TypeAlias
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
@@ -30,16 +30,14 @@ from app.agent.graph.hitl import (
     paused_approval_async,
     resumability_error_async,
 )
-from app.agent.graph.messages import (
-    COMPACTION_MARKER_KEY,
-    is_retry_artifact,
-)
+from app.agent.graph.messages import ANSWER_TRACE_KEY
 from app.agent.graph.state import AgentGraph
 from app.agent.graph.stream_events import STREAM_EVENT
 from app.agent.runtime import cancelled_turn
 from app.agent.runtime import core as runtime_module
 from app.agent.runtime.check_scores import CheckScores
 from app.agent.runtime.held_answer import HeldAnswer
+from app.agent.runtime.transcript import answer_id, text_content, visible_messages
 from app.agent.runtime.usage import usage_event
 from app.core import gateway, llm_tracing, log_context, metrics, spans
 from app.core.config import (
@@ -122,18 +120,6 @@ async def _record_unfinished_turn(graph: AgentGraph, cfg: RunnableConfig, start:
         await _record_turn_metrics(time.monotonic() - start, outcome, values, observe_iterations=False)
     except Exception as exc:  # noqa: BLE001 - same: the turn's terminal event comes first
         logger.warning("unfinished_turn_record_failed", extra={"error_class": type(exc).__name__})
-
-
-def _text_content(content: str | list[Any]) -> str:
-    """LangChain message `.content` is either a plain str or a list of
-    multimodal parts (GRAPH_PATTERNS.md pattern 44 — an attached image
-    rides alongside text in the same list); this flattens either shape to
-    plain text. Shared by _run_graph_stream's token-chunk handling and
-    get_session_messages' transcript replay below, rather than
-    duplicating the same normalization at each call site."""
-    if isinstance(content, list):
-        return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
-    return content
 
 
 def _turn_outcome(state: dict[str, Any]) -> str:
@@ -286,6 +272,10 @@ class _TurnTrace:
         if self._trace is not None:
             self._trace.update(**fields)
 
+    @property
+    def trace_id(self) -> str | None:
+        return getattr(self._trace, "id", None)
+
     def score(self, name: str, value: str, key: str) -> None:
         """A categorical score on this trace. Its id is made from the trace's own, so sending the same name and key again REPLACES it. Like `update` it is
         queued and does not raise (the installed SDK catches everything inside `score`)."""
@@ -357,7 +347,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
     - `{"type": "citations", "items": [...]}` / `{"type": "followups", "items": [...]}`: just before "done",
       when the answer cited something / suggest_followups (pattern 27) produced any.
     - `{"type": "usage", ...}`: after those, what the turn's model calls used (runtime/usage.py).
-    - `{"type": "done"}`: the turn finished.
+    - `{"type": "done"}`: the turn finished. With `message_id` when it ended in an answer, which is what a rating names it by.
     - `{"type": "error", "content": "<message>"}`: also a user-initiated stop (TurnCancelledError), a terminal
       envelope like any error (pattern 30).
 
@@ -430,7 +420,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
                 # discriminate here (even top-level events nest 2+ levels
                 # deep); `metadata.subagent_name`, stamped only on the
                 # nested run's own config, can.
-                content = _text_content(event["data"]["chunk"].content)
+                content = text_content(event["data"]["chunk"].content)
                 if content and (released := held.feed(content)):
                     open_call_streamed = True
                     yield answer_token(released)
@@ -473,7 +463,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
         if held.pending:
             held.discard()
             last = ((await graph.aget_state(cfg)).values.get("messages") or [None])[-1]
-            if isinstance(last, AIMessage) and not last.tool_calls and (final_text := _text_content(last.content)):
+            if isinstance(last, AIMessage) and not last.tool_calls and (final_text := text_content(last.content)):
                 yield answer_token(final_text)
 
     except TurnCancelledError:
@@ -636,7 +626,8 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
                     first_token_seen = True
                     metrics.agent_first_token_seconds.observe(time.monotonic() - start)
                 yield {"type": "token", "content": synthetic_token}
-            terminal_event = {"type": "done"}
+            rateable = answer_id((state.values.get("messages") or [None])[-1])
+            terminal_event = {"type": "done", **({"message_id": rateable} if rateable else {})}
     # No per-turn flush: the shared client's own background consumer sends
     # events as they arrive and app/core/llm_tracing.py flushes it at process exit.
     # The flush that used to live in a `finally` here built a NEW client, whose
@@ -820,6 +811,8 @@ async def _run_turn(
         # the model was told. A hand-built graph in a test has no version.
         if version := getattr(graph, "prompt_version", None):
             cfg["metadata"] = {"prompt_version": version}
+        if trace.trace_id:
+            cfg["configurable"][ANSWER_TRACE_KEY] = trace.trace_id  # noted on the answers this run writes (graph/utils.py::keeping_the_trace)
         async with aclosing(_run_graph_stream(graph, build_input(), cfg, trace, cancel_check=cancel_check)) as events:
             async for event in events:
                 if event["type"] in ("approval_required", "done", "error"):
@@ -1103,12 +1096,8 @@ async def get_session_messages(thread_id: str, *, limit: int | None = None, befo
     No `ctx` here on purpose: a thread_id's checkpoint carries no owner. Ownership (does this thread belong to
     the caller's tenant+principal) is the CALLER's job, via `sessions.list_sessions`, before calling this.
 
-    Returns `[{"index": int, "role": "user"|"assistant"|"system", "text": str}, ...]`: a replay of what the user actually
-    saw, not a forensic trace (that's Langfuse). Omitted: `SystemMessage`s, `ToolMessage`s, a tool-calling
-    `AIMessage` with no text, and retry artifacts (`messages.RETRY_ARTIFACT_KEY`: the corrective feedback
-    `retry_output` wrote, the answer it rejected, or an untrusted answer a fallback replaced), since the
-    person neither said nor saw them. One exception: a compact_history breadcrumb (`COMPACTION_MARKER_KEY`)
-    comes back as `role: "system"`, so a replay shows older turns were cut rather than silently missing.
+    Returns `[{"index": int, "role": "user"|"assistant"|"system", "text": str}, ...]`, an answer also with the `message_id` a rating names it by
+    (`transcript.answer_id`): a replay of what the user actually saw (`transcript.visible_messages`), not a forensic trace (that's Langfuse).
 
     `index` is a message's position in the whole filtered transcript, counted from 0. `before` keeps only the messages with a smaller index and `limit`
     the last that many of those, taken AFTER the filtering above (a page of 50 is 50 things a person saw, not 50 stored messages). With neither, it is the
@@ -1118,21 +1107,9 @@ async def get_session_messages(thread_id: str, *, limit: int | None = None, befo
     graph = await runtime_module.init_graph_async()
     state = await graph.aget_state({"configurable": {"thread_id": thread_id}})
     messages: list[dict[str, Any]] = []
-    stored = state.values.get("messages", [])
-    for m in stored:
-        if is_retry_artifact(m):
-            continue  # retry feedback and the answer it rejected were never part of the conversation
-        if isinstance(m, HumanMessage):
-            role = "user"
-        elif isinstance(m, AIMessage):
-            role = "assistant"
-        elif isinstance(m, SystemMessage) and m.additional_kwargs.get(COMPACTION_MARKER_KEY):
-            role = "system"
-        else:
-            continue
-        text = _text_content(m.content)
-        if text:
-            messages.append({"index": len(messages), "role": role, "text": text})
+    for role, text, message in visible_messages(state.values.get("messages", [])):
+        rateable = answer_id(message)
+        messages.append({"index": len(messages), "role": role, "text": text, **({"message_id": rateable} if rateable else {})})
     page = messages if before is None else messages[:before]
     return page if limit is None else page[-limit:]
 

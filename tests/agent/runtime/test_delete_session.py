@@ -6,8 +6,10 @@ import pytest
 
 from app.agent.runtime import sessions
 from app.ports.outbound.checkpointing import checkpointing
+from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.jobs import turn_queue
 from app.ports.outbound.sessions import session_store
+from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
 
 ALICE = {"tenant": "acme", "principal": "alice", "claims": {}}
@@ -29,7 +31,7 @@ def world():
     store, saver, queue = InMemorySessionStore(log), InMemoryCheckpointing(log), _Queue()
     saver.opened = True
     store.add("mine", tenant="acme", principal="alice", domain="ecorp")
-    with session_store.overriding(store), checkpointing.overriding(saver), turn_queue.overriding(queue):
+    with session_store.overriding(store), checkpointing.overriding(saver), turn_queue.overriding(queue), feedback_store.overriding(InMemoryFeedbackStore()):
         yield store, saver, queue, log
 
 
@@ -125,3 +127,13 @@ async def test_another_conversation_of_the_same_person_is_untouched(world):
     await sessions.delete_session(ALICE, "mine")
 
     assert "other" in store.rows and saver.deleted == ["mine"]
+
+
+async def test_the_owners_ratings_and_comments_go_with_the_conversation_and_nobody_elses(world):
+    rated = feedback_store.get()
+    for principal, thread in (("alice", "mine"), ("alice", "kept"), ("bob", "mine")):
+        await rated.record(tenant="acme", principal=principal, domain="ecorp", thread_id=thread, answer_ref="id:a1", rating="down", comment="wrong", request_id=None)
+
+    assert await sessions.delete_session(ALICE, "mine") is True
+
+    assert {(key[1], key[2]) for key in rated.rows} == {("alice", "kept"), ("bob", "mine")}

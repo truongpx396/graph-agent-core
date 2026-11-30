@@ -137,14 +137,17 @@ services:
       - "4000:4000"
     volumes:
       - ./deploy/dev/litellm-config.yaml:/app/config.yaml:ro
-      # sitecustomize.py, auto-imported via PYTHONPATH below, patches two LiteLLM bugs: two tool calls from an ollama_chat model glued into one, and
-      # a replayed tool call sent unsigned to a Gemini 4 model (deploy/dev/litellm-patches/sitecustomize.py). The stock image is untouched.
+      # sitecustomize.py, auto-imported via PYTHONPATH below, patches three LiteLLM bugs: two tool calls from an ollama_chat model glued into one,
+      # a replayed tool call sent unsigned to a Gemini 4 model, and a Google quota refusal read as a 403, which no other key or fallback answers
+      # (deploy/dev/litellm-patches/sitecustomize.py). The stock image is untouched.
       - ./deploy/dev/litellm-patches:/app/patches:ro
     environment:
       PYTHONPATH: /app/patches
       # A Google AI Studio key: `chat`, `chat-medium` and `chat-strong` in litellm-config.yaml call Gemini with it. Without it every `chat` call is
-      # answered by the local fallback model. Put it in .env, never here.
+      # answered by the local fallback model. The two backups are tried in order when the first is refused or silent. Put them in .env, never here.
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GOOGLE_API_KEY_BACKUP1: ${GOOGLE_API_KEY_BACKUP1:-}
+      GOOGLE_API_KEY_BACKUP2: ${GOOGLE_API_KEY_BACKUP2:-}
       # Proxy-level Langfuse logging.
       LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}

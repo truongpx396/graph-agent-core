@@ -30,3 +30,18 @@ class PgFeedbackStore:
             )
             row = await cur.fetchone()
             return bool(row and row[0])
+
+    async def ratings(self, tenant: str, principal: str, thread_id: str) -> dict[str, str]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT answer_ref, rating FROM chat_feedback WHERE tenant = %s AND principal = %s AND thread_id = %s",
+                (tenant, principal, thread_id),
+            )
+            return {str(ref): str(rating) for ref, rating in await cur.fetchall()}
+
+    async def delete_thread(self, tenant: str, principal: str, thread_id: str) -> None:
+        async with get_connection() as conn:
+            await conn.execute(
+                "DELETE FROM chat_feedback WHERE tenant = %s AND principal = %s AND thread_id = %s",
+                (tenant, principal, thread_id),
+            )

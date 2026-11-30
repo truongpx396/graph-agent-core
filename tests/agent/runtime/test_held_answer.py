@@ -145,7 +145,7 @@ class TestWhatAPersonSees:
         assert _shown(events) == "Four engineers work there."  # once, clean: no marker that points nowhere
         assert "retry" not in _types(events)  # nothing was on screen to revise
         assert _types(events).index("tool_start") < _types(events).index("token")
-        assert events[-1] == {"type": "done"}
+        assert events[-1]["type"] == "done"
         assert "hold" not in _types(events) and "release" not in _types(events)  # between the graph and the runtime only
 
     async def test_the_first_answer_is_shown_once_when_the_second_look_uses_no_tool(self, monkeypatch):

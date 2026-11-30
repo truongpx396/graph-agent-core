@@ -117,18 +117,29 @@ class IngestUploadResult(BaseModel):
 class FeedbackRequest(BaseModel):
     thread_id: str = Field(..., min_length=1, max_length=THREAD_ID_MAX_LENGTH, description="The conversation the answer is in. It must be the caller's own.")
     rating: Literal["up", "down"] = Field(..., description="Thumbs up or thumbs down.")
-    comment: str | None = Field(None, max_length=1000, description="Optional words about the answer. Stored for a reviewer to read; never shown to the agent.")
+    comment: str | None = Field(
+        None,
+        max_length=1000,
+        description="Optional words about the answer. Stored for a reviewer to read, and sent with the rating to the answer's trace, secrets removed. Never shown to the agent.",
+    )
+    message_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=128,
+        description="The answer's `message_id`, from the `done` event or `GET /chat/sessions/{thread_id}/messages`. Give this where it is known: it does not "
+        "change when older messages are compacted away.",
+    )
     message_index: int | None = Field(
-        None, ge=0, description="The answer's place in the transcript (`index` in `GET /chat/sessions/{thread_id}/messages`). Give this or `request_id`."
+        None, ge=0, description="The answer's place in the transcript (`index` in `GET /chat/sessions/{thread_id}/messages`). Used when `message_id` is not given."
     )
     request_id: str | None = Field(
-        None, min_length=1, max_length=64, description="The `X-Request-Id` of the response that carried the answer. Used when `message_index` is not given."
+        None, min_length=1, max_length=64, description="The `X-Request-Id` of the response that carried the answer. Used when neither of the others is given."
     )
 
     @model_validator(mode="after")
     def _the_answer_is_identified(self) -> "FeedbackRequest":
-        if self.message_index is None and not self.request_id:
-            raise ValueError("give message_index or request_id: the answer being rated has to be identified")
+        if not self.message_id and self.message_index is None and not self.request_id:
+            raise ValueError("give message_id, message_index or request_id: the answer being rated has to be identified")
         return self
 
 
@@ -183,6 +194,8 @@ class SessionMessage(BaseModel):
         "breadcrumb noting that older turns were trimmed/summarized.",
     )
     text: str = Field(..., description="The message's text content.")
+    message_id: str | None = Field(default=None, description="Present on an answer, and only there: what `POST /chat/feedback` names it by.")
+    rating: Literal["up", "down"] | None = Field(default=None, description="This person's rating of the answer, when they gave one.")
 
 
 class PendingApproval(BaseModel):

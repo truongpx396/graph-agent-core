@@ -5,14 +5,22 @@
 # Three chat tiers, each a gateway ALIAS (the app names aliases, never a provider's model id):
 #
 #   tier    alias         dev (this file)                       to use another model
-#   easy    chat          gemini-3.5-flash-lite, free tier      edit that ONE entry; prod: LLM_*
-#   medium  chat-medium   gemini-3-flash-preview, free tier     edit that ONE entry; prod: LLM_MEDIUM_*
-#   strong  chat-strong   gemini-4-hydrogen, free tier          edit that ONE entry; prod: LLM_STRONG_*
+#   easy    chat          gemini-3.5-flash-lite, free tier      edit the first `chat` entry; prod: LLM_*
+#   medium  chat-medium   gemini-3-flash-preview, free tier     edit the first `chat-medium` entry; prod: LLM_MEDIUM_*
+#   strong  chat-strong   gemini-4-hydrogen, free tier          edit the first `chat-strong` entry; prod: LLM_STRONG_*
 #
 # `chat` is every turn's model; `chat-medium` and `chat-strong` are the router's two escalation targets (MEDIUM_CHAT_MODEL, STRONG_CHAT_MODEL; off
 # by default, and a delegated specialist can name either in its AGENT.md `model:`). All three need GOOGLE_API_KEY in `.env`. Without it, or when
-# Google refuses a call (its free quota is per minute and per day), `chat` is answered by the local `chat-backup` (see `fallbacks` below): slow,
+# Google refuses a call on every key (see BACKUP KEYS), `chat` is answered by the local `chat-backup` (see `fallbacks` below): slow,
 # and visible only in the spend log (Admin UI, Logs: model group `chat-backup`). The app and its traces still say `chat`.
+#
+# BACKUP KEYS. Each tier has three deployments of one model, one per key: GOOGLE_API_KEY (`order: 1`), then GOOGLE_API_KEY_BACKUP1 (2), then
+# GOOGLE_API_KEY_BACKUP2 (3). `order` makes them a priority list, not load balancing: a refused or silent call is repeated on the next key, and a
+# key that answered 429 is skipped for a few seconds. Only when all three fail does `chat` reach the local model; `chat-medium` and `chat-strong`
+# return the error and the app repeats the call on `chat`. Both backups are optional (an empty one makes LiteLLM use GOOGLE_API_KEY again, so it
+# only repeats a refused call). Google counts the free quota per PROJECT, so a backup from the same project as another key adds nothing.
+# Each extra entry copies the first with `<<:`, so the model id and the price are written once per tier. The copy is required: LiteLLM writes each
+# deployment's own id into `model_info`, and two entries sharing that object would get one id and be skipped together.
 # FREE TIER, DEV DATA ONLY: Google's pricing page says free-tier content is used to improve its products, and EVERY turn now sends the whole
 # conversation, retrieved documents and tool results. Use sample data. Quotas are small, set per project and per model (AI Studio shows them).
 #
@@ -33,22 +41,30 @@
 # These are SHADOW prices, not a bill (USD per token: 0.0000001 is $0.10 per million): the paid-tier list price for a hosted model, and for a
 # local one the order of magnitude hosted providers charge for open weights of that size. They make the meter, the caps and LiteLLM's own spend
 # log see usage as non-zero. YAML note: write decimals, because PyYAML reads `1e-7` as a string. Two aliases on one underlying model should
-# state the same price (a deployment with none inherits it).
+# state the same price (a deployment with none inherits it). The three keys of a tier carry its first entry's price (copied, above).
 
 model_list:
   # Tier "easy": the model every turn uses unless the router picks another. `gemini/` is LiteLLM's own Google AI Studio provider: it carries
   # Gemini's thought signatures from one tool call to the next, which Google's OpenAI-compatible endpoint would make the app carry itself.
   - model_name: chat
-    litellm_params:
+    litellm_params: &chat_primary
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GOOGLE_API_KEY
-      # Go to `chat-backup` at once: gateway retries on a free tier multiply the app's own (3 attempts) and spend Google's quota.
+      order: 1
+      # No gateway retry on the same key: it would multiply the app's own (3 attempts) and spend Google's quota. The next key is tried instead.
       num_retries: 0
-      # A hung call must leave the fallback time to answer inside the app's 60 s turn (REQUEST_TIMEOUT_SECONDS). A normal one takes 1-2 s.
-      timeout: 20
-    model_info:
+      # A silent call is repeated on the next key, so the three timeouts of `chat` add up: 14 + 8 + 8 = 30 s, half the app's 60 s turn
+      # (REQUEST_TIMEOUT_SECONDS), and the local model has the other half. A normal call takes 1-2 s. A test holds the sum.
+      timeout: 14
+    model_info: &chat_price
       input_cost_per_token: 0.0000003
       output_cost_per_token: 0.0000025
+  - model_name: chat
+    litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2, timeout: 8}
+    model_info: {<<: *chat_price}
+  - model_name: chat
+    litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3, timeout: 8}
+    model_info: {<<: *chat_price}
   # `chat`'s fallback target, and the local model (`make probe-tools ARGS="--alias chat-backup"`). NOTE: use the `ollama_chat/` provider (not
   # `ollama/`) — it hits Ollama's /api/chat endpoint with *native* tool calling. The plain `ollama/` provider fakes tools via prompt injection
   # and loops on tool use.
@@ -125,28 +141,42 @@ model_list:
   # `repeat_penalty`) do not apply. NO `fallbacks` entry names it, on purpose: a gateway fallback would price a call at the model that did not
   # answer it (the same reason `chat-strong` has none).
   - model_name: chat-medium
-    litellm_params:
+    litellm_params: &medium_primary
       model: gemini/gemini-3-flash-preview
       api_key: os.environ/GOOGLE_API_KEY
+      order: 1
       num_retries: 0
     # Shadow price at the paid-tier list price: $0.50 per million input tokens, $3.00 per million output.
-    model_info:
+    model_info: &medium_price
       input_cost_per_token: 0.0000005
       output_cost_per_token: 0.000003
+  - model_name: chat-medium
+    litellm_params: {<<: *medium_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2}
+    model_info: {<<: *medium_price}
+  - model_name: chat-medium
+    litellm_params: {<<: *medium_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3}
+    model_info: {<<: *medium_price}
   # The escalation alias (specs/014, contracts/gateway-aliases.md section 1): where the model router sends a turn it judges to need a stronger
   # model (reasoning and high-stakes questions). ALWAYS present so the proxy starts and the alias resolves; INERT until the app is told to use it
   # (STRONG_CHAT_MODEL, ROUTER_MODE, both off by default). Pro-class Gemini models have no free tier. To point it elsewhere, edit this one entry:
   # a model with native tool calls, `stream_options.include_usage` and a context window of at least 32000. NO `fallbacks` entry names it, on
   # purpose: the app repeats a failed strong call on `chat` itself, so the usage ledger prices the model that answered.
   - model_name: chat-strong
-    litellm_params:
+    litellm_params: &strong_primary
       model: gemini/gemini-4-hydrogen
       api_key: os.environ/GOOGLE_API_KEY
+      order: 1
       num_retries: 0
     # Shadow price at the paid-tier list price: $1.50 per million input tokens, $7.50 output.
-    model_info:
+    model_info: &strong_price
       input_cost_per_token: 0.0000015
       output_cost_per_token: 0.0000075
+  - model_name: chat-strong
+    litellm_params: {<<: *strong_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2}
+    model_info: {<<: *strong_price}
+  - model_name: chat-strong
+    litellm_params: {<<: *strong_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3}
+    model_info: {<<: *strong_price}
   # Vision-capable alias slot (GRAPH_PATTERNS.md pattern 44). The local chat model
   # (`chat-backup`) has no vision capability, so an attached image reaching it is carried
   # through the pipeline correctly but it can't see it. The hosted model behind `chat`

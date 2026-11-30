@@ -40,6 +40,12 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 - Say an answer took effect only once the stream goes on. A refused or failed answer reads the pause again and shows the card.
 - Show no control the server cannot honour: no "edit", no "always allow".
 
+## Rating an answer
+
+- Thumbs sit under an answer the server has named, never under one still streaming. A pressed thumb is filled, not only coloured.
+- A thumb is pressed for what the server accepted: one that could not be saved goes back, with a line saying so.
+- Thumbs down saves at once and offers a comment. Pressing the chosen thumb again opens the comment and sends nothing, so an earlier comment is not wiped.
+
 ## Layout
 
 - The middle column is the conversation: its transcript, its pause and the composer. What belongs to no conversation (uploading documents) opens from

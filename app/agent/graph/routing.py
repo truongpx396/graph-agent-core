@@ -183,8 +183,8 @@ def graph_node_check_output(
     (`CONTEXT_GAP_REASK_ENABLED=false`).
 
     The second look (`context_gap`, pattern 105) has two rules of its own. If it looked nothing up, whatever it says came from the model's memory, so the
-    answer it replaced is put back: the re-ask exists to give a tool a chance, and must never end worse than not asking. And either way it has no source
-    list, so no `[n]` marker is shown.
+    answer it replaced is put back: the re-ask exists to give a tool a chance, and must never end worse than not asking. Its pre-fetched sources are
+    gone, so unless what it looked up numbered sources of its own (pattern 130) no `[n]` marker is shown.
     """
     tier = tier_of(state.get("model_route"))
     # No check may demand a call this turn was not offered: "remember this" in a read-only turn is answered by saying it cannot.
@@ -269,7 +269,7 @@ def graph_node_check_output(
             shown_used = find_used_citations(shown, citations)
             message_update["messages"] = [last.model_copy(update={"content": shown})]
 
-    if taken_back is not None and drop_all_citation_markers(shown) != shown:
+    if taken_back is not None and not citations and drop_all_citation_markers(shown) != shown:
         shown, shown_used = drop_all_citation_markers(shown), []
         message_update["messages"] = [last.model_copy(update={"content": shown})]
 
@@ -279,7 +279,8 @@ def graph_node_check_output(
     if enforce_citations:
         turn = current_turn_messages(state["messages"])
         said = [human_text(last_human_message(turn)), *(str(m.content) for m in turn if isinstance(m, ToolMessage))]
-        # Narrower than `ungrounded`, which counts a number a tool gave its own result: this is one nothing in the turn offered.
+        # Narrower than `ungrounded`, which also counts a number another tool gave its own lines (a search's are sources, pattern 130): this is one
+        # nothing in the turn offered.
         if has_unsourced_marker(shown, citations, said):
             repaired.append("ungrounded_marker")
         cleaned = drop_tool_citations(shown, tool_names)

@@ -17,10 +17,13 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager
 from typing import Any, TypeAlias, TypeVar, cast
 
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableBinding
+from langchain_core.runnables.config import ensure_config
 from langchain_core.tools import BaseTool
 from langgraph.errors import GraphBubbleUp
 
+from app.agent.graph.messages import ANSWER_TRACE_KEY
 from app.core import spans
 from app.core.config import CHAT_MODEL, OPENAI_API_BASE, OPENAI_API_KEY, settings
 from app.core.errors import is_store_error
@@ -35,6 +38,33 @@ F = TypeVar("F", bound=Callable[..., Any])
 NodeFn: TypeAlias = Callable[..., "dict[str, Any] | Awaitable[dict[str, Any]]"]
 # A conditional edge's router: `(state)` returning the node(s) to run next.
 RouterFn: TypeAlias = Callable[..., Any]
+
+
+def _note_the_trace(result: Any) -> Any:
+    trace_id = ensure_config().get("configurable", {}).get(ANSWER_TRACE_KEY)
+    messages = result.get("messages") if trace_id and isinstance(result, dict) else None
+    for message in messages if isinstance(messages, list) else [messages]:
+        if isinstance(message, AIMessage):
+            message.additional_kwargs.setdefault(ANSWER_TRACE_KEY, trace_id)  # a message a node only copied keeps the trace it was written in
+    return result
+
+
+def keeping_the_trace(fn: F) -> F:
+    """Notes on every answer a node adds which Langfuse trace it was written in (`messages.ANSWER_TRACE_KEY`). Applied to every node at registration,
+    because more than the model writes answers (a cached one, a refusal, a fallback). Without tracing there is no id and nothing is changed."""
+    if asyncio.iscoroutinefunction(fn):
+
+        @functools.wraps(fn)
+        async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            return _note_the_trace(await fn(*args, **kwargs))
+
+        return cast(F, async_wrapper)
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        return _note_the_trace(fn(*args, **kwargs))
+
+    return cast(F, wrapper)
 
 
 def named_edge(router: RouterFn, name: str) -> RouterFn:

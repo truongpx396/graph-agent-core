@@ -529,6 +529,17 @@ agent_feedback_total = Counter(
     ["rating"],
 )  # rating: up | down
 
+agent_feedback_trace_total = Counter(
+    "agent_feedback_trace_total",
+    "What happened when a rating was to be put on its answer's trace (RUNTIME_PATTERNS.md 129): queued for Langfuse, no_trace (tracing off or no keys, an answer written before it "
+    "was noted, or an answer that could not be named), lookup_failed (the conversation could not be read; the rating is kept)",
+    ["outcome"],
+)  # outcome: queued | no_trace | lookup_failed
+
+agent_feedback_ratings_unread_total = Counter(
+    "agent_feedback_ratings_unread_total", "A conversation was shown without its ratings because they could not be read"
+)
+
 agent_answer_sample_total = Counter(
     "agent_answer_sample_total",
     "Conversations the daily sampling job read, by what became of each (scripts/jobs/answer_sample.py): judged (the answer had citations and was checked), "
