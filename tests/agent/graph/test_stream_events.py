@@ -117,10 +117,13 @@ async def test_a_rejected_answer_through_the_real_graph_is_announced_by_retry_ou
     assert ("retry_output", {"type": "retry"}) in seen
 
 
-async def test_a_turn_nothing_corrected_only_releases_which_no_client_sees():
+async def test_a_turn_nothing_corrected_announces_only_what_no_client_sees():
     llm = GenericFakeChatModel(messages=iter([AIMessage(content="Refunds are possible within thirty days of purchase, with a receipt.")]))
 
-    assert await _announcements(build_graph(GraphDeps(llm=llm)), "what is the refund policy?") == [("check_output", {"type": "release"})]
+    assert await _announcements(build_graph(GraphDeps(llm=llm)), "what is the refund policy?") == [
+        ("check_output", {"type": "release"}),
+        ("check_output", {"type": "verdict", "fired": [], "answer": "passed"}),  # scores the trace (runtime/check_scores.py)
+    ]
 
 
 async def test_a_nested_subagent_run_announces_with_its_own_tag_so_the_parent_can_tell_it_apart(monkeypatch):

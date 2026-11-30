@@ -13,11 +13,14 @@ What is announced, each as `{"type": ...}` (the shapes `_run_graph_stream` alrea
   - `token` (after a `retry`): the replacement text, when no model call will follow to stream a new one;
   - `compacted`: older context was trimmed before the model ran;
   - `hold` (from `agent` itself, before its model call) and `release` (check_output: the answer stands): keep the coming tokens back, then send them
-    (`runtime/held_answer.py`). Neither is forwarded to a client.
+    (`runtime/held_answer.py`). Neither is forwarded to a client;
+  - `verdict`: what a judging node found (`note_verdict`), which scores the turn's trace (`runtime/check_scores.py`, RUNTIME_PATTERNS.md 127). Not
+    forwarded to a client either.
 """
 import inspect
-from collections.abc import Awaitable, Callable
-from typing import Any
+from collections.abc import Awaitable, Callable, Iterable
+from contextvars import ContextVar
+from typing import Any, Literal
 
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import RunnableConfig
@@ -28,6 +31,23 @@ from app.agent.graph.state import CONTEXT_GAP_REASON
 STREAM_EVENT = "agent_stream"
 
 Announce = Callable[[dict[str, Any]], list[dict[str, Any]]]
+
+# What became of the answer a node judged: it stands, it was sent back, it is shown although something is wrong with it, or other text took its place.
+Answer = Literal["passed", "rejected", "kept", "replaced"]
+
+# A node's verdict while `announcing` runs it. Not a key of the node's update: nothing in the graph reads it, so it is not state and is not checkpointed.
+_verdict: ContextVar[dict[str, Any] | None] = ContextVar("verdict", default=None)
+
+
+def note_verdict(*, fired: Iterable[str] = (), answer: Answer | None = None) -> None:
+    """A judging node says what it found, where it knows it. `fired` adds up and the last `answer` wins, so `no_answer`, which judges through
+    `check_output`, can overrule what becomes of the answer. Does nothing outside `announcing` (a direct call in a test, `run_subagent`'s own use)."""
+    verdict = _verdict.get()
+    if verdict is None:
+        return
+    verdict.setdefault("fired", []).extend(fired)
+    if answer is not None:
+        verdict["answer"] = answer
 
 
 def replaced_the_answer(update: dict[str, Any]) -> list[dict[str, Any]]:
@@ -57,6 +77,11 @@ def rejected_the_answer(_update: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"type": "retry"}]
 
 
+def nothing_to_show(_update: dict[str, Any]) -> list[dict[str, Any]]:
+    """`no_answer`'s: it changes nothing a client is told here (the stream sends the final text itself); only its verdict is announced."""
+    return []
+
+
 def trimmed_the_history(update: dict[str, Any]) -> list[dict[str, Any]]:
     """`compacted`, only when `compact_history` really trimmed something (its update is empty otherwise)."""
     return [{"type": "compacted"}] if update.get("messages") else []
@@ -72,11 +97,19 @@ def announcing(node: Callable[..., Any], announce: Announce) -> Callable[..., Aw
     takes_config = "config" in inspect.signature(node).parameters
 
     async def announcing_node(state: Any, config: RunnableConfig | None = None) -> dict[str, Any]:
-        update = node(state, config) if takes_config else node(state)
-        if inspect.isawaitable(update):
-            update = await update
+        verdict: dict[str, Any] = {}
+        token = _verdict.set(verdict)
+        try:
+            update = node(state, config) if takes_config else node(state)
+            if inspect.isawaitable(update):
+                update = await update
+        finally:
+            _verdict.reset(token)
         if config is not None:
-            for event in announce(update):
+            events = announce(update)
+            if verdict:
+                events = [*events, {"type": "verdict", "fired": verdict["fired"], "answer": verdict.get("answer")}]
+            for event in events:
                 await adispatch_custom_event(STREAM_EVENT, event, config=config)
         return update  # type: ignore[no-any-return]  # a node's update is a dict by contract
 

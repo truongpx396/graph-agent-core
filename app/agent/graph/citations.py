@@ -271,6 +271,13 @@ def numbered_sources_offered(citations: list[dict[str, Any]], said_this_turn: It
     return bool(citations) or any(_CITATION_MARKER_RE.search(text) for text in said_this_turn)
 
 
+def has_unsourced_marker(content: str, citations: list[dict[str, Any]], said_this_turn: Iterable[str]) -> bool:
+    """Does `content` cite a number that neither a pre-fetched source nor any bracket in `said_this_turn` (a tool numbering its own results) offered?"""
+    offered = {int(n) for text in said_this_turn for n in _CITATION_MARKER_RE.findall(text)}
+    offered |= {int(c["marker"].strip("[]")) for c in citations if c["marker"].strip("[]").isdigit()}
+    return any(int(n) not in offered for n in _CITATION_MARKER_RE.findall(content))
+
+
 def drop_dangling_citation_markers(content: str) -> str:
     """`content` without its citation markers, for an answer that had no numbered source: there is nothing for them to point at. Found live: after one
     real `[1]` early in a conversation, qwen2.5:7b wrote it on a calculation, an expense total (with a made-up footnote) and a lookup that found nothing.

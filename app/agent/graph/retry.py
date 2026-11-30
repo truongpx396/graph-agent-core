@@ -17,6 +17,7 @@ from app.agent.graph.messages import (
 from app.agent.graph.output_checks import check_for, fallback_message, trusts_content
 from app.agent.graph.routing import graph_node_check_output
 from app.agent.graph.state import State
+from app.agent.graph.stream_events import note_verdict
 from app.core import metrics
 
 
@@ -87,7 +88,9 @@ def make_graph_node_retry_exhausted(*, emit_message: bool = True) -> Callable[[S
         if trusts_content(state.get("last_retry_reason")) and (isinstance(content, str) and content.strip()):
             # No-op — check_output's own most recent computation already
             # reflects this exact content; nothing to override.
+            note_verdict(answer="kept")
             return {}
+        note_verdict(answer="replaced")
         if emit_message:
             content = fallback_message(state.get("last_retry_reason"))
         else:
@@ -178,6 +181,12 @@ def make_graph_node_no_answer(
             "used_citations": fresh["used_citations"],
             "ungrounded_claims_count": fresh["ungrounded_claims_count"],
         }
+        # `check_output` above has noted what it found, and its word on the answer stands unless something else becomes of it here. It may already be
+        # "kept" with no reason: a restored answer (`context_gap`).
+        if not trustworthy:
+            note_verdict(answer="replaced")
+        elif fresh["last_retry_reason"]:
+            note_verdict(answer="kept")
         if not trustworthy:
             content = fallback_message(fresh["last_retry_reason"])
             # The untrusted answer being replaced stays in the thread, but as an artifact.
