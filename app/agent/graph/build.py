@@ -92,6 +92,7 @@ from app.agent.graph.state import (
 from app.agent.graph.stream_events import (
     announcing,
     judged_the_answer,
+    nothing_to_show,
     rejected_the_answer,
     replaced_the_answer,
     trimmed_the_history,
@@ -387,21 +388,19 @@ def build_graph(
     approval_facts = functools.partial(approval_request, capabilities=tool_capabilities, display=tool_display)
     add("human_approval", make_graph_node_human_approval(deps.interrupt or interrupt, approval_facts))
     add("tool_batch_guard", graph_node_tool_batch_guard_bound)
-    # These four announce what the client should see (`stream_events.py`) instead of the runtime recognising them by name.
+    # These announce what the client should see and what the checks found (`stream_events.py`) instead of the runtime recognising them by name.
     add("check_output", announcing(graph_node_check_output_bound, judged_the_answer))
     add("retry_output", announcing(graph_node_retry_output, rejected_the_answer))
     add("retry_exhausted", announcing(make_graph_node_retry_exhausted(emit_message=emit_no_answer_message), replaced_the_answer))
-    add(
-        "no_answer",
-        make_graph_node_no_answer(
-            emit_message=emit_no_answer_message,
-            system_prompt=system_prompt,
-            enforce_citations=profile.enforce_citations,
-            skill_required_tools=skill_required_tools,
-            tool_names=valid_tool_names,
-            read_only_tool_names=read_only_names,
-        ),
+    graph_node_no_answer_bound = make_graph_node_no_answer(
+        emit_message=emit_no_answer_message,
+        system_prompt=system_prompt,
+        enforce_citations=profile.enforce_citations,
+        skill_required_tools=skill_required_tools,
+        tool_names=valid_tool_names,
+        read_only_tool_names=read_only_names,
     )
+    add("no_answer", announcing(graph_node_no_answer_bound, nothing_to_show))
 
     if profile.include_cache:
         # Read as bare module globals, resolved when build_graph runs: tests/conftest.py's autouse

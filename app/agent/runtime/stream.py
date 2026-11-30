@@ -38,6 +38,7 @@ from app.agent.graph.state import AgentGraph
 from app.agent.graph.stream_events import STREAM_EVENT
 from app.agent.runtime import cancelled_turn
 from app.agent.runtime import core as runtime_module
+from app.agent.runtime.check_scores import CheckScores
 from app.agent.runtime.held_answer import HeldAnswer
 from app.agent.runtime.usage import usage_event
 from app.core import gateway, llm_tracing, log_context, metrics, spans
@@ -285,6 +286,12 @@ class _TurnTrace:
         if self._trace is not None:
             self._trace.update(**fields)
 
+    def score(self, name: str, value: str, key: str) -> None:
+        """A categorical score on this trace. Its id is made from the trace's own, so sending the same name and key again REPLACES it. Like `update` it is
+        queued and does not raise (the installed SDK catches everything inside `score`)."""
+        if self._trace is not None:
+            self._trace.score(id="-".join(part for part in (self._trace.id, name, key) if part), name=name, value=value, data_type="CATEGORICAL")
+
 
 @contextmanager
 def _turn_trace(name: str, session_id: str, input_text: str) -> Iterator[tuple[_TurnTrace, list[Any]]]:
@@ -346,6 +353,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
       be taken back is never shown (pattern 105).
     - `{"type": "compacted"}` (NOT terminal): `compact_history` (pattern 41) trimmed context before `agent`
       ran, and said so the same way. Informational; fires only when it trimmed something.
+    - what the output checks found is announced the same way but never forwarded: it scores the trace (`check_scores.py`, RUNTIME_PATTERNS.md 127).
     - `{"type": "citations", "items": [...]}` / `{"type": "followups", "items": [...]}`: just before "done",
       when the answer cited something / suggest_followups (pattern 27) produced any.
     - `{"type": "usage", ...}`: after those, what the turn's model calls used (runtime/usage.py).
@@ -370,6 +378,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
     open_call_streamed = False
     first_token_seen = False  # what a person waits before they see anything: agent_first_token_seconds (R17)
     held = HeldAnswer()
+    checks = CheckScores(trace.score)
 
     def answer_token(text: str) -> dict[str, Any]:
         """The "token" event for text a person is about to see, whether it streamed straight through or was held first."""
@@ -439,6 +448,8 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
                     yield {**announced, **whose}
                 elif subagent_name:
                     continue
+                elif announced["type"] == "verdict":
+                    checks.judged(announced["fired"], announced["answer"])  # scores the trace; not for the client
                 elif announced["type"] == "hold":
                     held.hold(announced["until"])  # from `agent`, before its call; not for the client
                 elif announced["type"] == "release":

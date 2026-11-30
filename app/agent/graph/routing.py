@@ -22,6 +22,7 @@ from app.agent.graph.citations import (
     find_likely_misattributed,
     find_likely_uncited,
     find_used_citations,
+    has_unsourced_marker,
     insert_missing_citation_markers,
     numbered_sources_offered,
 )
@@ -50,6 +51,7 @@ from app.agent.graph.state import (
     MAX_TOKENS_PER_TURN,
     State,
 )
+from app.agent.graph.stream_events import note_verdict
 from app.agent.graph.tool_guards import batch_problem, offered_tools
 from app.core import metrics
 from app.core.config import MAX_COST_USD_PER_TURN
@@ -199,6 +201,7 @@ def graph_node_check_output(
         # Measured: the second look without a tool is where the invented answers came from ("The CEO of Ecorp is John Doe", generic steps for a new
         # laptop). The first answer already passed every check ahead of this one, so it is final.
         metrics.agent_context_gap_reask_total.labels(outcome="restored").inc()
+        note_verdict(answer="kept")  # the answer `context_gap` fired on is the one shown after all
         return {
             "messages": [last.model_copy(update={"content": drop_all_citation_markers(str(taken_back.content))})],
             "used_citations": [],
@@ -244,9 +247,11 @@ def graph_node_check_output(
     #    that" with a failure message, and the one retry that converged did so by deleting content. The check knows exactly which markers are wrong, so
     #    there is nothing for the model to decide.
     shown, shown_used = body, used
+    repaired: list[str] = []  # what was wrong and put right here, so no check below sees it: still part of the verdict
     if enforce_citations:
         misattributed = find_likely_misattributed(shown, citations, shown_used)
         if misattributed:
+            repaired.append("misattributed")
             metrics.agent_misattributed_citations_total.inc()
             metrics.agent_output_check_fired_total.labels(check="misattributed", tier=tier).inc()
             shown = drop_citation_markers(shown, [c["marker"] for c in misattributed])
@@ -274,6 +279,9 @@ def graph_node_check_output(
     if enforce_citations:
         turn = current_turn_messages(state["messages"])
         said = [human_text(last_human_message(turn)), *(str(m.content) for m in turn if isinstance(m, ToolMessage))]
+        # Narrower than `ungrounded`, which counts a number a tool gave its own result: this is one nothing in the turn offered.
+        if has_unsourced_marker(shown, citations, said):
+            repaired.append("ungrounded_marker")
         cleaned = drop_tool_citations(shown, tool_names)
         if not numbered_sources_offered(citations, said):
             cleaned = drop_dangling_citation_markers(cleaned)
@@ -311,6 +319,7 @@ def graph_node_check_output(
         repeat_count = (state.get("retry_reason_repeat_count") or 0) + 1
     else:
         repeat_count = 1
+    note_verdict(fired=[*repaired, *findings], answer="rejected" if reason else "passed")
     return {
         **message_update,
         "used_citations": shown_used,

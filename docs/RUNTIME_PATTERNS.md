@@ -136,3 +136,13 @@ Each tool call is a row with the server's label, subject, tier, outcome, duratio
 - **Why:** the OpenAPI document holds each event's shape and nothing about their order, which a platform adapter is built against.
 - **Bug it found:** a turn taken over from a dead worker wrote the interrupted answer again onto the same stream with nothing telling the reader, who showed "There There is nothing urgent". `retry` now precedes the continued run's first event, whether or not anything had been sent: the results stream can have expired by the time the job is reclaimed.
 - **Gaps:** A stop's own stream can say `thread_busy`. With `unattended`, no event says a call was declined. The recordings are of scripted turns: they hold what the runtime sends, not what a model does.
+
+### 127. What the output checks found is a score on the turn's trace
+`check_output`, `retry_exhausted` and `no_answer` report what they found (`app/agent/graph/stream_events.py::note_verdict`), and `app/agent/runtime/check_scores.py` turns that into two categorical Langfuse scores:
+- `answer_check`: one per check that fired. The codes of `graph/output_checks.py`, plus `misattributed` (a marker its source does not support) and `ungrounded_marker` (a number nothing in the turn offered), which `check_output` mends itself.
+- `answer_outcome`: what became of an answer that was sent back: `fixed_by_retry`, `shown_with_finding` or `replaced_by_fallback`.
+- **Why:** `agent_output_check_fired_total` says how often a rule matched, never on which answer, so there was no way to open the traces behind a rise. Without the outcome, a bad draft a retry mended reads like a bad answer someone got.
+- **Names, never text.** Both values come from closed sets. Neither is "accurate", "hallucinated" or "off-topic": no rule here can tell, and a turn where nothing fired gets no score rather than a passing one. A person gives those labels in Langfuse with **Annotate**, after creating a categorical score config (say `review_label`: accurate, hallucinated, off-topic).
+- **A rule that matched is not a verdict.** They are patterns tuned on small models and they misfire. Nothing in the agent reads a score.
+- **Sent as each node reports,** so a turn that later times out keeps what was found. A score's id is built from the trace's, so a check that fires on every retry is one score (a v2 server replaces a score sent again under its id: checked on 2.95.11).
+- **Gaps:** the two halves of a turn paused for approval are two traces, so an answer rejected before the pause and fixed after it has its `answer_check` and no `answer_outcome`. A subagent's own checks are not scored. The nightly `scripts/jobs/answer_sample.py` scores nothing: it reports counts only, by design.

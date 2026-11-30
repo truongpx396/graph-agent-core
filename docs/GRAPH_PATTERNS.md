@@ -271,8 +271,8 @@ These are not patterns of the graph. Their numbers are kept so references ("patt
 
 | Patterns | Now in |
 |---|---|
-| 11, 29, 30, 31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123: metrics, logs, tracing, web UI, error envelope, pools, the queue and the workers | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) |
-| 82, 84, 85, 86, 97, 98: the front door, identity, the MCP gateway, production routing | [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) |
+| 11, 29, 30, 31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123, 124, 127: metrics, logs, tracing, trace scores, web UI, error envelope, pools, the queue and the workers, recorded turns | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) |
+| 82, 84, 85, 86, 97, 98, 103, 126: the front door, identity, the MCP gateway, production routing, registered platforms | [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) |
 | 42, 89, 91, 92, 93, 94: the CLI and Telegram | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) |
 | 21, 28, 32, 50, 78, 87, 108, 110: data tools, MCP, scrubbing, crawl and sandbox, web search, metrics, ticket escalation | [TOOL_PATTERNS.md](TOOL_PATTERNS.md) |
 | 18, 20, 24, 33, 38, 67, 68, 73, 74: memory, retrieval, ingestion, embeddings, model choice and routing | [RETRIEVAL_AND_MODEL_PATTERNS.md](RETRIEVAL_AND_MODEL_PATTERNS.md) |
