@@ -147,7 +147,7 @@ Each tool call is a row with the server's label, subject, tier, outcome, duratio
 - **Sent as each node reports,** so a turn that later times out keeps what was found. A score's id is built from the trace's, so a check that fires on every retry is one score (a v2 server replaces a score sent again under its id: checked on 2.95.11).
 - **Gaps:** the two halves of a turn paused for approval are two traces, so an answer rejected before the pause and fixed after it has its `answer_check` and no `answer_outcome`. A subagent's own checks are not scored. The nightly `scripts/jobs/answer_sample.py` scores nothing: it reports counts only, by design.
 
-### 128. A person's thumbs are a score on the trace that wrote the answer
+### 129. A person's thumbs are a score on the trace that wrote the answer
 `POST /chat/feedback` stores a thumbs up or down, with an optional comment, and `app/agent/runtime/feedback.py` puts it on the answer's Langfuse trace as the boolean `user-feedback` score, comment included. The web page has the buttons; a reopened conversation shows what was chosen.
 - **The browser never names the trace.** Every node's answers carry the run's trace id (`app/agent/graph/utils.py::keeping_the_trace`), checkpointed with the message and never sent to the model. The rating names an answer of the caller's own conversation, and the id is read from there: a trace id taken from a request could put a score on anyone's trace.
 - **An answer has an id** (`message_id`, on `done` and in the transcript; `app/agent/runtime/transcript.py::answer_id`).

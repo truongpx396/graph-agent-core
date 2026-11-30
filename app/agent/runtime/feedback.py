@@ -1,4 +1,4 @@
-"""A person rates one answer (PRODUCTION_REVIEW.md R28; RUNTIME_PATTERNS.md 128).
+"""A person rates one answer (PRODUCTION_REVIEW.md R28; RUNTIME_PATTERNS.md 129).
 
 There was a strong OFFLINE tier (`make eval`, promptfoo, the model evaluation harness) and nothing from production. A thumbs up or down, with an optional comment, is the
 cheapest signal a person can give. It is advisory, as Constitution Principle VII says of every judged signal: it is counted (`agent_feedback_total{rating}`), stored, and

@@ -531,7 +531,7 @@ agent_feedback_total = Counter(
 
 agent_feedback_trace_total = Counter(
     "agent_feedback_trace_total",
-    "What happened when a rating was to be put on its answer's trace (RUNTIME_PATTERNS.md 128): queued for Langfuse, no_trace (tracing off or no keys, an answer written before it "
+    "What happened when a rating was to be put on its answer's trace (RUNTIME_PATTERNS.md 129): queued for Langfuse, no_trace (tracing off or no keys, an answer written before it "
     "was noted, or an answer that could not be named), lookup_failed (the conversation could not be read; the rating is kept)",
     ["outcome"],
 )  # outcome: queued | no_trace | lookup_failed

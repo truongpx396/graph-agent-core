@@ -1,4 +1,4 @@
-// A person's thumbs on one answer (RUNTIME_PATTERNS.md 128). It shows what the server accepted: a rating that could not be saved goes back.
+// A person's thumbs on one answer (RUNTIME_PATTERNS.md 129). It shows what the server accepted: a rating that could not be saved goes back.
 import { type FormEvent, useState } from "react";
 import { chip, control, cx } from "@/shared/lib/classes";
 import { sendFeedback } from "../api";
