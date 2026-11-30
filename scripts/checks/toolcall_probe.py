@@ -131,10 +131,12 @@ PROBES: tuple[Probe, ...] = (
 
 def alias_settings(alias: str, config: Path = CONFIG) -> tuple[str, str | None, dict[str, float]]:
     """`(model, Ollama base url, forwarded options)` for a gateway alias in the dev config. An Ollama alias is asked directly; any other
-    is asked through the running gateway by its own name, which is `(alias, None, {})`."""
+    is asked through the running gateway by its own name, which is `(alias, None, {})`. An alias may have several deployments (one per
+    backup key) as long as they name one model."""
     entries = [m for m in yaml.safe_load(config.read_text(encoding="utf-8"))["model_list"] if m["model_name"] == alias]
-    if len(entries) != 1:
-        raise SystemExit(f"{config.name} defines {len(entries)} entries named {alias!r}, expected exactly one")
+    models = {m["litellm_params"]["model"] for m in entries}
+    if len(models) != 1:
+        raise SystemExit(f"{config.name} names {len(models)} models as {alias!r}, expected exactly one")
     params = entries[0]["litellm_params"]
     provider, _, model = params["model"].partition("/")
     if provider != "ollama_chat":

@@ -20,10 +20,9 @@ def test_it_runs_the_image_the_dev_stack_runs_which_is_pinned_by_digest():
 def test_every_model_backend_is_pointed_at_the_stub_and_nothing_else_about_the_shipped_entries_changes():
     config = gateway_check.build_config(DEV, "stub-host", 4321)
 
-    shipped = {e["model_name"]: e for e in config["model_list"] if e["model_name"] != gateway_check.COMPAT}
-    assert set(shipped) == {e["model_name"] for e in DEV["model_list"]}
-    for entry in DEV["model_list"]:
-        got = shipped[entry["model_name"]]
+    shipped = [e for e in config["model_list"] if e["model_name"] != gateway_check.COMPAT]
+    assert [e["model_name"] for e in shipped] == [e["model_name"] for e in DEV["model_list"]]  # one alias may have several deployments
+    for entry, got in zip(DEV["model_list"], shipped, strict=True):
         assert got["litellm_params"]["api_base"] == "http://stub-host:4321"
         assert {k: v for k, v in got["litellm_params"].items() if k != "api_base"} == {k: v for k, v in entry["litellm_params"].items() if k != "api_base"}
         assert got.get("model_info") == entry.get("model_info")  # the prices under test are the shipped ones
@@ -52,6 +51,17 @@ def test_it_does_not_modify_the_config_it_was_given():
     gateway_check.build_config(DEV, "stub-host", 4321)
 
     assert yaml.safe_dump(DEV) == before
+
+
+def test_the_backup_keys_of_an_alias_are_listed_in_the_order_the_gateway_tries_them():
+    config = {"model_list": [
+        {"model_name": "chat", "litellm_params": {"api_key": "os.environ/SECOND", "order": 2}},
+        {"model_name": "chat", "litellm_params": {"api_key": "os.environ/FIRST", "order": 1}},
+        {"model_name": "embed", "litellm_params": {"model": "ollama/x"}},
+    ]}
+
+    assert gateway_check.backup_keys(config) == {"chat": ["FIRST", "SECOND"]}  # one deployment has no backup to check
+    assert gateway_check.key_variables(config) == ["FIRST", "SECOND"]
 
 
 def test_a_value_in_the_request_body_or_the_headers_counts_as_leaked():
