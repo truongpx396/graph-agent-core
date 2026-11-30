@@ -151,7 +151,7 @@ class State(TypedDict):
     # fail-closed check.
     citations: list[dict[str, Any]]  # Every numbered [n] source the turn offered, used or
     # not: set by retrieve_context's pre-fetch (app/agent/tools/builtin.py::gather_context)
-    # and added to by the tools node for what a search found (graph/tool_sources.py, 129).
+    # and added to by the tools node for what a search found (graph/tool_sources.py, 130).
     used_citations: list[dict[str, Any]]  # Set by check_output — `citations` filtered
     # down to the markers that actually appear in the final answer text
     # (GRAPH_PATTERNS.md pattern 20). What the streamed `citations` SSE event carries.

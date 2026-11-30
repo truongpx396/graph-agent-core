@@ -1,4 +1,4 @@
-"""Which questions are searched together with the one before (RETRIEVAL_AND_MODEL_PATTERNS.md 130).
+"""Which questions are searched together with the one before (RETRIEVAL_AND_MODEL_PATTERNS.md 132).
 
 The rule used to be "four content words or fewer". Found live: a new "who is <name>?" was glued to an unrelated question about building agents, and
 the search returned a book about them instead of the page about that person; the follow-up after it ("is he suitable for ...?") was long enough to be

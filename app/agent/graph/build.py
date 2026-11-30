@@ -106,6 +106,7 @@ from app.agent.graph.utils import (
     RouterFn,
     friendly_tool_error,
     instrumented,
+    keeping_the_trace,
     make_llm,
     named_edge,
 )
@@ -358,7 +359,7 @@ def build_graph(
     # from one AIMessage concurrently — no extra wiring needed. Wrapped in a function so it gets
     # the same lifecycle logging as every other node (pattern 14); the ToolNode does the work and
     # its result (messages, or Commands from a tool like run_subagent) is returned as it is, except that what a search found is numbered after
-    # the turn's other sources (pattern 129). Here, once every call has returned: two searches at once would otherwise both start at the same number.
+    # the turn's other sources (pattern 130). Here, once every call has returned: two searches at once would otherwise both start at the same number.
     tool_display = domain.tool_display()
     tool_node = AnnouncingToolNode(domain_tools, capabilities=tool_capabilities, display=tool_display, handle_tool_errors=friendly_tool_error)
 
@@ -371,7 +372,7 @@ def build_graph(
     # node functions themselves (pattern 14). Plain module-level functions stay undecorated so
     # they're directly callable from tests.
     def add(name: str, fn: NodeFn, **kwargs: Any) -> None:
-        builder.add_node(name, instrumented(name)(fn), **kwargs)
+        builder.add_node(name, instrumented(name)(keeping_the_trace(fn)), **kwargs)
 
     add("validate_input", graph_node_validate_input)
     add("reject_input", graph_node_reject_input)

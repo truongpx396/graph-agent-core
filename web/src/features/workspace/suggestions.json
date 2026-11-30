@@ -26,11 +26,12 @@
     { "text": "A customer sees ERR_CERT_AUTHORITY_INVALID in their browser — search the web for what causes it.", "route": "strong" },
     { "text": "Here's the error log a customer pasted — count how many times 'db_timeout' shows up: db_timeout at 09:12, retry ok, db_timeout at 09:14, auth_failed at 09:15", "skill": "support-log-triage" },
     { "text": "Compare my open tickets and tell me which one to deal with first, and why.", "route": "medium" },
-    { "text": "A customer says our outage cost them a contract and mentions their lawyer. How should we respond?", "route": "strong", "tools": ["search_docs", "create_ticket"] }
+    { "text": "A customer says our outage cost them a contract and mentions their lawyer. How should we respond?", "route": "strong", "skill": "support-tier1-triage", "tools": ["search_docs", "create_ticket"] }
   ],
   "ops": [
     { "text": "Did anything break overnight?", "tools": ["fetch_metrics_summary", "list_recent_incidents"] },
     { "text": "Give me a shift handover for the next on-call.", "skill": "shift-handover", "tools": ["fetch_metrics_summary", "list_recent_incidents"] },
+    { "text": "Checkout latency looks wrong. Run a full incident investigation.", "skill": "ops-incident-response" },
     { "text": "Log an incident: checkout requests timed out for ten minutes around 09:40 and recovered after a worker restart." },
     { "text": "Are there any open incidents right now?" },
     { "text": "The checkout timeouts are fixed, we added a second worker — resolve that incident.", "tools": ["list_recent_incidents", "resolve_incident"] },
@@ -50,12 +51,13 @@
     { "text": "Draft a reply to Jordan (jordan@example.com), who asked about our enterprise plan and pricing.", "route": "medium", "skill": "lead-reply-draft" },
     { "text": "Schedule a follow-up with jordan@example.com in 3 days to send pricing." },
     { "text": "What follow-ups are pending right now?" },
+    { "text": "Which of our pending leads should we prioritize this week, and why?", "route": "medium", "tools": ["list_pending_followups", "package_lead_brief"] },
     { "text": "Jordan (jordan@example.com) wants pricing and to talk to someone directly — hand them off to a rep.", "tools": ["package_lead_brief", "handoff_to_human"] },
     { "text": "Package a lead brief on jordan@example.com before my call." },
+    { "text": "Have a researcher pull together everything we have on jordan@example.com before my call.", "subagents": ["lead-researcher"] },
     { "text": "jordan@example.com hasn't replied after three follow-ups — what should we do?" },
     { "text": "New contact Sam (sam@example.org) says they've already bought from a competitor — record that and close them out.", "tools": ["log_lead_interaction", "mark_lead_lost"] },
     { "text": "A lead wants a 3-year deal at $50k/year with 5% annual escalation and a 10% volume discount on the total — what's the real contract value?", "route": "medium", "skill": "deal-economics" },
-    { "text": "Which of our pending leads should we prioritize this week, and why?", "route": "medium", "tools": ["list_pending_followups", "package_lead_brief"] },
     { "text": "A lead wants us to sign their NDA before the demo. Can we sign it without a legal review?", "route": "strong" }
   ]
 }

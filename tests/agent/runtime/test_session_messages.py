@@ -96,7 +96,7 @@ async def test_multimodal_content_list_is_flattened_to_text(monkeypatch):
     """An attached image (GRAPH_PATTERNS.md pattern 44) rides alongside
     text in a list-shaped .content — the replay should show only the
     text part, same normalization _run_graph_stream's token handling
-    already applies via the shared _text_content helper."""
+    already applies via the shared text_content helper."""
     result = await _get(
         [
             HumanMessage(

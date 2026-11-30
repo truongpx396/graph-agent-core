@@ -7,6 +7,8 @@ const PATHS = {
   outward: "M14 4h6v6M20 4l-8 8M18 14v6H4V6h6",
   unknown: "M12 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4Z",
   lock: "M6 11h12v9H6v-9ZM8 11V8a4 4 0 0 1 8 0v3",
+  thumbUp: "M7 10v10H4V10h3ZM7 10l4-7c1.6 0 2.6 1.2 2.3 2.8L12.7 9H18a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7",
+  thumbDown: "M7 14V4H4v10h3ZM7 14l4 7c1.6 0 2.6-1.2 2.3-2.8L12.7 15H18a2 2 0 0 0 2-2.4l-1.4-7a2 2 0 0 0-2-1.6H7",
   // A robot's head: an antenna, two eyes and two ears.
   robot: "M12 8V4M6 8h12a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM9.5 13v.5M14.5 13v.5M2 12v3M22 12v3",
 } as const;

@@ -1,4 +1,4 @@
-"""Numbers what a tool found as sources of the turn (GRAPH_PATTERNS.md pattern 129).
+"""Numbers what a tool found as sources of the turn (GRAPH_PATTERNS.md pattern 130).
 
 `search_docs` numbers its results from 1 on its own, which is all a caller outside the graph needs. Inside a turn that is the same `[1]` the
 pre-fetched block already uses, and nothing recorded the tool's passages: `check_output` compared an answer's `[2]` with the PRE-FETCHED `[2]`,

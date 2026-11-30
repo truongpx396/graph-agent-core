@@ -1,4 +1,4 @@
-"""What `search_docs` finds is a source of the turn: numbered after the pre-fetched ones and kept in the answer (GRAPH_PATTERNS.md pattern 129).
+"""What `search_docs` finds is a source of the turn: numbered after the pre-fetched ones and kept in the answer (GRAPH_PATTERNS.md pattern 130).
 
 Found live: a "who is <name>?" turn pre-fetched five passages of a book, the model then searched, and the search numbered its results from [1] again.
 The answer cited [2] and [3] of the SEARCH; `check_output` compared them with the pre-fetched [2] and [3], removed both and sent no sources at all.
@@ -11,7 +11,7 @@ from app.adapters.outbound.qdrant import qdrant_store
 from app.agent.graph.build import GraphDeps
 from app.agent.graph.tool_sources import number_tool_sources
 from app.agent.runtime import stream as stream_module
-from app.agent.tools.builtin import ToolSources, search_docs
+from app.agent.tools.builtin import NOTHING_FOUND, ToolSources, search_docs
 from app.core.untrusted import OPEN_TAG
 from app.ports.outbound.domains import AgentManifest
 from tests.agent.fakes import Domain, call, cfg, queue_llm
@@ -105,7 +105,7 @@ async def test_without_a_pre_fetch_a_search_still_gives_the_answer_sources(index
 async def test_a_search_that_finds_nothing_adds_no_source(index):
     result, tool_messages = await _run(_graph(call("search_docs", {"query": "nobody"}, "c1"), AIMessage(content="I could not find anything about that.")))
 
-    assert tool_messages[0].content == "No relevant documents found."
+    assert tool_messages[0].content == NOTHING_FOUND
     assert result["citations"] == PREFETCHED
 
 

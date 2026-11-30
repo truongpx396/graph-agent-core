@@ -178,7 +178,7 @@ def format_sources(records: Sequence[dict[str, Any]]) -> str:
 @dataclass(frozen=True)
 class ToolSources:
     """What a tool hands the graph beside its text (the ToolMessage's artifact), so what it found can be cited: the tools node numbers `records`
-    after the turn's other sources and adds them to `State.citations` (graph/tool_sources.py, pattern 129). A type of its own, not a dict key, so
+    after the turn's other sources and adds them to `State.citations` (graph/tool_sources.py, pattern 130). A type of its own, not a dict key, so
     no other tool's artifact (a remote MCP server's) can pass itself off as a source."""
 
     records: list[dict[str, Any]]
@@ -242,12 +242,20 @@ async def _memory_hits(ctx: SecurityCtx, query: str) -> list[SearchHit]:
     return await document_index.get().search(query, scope=scope, rerank=False)
 
 
+# What an empty search says. A bare "No relevant documents found." read as "try other words": a turn about something the knowledge base does not
+# hold searched 8 times, and one passed its token budget and ended in the apology (RETRIEVAL_AND_MODEL_PATTERNS.md 128). `tools/display.py` matches on the first sentence.
+NOTHING_FOUND = (
+    "No relevant documents found. If a second search in other words finds nothing either, stop searching and say the knowledge base "
+    "does not cover this."
+)
+
+
 async def _search_docs_impl(
     query: str, topic: Topic | None, ctx: SecurityCtx, doc_ids: list[str] | None = None
 ) -> tuple[str, ToolSources | None]:
     hits = await _document_hits(ctx, query, topic, doc_ids)
     if not hits:
-        return "No relevant documents found.", None
+        return NOTHING_FOUND, None
     # Scrubbed here, record by record: `arun_with_timeout` scrubs only a result that is a string, and these reach the model and the client both.
     records = [{**r, "title": scrub(str(r["title"])), "text": scrub(r["text"])} for r in _citation_records(hits)]
     # Framed like the pre-fetched block: the same documents, reached by a call the model made.

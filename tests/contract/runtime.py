@@ -307,6 +307,7 @@ class Normaliser:
         self.requests: dict[str, str] = {}
         self.positions: dict[str, str] = {}
         self.approvals: dict[str, str] = {}
+        self.messages: dict[str, str] = {}  # numbered as they are met: an answer's id is the same on `done` and in the transcript
         for step in steps:
             if "response_headers" in step:
                 self._number(self.requests, step["response_headers"]["X-Request-Id"], "request-{}")
@@ -328,6 +329,9 @@ class Normaliser:
             return FIXED_TIME
         if key == "worker":
             return "w-00000000"
+        if key == "message_id" and value:
+            self._number(self.messages, value, "message-{}")
+            return self.messages[value]
         if key == "duration_ms":
             return 5
         if key == "cost_usd" and value is not None:

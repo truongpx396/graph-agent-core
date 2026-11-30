@@ -71,6 +71,12 @@ COMPACTION_MARKER_KEY = "compaction_marker"
 CONTEXT_GAP_KEY = "context_gap_original"
 
 
+# On an answer: the Langfuse trace it was written in, so a person's later rating of it can find that trace (RUNTIME_PATTERNS.md 129). Under the same
+# name in `config["configurable"]`, where the runtime puts the turn's. On the message, so it is checkpointed with it and deleted with the conversation.
+# The model is never sent it: the OpenAI client forwards a fixed set of `additional_kwargs`.
+ANSWER_TRACE_KEY = "answer_trace_id"
+
+
 def is_compaction_marker(message: BaseMessage) -> bool:
     return bool((getattr(message, "additional_kwargs", None) or {}).get(COMPACTION_MARKER_KEY))
 
@@ -130,7 +136,7 @@ def previous_human_message(messages: list[BaseMessage], before_index: int) -> Hu
 
 # A short question that points back ("explain that", "does it apply to them?") is searched with the previous one. Short alone is not enough: a new
 # "who is <name>?" has two content words, was glued to an unrelated question about building agents and fetched passages of a book about them instead
-# of the page about that person (RETRIEVAL_AND_MODEL_PATTERNS.md 130). 4 sits below genuine questions and at/above short follow-ups.
+# of the page about that person (RETRIEVAL_AND_MODEL_PATTERNS.md 132). 4 sits below genuine questions and at/above short follow-ups.
 _SHORT_QUERY_MAX_CONTENT_WORDS = 4
 # "he" and "she" count at any length: a question to a knowledge base seldom holds the person they stand for ("is she a good fit for the platform
 # team or the data team?"). "it", "they" and "this" count only in a short one, because a longer question usually names what they stand for itself.

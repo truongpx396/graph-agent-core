@@ -83,7 +83,7 @@ async def test_a_call_that_raises_still_ends_and_a_refused_one_says_it_is_blocke
     ends = _by_call(events, "tool_end")
     assert (ends["call-broken"]["outcome"], ends["call-forbidden"]["outcome"], ends["call-forbidden"]["kind"]) == ("error", "refused", "blocked")
     assert not any("summary" in end for end in ends.values()), "nothing to sum up when it did not do the thing"
-    assert events[-1] == {"type": "done"}, "a turn that recovers from either still ends normally"
+    assert events[-1]["type"] == "done", "a turn that recovers from either still ends normally"
 
 
 async def test_a_summary_that_raises_costs_the_summary_and_nothing_else():
@@ -225,4 +225,4 @@ async def test_a_delegation_that_fails_still_ends_and_makes_the_turns_usage_unkn
     (usage,) = [event for event in events if event["type"] == "usage"]
     assert (usage["input_tokens"], usage["output_tokens"], usage["cost_usd"]) == (None, None, None)
     assert usage["model_calls"] == 2, "the parent's two calls are counted; the lost one is not guessed at"
-    assert events[-1] == {"type": "done"}
+    assert events[-1]["type"] == "done"

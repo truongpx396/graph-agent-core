@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.4.0"
+    "version": "4.5.0"
   },
   "servers": [
     {
@@ -1078,7 +1078,7 @@
           "chat"
         ],
         "summary": "Chat Feedback",
-        "description": "Rate one answer, thumbs up or down, with an optional comment (PRODUCTION_REVIEW.md R28). Advisory: it is counted and stored for a reviewer, and nothing the agent does\ndepends on it.\n\nThe conversation must be the caller's (`session_belongs_to`, as on every route about a thread); another person's reads as not found. The answer is identified by its\n`message_index` (the transcript's own numbering) or, failing that, the `request_id` the response carried in `X-Request-Id`. Rating the same answer again replaces the\nearlier rating and is not counted twice.",
+        "description": "Rate one answer, thumbs up or down, with an optional comment (PRODUCTION_REVIEW.md R28). Advisory: it is counted, stored, and put on the answer's Langfuse trace as\nthe `user-feedback` score with its comment, for a reviewer; nothing the agent does depends on it.\n\nThe conversation must be the caller's (`session_belongs_to`, as on every route about a thread); another person's reads as not found. The answer is identified by its\n`message_id`, else its `message_index` (the transcript's own numbering), else the `request_id` the response carried in `X-Request-Id`; only the first two can reach a\ntrace. Rating the same answer again replaces the earlier rating and is not counted twice.",
         "operationId": "chat_feedback_chat_feedback_post",
         "parameters": [
           {
@@ -1299,7 +1299,7 @@
           "sessions"
         ],
         "summary": "Chat Session Messages",
-        "description": "One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `session_belongs_to`\nis checked FIRST and is the entire authorization boundary — the shared\nPostgres checkpointer `get_session_messages` reads has no tenant/\nprincipal/domain of its own to scope by, so skipping this would let any\ncaller read any thread_id's transcript by guessing ids. `domain` must\nmatch too, extending the same check to a third axis.",
+        "description": "One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `session_belongs_to`\nis checked FIRST and is the entire authorization boundary — the shared\nPostgres checkpointer `get_session_messages` reads has no tenant/\nprincipal/domain of its own to scope by, so skipping this would let any\ncaller read any thread_id's transcript by guessing ids. `domain` must\nmatch too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one.",
         "operationId": "chat_session_messages_chat_sessions__thread_id__messages_get",
         "parameters": [
           {
@@ -2418,6 +2418,18 @@
             "type": "string",
             "const": "done",
             "title": "Type"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id",
+            "description": "The answer's id, when the turn ended in one: what `POST /chat/feedback` names it by."
           }
         },
         "type": "object",
@@ -2575,7 +2587,21 @@
               }
             ],
             "title": "Comment",
-            "description": "Optional words about the answer. Stored for a reviewer to read; never shown to the agent."
+            "description": "Optional words about the answer. Stored for a reviewer to read, and sent with the rating to the answer's trace, secrets removed. Never shown to the agent."
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id",
+            "description": "The answer's `message_id`, from the `done` event or `GET /chat/sessions/{thread_id}/messages`. Give this where it is known: it does not change when older messages are compacted away."
           },
           "message_index": {
             "anyOf": [
@@ -2588,7 +2614,7 @@
               }
             ],
             "title": "Message Index",
-            "description": "The answer's place in the transcript (`index` in `GET /chat/sessions/{thread_id}/messages`). Give this or `request_id`."
+            "description": "The answer's place in the transcript (`index` in `GET /chat/sessions/{thread_id}/messages`). Used when `message_id` is not given."
           },
           "request_id": {
             "anyOf": [
@@ -2602,7 +2628,7 @@
               }
             ],
             "title": "Request Id",
-            "description": "The `X-Request-Id` of the response that carried the answer. Used when `message_index` is not given."
+            "description": "The `X-Request-Id` of the response that carried the answer. Used when neither of the others is given."
           }
         },
         "type": "object",
@@ -3196,6 +3222,34 @@
             "type": "string",
             "title": "Text",
             "description": "The message's text content."
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id",
+            "description": "Present on an answer, and only there: what `POST /chat/feedback` names it by."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "This person's rating of the answer, when they gave one."
           }
         },
         "type": "object",

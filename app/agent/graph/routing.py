@@ -184,7 +184,7 @@ def graph_node_check_output(
 
     The second look (`context_gap`, pattern 105) has two rules of its own. If it looked nothing up, whatever it says came from the model's memory, so the
     answer it replaced is put back: the re-ask exists to give a tool a chance, and must never end worse than not asking. Its pre-fetched sources are
-    gone, so unless what it looked up numbered sources of its own (pattern 129) no `[n]` marker is shown.
+    gone, so unless what it looked up numbered sources of its own (pattern 130) no `[n]` marker is shown.
     """
     tier = tier_of(state.get("model_route"))
     # No check may demand a call this turn was not offered: "remember this" in a read-only turn is answered by saying it cannot.
@@ -279,7 +279,7 @@ def graph_node_check_output(
     if enforce_citations:
         turn = current_turn_messages(state["messages"])
         said = [human_text(last_human_message(turn)), *(str(m.content) for m in turn if isinstance(m, ToolMessage))]
-        # Narrower than `ungrounded`, which also counts a number another tool gave its own lines (a search's are sources, pattern 129): this is one
+        # Narrower than `ungrounded`, which also counts a number another tool gave its own lines (a search's are sources, pattern 130): this is one
         # nothing in the turn offered.
         if has_unsourced_marker(shown, citations, said):
             repaired.append("ungrounded_marker")
