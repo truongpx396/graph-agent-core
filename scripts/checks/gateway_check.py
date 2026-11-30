@@ -14,7 +14,9 @@ It checks what the app's design rests on and a mock can't show:
    to itself. That is a property of LiteLLM, not of this code, hence the check and why the image is pinned by
    digest; run it whenever the digest is bumped (deploy/README.md, "Bumping the LiteLLM image");
 4. an alias with backup keys walks them in `order`: with the first keys refused (429) the next one answers, and with every key
-   refused the alias's `fallbacks` answers, or the error comes back. Also LiteLLM behaviour, not this code's.
+   refused the alias's `fallbacks` answers, or a 429 comes back. Asked STREAMED, as the app asks, with Google's daily-quota wording, whose
+   retry delay contains "403": unpatched, LiteLLM reads that as a 403 and tries nothing else. Also LiteLLM behaviour, not this code's,
+   so the dev stack's patches (deploy/dev/litellm-patches) are mounted as `make up` mounts them.
 
 Only the model backend is faked (and only the host in each `api_base` rewritten). It can't show budget
 enforcement, spend-log or Langfuse fields, which need LiteLLM's database. Exit 0 every check passed, 1 a check
@@ -41,6 +43,9 @@ from app.bootstrap import wire
 REPO = Path(__file__).resolve().parents[2]
 DEV_CONFIG = REPO / "deploy/dev/litellm-config.yaml"
 DEV_COMPOSE = REPO / "deploy/dev/infra.yml"
+PATCHES = REPO / "deploy/dev/litellm-patches"  # on PYTHONPATH in the dev stack's gateway
+# What Google answers a spent daily quota with, as far as it matters here: LiteLLM matches on this text, and "340370076" contains "403".
+QUOTA_REFUSAL = "You exceeded your current quota. Please retry in 19h40m15.340370076s."
 STUB_PORT, GATEWAY_PORT = 18911, 18912
 MASTER = "sk-anything"  # the dev config's own master key, committed
 STUB_TOKENS = (10, 20)  # the prompt and completion tokens the stub reports
@@ -103,7 +108,7 @@ def check_backup_keys(config: dict[str, Any], call: Any) -> list[str]:
             _Stub.refused = {stub_key(v) for v in variables[:refused]}
             _Stub.seen.clear()
             response = call(alias)
-            reached = _Stub.seen[-1] if _Stub.seen else {"path": "nothing", "headers": {}}
+            reached: dict[str, Any] = _Stub.seen[-1] if _Stub.seen else {"path": "nothing", "headers": {}}
             if refused < len(variables):
                 expected = variables[refused]
                 ok = response.status_code == 200 and reached["headers"].get("x-goog-api-key") == stub_key(expected)
@@ -133,18 +138,20 @@ class _Stub(BaseHTTPRequestHandler):
         type(self).seen.append({"path": self.path, "body": body, "headers": headers})
         prompt, completion = STUB_TOKENS
         status = 200
+        reply: dict[str, Any]
         if headers.get("x-goog-api-key") in type(self).refused:
-            status, reply = 429, {"error": {"code": 429, "message": "stub: out of quota", "status": "RESOURCE_EXHAUSTED"}}
+            status, reply = 429, {"error": {"code": 429, "message": QUOTA_REFUSAL, "status": "RESOURCE_EXHAUSTED"}}
         elif self.path.startswith("/api/chat"):  # Ollama
             reply = {"model": body.get("model"), "created_at": "2026-01-01T00:00:00Z", "message": {"role": "assistant", "content": "hello"}, "done": True, "done_reason": "stop", "prompt_eval_count": prompt, "eval_count": completion}
-        elif "generateContent" in self.path:  # Google AI Studio (`gemini/` aliases)
+        elif "generatecontent" in self.path.lower():  # Google AI Studio (`gemini/` aliases), streamed or not
             reply = {"candidates": [{"content": {"role": "model", "parts": [{"text": "hello"}]}, "finishReason": "STOP", "index": 0}], "modelVersion": "stub",
                      "usageMetadata": {"promptTokenCount": prompt, "candidatesTokenCount": completion, "totalTokenCount": prompt + completion}}
         else:  # OpenAI-compatible
             reply = {"id": "chatcmpl-stub", "object": "chat.completion", "created": 0, "model": body.get("model"), "choices": [{"index": 0, "message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}}
-        data = json.dumps(reply).encode()
+        streamed = status == 200 and "streamGenerateContent" in self.path
+        data = f"data: {json.dumps(reply)}\n\n".encode() if streamed else json.dumps(reply).encode()
         self.send_response(status)
-        self.send_header("content-type", "application/json")
+        self.send_header("content-type", "text/event-stream" if streamed else "application/json")
         self.send_header("content-length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -180,7 +187,8 @@ def main() -> int:
         stub_keys = [arg for variable in key_variables(dev) for arg in ("-e", f"{variable}={stub_key(variable)}")]
         started = subprocess.run(
             [docker, "run", "-d", "--rm", "--name", name, "--add-host", "host.docker.internal:host-gateway", "-p", f"127.0.0.1:{GATEWAY_PORT}:4000",
-             "-v", f"{config_path}:/app/config.yaml:ro", "-e", f"LITELLM_MASTER_KEY={MASTER}", *stub_keys,
+             "-v", f"{config_path}:/app/config.yaml:ro", "-v", f"{PATCHES}:/app/patches:ro", "-e", "PYTHONPATH=/app/patches",
+             "-e", f"LITELLM_MASTER_KEY={MASTER}", *stub_keys,
              pinned_image(), "--config", "/app/config.yaml", "--port", "4000"],
             capture_output=True, text=True,
         )
@@ -232,7 +240,7 @@ def main() -> int:
 
             # 4. backup keys, in order
             def ask(alias: str) -> httpx.Response:
-                return httpx.post(f"{base}/v1/chat/completions", headers=auth, json={"model": alias, "messages": [{"role": "user", "content": "hi"}]}, timeout=60)
+                return httpx.post(f"{base}/v1/chat/completions", headers=auth, json={"model": alias, "stream": True, "messages": [{"role": "user", "content": "hi"}]}, timeout=60)
 
             failures += check_backup_keys(dev, ask)
         finally:

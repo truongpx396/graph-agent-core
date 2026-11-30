@@ -93,3 +93,38 @@ except Exception as exc:  # noqa: BLE001 - fail loud to stderr, never crash prox
         "another model called a tool will fail with HTTP 400 (see deploy/dev/litellm-patches/sitecustomize.py)",
         file=sys.stderr,
     )
+
+
+# Third patch: a quota refusal from Google stays a 429 whatever its text says.
+#
+# Root cause (verified live 2026-11-30 on litellm 1.94.1): `_map_vertex_exception` (used for `gemini/` too) asks `"403" in error_str` BEFORE it
+# looks for a 429, and error_str is Google's whole error body. A daily-quota body ends "Please retry in 19h40m15.340370076s.", which contains
+# "403", so the refusal became a 403 BadRequestError. A STREAMED call (every call this app makes) that raises a 4xx other than 429 gets no
+# failover at all: no backup key, no `fallbacks`, not even `chat`'s local model, and the app does not repeat a 403 on `chat` either. The turn
+# failed with "something went wrong". The HTTP status says what happened; the text of the body does not.
+try:
+    import httpx
+    import litellm
+    from litellm.litellm_core_utils import exception_mapping_utils as _mapping
+
+    _original_map_vertex_exception = _mapping._map_vertex_exception  # looked up by `exception_type` at call time, so replacing it here is enough
+
+    def _patched_map_vertex_exception(**kwargs):
+        if getattr(kwargs.get("original_exception"), "status_code", None) == 429:
+            raise litellm.RateLimitError(
+                message=f"litellm.RateLimitError: {kwargs['custom_llm_provider']}Exception - {kwargs['error_str']}",
+                model=kwargs["model"],
+                llm_provider=kwargs["custom_llm_provider"],
+                litellm_debug_info=kwargs.get("extra_information"),
+                response=httpx.Response(status_code=429, request=httpx.Request("POST", "https://generativelanguage.googleapis.com/")),
+            )
+        return _original_map_vertex_exception(**kwargs)
+
+    _mapping._map_vertex_exception = _patched_map_vertex_exception
+    print("[litellm-patches] applied Google 429 mapping fix (see deploy/dev/litellm-patches/sitecustomize.py for why)", file=sys.stderr)
+except Exception as exc:  # noqa: BLE001 - fail loud to stderr, never crash proxy startup
+    print(
+        f"[litellm-patches] FAILED to apply the Google 429 mapping fix: {exc!r} -- a spent quota whose message contains '403' will fail the "
+        "turn instead of trying the next key or the fallback (see deploy/dev/litellm-patches/sitecustomize.py)",
+        file=sys.stderr,
+    )
