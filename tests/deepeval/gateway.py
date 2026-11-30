@@ -1,0 +1,31 @@
+"""The LiteLLM gateway the model under test is asked through: the dev stack's model list, and nothing that lets another model answer.
+
+Why a gateway and not the provider's API: it is how the app reaches the model, and `gemini/` there carries Gemini's thought signatures from one
+tool call to the next (deploy/dev/litellm-config.yaml). Why not the running dev stack: its `chat` falls back to a local model when Google refuses,
+silently, and that answer would be scored as Gemini's.
+"""
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+DEV_CONFIG = Path(__file__).resolve().parents[2] / "deploy" / "dev" / "litellm-config.yaml"
+# Copied, not filtered out: a setting added to the dev config must not reach the eval gateway until someone decides it may.
+_KEPT_SETTINGS = ("drop_params", "num_retries", "request_timeout")
+# Every key a dev model entry reads from the environment starts with this.
+KEY_PREFIX = "GOOGLE_API_KEY"
+
+
+def eval_config(source: Path = DEV_CONFIG) -> dict[str, Any]:
+    """The dev model list without `fallbacks`, callbacks, budgets or spend logs."""
+    dev = yaml.safe_load(source.read_text(encoding="utf-8"))
+    return {
+        "model_list": dev["model_list"],
+        "litellm_settings": {k: v for k, v in dev["litellm_settings"].items() if k in _KEPT_SETTINGS},
+        "general_settings": {"master_key": dev["general_settings"]["master_key"]},
+    }
+
+
+def provider_keys(environ: dict[str, str]) -> dict[str, str]:
+    """The Google keys to hand the gateway: the first, and any backups set."""
+    return {name: value for name, value in environ.items() if name.startswith(KEY_PREFIX) and value.strip()}
