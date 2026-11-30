@@ -9,13 +9,12 @@
 -r requirements-lint.txt
 -r requirements-test.txt
 
-# LLM-judged RAG quality metrics (tests/deepeval/, `@pytest.mark.deepeval`, `make deepeval`; nightly in llm-evals.yml, never gating on a
-# score, GRAPH_PATTERNS.md pattern 48). Here pip's resolver settles deepeval's and google-genai's caps against the unpinned requirements.txt
-# (click comes out as 8.3.x: unused by the code this app imports); CI layers onto the lock instead, so it installs these two `--no-deps` and
-# adds what they need from requirements-deepeval.txt. `ollama` and `google-auth` are pinned in both places (a test keeps them equal).
+# LLM-judged checks of each domain's agent (tests/deepeval/, `@pytest.mark.deepeval`, `make deepeval`; nightly in llm-evals.yml, never gating on a
+# score, ENGINEERING_PATTERNS.md pattern 48). Here pip's resolver settles deepeval's caps against the unpinned requirements.txt
+# (click comes out as 8.3.x: unused by the code this app imports); CI layers onto the lock instead, so it installs deepeval `--no-deps` and
+# adds what it needs from requirements-deepeval.txt. `ollama` is pinned in both places (a test keeps them equal).
 -r requirements-deepeval-nodeps.txt
 ollama==0.6.2
-google-auth==2.58.0
 
 # Load testing against the running FastAPI service's queued chat path
 # (loadtest/locustfile_queued.py, `make loadtest-queued`/`make

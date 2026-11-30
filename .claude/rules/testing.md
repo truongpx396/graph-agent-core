@@ -58,6 +58,8 @@ Constitution Principle VII applies. The default suite must stay hermetic and fas
 - Store tests use fake cursors and assert SQL text and params. That proves statement shape, not
   that a real `UNIQUE`/`ON CONFLICT` behaves; don't write or word a test as if it did. Add an
   `integration` test when real constraint, broker or checkpointer behavior is what's at stake.
+- A new domain tool or port needs a fake in `tests/deepeval/world.py` and sample arguments in `tests/deepeval/test_world_covers_every_tool.py`
+  (it runs in the default suite). A DeepEval case expects only what the domain's prompt or tools ask for.
 - deepeval, garak and promptfoo-redteam are advisory signals (small local judge models are
   unreliable graders). Don't turn them into a hard gate.
 - The same goes for an e2e test that needs the small local model to CHAIN several tool calls

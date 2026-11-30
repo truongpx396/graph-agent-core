@@ -58,10 +58,12 @@ promptfoo:  ## Prompt regression checks for the domain system prompts against a 
 		npx promptfoo eval --config $$domain.yaml || exit 1; \
 	done
 
-# Read the reasons, not just pass/fail (GRAPH_PATTERNS.md 48); it never fails on a score. Nightly in .github/workflows/llm-evals.yml.
+# A failed check never fails the run: read the table at the end (ENGINEERING_PATTERNS.md 48). Nightly in .github/workflows/llm-evals.yml.
+# SUITE=platform, domains or domains/test_ops.py narrows it; DEEPEVAL_TARGET=<alias> changes the model under test (tests/deepeval/conftest.py).
 # `tests/deepeval`, not the whole suite: collecting the API tests configures logging at import and floods every graph turn with it.
-deepeval:  ## LLM-judged RAG quality, conversation simulation and tool-call checks (needs Docker, GOOGLE_API_KEY, GROQ_API_KEY)
-	DEEPEVAL_TELEMETRY_OPT_OUT=1 pytest -m deepeval -q -s -v --reruns 2 --reruns-delay 10 --only-rerun "(ServerError|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|RateLimitError|APITimeoutError|APIConnectionError|InternalServerError)" tests/deepeval
+# --tb=short: a long traceback prints each frame's arguments, and some of those are API keys.
+deepeval:  ## Whole turns of every domain's agent on the dev Gemini model (needs Docker, GOOGLE_API_KEY; GROQ_API_KEY for the judge; SUITE=)
+	DEEPEVAL_TELEMETRY_OPT_OUT=1 pytest -m deepeval -q -s -v --tb=short --reruns 2 --reruns-delay 30 --only-rerun "(ServerError|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|RateLimitError|APITimeoutError|APIConnectionError|InternalServerError)" tests/deepeval/$(SUITE)
 
 ##@ Red team
 

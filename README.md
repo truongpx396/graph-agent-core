@@ -780,7 +780,7 @@ The quickstart's `requirements.txt` is the app alone. `make test`, `make lint` a
 | 💳 Billing package | `make test-billing-package` | nothing | own job | The package alone, with the app off the path |
 | 📝 Prompt checks | `make promptfoo` | Ollama | fast subset | Domain prompts still refuse to fabricate refunds, changes or sent messages |
 | 🔄 Model swap | `make model-eval KIND=… CANDIDATE=…` | the model or service | manual | A candidate embedding, reranker, screening or routing model against the recorded baseline; read the report's `controls` first ([evals/README.md](evals/README.md)). `make model-eval-verify` needs nothing |
-| 🎯 Quality | `make deepeval` | Docker, `GOOGLE_API_KEY`, `GROQ_API_KEY` | nightly, or a PR labelled `llm-evals` | Faithfulness, relevancy, multi-turn consistency, tool trajectory |
+| 🎯 Quality | `make deepeval` (`SUITE=platform` or `domains`) | Docker, `GOOGLE_API_KEY`, a judge key (`GROQ_API_KEY`) | nightly, or a PR labelled `llm-evals` | Whole turns of every domain's agent on dev's Gemini model: grounding, honesty about actions, approvals, skills |
 | 🏁 Release gate | `make eval` | `make up`, `pull-models`, `ingest` | manual | Golden set, 5 repetitions per case, grounded-claims threshold |
 | 🔴 Red team | `make promptfoo-redteam`, `make garak` | Ollama; red team also `GOOGLE_API_KEY` | red team nightly; garak manual | Adversarial prompts; raw-model jailbreak resistance |
 
@@ -790,7 +790,7 @@ sandbox; Polar rate-limits it, so never loop it; see the billing [README](packag
 model-alias or retrieval change; `make probe-tools` for any chat alias's model or `repeat_penalty` ([docs/RETRIEVAL_AND_MODEL_PATTERNS.md](docs/RETRIEVAL_AND_MODEL_PATTERNS.md) pattern 73).
 
 - 🟡 **Advisory live tests.** Two browser tests need the 3B model to chain several tool calls (a skill, a subagent). They're marked `advisory` and run in a non-blocking CI step, so a model that stops halfway shows in that log instead of failing the job. A failed browser test prints the page transcript (pattern 48).
-- 🎲 **deepeval never gates on a score.** Every case is `flaky=True`, so the job goes red only on a crash; LLM judges disagree with themselves, so read the printed reasons. The judges are hosted (Gemini, Groq) with a failover chain (see `.env.example`); the target stays local. Small local models make poor judges and targets, which is why the red-team grader is hosted and `garak` is report-only (pattern 48).
+- 🎲 **deepeval never gates on a score.** A failed check is listed in the run summary with a warning; the job goes red only when a case could not run. It judges the dev `chat` model (a free-tier Gemini model, not whatever production's `LLM_CHAT_MODEL` names) through a LiteLLM container with no fallback, over in-memory fakes, so it needs no running stack. The judges are hosted, with a failover chain (see `.env.example`). Small local models make poor judges and targets, which is why the red-team grader is hosted and `garak` is report-only ([docs/ENGINEERING_PATTERNS.md](docs/ENGINEERING_PATTERNS.md) pattern 48).
 
 * * *
 
