@@ -14,9 +14,12 @@ so importing this module never implies a network dependency.
 """
 import io
 import logging
+from contextlib import AbstractContextManager
 
 from minio import Minio
+from opentelemetry.trace import SpanKind
 
+from app.core import spans
 from app.core.config import (
     MINIO_ACCESS_KEY,
     MINIO_BUCKET,
@@ -29,6 +32,11 @@ logger = logging.getLogger(__name__)
 
 _client: Minio | None = None
 _bucket_ready = False
+
+
+def _traced(operation: str) -> AbstractContextManager[object]:
+    """The MinIO SDK speaks HTTP through urllib3, which is not instrumented: a span by hand, with no bucket or key in it."""
+    return spans.span(f"minio {operation}", kind=SpanKind.CLIENT, attributes={"peer.service": "minio"})
 
 
 def get_client() -> Minio:
@@ -61,7 +69,8 @@ def upload_bytes(key: str, data: bytes, content_type: str = "application/octet-s
     first if this is the first write this process has made."""
     client = get_client()
     ensure_bucket(client)
-    client.put_object(MINIO_BUCKET, key, io.BytesIO(data), length=len(data), content_type=content_type)
+    with _traced("put_object"):
+        client.put_object(MINIO_BUCKET, key, io.BytesIO(data), length=len(data), content_type=content_type)
 
 
 def delete_object(key: str) -> None:
@@ -75,7 +84,8 @@ def delete_object(key: str) -> None:
     MinIO's own semantics (removing an already-gone key is a no-op).
     """
     try:
-        get_client().remove_object(MINIO_BUCKET, key)
+        with _traced("remove_object"):
+            get_client().remove_object(MINIO_BUCKET, key)
     except Exception as exc:  # noqa: BLE001 - best-effort cleanup, never worth failing the caller over
         logger.warning(
             "object_store_delete_failed", extra={"key": key, "error_class": type(exc).__name__}
@@ -88,12 +98,13 @@ def download_bytes(key: str) -> bytes:
     here means the caller (`ingest_worker.py`) must report a real job
     failure, not silently skip."""
     client = get_client()
-    response = client.get_object(MINIO_BUCKET, key)
-    try:
-        return response.read()
-    finally:
-        response.close()
-        response.release_conn()
+    with _traced("get_object"):
+        response = client.get_object(MINIO_BUCKET, key)
+        try:
+            return response.read()
+        finally:
+            response.close()
+            response.release_conn()
 
 
 def list_keys(prefix: str) -> list[str]:

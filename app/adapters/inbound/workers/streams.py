@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import redis.asyncio as redis
 
-from app.core import metrics
+from app.core import metrics, spans
 from app.core.config import REQUESTS_STREAM_MAX_AGE_SECONDS
 from app.ports.outbound.jobs import (
     CONSUMER_GROUP,
@@ -54,7 +54,8 @@ async def ensure_consumer_group(client: redis.Redis, domain: str = "ecorp") -> N
 
 
 async def is_cancelled(client: redis.Redis, thread_id: str) -> bool:
-    return bool(await client.get(cancel_flag_key(thread_id)))
+    with spans.quiet():  # asked several times a second for as long as the turn streams
+        return bool(await client.get(cancel_flag_key(thread_id)))
 
 
 async def clear_cancel_flag(client: redis.Redis, thread_id: str) -> None:
@@ -164,15 +165,17 @@ async def publish_result(client: redis.Redis, request_id: str, event: dict[str, 
     tool_end, citations, error, done) to this request's results stream,
     refreshing its TTL so a long-running turn doesn't expire mid-flight."""
     key = results_stream_key(request_id)
+    traced = spans.quiet() if event.get("type") == "token" else contextlib.nullcontext()  # one span per token would bury the rest of the trace
     # One round trip for the pair, not two awaited one after the other: an answer of 500 tokens was 1,500 sequential round trips with the cancel check, each
     # holding up the model's stream. A MULTI as well, so a worker that dies between the two can no longer leave a results stream with no expiry
     # (PRODUCTION_REVIEW.md R08, step 1).
-    async with client.pipeline(transaction=True) as pipe:
-        pipe.xadd(key, {"payload": json.dumps(event)})
-        pipe.expire(key, RESULTS_STREAM_TTL_SECONDS)
-        # The owner of the stream (`GET /chat/stream/{request_id}` checks it) lives exactly as long as the stream does; no-op when nobody recorded one.
-        pipe.expire(request_thread_key(request_id), RESULTS_STREAM_TTL_SECONDS)
-        await pipe.execute()
+    with traced:
+        async with client.pipeline(transaction=True) as pipe:
+            pipe.xadd(key, {"payload": json.dumps(event)})
+            pipe.expire(key, RESULTS_STREAM_TTL_SECONDS)
+            # The owner of the stream (`GET /chat/stream/{request_id}` checks it) lives exactly as long as the stream does; no-op when nobody recorded one.
+            pipe.expire(request_thread_key(request_id), RESULTS_STREAM_TTL_SECONDS)
+            await pipe.execute()
 
 
 # --- Crash recovery for a requests stream's consumer group (agent_worker.py and ingest_worker.py use these

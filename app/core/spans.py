@@ -6,6 +6,7 @@ never a message, an argument, a result or an exception's text. There is ONE id: 
 
 Our own `TracerProvider`, never the process-global one: `mcp`, `langsmith` and `litellm` start spans of their own on the global provider,
 and what they put in them is not ours to vouch for. Until `install` is called (tests, the CLI) everything here is a no-op.
+The Postgres, Redis and HTTP spans under these come from library instrumentation (app/platform/client_spans.py).
 """
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 from opentelemetry import trace
 from opentelemetry.context import Context
+from opentelemetry.instrumentation.utils import suppress_instrumentation
 from opentelemetry.trace import Link, Span, SpanKind, Status, StatusCode
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.util.types import AttributeValue
@@ -70,6 +72,14 @@ def span(
         except Exception as exc:
             failed(current, exc)
             raise  # re-raised untouched: this only marks the span
+
+
+@contextmanager
+def quiet() -> Iterator[None]:
+    """No span for the library calls inside: one made for every streamed token or every poll would bury the rest of the trace. Around one
+    awaited call, never around a `yield` (the context would be restored in another task)."""
+    with suppress_instrumentation():
+        yield
 
 
 def carrier() -> dict[str, str]:

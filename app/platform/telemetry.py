@@ -31,6 +31,7 @@ from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 
 from app.core import spans
 from app.core.config import OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_TRACES_SAMPLE_RATIO
+from app.platform import client_spans
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,9 @@ def configure_telemetry(service_name: str) -> None:
     metrics_api.set_meter_provider(_provider)
     # Ours alone, never `trace.set_tracer_provider` (app/core/spans.py).
     _tracer_provider = _build_tracer_provider(service_name)
-    spans.install(_tracer_provider.get_tracer("agent-core"))
+    spans.install(_tracer_provider.get_tracer(client_spans.OUR_SCOPE))
+    # Postgres, Redis and HTTP calls made inside one of our spans, on the same provider. Before any pool is opened.
+    client_spans.instrument(_tracer_provider, client_spans.known_services())
     logger.info(
         "telemetry_configured",
         extra={
@@ -139,11 +142,14 @@ def _build_provider(service_name: str) -> MeterProvider:
 
 def _build_tracer_provider(service_name: str) -> TracerProvider:
     """Spans, batched on a background thread so an unreachable collector never slows a request. The sampling decision is the
-    request's (`ParentBased`): a worker follows what the API decided, so a trace is exported whole or not at all."""
-    provider = TracerProvider(
-        resource=Resource.create({"service.name": service_name}), sampler=ParentBased(TraceIdRatioBased(OTEL_TRACES_SAMPLE_RATIO))
+    request's (`ParentBased`): a worker follows what the API decided, so a trace is exported whole or not at all. Nothing leaves but what
+    `client_spans.metadata_only` allows."""
+    sampler = client_spans.NoLoneCalls(ParentBased(TraceIdRatioBased(OTEL_TRACES_SAMPLE_RATIO)))
+    provider = TracerProvider(resource=Resource.create({"service.name": service_name}), sampler=sampler)
+    exporter = client_spans.MetadataOnlyExporter(
+        OTLPSpanExporter(endpoint=f"{OTEL_EXPORTER_OTLP_ENDPOINT.rstrip('/')}/v1/traces"), client_spans.known_services()
     )
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{OTEL_EXPORTER_OTLP_ENDPOINT.rstrip('/')}/v1/traces")))
+    provider.add_span_processor(BatchSpanProcessor(exporter))
     return provider
 
 
@@ -158,6 +164,7 @@ def shutdown_telemetry() -> None:
     provider, _provider = _provider, None
     tracer_provider, _tracer_provider = _tracer_provider, None
     if tracer_provider is not None:
+        client_spans.uninstrument()
         try:
             tracer_provider.shutdown()  # flushes what is batched
         except Exception as exc:  # noqa: BLE001 - same reason as the metrics below: never fail a finished job

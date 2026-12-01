@@ -22,8 +22,10 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
 import pytest
 from opentelemetry import trace
+from opentelemetry.trace import SpanKind
 
 from app.core import spans
 from app.platform import job_runtime, telemetry
@@ -143,9 +145,10 @@ def test_a_collector_that_is_down_never_turns_a_finished_job_into_a_failure(inst
 
 class _Collector(BaseHTTPRequestHandler):
     received: list[str] = []
+    bodies: list[bytes] = []
 
     def do_POST(self):  # http.server's required name
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        type(self).bodies.append(self.rfile.read(int(self.headers.get("Content-Length", 0))))
         type(self).received.append(self.path)
         self.send_response(200)
         self.send_header("Content-Length", "0")
@@ -157,7 +160,7 @@ class _Collector(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def collector(monkeypatch):
-    _Collector.received = []
+    _Collector.received, _Collector.bodies = [], []
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Collector)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(telemetry, "OTEL_EXPORTER_OTLP_ENDPOINT", f"http://127.0.0.1:{server.server_port}")
@@ -200,6 +203,20 @@ def test_a_jobs_spans_are_delivered_by_the_same_shutdown(collector, monkeypatch)
     assert collector.received == ["/v1/traces"]
 
 
+def test_what_reaches_the_collector_has_been_filtered_and_a_lone_call_never_does(collector):
+    """The provider is what puts `client_spans` between the libraries and the wire: without it a library's span leaves as it was recorded."""
+    provider = telemetry._build_tracer_provider("agent-core-test-job")
+    tracer = provider.get_tracer("some.library")
+    with pytest.raises(RuntimeError), tracer.start_as_current_span("work", attributes={"statement.value": "private-attribute"}):
+        raise RuntimeError("private-message")
+    tracer.start_span("a-lone-call", kind=SpanKind.CLIENT).end()
+    provider.shutdown()
+
+    sent = b"".join(collector.bodies)
+    assert b"work" in sent and b"RuntimeError" in sent
+    assert b"private" not in sent and b"a-lone-call" not in sent
+
+
 def test_configuring_telemetry_installs_our_tracer_and_leaves_the_global_one_alone(collector, monkeypatch):
     """On the global provider, `mcp`, `langsmith` and `litellm` would export spans whose contents are theirs to choose."""
     for name, value in (("_configured", False), ("_provider", None), ("_tracer_provider", None)):
@@ -213,5 +230,7 @@ def test_configuring_telemetry_installs_our_tracer_and_leaves_the_global_one_alo
         with spans.span("ours"):
             assert spans.current_ids()
         assert trace.get_tracer_provider() is before
+        assert hasattr(httpx.AsyncHTTPTransport.handle_async_request, "__wrapped__"), "the client libraries are instrumented"
     finally:
         telemetry.shutdown_telemetry()
+    assert not hasattr(httpx.AsyncHTTPTransport.handle_async_request, "__wrapped__")

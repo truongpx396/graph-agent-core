@@ -279,7 +279,8 @@ async def read_events(client: redis.Redis, key: str, last_id: str, block_ms: int
     client-wide retry is not turned on). A Redis blip used to end every open SSE response at once (pattern 43). Shared with `ingest_queue.py`'s reader."""
     for attempt in range(1, READ_ATTEMPTS + 1):
         try:
-            return cast(StreamReadResponse, await client.xread({key: last_id}, block=block_ms, count=10))
+            with spans.quiet():  # a poll, once per batch of tokens and every few seconds of waiting
+                return cast(StreamReadResponse, await client.xread({key: last_id}, block=block_ms, count=10))
         except UNAVAILABLE_ERRORS as exc:
             metrics.agent_worker_queue_read_failed_total.labels(queue="results").inc()
             if attempt == READ_ATTEMPTS:
