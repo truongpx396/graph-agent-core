@@ -286,7 +286,7 @@ running; in containers, `make up-app` serves the web UI at http://localhost:8085
 
 ## 💬 Things to try
 
-Every example needs `make agent-worker` running. The web UI offers these and more as **Try asking** buttons, per domain, each tagged with the tier, skill, subagents and tool calls it should use ([`suggestions.json`](web/src/features/workspace/suggestions.json)). The rows below quote a button word for word unless marked *(type it)*. Ask them in the order listed: later ones build on earlier ones (a ticket, an incident, a lead). What a model does with a question can vary between runs, and the local fallback model skips tools more often than the hosted ones: rephrase or retry before suspecting the app.
+Every example needs `make agent-worker` running. The web UI offers these and more as **Try asking** buttons, per domain, each tagged with the tier, skill, subagents and tool calls it should use ([`suggestions.json`](web/src/features/workspace/suggestions.json)). No model tag means the router keeps it on the local tier; no skill, subagent or tool tag means none is expected (the documents fetched automatically or the model's own knowledge are enough), or the agent has a real choice. The rows below quote a button word for word unless marked *(type it)*. Ask them in the order listed: later ones build on earlier ones (a ticket, an incident, a lead). What a model does with a question can vary between runs, and the local fallback model skips tools more often than the hosted ones: rephrase or retry before suspecting the app.
 
 **🏠 Default domain (Ecorp):** `make chat`, `make chat-hitl` (answers approval prompts in the terminal) or the web UI
 

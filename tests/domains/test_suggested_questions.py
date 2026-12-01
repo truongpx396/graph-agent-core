@@ -26,6 +26,45 @@ def _tools_of(domain: str) -> set[str]:
     return set(manifest.allowed_tools) or {tool.name for tool in plugin.tools()}
 
 
+# The tools an entry never has to name. Any other tool a domain gains needs a question that asks for it.
+NEEDS_NO_QUESTION = frozenset(
+    {
+        "skill_search", "use_skill", "run_subagent",  # shown as the entry's `skill` and `subagents` marks
+        "ask_clarification",  # the model's own choice when a request is ambiguous
+        "run_command_in_sandbox", "read_sandbox_file", "write_sandbox_file",  # the shell and file side of the sandbox `run_python_in_sandbox` shows
+    }
+)
+
+
+def never_asked(suggestions: dict, skills: dict, subagents: dict, tools: dict) -> list[tuple[str, str]]:
+    """`(domain, name)` for each skill, subagent or tool a domain has and none of its entries names."""
+    found = []
+    for domain, entries in suggestions.items():
+        for marked, has in (
+            ({entry.get("skill") for entry in entries}, {name for name, domains in skills.items() if domain in (domains or ())}),
+            ({n for entry in entries for n in entry.get("subagents", [])}, {name for name, domains in subagents.items() if domain in (domains or ())}),
+            ({n for entry in entries for n in entry.get("tools", [])}, tools[domain] - NEEDS_NO_QUESTION),
+        ):
+            found += [(domain, name) for name in sorted(has - marked)]
+    return found
+
+
+def test_every_skill_subagent_and_tool_has_a_question_that_asks_for_it():
+    """Real gap: no button loaded `sales-lead-qualification`, searched the web as sales or escalated an existing ticket."""
+    skills = {name: record.domains for name, record in load_skills().items()}
+    subagents = {name: record.domains for name, record in load_subagents().items()}
+
+    assert never_asked(SUGGESTIONS, skills, subagents, {domain: _tools_of(domain) for domain in DOMAINS}) == []
+
+
+def test_the_coverage_check_can_fail():
+    suggestions = {"ops": [{"text": "q", "skill": "used", "tools": ["fetch"]}]}
+
+    found = never_asked(suggestions, {"used": ("ops",), "unused": ("ops",)}, {"helper": ("ops",)}, {"ops": {"fetch", "post", "use_skill"}})
+
+    assert found == [("ops", "unused"), ("ops", "helper"), ("ops", "post")]
+
+
 def test_every_mark_names_something_its_domain_has():
     skills = {name: record.domains for name, record in load_skills().items()}
     subagents = {name: record.domains for name, record in load_subagents().items()}

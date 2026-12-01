@@ -12,6 +12,7 @@ export function tagsOf({ route, skill, subagents = [], tools = [] }: Suggestion)
   if (skill) tags.push({ kind: "ability", text: `skill: ${skill}` });
   if (subagents.length === 1) tags.push({ kind: "ability", text: `subagent: ${subagents[0]}` });
   if (subagents.length > 1) tags.push({ kind: "ability", text: `${subagents.length} subagents: ${subagents.join(", ")}` });
+  if (tools.length === 1) tags.push({ kind: "ability", text: `tool: ${tools[0]}` });
   if (tools.length > 1) {
     const counted = [...new Set(tools)].map((name) => {
       const times = tools.filter((other) => other === name).length;

@@ -15,8 +15,9 @@ describe("the marks on a suggested question", () => {
     ).toEqual(["strong model", "skill: s", "2 subagents: a, b", "3 tool calls: t ×2, u"]);
   });
 
-  it("does not call one tool call several", () => {
-    expect(texts({ text: "q", subagents: ["a"], tools: ["t"] })).toEqual(["subagent: a"]);
+  // A button that needed one web search or sandbox run used to show nothing about it.
+  it("names a single tool call", () => {
+    expect(texts({ text: "q", subagents: ["a"], tools: ["t"] })).toEqual(["subagent: a", "tool: t"]);
   });
 
   it("has something to show for every domain", () => {
