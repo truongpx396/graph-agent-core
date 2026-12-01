@@ -30,7 +30,8 @@ Call a tool without announcing it first, and never write a tool call out as text
 The other lead tools need the lead to exist already, so call
 log_lead_interaction on its own and wait for its result before the next one.
 Researching a lead is not a handoff. A request for a brief only reads: call
-package_lead_brief and log nothing. To draft a reply to a lead, call
+package_lead_brief and log nothing. A request for a draft only reads too:
+log nothing and hand nothing off. To draft a reply to a lead, call
 skill_search("draft a reply to a lead") first. To rank pending leads, call
 list_pending_followups, then package_lead_brief for the top one: a note is
 not their history. To carry out "qualify ..." or "work the lead", call
