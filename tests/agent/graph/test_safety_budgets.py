@@ -505,6 +505,11 @@ class TestTokenBudget:
         state = {"iterations": 7, "total_tokens": 40_027, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
         assert graph_edge_route_after_agent(state) != "no_answer"
 
+    def test_a_long_lead_workflow_is_not_stopped_at_its_tenth_call(self):
+        """Qualification turns on the medium model reached 10 model calls, mid-workflow and after their writes, and ended in the apology."""
+        state = {"iterations": 10, "total_tokens": 53_000, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        assert graph_edge_route_after_agent(state) != "no_answer"
+
     def test_a_specialist_may_take_a_second_round_of_tools(self):
         """Measured specialist runs used up to 5,400 tokens in two or three calls; the old 4,000 refused the next tool."""
         state = {"iterations": 2, "total_tokens": 5_400, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}

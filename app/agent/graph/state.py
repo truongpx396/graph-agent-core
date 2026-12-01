@@ -24,7 +24,9 @@ from app.core.config import (
 )
 from app.core.security import SecurityCtx
 
-MAX_ITERATIONS = 10  # safety budget: LLM loop iterations, per turn (see validate_input's reset)
+# Safety budget: LLM calls per turn (validate_input resets it). Was 10; qualifying a lead takes 7 to 9, and on the medium model 2 of 6 such turns ran out
+# after their writes and apologised.
+MAX_ITERATIONS = 15
 MIN_ANSWER_LENGTH = 10
 MAX_TOOL_CALLS_PER_TURN = 5  # safety budget: simultaneous tool calls from one LLM turn
 HISTORY_TOKEN_CEILING = 24000  # bounds the only unbounded input in State
