@@ -20,7 +20,7 @@ A turn crosses the HTTP API, a Redis stream, a worker, a graph of about a dozen 
 | Several graph runs in one request (an unattended turn declining an approval) | One Langfuse trace; only the first run sends `name` and `input` | Langfuse upserts on id and keeps fields not sent (checked against the running v2 server) |
 | A job run again after a crash | A new trace, with a link to the first | Two attempts must not be written into one record |
 | An approval resume | A new request, so a new trace; `thread_id` joins them | It may come hours later |
-| A client's `traceparent` | Ignored; the API always starts the trace | A caller who chose the id could write into another request's Langfuse trace |
+| A client's `traceparent` | Never believed (~~the API always starts the trace~~: the front door may, below) | A caller who chose the id could write into another request's Langfuse trace |
 | The LiteLLM proxy's own Langfuse traces | Left separate. The app never sends the proxy `trace_id` or `existing_trace_id` metadata | The proxy reads both (pinned image) and would merge its generations into the app's trace, counting every call twice |
 | The tracer | Our own `TracerProvider`, not the global one | `mcp`, `langsmith` and `litellm` emit spans of their own whose contents we do not control |
 | Instrumentation | By hand at the seams; ~~no auto-instrumentation~~ (changed 2026-12-01, below) | No new dependency, and no library records a URL, SQL text or Redis argument |
@@ -46,16 +46,32 @@ A reader of a trace could not see what a node's time was spent on. OpenTelemetry
 | The provider | Still ours, given to each instrumentation | The decision about `mcp`, `langsmith` and `litellm` is unchanged |
 | The libraries' metrics | Off | A series would be labelled with whatever host was called |
 
+## Changed 2026-12-01: the front door and the ML service
+
+| Question | Decision | Why |
+|---|---|---|
+| Where a trace starts | At Caddy, for the checked routes; at the API otherwise | The check and the proxying were invisible |
+| Which context the API believes | Only one sent with an identity the door signed, in identity mode | The old rule's reason stands: the trace id is Langfuse's too. Only the door can sign, and only the API receives the signature |
+| A context the client sent | Removed on every site, before anything reads it | Measured: Caddy continues what it is given |
+| authlimit | A span per decision (route class, outcome, reason, status) and one around the bucket call, written by hand | Its Redis keys name the tenant and the person, so no command is recorded |
+| authlimit and the ML service | Follow a sampled parent, never start a trace | A probe or scrape would be a trace every few seconds |
+| The ML service | A span per request: route, status, model, number of items | Timing seen from inside; never a text |
+| Who is sent `traceparent` by the app | The ML service only | The one thing outside the app that reads it |
+| Sampling | Caddy's, from the same `OTEL_TRACES_SAMPLE_RATIO` | A trace is whole or absent |
+| The caller's address and browser | Deleted by the collector | Caddy's defaults record them; a trace holds names and timings |
+
 ## Success criteria
 
 - One request's spans share one trace id across the API and worker, and every log line of it carries that id (`tests/core/test_distributed_tracing.py`).
 - No question, argument, answer or principal appears in any span (same test).
 - A real Postgres and Redis: pooled statements, the checkpointer's writes and an async pipeline are spans, with no value in them (`tests/integration/test_client_spans.py`).
+- The shipped Caddy image with the shared routing passes on no client's trace context and gives the check and the API the same new one (`tests/integration/test_gateway_trace_context.py`).
+- Run once by hand, 2026-12-01, in throwaway containers (the real routing, a built authlimit, the API in identity mode, the repository's collector config): one trace of 12 spans in `caddy-gateway`, `authlimit` and `agent-core-api`; a forged id was not used.
 - With the repository's `otel-collector` and `tempo` configs, a turn exported over OTLP is one tree of 17 spans in two services, opens in the provisioned Grafana datasource and offers its logs.
 
 ## Not included
 
-- The front door: Caddy and `authlimit` start no span, so a trace begins at the API.
+- ~~The front door~~ Traced since 2026-12-01 (above); its unchecked routes (page, health, sign-in, webhooks) and the MCP routes are not.
 - ~~Outbound HTTP, Postgres and Redis~~ Spans since 2026-12-01 (above). No `traceparent` is sent to any of them, and nothing is traced inside a server.
 - The MCP gateway, the Telegram bot and scheduled jobs.
 - Alerts on a failing exporter. Spans are best-effort and dropped, like metrics.

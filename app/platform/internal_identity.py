@@ -221,43 +221,46 @@ class InternalIdentityVerifier:
         self._keys = keys
         self._leeway = leeway_seconds
 
-    @staticmethod
-    def _refuse(outcome: str, *, unavailable: bool = False) -> Refusal:
-        metrics.agent_api_identity_total.labels(outcome=outcome).inc()
-        # A fixed word, never the token and never a claim of it.
-        logger.info("internal_identity_refused", extra={"outcome": outcome})
-        return Refusal(outcome, unavailable)
-
     async def verify(self, token: str | None) -> Identity | Refusal:
-        """The identity `token` proves, or the reason it does not. Never raises."""
+        """The identity `token` proves, or the reason it does not, counted: the request's authentication. Never raises."""
+        verdict = await self.check(token)
+        outcome = "ok" if isinstance(verdict, Identity) else verdict.outcome
+        metrics.agent_api_identity_total.labels(outcome=outcome).inc()
+        if isinstance(verdict, Refusal):
+            # A fixed word, never the token and never a claim of it.
+            logger.info("internal_identity_refused", extra={"outcome": outcome})
+        return verdict
+
+    async def check(self, token: str | None) -> Identity | Refusal:
+        """The same answer, not counted: for a second question about a request (may its trace context be believed?). Never raises."""
         try:
             return await self._verify(token)
         except Exception as exc:  # noqa: BLE001 - a verifier that raises turns a bad header into a 500; refuse it instead
             logger.warning("internal_identity_unexpected_failure", extra={"error_class": type(exc).__name__})
-            return self._refuse("unexpected")
+            return Refusal("unexpected")
 
     async def _verify(self, token: str | None) -> Identity | Refusal:
         if not token:
-            return self._refuse("missing")
+            return Refusal("missing")
         if len(token) > MAX_TOKEN_CHARS:
-            return self._refuse("malformed")
+            return Refusal("malformed")
         try:
             header = jwt.get_unverified_header(token)
         except jwt.PyJWTError:
-            return self._refuse("malformed")
+            return Refusal("malformed")
         if header.get("alg") != ALGORITHM:
-            return self._refuse("algorithm")
+            return Refusal("algorithm")
         if header.get("typ") != IDENTITY_TYP:
-            return self._refuse("type")
+            return Refusal("type")
         kid = header.get("kid")
         if not isinstance(kid, str) or not kid:
-            return self._refuse("unknown_kid")
+            return Refusal("unknown_kid")
         try:
             key = await self._keys.key_for(kid)
         except KeysUnavailableError:
-            return self._refuse("keys_unavailable", unavailable=True)
+            return Refusal("keys_unavailable", unavailable=True)
         if key is None:
-            return self._refuse("unknown_kid")
+            return Refusal("unknown_kid")
         try:
             claims = jwt.decode(
                 token,
@@ -271,10 +274,9 @@ class InternalIdentityVerifier:
         except jwt.PyJWTError as exc:
             for error_type, outcome in _DECODE_OUTCOMES:
                 if isinstance(exc, error_type):
-                    return self._refuse(outcome)
-            return self._refuse("malformed")
+                    return Refusal(outcome)
+            return Refusal("malformed")
         tenant, principal = claims.get("tenant"), claims.get("sub")
         if not (isinstance(tenant, str) and tenant.strip() and isinstance(principal, str) and principal.strip()):
-            return self._refuse("claims")
-        metrics.agent_api_identity_total.labels(outcome="ok").inc()
+            return Refusal("claims")
         return Identity(tenant=tenant, principal=principal)

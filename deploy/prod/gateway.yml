@@ -114,6 +114,12 @@ services:
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
       AUTH_DOMAIN: ${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}
       MCP_DOMAIN: ${MCP_DOMAIN:?set MCP_DOMAIN in .env}
+      # The door's spans (specs/024). It decides the sampling for the requests it lets in, so it reads the app's ratio.
+      OTEL_SERVICE_NAME: caddy-gateway
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLE_RATIO:-1.0}
     volumes:
       - ./deploy/prod/caddy:/deploy/prod/caddy:ro
       - ./deploy/shared/caddy:/deploy/shared/caddy:ro

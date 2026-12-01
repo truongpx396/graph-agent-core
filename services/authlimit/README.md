@@ -39,6 +39,10 @@ registration does not give is a 403, checked before revocation and the limiter. 
 | No signing key at start | refuse to start |
 | A platforms file that cannot be read exactly | refuse to start |
 
+## Spans
+
+A request that arrives in a trace the front door started (a sampled `traceparent`) makes a span named for the endpoint, with the route class, outcome, reason word and status, and one inside it for the bucket call (`redis ratelimit`, no command: its keys name the tenant and the person). The service never starts a trace, so probes make none. Sent over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`; empty records nothing.
+
 ## Commands
 
 ```
@@ -64,7 +68,7 @@ internal/limiter     routes.json and the Redis token-bucket script (bucket.lua),
 internal/revoke      the revocation list and its local copy
 internal/server      /v1/check, /v1/limit/signin, /v1/limit/webhook, /healthz, /readyz, /internal/jwks.json
 internal/errenv      the {code, message, details} error envelope
-internal/telemetry   OTLP metrics and JSON logs
+internal/telemetry   OTLP metrics and spans, JSON logs
 internal/reason      the one vocabulary of refusal reasons (metric labels, logs, tests)
 routes.json          the route-class table          errorcodes.json   the error codes (the Python side checks against it)
 openapi.json         the service's OpenAPI document, hand-written: the one place a route or a body field is declared

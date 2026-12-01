@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from opentelemetry.sdk.trace import TracerProvider
 
-from ml_service import decide, embed, guard, health, labelsets, rerank
+from ml_service import decide, embed, guard, health, labelsets, rerank, tracing
 from ml_service.metrics import Metrics
 from ml_service.registry import (
     ModelSpec,
@@ -79,10 +80,13 @@ def create_app(
     *,
     loaders: dict[str, Callable[[], Any]] | None = None,
     specs: list[ModelSpec] | None = None,
+    tracer_provider: TracerProvider | None = None,
 ) -> FastAPI:
     """`loaders` replaces a slot's blocking loader by name and `specs` replaces models.toml, so a test drives the real lifespan,
-    registry and endpoints with fakes and no download."""
+    registry and endpoints with fakes and no download. `tracer_provider` replaces the one built from the settings."""
     settings = settings or Settings.from_env()
+    if tracer_provider is None and settings.otlp_endpoint:
+        tracer_provider = tracing.build_provider(settings.otlp_endpoint)
     metrics = Metrics()
     declared = enabled_specs(load_model_specs(MODELS_TOML) if specs is None else specs, settings.models_enabled)
     # A text model is loaded ONCE and serves every role it declares: /v1/embeddings for `embed`, /v1/decide for `classify`.
@@ -122,11 +126,15 @@ def create_app(
         finally:
             supervisor.cancel()
             await registry.close()
+            if tracer_provider is not None:
+                tracer_provider.shutdown()  # sends what is batched
 
     app = FastAPI(title=API_TITLE, version=API_VERSION, description=API_DESCRIPTION, openapi_tags=API_TAGS, lifespan=lifespan)
     app.state.settings = settings
     app.state.metrics = metrics
     app.state.embed_specs = embed_specs
+    if tracer_provider is not None:
+        app.add_middleware(tracing.TracingMiddleware, tracer=tracer_provider.get_tracer("ml_service"))
     app.include_router(health.router)
     app.include_router(embed.router)
     app.include_router(decide.router)

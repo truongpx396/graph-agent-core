@@ -159,6 +159,13 @@ services:
       WEB_UPSTREAM: ${WEB_UPSTREAM:-authlimit-echo:8000}
       # Where /telegram/* goes: the bot on the host (the default; `make telegram`) or its container (`make telegram-up` sets telegram-bot:8081). Resolved by `:-` for the same reason.
       TELEGRAM_UPSTREAM: ${TELEGRAM_UPSTREAM:-host.docker.internal:8081}
+      # The door's spans (specs/024), sent to the collector the app uses. The sampling is decided here for a request through the door, and the
+      # API follows it, so both read OTEL_TRACES_SAMPLE_RATIO.
+      OTEL_SERVICE_NAME: caddy-gateway
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${CADDY_OTLP_ENDPOINT-http://host.docker.internal:4318}
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLE_RATIO:-1.0}
     ports:
       # Loopback only: this is a development stack with Casdoor's admin UI behind it.
       - "127.0.0.1:8443:8443"

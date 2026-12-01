@@ -252,6 +252,23 @@ async def test_a_token_and_a_poll_are_quiet_and_the_other_events_are_traced():
     assert client.seen == [False, False, False, True]
 
 
+async def test_only_the_ml_service_is_sent_the_context_wherever_the_settings_put_it(ours, outside, monkeypatch):
+    """It is the one service that reads it (services/ml-service/ml_service/tracing.py)."""
+    monkeypatch.setattr(client_spans.settings, "ml_service_url", ours.url)
+    monkeypatch.setattr(client_spans.settings, "qdrant_url", outside.url)
+    provider = TracerProvider()
+    monkeypatch.setattr(spans, "_tracer", provider.get_tracer(client_spans.OUR_SCOPE))
+    client_spans.instrument(provider, client_spans.known_services())
+    try:
+        with spans.span("job"):
+            async with httpx.AsyncClient(trust_env=False) as client:
+                await client.post(f"{ours.url}/rerank", json={})
+                await client.get(f"{outside.url}/collections")
+    finally:
+        client_spans.uninstrument()
+    assert "traceparent" in ours.received[0][1] and "traceparent" not in outside.received[0][1]
+
+
 def test_the_services_are_the_ones_the_settings_name(monkeypatch):
     for name, value in (
         ("openai_api_base", "http://litellm:4000/v1"), ("qdrant_url", "http://qdrant:6333"), ("ml_service_url", "http://ml-service"),

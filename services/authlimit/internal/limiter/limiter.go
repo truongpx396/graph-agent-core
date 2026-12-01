@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 //go:embed bucket.lua
@@ -61,6 +64,20 @@ func (r *Redis) keys(tenant, person string, class Class) (string, string) {
 }
 
 // Take implements Limiter.
+// run is the one call to the store, inside a span of the request's trace when there is one. Nothing of the command is recorded (its keys
+// name the tenant and the person), and of a failure only the error's type.
+func (r *Redis) run(ctx context.Context, keys []string, args ...any) ([]int64, error) {
+	ctx, span := trace.SpanFromContext(ctx).TracerProvider().Tracer("authlimit").Start(ctx, "redis ratelimit",
+		trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(attribute.String("db.system", "redis")))
+	defer span.End()
+	res, err := r.script.Run(ctx, r.rdb, keys, args...).Int64Slice()
+	if err != nil {
+		span.SetAttributes(attribute.String("error.type", fmt.Sprintf("%T", err)))
+		span.SetStatus(codes.Error, "")
+	}
+	return res, err
+}
+
 func (r *Redis) Take(ctx context.Context, tenant, person string, class Class, lim Limits) (Decision, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
@@ -71,8 +88,7 @@ func (r *Redis) Take(ctx context.Context, tenant, person string, class Class, li
 	if r.nowMS != nil {
 		now = r.nowMS()
 	}
-	res, err := r.script.Run(ctx, r.rdb, []string{tKey, pKey},
-		tCap, tRate, pCap, pRate, ticksPerToken, ttlMillis(tCap, tRate), ttlMillis(pCap, pRate), now).Int64Slice()
+	res, err := r.run(ctx, []string{tKey, pKey}, tCap, tRate, pCap, pRate, ticksPerToken, ttlMillis(tCap, tRate), ttlMillis(pCap, pRate), now)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -111,7 +127,7 @@ func (r *Redis) takeOne(ctx context.Context, key string, b Bucket) (Decision, er
 		now = r.nowMS()
 	}
 	ttl := ttlMillis(capTicks, rate)
-	res, err := r.script.Run(ctx, r.rdb, []string{key, key}, capTicks, rate, capTicks, rate, ticksPerToken, ttl, ttl, now).Int64Slice()
+	res, err := r.run(ctx, []string{key, key}, capTicks, rate, capTicks, rate, ticksPerToken, ttl, ttl, now)
 	if err != nil {
 		return Decision{}, err
 	}

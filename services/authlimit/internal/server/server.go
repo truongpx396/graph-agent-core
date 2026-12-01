@@ -32,6 +32,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"authlimit/internal/api"
 	"authlimit/internal/config"
 	"authlimit/internal/errenv"
@@ -75,6 +78,8 @@ type Deps struct {
 	Metrics   *telemetry.Metrics
 	Log       *slog.Logger
 	Now       func() time.Time
+	// Tracer makes the request's span (telemetry.SetupTracing); nil records nothing.
+	Tracer trace.Tracer
 }
 
 // Server answers the check and the health endpoints.
@@ -90,17 +95,20 @@ func New(d Deps) *Server {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
+	if d.Tracer == nil {
+		d.Tracer = tracenoop.NewTracerProvider().Tracer(telemetry.TracerName)
+	}
 	return &Server{Deps: d}
 }
 
 // Handler is the HTTP handler. Its routes are registered by the code generated from openapi.json (internal/api), which takes a Server only
 // because it implements every operation the document lists: a route exists here only if the document declares it, and the compiler says so.
 func (s *Server) Handler() http.Handler {
-	return api.HandlerWithOptions(s, api.StdHTTPServerOptions{
+	return s.traced(api.HandlerWithOptions(s, api.StdHTTPServerOptions{
 		// Unreachable today: no operation declares a parameter or a body for the generated wrapper to bind (see internal/api/generate.go).
 		// If one ever does, a binding failure must be this service's envelope, not the generator's plain-text 400.
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) { errenv.Write(w, errenv.Internal, nil, nil) },
-	})
+	}))
 }
 
 // HTTPServer wraps the handler with the timeouts a service on the request path needs: every wait has a ceiling (Principle V).
@@ -242,11 +250,11 @@ func (s *Server) answerLimit(w http.ResponseWriter, class limiter.Class, who slo
 	secs := int(d.RetryAfter / time.Second)
 	if s.Cfg.LimitMode == "observe" {
 		s.Log.Info("would_limit", "route_class", string(class), who, "retry_after_seconds", secs)
-		s.Metrics.Request(string(class), string(reason.WouldLimit), "", s.Now().Sub(start))
+		s.record(w, class, reason.WouldLimit, reason.None, start)
 		return false
 	}
 	s.Log.Info("limited", "route_class", string(class), who, "retry_after_seconds", secs)
-	s.Metrics.Request(string(class), string(reason.Limited), "", s.Now().Sub(start))
+	s.record(w, class, reason.Limited, reason.None, start)
 	errenv.Write(w, errenv.RateLimited, map[string]any{errenv.DetailRetryAfterSeconds: secs}, http.Header{"Retry-After": {strconv.Itoa(secs)}})
 	return true
 }
@@ -255,13 +263,13 @@ func (s *Server) answerLimit(w http.ResponseWriter, class limiter.Class, who slo
 
 // done records an answered request that is not a refusal (allowed, or passed through) and sends 200.
 func (s *Server) done(w http.ResponseWriter, class limiter.Class, outcome reason.Outcome, why reason.Reason, start time.Time) {
-	s.Metrics.Request(string(class), string(outcome), string(why), s.Now().Sub(start))
+	s.record(w, class, outcome, why, start)
 	w.WriteHeader(http.StatusOK)
 }
 
 // refuse sends the refusal for a reason (the status table of contracts/authlimit.md section A) and records it.
 func (s *Server) refuse(w http.ResponseWriter, class limiter.Class, why reason.Reason, start time.Time) {
-	s.Metrics.Request(string(class), string(reason.Refused), string(why), s.Now().Sub(start))
+	s.record(w, class, reason.Refused, why, start)
 	switch why {
 	case reason.MissingToken:
 		errenv.Write(w, errenv.Unauthenticated, nil, http.Header{"WWW-Authenticate": {`Bearer realm="` + Realm + `"`}})
@@ -280,7 +288,7 @@ func (s *Server) refuse(w http.ResponseWriter, class limiter.Class, why reason.R
 
 // refuseMCPRevoked is the revoked person's 401 on an MCP route: it carries the discovery URL an MCP client needs to start sign-in again.
 func (s *Server) refuseMCPRevoked(w http.ResponseWriter, class limiter.Class, uri string, start time.Time) {
-	s.Metrics.Request(string(class), string(reason.Refused), string(reason.Revoked), s.Now().Sub(start))
+	s.record(w, class, reason.Refused, reason.Revoked, start)
 	challenge := `Bearer error="invalid_token"`
 	if path, ok := limiter.CleanPath(uri); ok && s.Cfg.MCPMetadataURLTemplate != "" {
 		// `path` is canonical (decoded once, no dot segments, no query), and an MCP route matches an exact literal pattern, so it

@@ -15,8 +15,13 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 OWN_TEST_EXTRA = {"ci.yml:billing-package"}
 # A step that runs the Python tests: `pytest ...`, or a make target that does.
 RUNS_PYTHON_TESTS = re.compile(r"(?m)^\s*(?:pytest\s|make (?:test(?:-[a-z0-9-]+)?|deepeval)\b)")
-# What the hermetic suite imports that the lock file does not carry, and one more: the ML service image installs prometheus-client itself.
-SHARED_PINS = {"services/ml-service/requirements.txt": ("prometheus-client",), "requirements-deepeval.txt": ("ollama",)}
+# A package two files pin, as (the file, the file whose version it must have, the packages). The ML service image installs its own
+# prometheus-client and OpenTelemetry, and the hermetic suite imports that code with the root environment's.
+SHARED_PINS = (
+    ("services/ml-service/requirements.txt", "requirements-test.txt", ("prometheus-client",)),
+    ("services/ml-service/requirements.txt", "requirements-lock.txt", ("opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-http")),
+    ("requirements-deepeval.txt", "requirements-dev.txt", ("ollama",)),
+)
 
 
 def _requirement_names(filename: str) -> set[str]:
@@ -63,7 +68,6 @@ def test_the_dev_requirements_include_the_files_ci_installs_and_pin_nothing_of_t
 
 
 def test_a_package_pinned_in_two_files_has_one_version():
-    for other, packages in SHARED_PINS.items():
-        base = "requirements-test.txt" if "prometheus-client" in packages else "requirements-dev.txt"
+    for other, base, packages in SHARED_PINS:
         for package in packages:
             assert _pin(other, package) == _pin(base, package), f"{package} differs between {base} and {other}"

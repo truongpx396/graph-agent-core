@@ -24,6 +24,7 @@ import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from ml_service import tracing
 from ml_service.batching import MicroBatcher
 from ml_service.http import error, unavailable
 from ml_service.registry import ModelSpec
@@ -153,6 +154,7 @@ async def create_embeddings(request: Request) -> JSONResponse:
         return unavailable(request, spec.name)
 
     metrics.embed_requests.labels(model=spec.name).inc()
+    tracing.note(model=spec.name, items=len(inputs))
     try:
         results = await service.embed(inputs)
     except Exception:  # noqa: BLE001 - a model failure is this request's 500, never the service's; the class is counted, no input is logged

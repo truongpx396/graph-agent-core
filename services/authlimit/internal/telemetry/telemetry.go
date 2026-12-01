@@ -95,10 +95,7 @@ func Setup(ctx context.Context, endpoint, instance string) (*Metrics, func(conte
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := resource.New(ctx, resource.WithAttributes(
-		attribute.String("service.name", "authlimit"),
-		attribute.String("service.instance.id", instance),
-	))
+	res, err := serviceResource(ctx, instance)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -111,6 +108,14 @@ func Setup(ctx context.Context, endpoint, instance string) (*Metrics, func(conte
 		return nil, nil, err
 	}
 	return m, provider.Shutdown, nil
+}
+
+// serviceResource names this replica on everything it exports.
+func serviceResource(ctx context.Context, instance string) (*resource.Resource, error) {
+	return resource.New(ctx, resource.WithAttributes(
+		attribute.String("service.name", "authlimit"),
+		attribute.String("service.instance.id", instance),
+	))
 }
 
 // Request records one decision. `outcome` and `reason` are the reason package's words.

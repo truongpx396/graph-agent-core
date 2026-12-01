@@ -57,6 +57,15 @@
 	}
 }
 
+# A trace context a client sent stops here, on every site. The API continues the trace of a request from this door (its identity is signed), and
+# a trace id is also the Langfuse trace's id, so a caller who chose one could write into another request's record (specs/024). Caddy's `tracing`
+# continues whatever it is given (measured on this version), so these come off first: `request_header` runs before every `handle`.
+(no_client_trace) {
+	request_header -traceparent
+	request_header -tracestate
+	request_header -baggage
+}
+
 # One redacted JSON access line per request, in development and production alike.
 (access_log) {
 	log {
@@ -94,6 +103,7 @@
 # mcp-gateway is routed: /healthz and /readyz are for the load balancer, inside the network.
 (mcp_site) {
 	import access_log
+	import no_client_trace
 	# The MCP routes ask authlimit first, in LIMIT-ONLY mode: it identifies the caller from the token to charge the tenant's and the
 	# person's buckets and to honour revocation, but it never decides authentication here. The MCP gateway verifies the token itself (the
 	# MCP authorization specification requires the server to), so a request with no token, or a bad one, is passed straight through and
@@ -135,6 +145,7 @@
 # identity mode so it trusts only the identity this door adds) in development, and the API's replicas in production.
 (api_site) {
 	import access_log
+	import no_client_trace
 	# Body ceilings, the outer bound (the API's own field limits, ChatRequest, say which field was too large). A request body was parsed whole, copied into
 	# a Redis stream entry and then into the checkpoint, with no limit at the door. `/ingest/upload` takes up to 5 files of 25 MB each, so the site as a
 	# whole stops at 140 MB; a chat request is text and a few images, so `/chat/*` stops at 32 MB. Both apply to a chat request and the smaller one
@@ -207,19 +218,28 @@
 	}
 
 	handle {
-		forward_auth {
-			import authlimit_pool
-			uri /v1/check
-			copy_headers X-Internal-Identity
+		# `route` keeps the order written: the span covers the check and the proxy, and both are sent its context.
+		route {
+			# The trace starts here (specs/024), for the checked routes only: the page, health, sign-in and the webhooks start none. Caddy
+			# records the method, path, status and the caller's address and browser, never a query or a header; the collector removes the
+			# last two (observability/otel-collector). Where it sends them is the container's OTEL_* environment.
+			tracing {
+				span "{http.request.method}"
+			}
+			forward_auth {
+				import authlimit_pool
+				uri /v1/check
+				copy_headers X-Internal-Identity
+			}
+			# After the check, before the API: the API trusts the identity header and has no use for the external token.
+			request_header -Authorization
+			# The pre-018 way to name the caller. The API ignores these in identity mode, but removing them here means an API flipped to
+			# header mode behind this door still cannot be told who to act as by whoever is on the other end of the connection.
+			request_header -X-Tenant-Id
+			request_header -X-Principal-Id
+			# SSE (a streamed chat turn) must not be buffered or chunk-coalesced.
+			import api_proxy
 		}
-		# After the check, before the API: the API trusts the identity header and has no use for the external token.
-		request_header -Authorization
-		# The pre-018 way to name the caller. The API ignores these in identity mode, but removing them here means an API flipped to
-		# header mode behind this door still cannot be told who to act as by whoever is on the other end of the connection.
-		request_header -X-Tenant-Id
-		request_header -X-Principal-Id
-		# SSE (a streamed chat turn) must not be buffered or chunk-coalesced.
-		import api_proxy
 	}
 }
 
@@ -227,6 +247,7 @@
 # discovers agree.
 (auth_site) {
 	import access_log
+	import no_client_trace
 	# Credentials and tokens are charged to the caller's address: `/api/login` takes a password (the page's and the channels' headless
 	# sign-in) and `/api/login/oauth/access_token` turns a code or a refresh token into an access token. There is no token to check yet, so
 	# the address is all there is. This bounds how fast one address can try passwords or spray accounts; it does not stop an attacker from

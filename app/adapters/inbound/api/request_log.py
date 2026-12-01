@@ -4,9 +4,9 @@ route and no duration, and so never showed in the log dashboard.
 Every response carries `X-Request-Id`. A queued chat route sets its own (the job id, which the worker's lines carry); every other
 response gets one minted here. Either way `request_id` in the logs is the value the client was given.
 
-Each request also starts a TRACE (RUNTIME_PATTERNS.md 113), named on the response in `X-Trace-Id`. It always starts a new one: a
-client's `traceparent` is never read, because the trace id is also the Langfuse trace's id, and a caller who could choose it could write into
-another request's record.
+Each request also has a TRACE (RUNTIME_PATTERNS.md 113), named on the response in `X-Trace-Id`. A client's `traceparent` is never read,
+because the trace id is also the Langfuse trace's id, and a caller who could choose it could write into another request's record. The one
+context believed is the front door's: sent with an identity only the door can sign, after the door has removed whatever the client sent.
 """
 import logging
 import time
@@ -15,12 +15,15 @@ from contextlib import AbstractContextManager, nullcontext
 
 from opentelemetry.context import Context
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.adapters.inbound.api import identity
 from app.core import log_context, spans
+from app.core.config import settings
 from app.core.errors import error_origin
+from app.platform.internal_identity import Identity
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +62,8 @@ class RequestLogMiddleware:
                     headers[_TRACE_HEADER] = trace_id
             await send(message)
 
-        with _server_span(scope) as server, log_context.scope(request_id=minted):
+        parent = await _parent_context(scope)
+        with _server_span(scope, parent) as server, log_context.scope(request_id=minted):
             trace_id = spans.current_ids().get("trace_id")
             try:
                 await self.app(scope, receive, send_with_id)
@@ -78,11 +82,21 @@ class RequestLogMiddleware:
                     _describe(server, scope, status)
 
 
-def _server_span(scope: Scope) -> AbstractContextManager[Span | None]:
-    """A new root (`Context()`), whatever the request's headers say. Probes and static files are not traced."""
+async def _parent_context(scope: Scope) -> Context:
+    """The front door's trace, when it is the door asking; otherwise an empty context, which starts a new trace. In header mode nobody can be
+    told from anybody, so nobody is believed."""
+    headers = Headers(scope=scope)
+    if settings.auth_mode != "identity" or "traceparent" not in headers:
+        return Context()
+    verdict = await identity.verifier().check(headers.get("x-internal-identity"))
+    return spans.extract(headers) if isinstance(verdict, Identity) else Context()
+
+
+def _server_span(scope: Scope, parent: Context) -> AbstractContextManager[Span | None]:
+    """Under `parent`, never whatever happens to be current. Probes and static files are not traced."""
     if scope["path"].startswith(_QUIET_PREFIXES):
         return nullcontext()
-    return spans.span(scope["method"], kind=SpanKind.SERVER, context=Context())
+    return spans.span(scope["method"], kind=SpanKind.SERVER, context=parent)
 
 
 def _describe(server: Span, scope: Scope, status: int) -> None:

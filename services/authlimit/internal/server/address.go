@@ -44,7 +44,7 @@ func (s *Server) limitAddress(w http.ResponseWriter, r *http.Request, name strin
 		// routes.json and openapi.json disagree (a test holds them together), so this is a build that should not have shipped. Refuse
 		// loudly: a sign-in that is not limited at all is worse than one that fails where an operator will see it.
 		s.Log.Error("address_limit_not_in_table", "limit", name)
-		s.Metrics.Request(string(label), string(reason.Refused), string(reason.UnknownLimit), s.Now().Sub(start))
+		s.record(w, label, reason.Refused, reason.UnknownLimit, start)
 		errenv.Write(w, errenv.Internal, nil, nil)
 		return
 	}
@@ -69,12 +69,12 @@ func (s *Server) limitAddress(w http.ResponseWriter, r *http.Request, name strin
 	secs := int(d.RetryAfter / time.Second)
 	if s.Cfg.LimitMode == "observe" {
 		s.Log.Info("would_limit", "route_class", string(label), "address", address, "retry_after_seconds", secs)
-		s.Metrics.Request(string(label), string(reason.WouldLimit), string(why), s.Now().Sub(start))
+		s.record(w, label, reason.WouldLimit, why, start)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	s.Log.Info("limited", "route_class", string(label), "address", address, "retry_after_seconds", secs)
-	s.Metrics.Request(string(label), string(reason.Limited), string(why), s.Now().Sub(start))
+	s.record(w, label, reason.Limited, why, start)
 	errenv.Write(w, errenv.RateLimited, map[string]any{errenv.DetailRetryAfterSeconds: secs}, http.Header{"Retry-After": {strconv.Itoa(secs)}})
 }
 

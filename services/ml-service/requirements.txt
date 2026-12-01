@@ -17,3 +17,7 @@ numpy==2.5.3
 # from inside it. Pure Python, tiny. Pinned to the same version as requirements-test.txt (a test keeps the
 # two equal): the hermetic suite imports ml_service.metrics from the root environment, which does not carry the image's packages.
 prometheus-client==0.26.0
+# A span per request inside the caller's trace (ml_service/tracing.py). Pinned to the app lock's versions: the hermetic suite imports this
+# module from the root environment (a test keeps the two equal).
+opentelemetry-sdk==1.44.0
+opentelemetry-exporter-otlp-proto-http==1.44.0

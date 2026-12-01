@@ -49,6 +49,8 @@ class Settings:
     classify_max_chars: int = 4000
     classify_deadline_ms: float = 600.0
     labelset_dir: Path = DEFAULT_LABELSET_DIR
+    # Where spans go over OTLP/HTTP (ml_service/tracing.py); empty records none. The standard variable, as the app reads it.
+    otlp_endpoint: str = ""
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -70,4 +72,5 @@ class Settings:
             classify_max_chars=int(env.get("ML_CLASSIFY_MAX_CHARS", "4000")),
             classify_deadline_ms=float(env.get("ML_CLASSIFY_DEADLINE_MS", "600")),
             labelset_dir=Path(env["LABELSET_DIR"]) if env.get("LABELSET_DIR") else DEFAULT_LABELSET_DIR,
+            otlp_endpoint=env.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip(),
         )

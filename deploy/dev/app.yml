@@ -115,6 +115,10 @@ services:
       ML_MODELS_ENABLED: ${ML_MODELS_ENABLED:-}
       ML_EMBED_MAX_ITEMS: ${ML_EMBED_MAX_ITEMS:-256}
       ML_EMBED_MAX_CHARS: ${ML_EMBED_MAX_CHARS:-8000}
+      # Its spans join the caller's trace (ml_service/tracing.py).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${ML_OTLP_ENDPOINT-http://host.docker.internal:4318}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # so that endpoint resolves on native Linux Docker too
     volumes:
       - ml-service:/home/appuser/.cache   # model cache (every model) — avoids re-downloading on every restart
     healthcheck:

@@ -89,7 +89,9 @@ def _yaml(path: str) -> dict:
 
 def test_the_collectors_carry_spans_to_tempo():
     gateway, agent = _yaml("observability/otel-collector/config.yaml"), _yaml("observability/otel-collector/config.agent.yaml")
-    assert gateway["service"]["pipelines"]["traces"] == {"receivers": ["otlp"], "processors": ["batch"], "exporters": ["otlp_http/tempo"]}
+    assert gateway["service"]["pipelines"]["traces"] == {
+        "receivers": ["otlp"], "processors": ["attributes/no_caller", "batch"], "exporters": ["otlp_http/tempo"],
+    }
     assert agent["service"]["pipelines"]["traces"]["exporters"] == ["otlp_http/gateway"]
     listens = _yaml("observability/tempo/tempo.yaml")["distributor"]["receivers"]["otlp"]["protocols"]["http"]["endpoint"]
     assert gateway["exporters"]["otlp_http/tempo"]["endpoint"] == f"http://tempo:{listens.rsplit(':', 1)[1]}"

@@ -82,6 +82,11 @@ func run(ctx context.Context, cfg config.Config) int {
 		return fail("metrics: %v", err)
 	}
 
+	tracing, shutdownTraces, err := telemetry.SetupTracing(ctx, cfg.OTLPEndpoint, cfg.InstanceID)
+	if err != nil {
+		return fail("traces: %v", err)
+	}
+
 	// A registration that cannot be read stops the start: serving without it would refuse that platform with no word why, and a file
 	// half understood could grant more than the operator wrote.
 	var platforms extjwt.Registry
@@ -121,7 +126,7 @@ func run(ctx context.Context, cfg config.Config) int {
 		}, keys, nil),
 		Keys: keys, Keyset: keyset, Minter: identity.NewMinter(keyset, cfg.IdentityTTL, nil),
 		Limiter: limiter.NewRedis(rdb, cfg.KeyPrefix, cfg.RedisTimeout, nil), Revoked: revocations,
-		Metrics: metrics, Log: log,
+		Metrics: metrics, Log: log, Tracer: tracing.Tracer(telemetry.TracerName),
 	})
 
 	go keys.Run(ctx)
@@ -148,6 +153,7 @@ func run(ctx context.Context, cfg config.Config) int {
 	defer cancel()
 	_ = httpSrv.Shutdown(drain)
 	_ = shutdownMetrics(drain)
+	_ = shutdownTraces(drain)
 	log.Info("stopped")
 	return 0
 }

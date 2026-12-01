@@ -62,6 +62,13 @@ receivers:
 processors:
   batch:
     timeout: 5s
+  # Caddy's spans name the caller's address and browser (its HTTP library's defaults). A trace holds neither: the front door's access log does.
+  attributes/no_caller:
+    actions:
+      - {key: client.address, action: delete}
+      - {key: network.peer.address, action: delete}
+      - {key: network.peer.port, action: delete}
+      - {key: user_agent.original, action: delete}
 
 exporters:
   # otlp_http, not the gRPC `otlp` exporter — OBS_COLLECTOR_ENDPOINT is a
@@ -85,5 +92,5 @@ service:
     # Spans relayed to the gateway (config.yaml), which sends them to Tempo.
     traces:
       receivers: [otlp]
-      processors: [batch]
+      processors: [attributes/no_caller, batch]
       exporters: [otlp_http/gateway]

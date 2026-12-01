@@ -132,6 +132,8 @@ services:
       ML_MODELS_ENABLED: ${ML_MODELS_ENABLED:-}
       ML_EMBED_MAX_ITEMS: ${ML_EMBED_MAX_ITEMS:-256}
       ML_EMBED_MAX_CHARS: ${ML_EMBED_MAX_CHARS:-8000}
+      # Its spans join the caller's trace (ml_service/tracing.py).
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318
     volumes:
       - ml-service:/home/appuser/.cache
     healthcheck:

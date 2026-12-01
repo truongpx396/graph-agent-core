@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from ml_service import tracing
 from ml_service.batching import MicroBatcher
 from ml_service.http import unavailable
 from ml_service.schemas import RerankItem, errors
@@ -67,6 +68,7 @@ async def rerank(req: RerankRequest, request: Request) -> JSONResponse | list[di
     service: RerankService | None = request.app.state.registry.ready_value("rerank")
     if service is None:
         return unavailable(request, "rerank")
+    tracing.note(items=len(req.texts))
     scores = await service.score(req.query, req.texts)
     return [
         {"index": i, "score": float(score), "text": text}

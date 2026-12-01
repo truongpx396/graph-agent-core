@@ -36,8 +36,8 @@ from app.core.config import settings
 # The scope of the spans this app writes by hand (app/platform/telemetry.py): their attributes are chosen where they are set.
 OUR_SCOPE = "agent-core"
 
-# Services that read an incoming trace context. Nobody else is sent one.
-_SEND_CONTEXT_TO: frozenset[str] = frozenset()
+# Services that read an incoming trace context (the ML service's spans join the caller's trace). Nobody else is sent one.
+_SEND_CONTEXT_TO: frozenset[str] = frozenset({"ml-service"})
 _CONTEXT_HEADERS = ("traceparent", "tracestate", "baggage")
 
 _MAX_STATEMENT_CHARS = 1000

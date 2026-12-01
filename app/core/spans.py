@@ -89,12 +89,17 @@ def carrier() -> dict[str, str]:
     return headers
 
 
+def extract(headers: Mapping[str, Any]) -> Context:
+    """The W3C context `headers` carry; an empty one when they carry none or nonsense."""
+    return _propagator.extract(headers, context=Context())
+
+
 @contextmanager
 def job_span(name: str, payload: Mapping[str, Any], *, retried: bool, attributes: Mapping[str, AttributeValue]) -> Iterator[Span]:
     """A worker's span for one queued job, in the trace of the request that published it: one trace from the HTTP call to the answer.
     A job RUN AGAIN after a crash starts a trace of its own, linked to that one, so two attempts are never written into one."""
     headers = payload.get(CARRIER_KEY)
-    published = _propagator.extract(headers if isinstance(headers, dict) else {}, context=Context())
+    published = extract(headers if isinstance(headers, dict) else {})
     publisher = trace.get_current_span(published).get_span_context()
     context = Context() if retried else published
     links = [Link(publisher)] if retried and publisher.is_valid else None

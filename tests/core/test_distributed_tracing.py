@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 from langgraph.errors import GraphInterrupt
@@ -13,18 +13,31 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 
+from app.adapters.inbound.api import deps, identity
 from app.adapters.inbound.api.request_log import RequestLogMiddleware
 from app.adapters.inbound.workers import agent_worker
 from app.adapters.outbound.redis import queue
 from app.agent.graph.build import GraphDeps
 from app.agent.runtime import core as runtime_module
 from app.agent.runtime import stream as stream_module
-from app.core import gateway, spans
+from app.core import gateway, metrics, spans
+from app.core.security import SecurityCtx
+from app.platform.internal_identity import InternalIdentityVerifier, InternalKeys
 from app.ports.outbound.jobs import requests_stream_key
 from tests.adapters.outbound.redis.test_queue import FakeRedis
 from tests.agent.runtime.test_held_answer import _calculate, _Streams
+from tests.conftest import metric_value
 from tests.ecorp import build_graph
 from tests.fakes.json_logs import json_logs
+from tests.identity_support import (
+    GRACE,
+    MIN_REFRESH,
+    TTL,
+    URL,
+    Clock,
+    FrontDoor,
+    claims,
+)
 
 CTX = {"tenant": "acme", "principal": "ada@example.com", "claims": {}}
 QUESTION = "What is two plus two, my confidential question?"
@@ -99,12 +112,57 @@ async def test_one_trace_holds_the_request_the_job_its_nodes_and_the_model_and_t
         assert secret not in recorded
 
 
+CHOSEN = "0af7651916cd43dd8448eb211c80319c"
+TRACEPARENT = f"00-{CHOSEN}-b7ad6b7169203331-01"
+
+
 def test_a_callers_traceparent_is_ignored(finished):
-    """The trace id is also the Langfuse trace's id: a caller who could choose it could write into another request's record."""
-    chosen = "0af7651916cd43dd8448eb211c80319c"
-    response = _api(FakeRedis()).post("/chat", headers={"traceparent": f"00-{chosen}-b7ad6b7169203331-01"})
-    assert response.headers["X-Trace-Id"] != chosen
+    """The trace id is also the Langfuse trace's id: a caller who could choose it could write into another request's record. In header mode
+    anyone can send any header, so nobody's context is believed."""
+    response = _api(FakeRedis()).post("/chat", headers={"traceparent": TRACEPARENT, "X-Internal-Identity": "anything"})
+    assert response.headers["X-Trace-Id"] != CHOSEN
     assert all(span.parent is None for span in finished() if span.kind is SpanKind.SERVER)
+
+
+@pytest.fixture
+def front_door(identity_mode, monkeypatch):
+    door = FrontDoor()
+    keys = InternalKeys(URL, ttl_seconds=TTL, stale_grace_seconds=GRACE, min_refresh_seconds=MIN_REFRESH, client=door.client(), clock=Clock())
+    monkeypatch.setattr(identity, "_verifier", InternalIdentityVerifier(keys))
+    return door
+
+
+def _who() -> TestClient:
+    app = FastAPI()
+    app.add_middleware(RequestLogMiddleware)
+    app.add_exception_handler(identity.AuthRefusedError, identity.auth_refused_handler)
+
+    @app.get("/who")
+    async def who(ctx: SecurityCtx = Depends(deps.get_ctx)):
+        return ctx
+
+    return TestClient(app)
+
+
+def test_the_front_doors_trace_is_continued_and_its_identity_counted_once(finished, front_door):
+    before = metric_value(metrics.agent_api_identity_total, outcome="ok")
+    signed = front_door.signer.sign(claims(tenant="acme", sub="alice"))
+    response = _who().get("/who", headers={"traceparent": TRACEPARENT, "X-Internal-Identity": signed})
+
+    (server,) = [span for span in finished() if span.kind is SpanKind.SERVER]
+    assert response.status_code == 200 and response.headers["X-Trace-Id"] == CHOSEN
+    assert trace.format_span_id(server.parent.span_id) == "b7ad6b7169203331"
+    assert metric_value(metrics.agent_api_identity_total, outcome="ok") == before + 1
+
+
+@pytest.mark.parametrize("who", ["nobody", "another key"])
+def test_a_trace_context_without_the_doors_signature_is_not_believed(finished, front_door, who):
+    headers = {"traceparent": TRACEPARENT}
+    if who == "another key":
+        headers["X-Internal-Identity"] = FrontDoor().signer.sign(claims(tenant="acme", sub="alice"))
+    response = _who().get("/who", headers=headers)
+
+    assert response.status_code == 401 and response.headers["X-Trace-Id"] != CHOSEN
 
 
 def test_a_job_run_again_starts_its_own_trace_linked_to_the_first(finished):
