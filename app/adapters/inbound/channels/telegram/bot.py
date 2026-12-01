@@ -68,13 +68,14 @@ _MEDIA = ("photo", "voice", "audio", "video", "video_note", "document", "sticker
 HELP = (
     "Send me a question in plain text and I will answer it.\n\n"
     "/cancel stops what I am doing, or drops an action waiting for your approval.\n"
+    "/compact summarizes our earlier messages, keeping the latest exchange.\n"
     "/help shows this message."
 )
 LINK_HELP = "\n/login connects your account.\n/unlink disconnects it."
 NON_TEXT_REPLY = "I can only read text messages for now. Please type your question."
 _NO_REPLY_FALLBACK = "I wasn't able to put together a reply to that just now — could you try again?"
 _ASK_FIRST = "You have an approval waiting above. Tap Approve or Reject on it, or send /cancel to drop it."
-_COMMANDS = {"/start", "/help", "/cancel", "/login", "/unlink"}
+_COMMANDS = {"/start", "/help", "/cancel", "/compact", "/login", "/unlink"}
 
 
 def _offset_key(domain: str) -> str:
@@ -211,6 +212,8 @@ class Bot:
             await self.api.send_message(chat_id, HELP + (LINK_HELP if self.linker else ""))
         elif command[0] == "/cancel":
             await self._cancel(chat_id, user_id)
+        elif command[0] == "/compact":
+            await self._compact(chat_id, user_id)
         else:
             await self._link_command(command[0], message, user_id)
 
@@ -421,6 +424,18 @@ class Bot:
             if pending.message_id is not None:
                 await self.api.edit_message(chat_id, pending.message_id, f"{pending.text}\n\n🚫 Cancelled", reply_markup=NO_KEYBOARD)
         await self.api.send_message(chat_id, "Cancelled." if pending is not None else "Asked the agent to stop what it was doing.")
+
+    async def _compact(self, chat_id: int, user_id: int) -> None:
+        signed_in = await self._sign_in(chat_id, user_id)
+        if signed_in is None:
+            return
+        door, principal = signed_in
+        await self.api.typing(chat_id)
+        said = "I could not tell whether that worked. Try again shortly."
+        async for event in door.stream_compact(_thread_id(principal, chat_id)):
+            if event["type"] in ("system_note", "error"):
+                said = str(event["content"])
+        await self.api.send_message(chat_id, said)
 
     async def _link_command(self, name: str, message: dict[str, Any], user_id: int) -> None:
         chat = message["chat"]

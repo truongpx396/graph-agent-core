@@ -112,7 +112,9 @@ class Door:
         metrics.channel_door_refusal_total.labels(channel=self._channel, reason=reason).inc()
         return {"type": "error", "content": content}
 
-    async def _stream(self, path: str, body: dict[str, Any], *, read_body: bool = True) -> AsyncGenerator[dict[str, Any], None]:
+    async def _stream(
+        self, path: str, body: dict[str, Any], *, read_body: bool = True, not_found: str | None = None
+    ) -> AsyncGenerator[dict[str, Any], None]:
         accepted = False  # an event arrived, so the API has the request: a later failure cannot claim nothing was sent
         for attempt in (0, 1):
             try:
@@ -124,6 +126,10 @@ class Door:
                 async with self._http.stream("POST", f"{self._base}{path}", json=body, headers=headers) as reply:
                     if reply.status_code == 401 and attempt == 0 and await self._auth.reauthenticate():
                         continue  # a token that expired between two requests: one fresh sign-in, one repeat
+                    if reply.status_code == 404 and not_found is not None:  # an answer to this request, not a refusal of the person
+                        yield {"type": "system_note", "content": not_found}
+                        yield {"type": "done"}
+                        return
                     if reply.status_code != 200:
                         reason, words = _refusal(reply.status_code, reply.headers.get("retry-after"))
                         yield self._error(reason, words)
@@ -174,6 +180,11 @@ class Door:
         if approval_id is not None:
             body["approval_id"] = approval_id
         async for event in self._stream("/chat/resume", body):
+            yield event
+
+    async def stream_compact(self, thread_id: str) -> AsyncGenerator[dict[str, Any], None]:
+        """`/compact`: summarize the conversation's earlier turns. A conversation nothing was ever said in is a 404 there, and is said as such."""
+        async for event in self._stream("/chat/compact", {"thread_id": thread_id}, not_found="There is nothing to compact yet."):
             yield event
 
     async def cancel_turn(self, thread_id: str, *, wait: bool = False) -> None:

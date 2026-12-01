@@ -55,7 +55,7 @@ export function App() {
         <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
         {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
         {approval && !history.loading && <ApprovalCard approval={approval} onDecide={(approved) => void decide(approved)} />}
-        <Composer domainName={agent?.display_name ?? domain} />
+        <Composer domainName={agent?.display_name ?? domain} automatic={agent?.tools.filter((tool) => tool.auto_approve).map((tool) => tool.label)} />
       </main>
     </div>
   );

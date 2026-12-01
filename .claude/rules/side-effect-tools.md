@@ -21,6 +21,9 @@ Constitution Principles I–IV apply. Use `app/domains/support/tools.py::create_
 2. Give it a `ToolDisplay` in the domain's `display.py`: a `label`, and for `mutating`/`outward` a `describe(args)` saying in words what
    it would do, where, who sees it, and `reversible=True` only if it changes nothing or can be undone in this app. The approval card is
    built from this (pattern 119); `tests/agent/tools/test_display.py` fails without it. `describe` runs on unvalidated arguments.
+   Leave it out of the manifest's `auto_approvable` unless all four hold (constitution Principle II, pattern 134): what it writes stays inside
+   the deployment, only adds, is read back only by a call that asks for it (framed), and is never treated as instructions later. Check every
+   job and tool that READS the row, not only the write.
 3. Pydantic `args_schema` with bounds, closed `Enum`s, and a `_not_blank` validator. Put
    `tool_call_id: Annotated[str, InjectedToolCallId]` in BOTH the schema and the signature.
 4. Body shape, in this order (`ctx_or_refuse`, `NO_CTX_REFUSAL` and `arun_with_timeout` are `app/core/tool_runtime.py`, `idempotent` is

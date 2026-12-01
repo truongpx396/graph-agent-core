@@ -25,6 +25,7 @@ from app.adapters.inbound.api.events import ChatEvent, EventStreamResponse
 from app.adapters.inbound.api.schemas import (
     CancelRequest,
     ChatRequest,
+    CompactRequest,
     ErrorResponse,
     FeedbackRequest,
     PendingApproval,
@@ -199,12 +200,12 @@ async def chat_stream_queued(
     # A replay key names the attempt (a channel that is redelivered its input: GRAPH_PATTERNS.md 89). Its claim lasts as long from the first request
     # as an unread results stream does, so a hit never finds a stream that expired under a live claim. Without one, identical content
     # AND identical strictness in a short window is the same attempt: a repeat that asks for read-only or for approvals must not be handed the
-    # turn that had neither. Both claims are scoped to `thread_id`, which the check above made this caller's.
+    # turn that had neither, nor a normal one the autonomous turn before it. Both claims are scoped to `thread_id`, which the check above made this caller's.
     if req.replay_key is not None:
         digest = hashlib.sha256(json.dumps(["replay", req.replay_key]).encode()).hexdigest()
         claim_ttl = RESULTS_STREAM_TTL_SECONDS
     else:
-        digest = hashlib.sha256(json.dumps([req.message, req.images or [], req.require_approval, req.read_only]).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([req.message, req.images or [], req.require_approval, req.read_only, req.autonomous]).encode()).hexdigest()
         claim_ttl = CHAT_SUBMIT_DEDUP_TTL_SECONDS
     candidate_request_id = uuid.uuid4().hex
     request_id, is_new = await turn_queue.get().claim_or_get_existing_submission(
@@ -226,6 +227,7 @@ async def chat_stream_queued(
                 images=req.images or None,
                 unattended=req.unattended,
                 read_only=req.read_only,
+                autonomous=req.autonomous,
             )
         except Exception:
             # The claim above already landed — left as-is, it points at a
@@ -302,6 +304,26 @@ async def chat_resume(
         domain=domain,
         approval_id=req.approval_id,
     )
+    return _queued_sse_response(request_id)
+
+
+@router.post("/chat/compact", tags=["chat"], **_EVENT_STREAM)
+async def chat_compact(
+    req: CompactRequest, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)
+) -> StreamingResponse:
+    """Summarize a conversation's earlier turns now (what a person types `/compact` for), keeping the latest exchange word for word. The same
+    summary the agent makes on its own once a history grows past its budget (GRAPH_PATTERNS.md pattern 133).
+
+    Events: `status`, then `compacted`, a `system_note` and `done`; or a `system_note` and `done` when only one exchange is there; or one `error`,
+    with the conversation unchanged (`pending_approval`, `thread_busy`, a spend limit, a summary that could not be made). It spends a model call,
+    so the front door limits it as a turn.
+
+    Queued like a turn, never run here: it writes the thread, so it needs the conversation's lock, which only a worker takes.
+    """
+    await _require_conversation_owner(ctx, req.thread_id, domain)
+    request_id = uuid.uuid4().hex
+    log_context.add(request_id=request_id)
+    await turn_queue.get().publish_compact_request(request_id=request_id, thread_id=req.thread_id, ctx=ctx, domain=domain)
     return _queued_sse_response(request_id)
 
 

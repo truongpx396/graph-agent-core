@@ -101,15 +101,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
             }
           >
             {entry.text}
-            {entry.flags && (
-              <span className="turn-flags mt-1.5 flex flex-wrap justify-end gap-1">
-                {entry.flags.map((flag) => (
-                  <span key={flag} className="turn-flag rounded-full border border-current px-1.5 text-[0.65rem] opacity-80">
-                    {flag}
-                  </span>
-                ))}
-              </span>
-            )}
+            {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-[0.7rem] opacity-80">Autonomous</span>}
           </div>
         );
       })}

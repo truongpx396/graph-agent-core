@@ -40,6 +40,7 @@ function Row({ step, own = NONE }: { step: Step; own?: Step[] }) {
           {step.label}
           {step.subject && <span className="step-subject text-ink-2"> · {step.subject}</span>}
         </span>
+        {step.autoApproved && <span className="step-unasked shrink-0 font-medium text-accent">without asking</span>}
         {result && <span className="max-w-[50%] truncate text-ink-2">{result}</span>}
         {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
       </div>
@@ -71,11 +72,14 @@ export function ActivityRail({ steps, done, workedMs }: { steps: Step[]; done: b
   const delegations = new Set(steps.filter((step) => step.parentCallId === null).map((step) => step.callId));
   const unnested = steps.filter((step) => step.parentCallId === null || !delegations.has(step.parentCallId));
   const count = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
+  // Said on the folded line too: a write nobody was asked about must not be one click away from being seen.
+  const unasked = steps.filter((step) => step.autoApproved).length;
   return (
     <div className="tool-activity mb-1.5 text-xs text-muted">
       {done && (
         <button type="button" className="activity-summary cursor-pointer font-medium hover:text-ink" aria-expanded={opened} onClick={() => setOpened(!opened)}>
-          Worked for {seconds(workedMs)} · {count} {opened ? "▾" : "▸"}
+          Worked for {seconds(workedMs)} · {count}
+          {unasked > 0 && ` · ${unasked} without asking`} {opened ? "▾" : "▸"}
         </button>
       )}
       {open &&

@@ -305,3 +305,26 @@ class TestTheDoorCannotBeReached:
 
         assert calls == []
         assert event == {"type": "error", "content": SIGNIN_MESSAGES["forbidden"]}
+
+
+class TestCompact:
+    async def test_it_asks_for_the_conversation_and_plays_back_what_the_api_says(self):
+        seen = {}
+
+        def handler(request):
+            seen["url"], seen["body"] = str(request.url), json.loads(request.content)
+            return httpx.Response(200, content=sse({"type": "compacted"}, {"type": "done"}))
+
+        door, http = make_door(handler)
+        events = await collect(door.stream_compact("thread-1"))
+        await http.aclose()
+
+        assert (seen["url"], seen["body"]) == ("https://door.test/chat/compact", {"thread_id": "thread-1"})
+        assert [e["type"] for e in events] == ["compacted", "done"]
+
+    async def test_a_conversation_nothing_was_said_in_is_nothing_to_compact_not_a_failure(self):
+        door, http = make_door(lambda request: httpx.Response(404))
+        events = await collect(door.stream_compact("never-said"))
+        await http.aclose()
+
+        assert events == [{"type": "system_note", "content": "There is nothing to compact yet."}, {"type": "done"}]

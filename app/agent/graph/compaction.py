@@ -3,7 +3,7 @@ budget check), `_messages_to_trim`/`_trim_history` (which whole turns fall outsi
 `_format_turns_for_summary`/`make_graph_node_compact_history` (folding trimmed turns into a running
 `history_summary` instead of discarding them, AR-015a), and `COMPACTION_MARKER_KEY`/
 `_compaction_marker_message` (the permanent breadcrumb left in `state["messages"]` when compaction
-does something).
+does something). `make_compact_on_request` is the same summary for a person who typed `/compact` (pattern 133).
 
 Depends only on `graph/state.py` (for `HISTORY_TOKEN_CEILING`/`HISTORY_TOKEN_FLOOR`) and
 `graph/messages.py`; `make_graph_node_compact_history` is wired in by `graph/build.py`, and
@@ -12,7 +12,8 @@ Depends only on `graph/state.py` (for `HISTORY_TOKEN_CEILING`/`HISTORY_TOKEN_FLO
 """
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, Literal, cast
 
 import tiktoken
 from langchain_core.messages import (
@@ -30,7 +31,12 @@ from app.agent.graph.messages import (
     is_retry_artifact,
     is_user_message,
 )
-from app.agent.graph.state import HISTORY_TOKEN_CEILING, HISTORY_TOKEN_FLOOR, State
+from app.agent.graph.state import (
+    HISTORY_TOKEN_CEILING,
+    HISTORY_TOKEN_FLOOR,
+    MAX_HISTORY_SUMMARY_CHARS,
+    State,
+)
 from app.agent.graph.utils import without_tools
 from app.core import gateway, metrics
 from app.core.config import CHAT_MODEL
@@ -147,6 +153,19 @@ def _compaction_marker_message(turns_dropped: int, *, summarized: bool) -> Syste
     )
 
 
+async def _summarize(
+    llm: ChatModel, turns: list[BaseMessage], prior_summary: str, config: RunnableConfig | None, model_alias: str
+) -> tuple[str, dict[str, Any]]:
+    """`(the new running summary, the call's usage entry)`. Raises what the model call raises."""
+    prior_clause = f"Existing summary so far (extend it, don't discard it):\n{prior_summary}\n\n" if prior_summary else ""
+    prompt = _HISTORY_SUMMARY_PROMPT.format(prior_clause=prior_clause, turns_text=_format_turns_for_summary(turns))
+    # Metered like every other model call (app/agent/cost/metering.py): one usage event, and
+    # NOT added to the turn's token/cost budget: a long history summary must not be able to
+    # stop the answer the turn exists to give.
+    call = await metering.metered_invoke(llm, [HumanMessage(content=prompt)], config=config, kind="compaction", model_alias=model_alias)
+    return (call.response.content or "").strip(), call.usage_entry
+
+
 def make_graph_node_compact_history(
     llm: ChatModel,
     ceiling: int = HISTORY_TOKEN_CEILING,
@@ -198,29 +217,8 @@ def make_graph_node_compact_history(
         metrics.agent_history_compacted_total.inc()
         turns_dropped = sum(1 for m in to_summarize if is_user_message(m))
 
-        prior_summary = state.get("history_summary") or ""
         try:
-            prior_clause = (
-                f"Existing summary so far (extend it, don't discard it):\n{prior_summary}\n\n"
-                if prior_summary
-                else ""
-            )
-            prompt = _HISTORY_SUMMARY_PROMPT.format(
-                prior_clause=prior_clause,
-                turns_text=_format_turns_for_summary(to_summarize),
-            )
-            # Metered like every other model call (app/agent/cost/metering.py): one usage event, and
-            # NOT added to the turn's token/cost budget: a long history summary must not be able to
-            # stop the answer the turn exists to give.
-            call = await metering.metered_invoke(
-                llm,
-                [HumanMessage(content=prompt)],
-                config=config,
-                kind="compaction",
-                model_alias=model_alias,
-            )
-            response = call.response
-            new_summary = (response.content or "").strip()
+            new_summary, usage_entry = await _summarize(llm, to_summarize, state.get("history_summary") or "", config, model_alias)
         except Exception as exc:  # noqa: BLE001 - never fail the turn over a summary
             gateway.note_budget_stop(exc)  # swallowed here, but the backstop firing is still counted
             logger.warning(
@@ -232,8 +230,47 @@ def make_graph_node_compact_history(
 
         if not new_summary:
             marker = _compaction_marker_message(turns_dropped, summarized=False)
-            return {"messages": [*removals, marker], "turn_usage": [call.usage_entry]}
+            return {"messages": [*removals, marker], "turn_usage": [usage_entry]}
         marker = _compaction_marker_message(turns_dropped, summarized=True)
-        return {"messages": [*removals, marker], "history_summary": new_summary, "turn_usage": [call.usage_entry]}
+        return {"messages": [*removals, marker], "history_summary": new_summary, "turn_usage": [usage_entry]}
 
     return graph_node_compact_history
+
+
+@dataclass(frozen=True)
+class Compaction:
+    """What a compaction a person asked for came to. `update` is the thread's new state, and None whenever nothing may change."""
+
+    outcome: Literal["compacted", "nothing_to_compact", "summary_unusable"]
+    turns: int = 0
+    update: dict[str, Any] | None = None
+
+
+CompactOnRequest = Callable[[dict[str, Any], RunnableConfig], Awaitable[Compaction]]
+
+
+def make_compact_on_request(llm: ChatModel, model_alias: str = CHAT_MODEL) -> CompactOnRequest:
+    """`/compact` (pattern 133): summarize every turn but the last, now, whatever the history's size.
+
+    Not the node with its budgets set to zero: the node TRIMS even when the summary fails, which is right for a history that must be bounded
+    and wrong for a person who asked for a summary and would silently lose the turns instead. A failed model call raises, and an empty or
+    oversized summary is returned as `summary_unusable`. Oversized matters: over MAX_HISTORY_SUMMARY_CHARS the next turn ends in
+    `context_window_exceeded`, so writing one would end the conversation it was asked to shorten."""
+    llm = without_tools(llm)
+
+    async def compact_on_request(values: dict[str, Any], config: RunnableConfig) -> Compaction:
+        older = _messages_to_trim(values.get("messages") or [], ceiling=0, floor=0)
+        if not older:
+            return Compaction("nothing_to_compact")
+        turns = sum(1 for m in older if is_user_message(m))
+        summary, _ = await _summarize(llm, older, values.get("history_summary") or "", config, model_alias)
+        if not summary or len(summary) > MAX_HISTORY_SUMMARY_CHARS:
+            return Compaction("summary_unusable", turns)
+        # The marker takes the first removed message's id, so `add_messages` puts it where the turns were. Appended, it would be the thread's
+        # last message, and "did this turn finish?" (`runtime/reclaimed_turn.py`) reads the last message.
+        marker = _compaction_marker_message(turns, summarized=True)
+        marker.id = older[0].id
+        removals = [RemoveMessage(id=cast(str, m.id)) for m in older[1:]]
+        return Compaction("compacted", turns, {"messages": [marker, *removals], "history_summary": summary})
+
+    return compact_on_request

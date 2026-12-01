@@ -20,7 +20,12 @@ from app.adapters.inbound.api.routers import chat as chat_router
 from app.adapters.inbound.api.routers import ingest as ingest_router
 from app.adapters.inbound.api.routers import system as system_router
 from app.adapters.inbound.api.routers import usage as usage_router
-from app.adapters.inbound.api.schemas import CancelRequest, ChatRequest, ResumeRequest
+from app.adapters.inbound.api.schemas import (
+    CancelRequest,
+    ChatRequest,
+    CompactRequest,
+    ResumeRequest,
+)
 from app.adapters.inbound.workers import ingest_streams, streams
 from app.adapters.outbound.minio import object_store as minio_object_store
 from app.adapters.outbound.redis import ingest_queue, queue
@@ -463,7 +468,7 @@ class TestChatStreamQueuedSubmissionDedup:
         await chat_router.chat_stream_queued(req, ctx=TEST_CTX, domain="ecorp")
 
         # Simulate the dedup key's own TTL having already expired.
-        digest = chat_router.hashlib.sha256(json.dumps(["hello", [], False, False]).encode()).hexdigest()
+        digest = chat_router.hashlib.sha256(json.dumps(["hello", [], False, False, False]).encode()).hexdigest()
         del client.kv[queue._submission_dedup_key("t1", digest)]
 
         await chat_router.chat_stream_queued(req, ctx=TEST_CTX, domain="ecorp")
@@ -491,7 +496,7 @@ class TestChatStreamQueuedPublishFailure:
         with pytest.raises(ConnectionError):
             await chat_router.chat_stream_queued(req, ctx=TEST_CTX, domain="ecorp")
 
-        digest = chat_router.hashlib.sha256(json.dumps(["hello", [], False, False]).encode()).hexdigest()
+        digest = chat_router.hashlib.sha256(json.dumps(["hello", [], False, False, False]).encode()).hexdigest()
         assert queue._submission_dedup_key("t1", digest) not in client.kv
 
     async def test_a_retry_after_the_failure_is_treated_as_a_fresh_submission(self, monkeypatch):
@@ -738,6 +743,22 @@ class TestConversationOwnership:
         assert await streams.is_cancelled(redis, "owned") is False
         assert self._nothing_was_published(redis)
 
+    async def test_compacting_someone_elses_conversation_enqueues_nothing(self, redis, ownership):
+        await ownership.claim(TEST_CTX, "owned")
+
+        with pytest.raises(HTTPException) as exc:
+            await chat_router.chat_compact(CompactRequest(thread_id="owned"), ctx=OTHER_PRINCIPAL, domain="ecorp")
+
+        assert exc.value.status_code == 404
+        assert self._nothing_was_published(redis)
+
+    async def test_the_owner_can_compact(self, redis, ownership):
+        await ownership.claim(TEST_CTX, "owned")
+
+        await chat_router.chat_compact(CompactRequest(thread_id="owned"), ctx=TEST_CTX, domain="ecorp")
+
+        assert not self._nothing_was_published(redis)
+
     async def test_the_owner_can_still_cancel(self, redis, ownership):
         await ownership.claim(TEST_CTX, "owned")
 
@@ -826,6 +847,20 @@ class TestTheStricterOnlyRequestFields:
         await chat_router.chat_stream_queued(ChatRequest(message="hi", thread_id="t1", read_only=True), ctx=TEST_CTX, domain="ecorp")
 
         assert self._job(redis)["read_only"] is True
+
+    async def test_autonomous_reaches_the_job_and_is_off_unless_asked(self, redis):
+        for thread, flags in (("t1", {}), ("t2", {"autonomous": True})):
+            await chat_router.chat_stream_queued(ChatRequest(message="hi", thread_id=thread, **flags), ctx=TEST_CTX, domain="ecorp")
+
+        jobs_sent = [json.loads(fields["payload"]) for _, fields in redis.streams[jobs.requests_stream_key("ecorp")]]
+        assert [job["autonomous"] for job in jobs_sent] == [False, True]
+
+    @pytest.mark.parametrize(("first", "second"), [({}, {"autonomous": True}), ({"autonomous": True}, {})], ids=["then autonomous", "then normal"])
+    async def test_a_quick_repeat_in_the_other_mode_is_a_turn_of_its_own(self, redis, first, second):
+        for flags in (first, second):
+            await chat_router.chat_stream_queued(ChatRequest(message="delete it", thread_id="t1", **flags), ctx=TEST_CTX, domain="ecorp")
+
+        assert len(redis.streams[jobs.requests_stream_key("ecorp")]) == 2
 
     @pytest.mark.parametrize("stricter", [{"read_only": True}, {"require_approval": True}])
     async def test_a_quick_repeat_that_asks_to_be_stricter_is_not_handed_the_first_turn(self, redis, stricter):

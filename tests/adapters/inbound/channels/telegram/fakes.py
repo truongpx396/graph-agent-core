@@ -105,6 +105,7 @@ class FakeDoor:
         self.resumes: list[tuple[str, bool]] = []
         self.approval_ids: list[str | None] = []
         self.cancels: list[tuple[str, bool]] = []
+        self.compactions: list[str] = []
         self.cancel_fails = cancel_fails
 
     async def stream_turn(self, text, thread_id, **kwargs):
@@ -117,6 +118,12 @@ class FakeDoor:
         self.approval_ids.append(approval_id)
         for event in (self.resume_scripts.pop(0) if self.resume_scripts else [{"type": "done"}]):
             yield event
+
+    async def stream_compact(self, thread_id):
+        self.compactions.append(thread_id)
+        yield {"type": "compacted"}
+        yield {"type": "system_note", "content": "Summarized 2 earlier turns."}
+        yield {"type": "done"}
 
     async def cancel_turn(self, thread_id, *, wait=False):
         self.cancels.append((thread_id, wait))

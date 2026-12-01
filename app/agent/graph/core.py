@@ -137,6 +137,8 @@ def graph_node_validate_input(state: State, config: RunnableConfig) -> dict[str,
         # (a resume re-enters inside human_approval and skips this node).
         "cancelled": False,
         "approved": False,
+        "auto_approved_calls": [],
+        "auto_approval_count": 0,
         "run_id": uuid.uuid4().hex[:8],
         "graph_version": _graph_version(),
         "state_schema_version": STATE_SCHEMA_VERSION,

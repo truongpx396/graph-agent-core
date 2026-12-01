@@ -94,6 +94,7 @@ async def test_a_turn_request_round_trips_from_producer_through_a_real_consumer_
             "images": [],
             "unattended": False,
             "read_only": False,
+            "autonomous": False,
         }
         await client.xack(jobs.requests_stream_key(), jobs.CONSUMER_GROUP, entry_id)
 

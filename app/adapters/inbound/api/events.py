@@ -101,6 +101,7 @@ class ToolStartEvent(BaseModel):
     subject: str | None = Field(
         default=None, description="What this call is about, in a few words: a search, a name, a filter. Scrubbed and cut short; absent when there is nothing to add."
     )
+    auto_approved: bool | None = Field(default=None, description="True on a write nobody was asked about (autonomous mode). Say so on the step; absent otherwise.")
 
 
 class ToolEndEvent(BaseModel):

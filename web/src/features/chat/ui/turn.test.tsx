@@ -8,7 +8,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { StatusLine, WAITING_AFTER_MS } from "./StatusLine";
 
 const step = (over: Partial<Step> = {}): Step => ({
-  callId: "c1", tool: "search_docs", label: "Search the knowledge base", subject: null, tier: "read_only", subagent: null, parentCallId: null,
+  callId: "c1", tool: "search_docs", label: "Search the knowledge base", subject: null, tier: "read_only", subagent: null, parentCallId: null, autoApproved: false,
   outcome: "ok", durationMs: 1200, summary: "6 results", ...over,
 });
 

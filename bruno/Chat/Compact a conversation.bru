@@ -1,0 +1,30 @@
+meta {
+  name: Compact a conversation
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/chat/compact
+  body: json
+  auth: inherit
+}
+
+headers {
+  Accept: text/event-stream
+}
+
+body:json {
+  {
+    "thread_id": "{{threadId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  What `/compact` does: summarizes the conversation's earlier turns and keeps the latest exchange. The stream ends `compacted`, `system_note`, `done`;
+  with only one exchange there, `system_note`, `done`. Send two messages on the thread first to see it do anything.
+}

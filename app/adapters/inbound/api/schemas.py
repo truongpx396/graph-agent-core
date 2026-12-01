@@ -58,6 +58,16 @@ class ChatRequest(BaseModel):
             "and the conversation is left ready for the next message (GRAPH_PATTERNS.md 89)."
         ),
     )
+    # The one flag that makes a turn LESS strict (constitution Principle II, autonomous mode). It is a request, not a grant: the operator, the
+    # domain and the gate each have to agree, and anything they do not recognise asks a person.
+    autonomous: bool = Field(
+        default=False,
+        description=(
+            "A person asks for this turn to run its listed writes without asking (`GET /v1/runtime`, `auto_approve`). Outward calls still ask, as does "
+            "everything after one in the conversation. Ignored with `require_approval`, `read_only` or `unattended`, for a platform's user, and where the "
+            "operator has not turned the mode on."
+        ),
+    )
     replay_key: str | None = Field(
         default=None,
         min_length=1,
@@ -83,6 +93,12 @@ class ResumeRequest(BaseModel):
             "Which pause this answers: `approval_id` of the `approval_required` event or of the pending approval. If a different pause is waiting, "
             "nothing runs (`approval_superseded`). Omitted, it answers whatever is pending when a worker takes it."
         ),
+    )
+
+
+class CompactRequest(BaseModel):
+    thread_id: str = Field(
+        ..., min_length=1, max_length=THREAD_ID_MAX_LENGTH, description="The conversation whose earlier turns to summarize. It must be the caller's."
     )
 
 
@@ -227,6 +243,7 @@ class RuntimeTool(BaseModel):
     name: str
     label: str
     tier: Tier
+    auto_approve: bool = Field(default=False, description="An `autonomous` turn runs it without asking, in this deployment.")
 
 
 class RuntimeAgent(BaseModel):

@@ -115,6 +115,7 @@ class TurnQueue(Protocol):
         images: list[str] | None = None,
         unattended: bool = False,
         read_only: bool = False,
+        autonomous: bool = False,
     ) -> None:
         """Enqueues a new turn on `domain`'s requests stream; only a worker serving that domain reads it. The caller makes `request_id`, so it can listen
         before publishing. `unattended` is a property of the job and survives a reclaim: nobody is there to approve. The results stream starts
@@ -126,6 +127,10 @@ class TurnQueue(Protocol):
     ) -> None:
         """Enqueues the approve-or-reject decision for a turn paused at human approval. `domain` must be the original turn's. `approval_id` names the
         pause being answered, when the client says. Says "queued" as a turn does; a cancel does not, being answered by its outcome."""
+        ...
+
+    async def publish_compact_request(self, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp") -> None:
+        """Enqueues a summary of the conversation's earlier turns (`/compact`). Says "queued" as a turn does."""
         ...
 
     async def publish_cancel_request(self, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp") -> None:

@@ -29,6 +29,9 @@ from app.agent.graph.tool_display import (
 from app.core.errors import ErrorKind
 from app.ports.outbound.domains import ToolDisplay
 
+# In `config["configurable"]` for one run of the tool node: the ids of the calls approved without a person.
+AUTO_APPROVED_CONFIG_KEY = "auto_approved_calls"
+
 
 class AnnouncingToolNode(ToolNode):
     def __init__(self, tools: Sequence[BaseTool], *, capabilities: Mapping[str, str], display: Mapping[str, ToolDisplay], **kwargs: Any) -> None:
@@ -48,6 +51,9 @@ class AnnouncingToolNode(ToolNode):
         }
         if subject := subject_of(call, self._display):
             start["subject"] = subject
+        # A write nobody was asked about says so on its own step (pattern 134).
+        if call_id in (config.get("configurable") or {}).get(AUTO_APPROVED_CONFIG_KEY, ()) and start["tier"] != "read_only":
+            start["auto_approved"] = True
         await adispatch_custom_event(STREAM_EVENT, start, config=config)
         started = time.monotonic()
         # A delegated run that fails has spent money its state never hands back: the turn's total is then unknown, not smaller.

@@ -157,6 +157,13 @@ not yours, 422 for a bad request.
 - A pause waits until it is answered or cancelled, or the conversation is deleted (by its owner, or by retention where
   `CHECKPOINT_RETENTION_DAYS` is set).
 
+### Autonomous mode
+
+A request MAY carry `autonomous: true`, when a person asked for it for that message. The writes `GET /v1/runtime` marks `auto_approve` then run
+with no pause, and their `tool_start` carries `auto_approved: true`: say so to the person. Outward calls still pause, and so does everything after
+one in the same conversation. It does nothing for a registered platform's users, with `unattended`, or where the operator has not turned it on
+(specs/028).
+
 ## Stop, retry, reconnect
 
 - **Stop:** `POST /chat/cancel {"thread_id": …}`. **Read the outcome from the turn's own stream**, which ends with `error` code `cancelled`. The cancel
@@ -175,6 +182,13 @@ not yours, 422 for a bad request.
   A call that was running when the first died may be announced again under the same `call_id`; the runtime's write tools take the same call twice
   without writing twice. A turn that had reached another pause ends with its `approval_required`. If the turn cannot be continued the stream ends with
   `worker_lost`.
+
+## Compacting a conversation
+
+`POST /chat/compact {"thread_id": …}` with the conversation's `X-Domain` summarizes its earlier turns now and keeps the latest exchange. It answers with a
+stream like a turn's: `status`, then `compacted`, `system_note` and `done`; or `system_note` and `done` when only one exchange is there; or one `error`
+(`pending_approval`, `thread_busy`, a spend limit, `timeout`, `internal`) with the conversation unchanged. It spends a model call and is limited as a turn
+is. A long history is compacted without being asked, so you never have to call it.
 
 ## Errors
 

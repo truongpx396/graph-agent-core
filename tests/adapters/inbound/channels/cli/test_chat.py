@@ -35,6 +35,7 @@ class _Door:
         self.turns: list[dict] = []
         self.resumes: list[dict] = []
         self.cancels: list[str] = []
+        self.compactions: list[str] = []
         self._turn_events = turn_events
         self._rounds = list(resume_rounds)  # one scripted stream per resume, in the order they are asked for
         self.cancel_error: Exception | None = None
@@ -50,6 +51,11 @@ class _Door:
         self.resumes.append({"thread_id": thread_id, "approved": approved, **({"approval_id": approval_id} if approval_id else {})})
         for event in self._rounds.pop(0):
             yield event
+
+    async def stream_compact(self, thread_id):
+        self.compactions.append(thread_id)
+        yield {"type": "system_note", "content": "Summarized 2 earlier turns."}
+        yield {"type": "done"}
 
     async def cancel_turn(self, thread_id):
         if self.cancel_error is not None:
@@ -181,6 +187,16 @@ class TestInterruptingATurn:
 
 
 class TestTheConversationLoop:
+    async def test_compact_is_a_command_and_is_never_sent_as_a_message(self, monkeypatch, capsys, door):
+        fake = door([{"type": "done"}])
+        lines = iter(["/compact", "exit"])
+        monkeypatch.setattr("builtins.input", lambda _prompt="": next(lines))
+
+        await chat_channel.async_main()
+
+        assert fake.turns == [] and len(fake.compactions) == 1
+        assert "Summarized 2 earlier turns." in capsys.readouterr().out
+
     async def test_end_of_input_at_an_approval_prompt_ends_the_session_instead_of_crashing(self, monkeypatch, capsys, door):
         pause = {"type": "approval_required", "tool_calls": [{"name": "add_note", "args": {}}]}
         fake = door([pause])

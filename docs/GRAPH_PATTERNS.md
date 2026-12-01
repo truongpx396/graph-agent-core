@@ -85,7 +85,7 @@ Text someone else wrote is wrapped in `<retrieved_document>` delimiters and ever
 `build_graph` wraps every node (never inside it) in `instrumented`: `node_started`, then `node_completed`, `node_failed` or `node_paused`, with node name, `run_id` and `duration_ms`. Never logged: message content or the `state` dict. A failure logs where, not what (class and origin, never the message).
 
 ### 15. Tool capability declarations: a mandatory gate
-Every tool declares `read_only`, `mutating` or `outward` (`SHARED_TOOL_CAPABILITIES` plus each domain's own). `graph_edge_route_after_agent` sends any batch with a non-`read_only` call through `human_approval` **unconditionally**; an undeclared tool defaults to `outward`. No flag turns this off.
+Every tool declares `read_only`, `mutating` or `outward` (`SHARED_TOOL_CAPABILITIES` plus each domain's own). `graph_edge_route_after_agent` sends any batch with a non-`read_only` call through `human_approval` **unconditionally**; an undeclared tool defaults to `outward`. No flag routes around it. The node asks a person, except for the few writes autonomous mode covers (134).
 - **Why:** a RAG agent carries untrusted content on nearly every turn (12), so a write capability is one gamble from a document steering a real write.
 - **Use when:** the moment a second tool exists.
 
@@ -269,7 +269,7 @@ A pause carries `approval_id` and one item per call (title, effect, target, who 
 `ChatRequest.read_only` gives the turn a second model client, bound to the domain's `read_only` tools alone (`build_graph`). A model can still name a tool it was never given, so routing judges the batch against the same set: such a call goes to `tool_batch_guard` and is answered, never approved or run. The flag is in `State`, written by every new turn's input, so it covers a pause and its resume. Output checks that demand a call (`skipped_tool`, `skipped_step`) demand only an offered one, the model is reminded not to claim it did what it could not, and the answer is not cached.
 - **Why:** a platform running an agent unattended, or a person asking only a question, had no way to rule writes out; approval asks, it does not remove.
 - **Bug (found building it):** the resubmission dedup keyed on the words and images alone, so a quick repeat asking for read-only, or for approvals, was handed the turn that had neither. Both flags are in the key now.
-- **Gaps:** the reminder is words to a model: the guarantee is that nothing runs, not that the answer never overstates. The CLI and Telegram cannot ask for it.
+- **Gaps:** the reminder is words to a model: the guarantee is that nothing runs, not that the answer never overstates. Only an API client can ask: the web page's switch was removed (writes already need approval), and the CLI and Telegram never had one.
 
 ### 130. What a search finds is a source of the turn
 `search_docs` returns its passages as text numbered from 1 and, beside it, the same passages as citation records (`builtin.ToolSources`, the `ToolMessage`'s artifact). Once every call of a batch has returned, `graph/tool_sources.number_tool_sources` renumbers each result after the turn's sources, writes the new numbers into the text the model reads and adds the records to `State.citations`. One numbering per turn, so `check_output`, the `citations` event and the channels treat a searched passage like a pre-fetched one.
@@ -277,6 +277,22 @@ A pause carries `approval_id` and one item per call (title, effect, target, who 
 - **Bug:** the search started again at `[1]` and its passages were recorded nowhere. An answer's correct `[2]` was compared with the pre-fetched `[2]`, shared no words with it and was removed as misattributed, so the person saw no sources. Had the words overlapped, the wrong document would have been shown as the source.
 - **So also:** a turn with no pre-fetch can show sources, the second look (105) keeps the markers of what it searched, and the misattributed and uncited repairs judge searched passages too.
 - **Gaps:** only `search_docs` does this. Web results, tickets and a subagent's report are not sources. A marker the model copies from an earlier turn's answer can still point at a different passage. A trace's tool span shows the numbers from 1; the model's input shows the turn's.
+
+### 133. A summary a person asks for changes nothing unless it works
+`/compact` (`POST /chat/compact`, `runtime/compact.py`) summarizes every turn but the last, whatever the history's size, with `compact_history`'s own prompt. It is a queue job (`compact`), not a turn: it takes the conversation's lock, the spend checks and a budget hold, and the front door limits it as a turn. It writes the thread with `aupdate_state(..., as_node="context_window_exceeded")`, a node whose only edge is to `END`, so nothing is left pending.
+- **Why not the node with its budgets at zero:** `compact_history` trims even when the summary fails, because a history must stay bounded. A person who asked for a summary would silently lose the turns, so here a failed, empty or oversized summary leaves the thread as it was.
+- **Oversized is not just long:** over `MAX_HISTORY_SUMMARY_CHARS` the next turn ends in `context_window_exceeded`, so writing one would end the conversation it was asked to shorten.
+- **The marker takes the first removed message's id,** so it sits where the turns were. Appended, it would be the thread's last message, and `turn_already_completed` reads the last message to decide whether a reclaimed turn finished.
+- **A pause refuses it** (`pending_approval`): writing the thread would drop the call a person was asked about.
+- **Gaps:** the latest exchange is always kept, so one very large exchange cannot be shrunk. A turn whose worker died and is waiting to be reclaimed is superseded, as a new message supersedes it. The call is not in `usage` events (it is in `GET /usage`). Older transcript pages are renumbered, as after an automatic compaction. A stop is honoured when the summary comes back, not while the model writes it. Nothing takes instructions ("/compact keep the numbers").
+
+### 134. Autonomous mode: decided when the model asks, read at the gate
+A person can send a message with `autonomous` (specs/028, constitution Principle II 3.0.0). `agent` then writes, beside its reply, the ids of the calls `human_approval` may approve itself (`graph/autonomy.py`, `State.auto_approved_calls`); the gate only reads them. A call qualifies when its domain lists it (`AgentManifest.auto_approvable`, `mutating` only), the operator names it (`AUTO_APPROVE_TOOLS`, empty = off), the conversation has made no `outward` call, and the turn is within `MAX_AUTO_APPROVALS_PER_TURN`. Anything unsure asks.
+- **Never recompute at the gate.** It runs again from its first line on a resume: eligibility worked out there, after a deploy or a settings change, could run a call the person just rejected (a test rebuilds the graph between the pause and the answer).
+- **The flag is the question's id**, not a boolean, so it cannot carry into a turn whose entry point never writes it.
+- **After an `outward` call the conversation asks for good** (`reached_outside`, and the history for threads older than it): a fetched page stays in what the model reads.
+- **Qualifying is about what happens later**, not only the write. `schedule_followup` looks internal, but the daily sweep takes its note as the instruction for a draft it posts to the team channel.
+- **Gaps:** what a read brings in (an uploaded document, a ticket note) does not end the mode, so it can steer a listed write unseen. A ticket comment can name any ticket of the tenant. The mark is on live steps only. The CLI and Telegram cannot ask for it. The operator's list is per deployment, not per person.
 
 ### Where the other numbers live
 These are not patterns of the graph. Their numbers are kept so references ("pattern 58") resolve.
