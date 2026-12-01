@@ -119,7 +119,6 @@ def test_every_fake_matches_its_port():
 def test_the_eval_gateway_cannot_answer_with_another_model():
     dev, config = yaml.safe_load(DEV_CONFIG.read_text(encoding="utf-8")), eval_config()
 
-    assert dev["litellm_settings"]["fallbacks"], "the dev gateway no longer falls back: the eval copy may not need to differ"
     assert set(config["litellm_settings"]) <= {"drop_params", "num_retries", "request_timeout"}
     assert "router_settings" not in config
     assert config["model_list"] == dev["model_list"]

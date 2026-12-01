@@ -52,6 +52,7 @@ from app.agent.graph.compaction import (
     make_compact_on_request,
     make_graph_node_compact_history,
 )
+from app.agent.graph.context_tokens import overhead_tokens
 from app.agent.graph.core import (
     AGENT_RETRY_POLICY,
     graph_edge_route_after_compact_history,
@@ -217,6 +218,8 @@ class GraphProfile:
     # `route_model` (specs/014): may send a turn to the stronger model. On for the conversation; off for a nested run, which has its own
     # model and budgets and where the user's message is not the delegated task.
     include_router: bool = True
+    # What MAX_TOKENS_PER_TURN counts: only what a turn adds (a conversation re-sends its history), or every call whole.
+    count_resent_tokens: bool = False
 
 
 FULL_PROFILE = GraphProfile()
@@ -229,8 +232,8 @@ FULL_PROFILE = GraphProfile()
 # - route_model: a nested run uses the specialist's own model and the parent's router never saw the delegated task.
 # - suggest_followups: a full extra LLM call whose result the caller simply discarded.
 # - compact_history / context_window_exceeded: provably inert, not just unlikely. Compaction only
-#   fires past HISTORY_TOKEN_CEILING (24000), but a subagent run is hard-capped at
-#   MAX_SUBAGENT_TOKENS_PER_RUN (12000).
+#   fires past HISTORY_TOKEN_CEILING (250,000 by default), but a subagent run is hard-capped at
+#   MAX_SUBAGENT_TOKENS_PER_RUN (12,000).
 # Deliberately KEPT despite looking like overhead: moderate_input (cheap, and the delegated `task`
 # came from the PARENT model, not a person), retrieve_context (a lookup-focused subagent is usually
 # well served by the same pre-fetch), and human_approval (currently unreachable here since only
@@ -241,6 +244,7 @@ SUBAGENT_PROFILE = GraphProfile(
     include_compaction=False,
     enforce_citations=False,
     include_router=False,
+    count_resent_tokens=True,  # a one-shot run has no history, and MAX_SUBAGENT_TOKENS_PER_RUN was measured over whole calls
 )
 
 
@@ -366,6 +370,9 @@ def build_graph(
         read_only_llm=read_only_llm,
         read_only_tool_names=read_only_names,
         autonomy=autonomy,
+        count_resent_tokens=profile.count_resent_tokens,
+        context_overhead=overhead_tokens(system_prompt, domain_tools),
+        read_only_context_overhead=overhead_tokens(system_prompt, [t for t in domain_tools if t.name in read_only_names]),
     )
     graph_node_retrieve_context = make_graph_node_retrieve_context(deps.search_docs or default_search)
 

@@ -1,6 +1,6 @@
 # LiteLLM proxy configuration.
-# Demonstrates: model aliases/routing, chat + embedding models, retries,
-# fallbacks, and shipping every call to Langfuse from the proxy itself.
+# Demonstrates: model aliases/routing, chat + embedding models, retries
+# on backup keys, and shipping every call to Langfuse from the proxy itself.
 #
 # Three chat tiers, each a gateway ALIAS (the app names aliases, never a provider's model id):
 #
@@ -10,15 +10,18 @@
 #   strong  chat-strong   gemini-4-hydrogen, free tier          edit the first `chat-strong` entry; prod: LLM_STRONG_*
 #
 # `chat` is every turn's model; `chat-medium` and `chat-strong` are the router's two escalation targets (MEDIUM_CHAT_MODEL, STRONG_CHAT_MODEL; off
-# by default, and a delegated specialist can name either in its AGENT.md `model:`). All three need GOOGLE_API_KEY in `.env`. Without it, or when
-# Google refuses a call on every key (see BACKUP KEYS), `chat` is answered by the local `chat-backup` (see `fallbacks` below): slow,
-# and visible only in the spend log (Admin UI, Logs: model group `chat-backup`). The app and its traces still say `chat`.
+# by default, and a delegated specialist can name either in its AGENT.md `model:`). All three need GOOGLE_API_KEY in `.env`.
+#
+# NO FALLBACK. Nothing stands in for a tier whose keys all fail: the call returns the error. `chat` used to be answered by the local model, silently
+# and still named `chat`; that model holds 32,000 tokens and a conversation may now hold 250,000 (HISTORY_TOKEN_CEILING). The backup keys cover a
+# project out of quota, not Google being overloaded (503) or unreachable, which now fails the turn. To run on the local model (no key, no network)
+# set CHAT_MODEL=chat-backup, CONTEXT_WINDOW_TOKENS=32000, HISTORY_TOKEN_CEILING=24000 and HISTORY_TOKEN_FLOOR=4000 in `.env`.
 #
 # BACKUP KEYS. Each tier has three deployments of one model, one per key: GOOGLE_API_KEY (`order: 1`), then GOOGLE_API_KEY_BACKUP1 (2), then
 # GOOGLE_API_KEY_BACKUP2 (3). `order` makes them a priority list, not load balancing: a refused or silent call is repeated on the next key, and a
-# key that answered 429 is skipped for a few seconds. Only when all three fail does `chat` reach the local model; `chat-medium` and `chat-strong`
-# return the error and the app repeats the call on `chat`. Both backups are optional (an empty one makes LiteLLM use GOOGLE_API_KEY again, so it
-# only repeats a refused call). Google counts the free quota per PROJECT, so a backup from the same project as another key adds nothing.
+# key that answered 429 is skipped for a few seconds. When all three fail the call returns the error: the app retries it, and repeats a failed
+# `chat-medium` or `chat-strong` call on `chat`. Both backups are optional (an empty one makes LiteLLM use GOOGLE_API_KEY again, so it only
+# repeats a refused call). Google counts the free quota per PROJECT, so a backup from the same project as another key adds nothing.
 # Each extra entry copies the first with `<<:`, so the model id and the price are written once per tier. The copy is required: LiteLLM writes each
 # deployment's own id into `model_info`, and two entries sharing that object would get one id and be skipped together.
 # FREE TIER, DEV DATA ONLY: Google's pricing page says free-tier content is used to improve its products, and EVERY turn now sends the whole
@@ -54,7 +57,8 @@ model_list:
       # No gateway retry on the same key: it would multiply the app's own (3 attempts) and spend Google's quota. The next key is tried instead.
       num_retries: 0
       # A silent call is repeated on the next key, so the three timeouts of `chat` add up: 14 + 8 + 8 = 30 s, half the app's 60 s turn
-      # (REQUEST_TIMEOUT_SECONDS), and the local model has the other half. A normal call takes 1-2 s. A test holds the sum.
+      # (REQUEST_TIMEOUT_SECONDS), which leaves a routed call that went unanswered (ROUTED_LLM_READ_TIMEOUT_SECONDS, 30) room to be repeated here.
+      # A normal call takes 1-2 s, and one of 235,000 tokens took 4 s (2026-12-01). A test holds the sum.
       timeout: 14
     model_info: &chat_price
       input_cost_per_token: 0.0000003
@@ -65,7 +69,7 @@ model_list:
   - model_name: chat
     litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3, timeout: 8}
     model_info: {<<: *chat_price}
-  # `chat`'s fallback target, and the local model (`make probe-tools ARGS="--alias chat-backup"`). NOTE: use the `ollama_chat/` provider (not
+  # The local model, opt-in: nothing falls back to it (NO FALLBACK above; `make probe-tools ARGS="--alias chat-backup"`). NOTE: use the `ollama_chat/` provider (not
   # `ollama/`) — it hits Ollama's /api/chat endpoint with *native* tool calling. The plain `ollama/` provider fakes tools via prompt injection
   # and loops on tool use.
   #
@@ -98,10 +102,9 @@ model_list:
       # `num_ctx` straight through to Ollama's own `options.num_ctx`
       # (verified in its transformation.py) — a config change, not a code
       # change, per this file's own model-alias architecture.
-      # app/agent/graph/core.py's HISTORY_TOKEN_CEILING/FLOOR are sized against
-      # this exact number — change both together. 32000 is right up
-      # against qwen2.5's own rated max (32768 per `ollama show`) —
-      # real headroom (768 tokens), not a round-number guess.
+      # 32000 is right up against qwen2.5's own rated max (32768 per `ollama show`).
+      # It is far below HISTORY_TOKEN_CEILING (250,000, sized for the hosted `chat`):
+      # a stack that runs on this model lowers the history limits (NO FALLBACK above).
       num_ctx: 32000
       # Bounds a SINGLE completion's own length — a real, reproduced gap
       # without this: an open-ended "showcase many examples" prompt sent
@@ -133,7 +136,7 @@ model_list:
       # Do not change it without running `make probe-tools` (it checks both halves: tool calls and loops).
       num_predict: 2048
       repeat_penalty: 1.1
-    # The same price as `chat`: a fallback must not change what a call is priced at (the app prices by the alias it asked for).
+    # The same price as `chat`, so the meter and the caps behave the same on a stack that runs on it.
     model_info:
       input_cost_per_token: 0.0000003
       output_cost_per_token: 0.0000025
@@ -228,8 +231,7 @@ litellm_settings:
   # turn 420 s. Three layers retry (the app's SDK, off by default; the graph's policy, 3 attempts; this proxy, 2) and multiply: see
   # deploy/prod/litellm-config.yaml, which is where the timeout was lowered.
   request_timeout: 600
-  # If "chat" fails (no key, quota, "high demand", a hang), transparently answer on "chat-backup".
-  fallbacks: [{"chat": ["chat-backup"]}]
+  # No `fallbacks`, on purpose (NO FALLBACK at the top; a test holds it).
   # A default per-PERSON spend cap at the gateway (COST_GOVERNANCE.md pattern 74). The app sends every call with `user` =
   # `tenant:<tenant>/user:<principal>` (app/core/gateway.py), which LiteLLM keeps as the call's END USER (its Customer Usage view filters
   # by it); this names a budget OBJECT that applies to every end user without a budget of its own, including ones LiteLLM has not seen

@@ -14,10 +14,13 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from app.agent.graph.agent_node import (
     CITATION_REMINDER,
-    STALE_TOOL_RESULT_NOTE,
     SUMMARY_REMINDER,
 )
-from app.agent.graph.messages import RETRY_ARTIFACT_KEY, with_turn_notes
+from app.agent.graph.messages import (
+    RETRY_ARTIFACT_KEY,
+    STALE_TOOL_RESULT_NOTE,
+    with_turn_notes,
+)
 from tests.agent.fakes import make_graph_node_agent, orphan_tool_call_ids
 
 

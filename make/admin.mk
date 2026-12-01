@@ -41,8 +41,8 @@ billing-inbox-sweep:  ## Delete applied/ignored webhook inbox rows older than BI
 budget-policy:  ## Per-tenant and per-person spend-limit overrides: ARGS="show --tenant acme --principal alice"
 	python -m scripts.tools.budget_policy $(ARGS)
 
-# Also sets the default per-person budget: ARGS="person-budget set --max-budget 20".
-litellm-key:  ## Mint or inspect the app's budget-capped LiteLLM key: LITELLM_MASTER_KEY=... ARGS="create --max-budget 600"
+# Also sets the default per-person budget: ARGS="person-budget set --max-budget 1200".
+litellm-key:  ## Mint or inspect the app's budget-capped LiteLLM key: LITELLM_MASTER_KEY=... ARGS="create --max-budget 8000"
 	python -m scripts.tools.litellm_key $(ARGS)
 
 credits:  ## Credit wallet CLI: ARGS="grant --tenant acme --amount 500 --by alice --reason '...'" (also adjust, show)

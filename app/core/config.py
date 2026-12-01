@@ -214,7 +214,7 @@ class Settings(BillingSettings):
     answer_sample_tenants: str = ""
 
     # An earlier turn's tool result longer than this many characters reaches the chat model as a short note, in the copy it is SENT only: the stored
-    # conversation and its checkpoint keep the full text (`agent_node.without_stale_tool_results`). 0 turns it off. 2,000 characters is a few paragraphs.
+    # conversation and its checkpoint keep the full text (`messages.without_stale_tool_results`). 0 turns it off. 2,000 characters is a few paragraphs.
     # The provider's prompt cache sees the prefix change once, when a new turn starts; within a turn it is stable (PRODUCTION_REVIEW.md R31).
     stale_tool_result_max_chars: int = Field(default=2000, ge=0)
 
@@ -247,20 +247,30 @@ class Settings(BillingSettings):
     # (pattern 74). The tools' own validation is the same either way.
     tool_calls_strict: bool = False
 
-    # Cumulative input+output tokens one turn may use before its next tool call is refused (graph/routing.py). Every call re-sends the system prompt
-    # and the tool schemas, about 4,000 tokens in the sales domain, so the old fixed 16,000 stopped any four-call flow: skill_search, use_skill, the
-    # tool, the answer (measured: the deal-economics skill never reached its script). 40,000 was then about eight calls: a lead was qualified,
-    # researched and briefed, passed it at 40,027 and was refused the handoff. MAX_ITERATIONS (graph/state.py) and the dollar ceiling below bound a loop
-    # and what the work costs.
-    max_tokens_per_turn: int = Field(default=80_000, gt=0)
+    # Conversation history, in estimated tokens (graph/context_tokens.py, pattern 13). Past the ceiling the oldest turns are summarized until at most
+    # the floor is left. The window is what the web client's context meter counts as 100%. A model with a smaller window than the ceiling cannot
+    # hold such a conversation: lower all three for one (the dev gateway's opt-in local model holds 32,000).
+    context_window_tokens: int = Field(default=300_000, gt=0)
+    history_token_ceiling: int = Field(default=250_000, gt=0)
+    history_token_floor: int = Field(default=10_000, gt=0)
+
+    # Tokens one turn may ADD before its next tool call is refused (graph/routing.py): its replies and what its tools bring back. The history re-sent
+    # on every call is not counted (graph/context_tokens.py::tokens_against_budget), or a conversation longer than this could use no tool. What
+    # re-sending costs is bounded by the dollar ceiling below and a loop by MAX_ITERATIONS (graph/state.py). A nested run counts everything.
+    max_tokens_per_turn: int = Field(default=100_000, gt=0)
 
     # Per-run cost ceiling (graph/routing.py::graph_edge_route_after_agent, pattern 35) —
     # a HARD stop before the next tool/LLM call, independent of
     # MAX_TOKENS_PER_TURN (a token cap bounds work; a dollar cap bounds what
     # that work costs on the configured model tier). $0 for local Ollama
     # models, so it only starts mattering once OPENAI_API_BASE points at a
-    # real paid provider.
-    max_cost_usd_per_turn: float = 0.50
+    # real paid provider. 2.00 lets a turn at full history (250,000 tokens
+    # re-sent on each call) make every one of MAX_ITERATIONS calls on the
+    # default and medium tiers, and about six on the strong one, at the dev
+    # shadow prices. It is also what each running turn HOLDS against its
+    # tenant's daily cap and credit balance (cost/budget_holds.py): at $200 a
+    # day, about a hundred turns of one tenant can run at once.
+    max_cost_usd_per_turn: float = 2.00
 
     # Per-run cost ceiling for a NESTED subagent run (app/agent/tools/run_subagent.py::run_subagent_impl,
     # pattern 46) — smaller than max_cost_usd_per_turn above. A subagent's
@@ -273,7 +283,7 @@ class Settings(BillingSettings):
     # budgets.check_tenant_daily), rolling 24h window against the usage events —
     # distinct from MAX_COST_USD_PER_TURN, which only sees one turn at a
     # time. Same "$0 on local Ollama" note applies.
-    max_cost_usd_per_tenant_per_day: float = 20.0
+    max_cost_usd_per_tenant_per_day: float = 200.0
 
     # The other three spend limits (app/agent/cost/budgets.py). All are OFF at 0, so a deployment that
     # sets none of them behaves exactly as before and pays for none of their ledger reads.
@@ -601,6 +611,15 @@ class Settings(BillingSettings):
     unattended_max_decline_rounds: int = 3
 
     @model_validator(mode="after")
+    def _the_history_budgets_stay_in_order(self) -> "Settings":
+        if not self.history_token_floor < self.history_token_ceiling <= self.context_window_tokens:
+            raise ValueError(
+                "HISTORY_TOKEN_FLOOR must be below HISTORY_TOKEN_CEILING, and HISTORY_TOKEN_CEILING at or below CONTEXT_WINDOW_TOKENS: a floor at the ceiling "
+                "summarizes on every turn, and a ceiling past the window never summarizes in time"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _the_queue_timings_stay_in_order(self) -> "Settings":
         # Messages name the variables, never their values (pattern 59).
         longest_job = self.request_timeout_seconds * (1 + self.unattended_max_decline_rounds)
@@ -895,6 +914,9 @@ AUTO_APPROVE_TOOLS = frozenset(t.strip() for t in settings.auto_approve_tools.sp
 MAX_AUTO_APPROVALS_PER_TURN = settings.max_auto_approvals_per_turn
 SEMANTIC_CACHE_TTL_SECONDS = settings.semantic_cache_ttl_seconds
 MEMORY_RETENTION_DAYS = settings.memory_retention_days
+CONTEXT_WINDOW_TOKENS = settings.context_window_tokens
+HISTORY_TOKEN_CEILING = settings.history_token_ceiling
+HISTORY_TOKEN_FLOOR = settings.history_token_floor
 MAX_TOKENS_PER_TURN = settings.max_tokens_per_turn
 MAX_COST_USD_PER_TURN = settings.max_cost_usd_per_turn
 MAX_SUBAGENT_COST_USD_PER_RUN = settings.max_subagent_cost_usd_per_run

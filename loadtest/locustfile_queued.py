@@ -328,7 +328,7 @@ class StreamCancelUser(HttpUser):
 
 class HistoryCompactionUser(HttpUser):
     """One thread, reused for this user's whole run and fed long messages every turn: `compact_history`
-    (app/agent/graph/core.py) fires only once raw history crosses HISTORY_TOKEN_CEILING=24000 tokens AND the
+    (app/agent/graph/core.py) fires only once raw history crosses HISTORY_TOKEN_CEILING (24000 here: deploy/dev/loadtest.yml sets it) AND the
     thread has more than one turn, so this needs sustained traffic on one thread.
 
     BOUNDED at MAX_TURNS, because unbounded is actively harmful (verified live): fake_llm_server.py echoes the
@@ -348,7 +348,7 @@ class HistoryCompactionUser(HttpUser):
     # app/agent/graph/core.py's compact_history uses): one padded user message
     # is 409 tokens, and the fake LLM's echoed reply (_final_answer_text)
     # is 414 — 823 tokens/turn, crossing HISTORY_TOKEN_CEILING=24000
-    # (app/core/config.py) at ~29.2 turns in theory. Verified live that 30
+    # (deploy/dev/loadtest.yml) at ~29.2 turns in theory. Verified live that 30
     # is too tight (a full 30-turn run produced ZERO
     # agent_history_compacted_total increase — per-message role/envelope
     # overhead in the real chat-format count pushes the actual crossing

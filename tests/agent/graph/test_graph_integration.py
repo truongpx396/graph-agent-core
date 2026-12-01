@@ -30,6 +30,7 @@ from app.agent.graph.state import (
 )
 from app.agent.runtime import core as runtime_module
 from app.agent.runtime import stream as stream_module
+from app.agent.runtime.context_usage import get_context_usage
 from app.ports.outbound.domains import AgentManifest
 from tests.agent.fakes import Domain, call, cfg, orphan_tool_call_ids, queue_llm
 from tests.conftest import TEST_CTX
@@ -1155,9 +1156,9 @@ class TestTokenBudgetPath:
                 {"name": "calculator", "args": {"expression": "1+1"}, "id": "c1"}
             ],
             usage_metadata={
-                "input_tokens": MAX_TOKENS_PER_TURN,
-                "output_tokens": 0,
-                "total_tokens": MAX_TOKENS_PER_TURN,
+                "input_tokens": 10,
+                "output_tokens": MAX_TOKENS_PER_TURN,
+                "total_tokens": MAX_TOKENS_PER_TURN + 10,
             },
         )
         llm = _fake_llm(big_usage_msg)
@@ -1166,8 +1167,58 @@ class TestTokenBudgetPath:
             {"messages": [HumanMessage(content="do something expensive")]},
             config=_config(),
         )
-        assert result["total_tokens"] >= MAX_TOKENS_PER_TURN
+        assert result["budget_tokens"] >= MAX_TOKENS_PER_TURN
         assert result["iterations"] == 1  # ended after one agent call, tool never ran
+
+    async def test_a_conversation_longer_than_the_turn_limit_can_still_use_a_tool(self):
+        """Every call re-sends the history. Counted against the limit, a 200,000-token conversation was over it at its first call, and every tool
+        call of every later turn was refused."""
+        history = MAX_TOKENS_PER_TURN * 2
+        llm = _fake_llm(
+            _asks_for_a_calculation(history, 50),
+            AIMessage(content="The result is two.", usage_metadata={"input_tokens": history + 100, "output_tokens": 20, "total_tokens": history + 120}),
+        )
+
+        result = await build_graph(GraphDeps(llm=llm)).ainvoke({"messages": [HumanMessage(content="what is 1+1?")]}, config=_config())
+
+        assert result["messages"][-1].content == "The result is two."
+        assert [m.content for m in result["messages"] if isinstance(m, ToolMessage)] == ["2"]
+        assert result["budget_tokens"] == 50 + 100 + 20  # the two replies and what the prompt grew by
+        assert result["total_tokens"] > MAX_TOKENS_PER_TURN * 4  # still counted whole for the metrics
+
+    async def test_a_tool_result_that_grows_the_prompt_past_the_limit_stops_the_turn(self):
+        llm = _fake_llm(_asks_for_a_calculation(1_000, 50), _asks_for_a_calculation(1_000 + MAX_TOKENS_PER_TURN, 50, call_id="c2"))
+
+        result = await build_graph(GraphDeps(llm=llm)).ainvoke({"messages": [HumanMessage(content="what is 1+1?")]}, config=_config())
+
+        refused = [m for m in result["messages"] if isinstance(m, ToolMessage) and m.tool_call_id == "c2"]
+        assert refused and "safety limit" in refused[0].content
+        assert result["iterations"] == 2
+
+
+class TestContextOverheadIsRecorded:
+    async def test_a_turn_records_what_its_call_carried_and_the_meter_reads_it(self, monkeypatch):
+        graph = build_graph(GraphDeps(llm=_fake_llm(AIMessage(content="Two, and that is the whole answer."))))
+        config = _config()
+        await graph.ainvoke({"messages": [HumanMessage(content="what is 1+1?")]}, config=config)
+
+        async def this_graph():
+            return graph
+
+        monkeypatch.setattr(runtime_module, "init_graph_async", this_graph)
+        usage = await get_context_usage(config["configurable"]["thread_id"])
+
+        assert usage["system_prompt_tokens"] > 0 and usage["tools_tokens"] > 0
+        assert usage["message_tokens"] > 0
+        assert usage["used_tokens"] >= usage["system_prompt_tokens"] + usage["tools_tokens"] + usage["message_tokens"]
+
+
+def _asks_for_a_calculation(prompt_tokens: int, reply_tokens: int, *, call_id: str = "c1") -> AIMessage:
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": "calculator", "args": {"expression": "1+1"}, "id": call_id}],
+        usage_metadata={"input_tokens": prompt_tokens, "output_tokens": reply_tokens, "total_tokens": prompt_tokens + reply_tokens},
+    )
 
 
 class TestCostCeilingPath:

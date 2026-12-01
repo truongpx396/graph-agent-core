@@ -26,6 +26,7 @@ from app.adapters.inbound.api.schemas import (
     CancelRequest,
     ChatRequest,
     CompactRequest,
+    ContextUsage,
     ErrorResponse,
     FeedbackRequest,
     PendingApproval,
@@ -35,6 +36,7 @@ from app.adapters.inbound.api.schemas import (
     WaitingApproval,
 )
 from app.agent.runtime import feedback, inbox, sessions
+from app.agent.runtime.context_usage import get_context_usage
 from app.agent.runtime.stream import get_pending_approval, get_session_messages
 from app.core import log_context
 from app.core.config import (
@@ -464,6 +466,15 @@ async def chat_session_messages(
         if rating := ratings.get(message.get("message_id", "")):
             message["rating"] = rating
     return messages  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
+
+
+@router.get("/chat/sessions/{thread_id}/context", response_model=ContextUsage, tags=["sessions"])
+async def chat_session_context(thread_id: str, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> ContextUsage:
+    """What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13). Token counts only, no content. Same
+    `session_belongs_to` authorization boundary as `.../messages`, for the same reason."""
+    if not await sessions.session_belongs_to(ctx, thread_id, domain):
+        raise HTTPException(status_code=404, detail="session not found")
+    return await get_context_usage(thread_id)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
 
 
 @router.get("/chat/sessions/{thread_id}/pending_approval", response_model=PendingApproval | None, tags=["sessions"])

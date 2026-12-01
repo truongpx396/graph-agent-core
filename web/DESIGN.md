@@ -48,6 +48,12 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 - A thumb is pressed for what the server accepted: one that could not be saved goes back, with a line saying so.
 - Thumbs down saves at once and offers a comment. Pressing the chosen thumb again opens the comment and sends nothing, so an earlier comment is not wiped.
 
+## Context
+
+- A ring beside the composer's pills shows how much of the context window the conversation takes, with the figure in words. A click opens the parts.
+- It shows only what the server counted. It is absent until the conversation has something to count, and a part not yet known reads `unknown`.
+- The figures are estimates and say so.
+
 ## Layout
 
 - The middle column is the conversation: its transcript, its pause and the composer. What belongs to no conversation (uploading documents) opens from

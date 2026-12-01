@@ -2,7 +2,7 @@
 // src/test/architecture.test.ts allows), so what they need from one another is bound here.
 import type { QueryClient } from "@tanstack/react-query";
 import { authorize, useAuth } from "@/features/auth";
-import { useChat } from "@/features/chat";
+import { CONTEXT_KEY, useChat } from "@/features/chat";
 import { APPROVALS_KEY, SESSIONS_KEY } from "@/features/sessions";
 import { useWorkspace, workspaceHeaders } from "@/features/workspace";
 import { bindRequestContext } from "@/shared/api";
@@ -29,6 +29,8 @@ export function wire(queryClient: QueryClient): () => void {
       void queryClient.invalidateQueries({ queryKey: [SESSIONS_KEY] });
       // A pause that just began, or was just answered, changes what needs the person.
       void queryClient.invalidateQueries({ queryKey: [APPROVALS_KEY] });
+      // And the conversation now takes more of the context window, or after a summary less.
+      void queryClient.invalidateQueries({ queryKey: [CONTEXT_KEY] });
     }
   });
 

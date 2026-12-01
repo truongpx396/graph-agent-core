@@ -214,6 +214,23 @@ class SessionMessage(BaseModel):
     rating: Literal["up", "down"] | None = Field(default=None, description="This person's rating of the answer, when they gave one.")
 
 
+class ContextUsage(BaseModel):
+    """What a conversation takes of the context window. Estimates: the model behind the gateway counts a little differently."""
+
+    window_tokens: int = Field(..., description="The size a client shows as 100%.")
+    compact_at_tokens: int = Field(
+        ..., description="Past this much history (`message_tokens` + `tool_result_tokens` + `skill_tokens`), the next turn summarizes the earlier ones."
+    )
+    used_tokens: int = Field(..., description="The sum of the parts below; a part that is null adds nothing.")
+    system_prompt_tokens: int | None = Field(default=None, description="Null until a model call in this conversation has recorded it.")
+    tools_tokens: int | None = Field(default=None, description="The tool schemas the last call carried. Null as above.")
+    message_tokens: int = Field(..., description="What the person and the agent said, tool calls and attached images included.")
+    tool_result_tokens: int = Field(..., description="What tools returned. A long result from an earlier turn counts as the short note it is replaced by.")
+    skill_tokens: int = Field(..., description="Skills searched for and loaded.")
+    retrieved_tokens: int = Field(..., description="Documents and memories fetched for the latest turn.")
+    summary_tokens: int = Field(..., description="The summary that stands for earlier turns.")
+
+
 class PendingApproval(BaseModel):
     tool_calls: list[dict[str, Any]] = Field(
         ..., description="The tool call(s) awaiting approval, same shape as the approval_required SSE event."

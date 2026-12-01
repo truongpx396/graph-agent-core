@@ -1067,6 +1067,38 @@ class TestChatSessionMessages:
         assert captured["domain"] == "sales"
 
 
+class TestChatSessionContext:
+    async def test_returns_the_breakdown_when_owned(self, monkeypatch):
+        async def owned(ctx, thread_id, domain):
+            return True
+
+        async def usage(thread_id):
+            return {"used_tokens": 5, "window_tokens": 300_000}
+
+        monkeypatch.setattr(sessions, "session_belongs_to", owned)
+        monkeypatch.setattr(chat_router, "get_context_usage", usage)
+
+        assert await chat_router.chat_session_context("t1", ctx=TEST_CTX, domain="ecorp") == {"used_tokens": 5, "window_tokens": 300_000}
+
+    async def test_404s_when_not_owned_never_reading_the_thread(self, monkeypatch):
+        import pytest
+        from fastapi import HTTPException
+
+        async def not_owned(ctx, thread_id, domain):
+            return False
+
+        async def fail_if_called(thread_id):
+            raise AssertionError("get_context_usage should not be called")
+
+        monkeypatch.setattr(sessions, "session_belongs_to", not_owned)
+        monkeypatch.setattr(chat_router, "get_context_usage", fail_if_called)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await chat_router.chat_session_context("someone-elses-thread", ctx=TEST_CTX, domain="ecorp")
+
+        assert exc_info.value.status_code == 404
+
+
 def _upload_file(filename, data, content_type):
     from fastapi import UploadFile
     from starlette.datastructures import Headers

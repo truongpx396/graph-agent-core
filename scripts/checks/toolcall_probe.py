@@ -20,7 +20,7 @@ Temperature 0 makes one run per prompt close to the whole distribution. Each rep
     wrong_tool / bad_args (a schema violation, or the wrong values for the question) / unneeded_call / empty
 
     python -m scripts.checks.toolcall_probe                          # the `chat` alias exactly as configured
-    python -m scripts.checks.toolcall_probe --alias chat-backup      # the local fallback model
+    python -m scripts.checks.toolcall_probe --alias chat-backup      # the local model
     python -m scripts.checks.toolcall_probe --model qwen2.5:7b --repeat-penalty 1.3 1.1 1.0   # what a setting does
 
 It also asks four open-ended prompts with no tools, because the other half of the trade-off is a repetition loop: a high

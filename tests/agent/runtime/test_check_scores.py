@@ -101,7 +101,7 @@ async def test_an_answer_kept_although_a_check_still_fires_says_so(monkeypatch):
 
 async def test_a_turn_stopped_by_a_budget_is_scored_from_the_no_answer_node(monkeypatch):
     """`no_answer` is reached without `check_output` ever running as a node, so it has to report for itself."""
-    spent = {"input_tokens": 10_000_000, "output_tokens": 0, "total_tokens": 10_000_000}
+    spent = {"input_tokens": 10, "output_tokens": 10_000_000, "total_tokens": 10_000_010}
 
     _, trace = await _turn(monkeypatch, AIMessage(content="", usage_metadata=spent))
 

@@ -19,8 +19,14 @@ from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 
+from app.core.config import (  # budgets tuned in Settings and read from here like the others
+    HISTORY_TOKEN_CEILING as HISTORY_TOKEN_CEILING,
+)
 from app.core.config import (
-    MAX_TOKENS_PER_TURN as MAX_TOKENS_PER_TURN,  # a safety budget, tuned in Settings and read from here like the others
+    HISTORY_TOKEN_FLOOR as HISTORY_TOKEN_FLOOR,
+)
+from app.core.config import (
+    MAX_TOKENS_PER_TURN as MAX_TOKENS_PER_TURN,
 )
 from app.core.security import SecurityCtx
 
@@ -29,21 +35,6 @@ from app.core.security import SecurityCtx
 MAX_ITERATIONS = 15
 MIN_ANSWER_LENGTH = 10
 MAX_TOOL_CALLS_PER_TURN = 5  # safety budget: simultaneous tool calls from one LLM turn
-HISTORY_TOKEN_CEILING = 24000  # bounds the only unbounded input in State
-# (see _trim_history) — trips compact_history once raw (non-system)
-# history exceeds this estimated token count.
-HISTORY_TOKEN_FLOOR = 4000  # once tripped, trim front-to-back until the
-# kept tail is at/under this, deliberately LOWER than the ceiling (hysteresis, not a sliding window of 1). A
-# fixed-turn-count design re-triggered compact_history's summarization every turn past the threshold and
-# shifted the kept history each time (bad for prefix-cache reuse); a lower floor buys several turns of stable,
-# cache-friendly growth before the ceiling trips again.
-#
-# Not scaled 1:1 with litellm-config.yaml's num_ctx (32000): that answers "what fits without truncation"
-# (margin for the 3,000 to 4,700 tokens of system prompt and tool schemas the shipped domains send, cl100k estimate,
-# 2026-11, plus a retry round's ~2x spend); this pair answers
-# "how much raw history is worth carrying", a cost/latency tradeoff. qwen2.5:3b has dropped the "mandatory"
-# citation instruction in prompts of only ~2300-2800 tokens, so a wide ceiling is not sized up just because
-# num_ctx has room. 24000/4000 leaves margin for a retry round plus retrieved context.
 MAX_HISTORY_SUMMARY_CHARS = 4000  # (AR-015a) the CUMULATIVE history_summary
 # must stay bounded too, or the "compacted" summary becomes the next
 # unbounded input. Exceeding it is a named terminal state
@@ -112,6 +103,10 @@ class State(TypedDict):
     context: str  # Enriched context from search (set by retrieve_context).
     iterations: int  # Track how many agent loops we've done *this turn*.
     total_tokens: int  # Cumulative token usage *this turn* (see agent()).
+    budget_tokens: int  # What MAX_TOKENS_PER_TURN has counted this turn (`context_tokens.tokens_against_budget`): total_tokens without the re-sent history.
+    last_input_tokens: int  # The prompt size of this turn's last model call, which the next call's growth is measured from. Both reset by validate_input.
+    context_overhead: dict[str, int]  # Set by `agent`: estimated tokens of the system prompt and tool schemas its call carried, for the context meter.
+    # No STATE_SCHEMA_VERSION bump for the three: a checkpoint without them resumes at zero, and its overhead reads as unknown.
     total_cost_usd: float  # Cumulative $ cost *this turn*, priced per call from
     # the model's LiteLLM prices (app/agent/cost/pricing.py) — graph_edge_route_after_agent enforces
     # MAX_COST_USD_PER_TURN against this

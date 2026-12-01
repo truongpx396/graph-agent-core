@@ -1,4 +1,4 @@
-export { readPendingApproval } from "./api";
+export { CONTEXT_KEY, readPendingApproval } from "./api";
 export { type Entry, replayedEntry } from "./model/entry";
 export { pendingApproval, useChat } from "./model/store";
 export { ApprovalCard } from "./ui/ApprovalCard";

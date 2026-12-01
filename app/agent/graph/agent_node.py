@@ -3,7 +3,7 @@ context, the history summary and the skill reminders as text around the
 turn's real question (`messages.with_turn_notes`, pattern 79).
 """
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from langchain_core.callbacks.manager import adispatch_custom_event
@@ -12,12 +12,12 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     SystemMessage,
-    ToolMessage,
 )
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.cost import metering
 from app.agent.graph.autonomy import AutonomyPolicy
+from app.agent.graph.context_tokens import tokens_against_budget
 from app.agent.graph.links import LINK_REMINDER, mentions_link
 from app.agent.graph.messages import (
     CANNOT_HELP_MESSAGE,
@@ -34,6 +34,7 @@ from app.agent.graph.messages import (
     with_bounded_tool_call_ids,
     with_turn_notes,
     with_unanswered_calls_closed,
+    without_stale_tool_results,
 )
 from app.agent.graph.model_route import routed_alias, routed_unanswered
 from app.agent.graph.skill_guards import pending_skill_required_tool
@@ -90,33 +91,6 @@ def _question_index(messages: list[BaseMessage], anchor: int | None) -> int | No
     return next((i for i in range(len(messages) - 1, -1, -1) if is_user_message(messages[i])), None)
 
 
-# What an earlier turn's long tool result is replaced by in what the model is SENT (never in what is stored). The tool_call_id and the name stay on the
-# message, so every tool call still has its answer, which an OpenAI-style API insists on (pattern 8).
-STALE_TOOL_RESULT_NOTE = "[Earlier result of {name}, omitted to save space. Call the tool again if you need it.]"
-
-
-def without_stale_tool_results(messages: list[BaseMessage], max_chars: int) -> list[BaseMessage]:
-    """A copy of `messages` in which each ToolMessage from a turn BEFORE the current one that is longer than `max_chars` is replaced by a short note.
-
-    A crawled page (up to 20,000 characters), a sandbox output, a loaded skill's full text and a subagent's answer were each paid for again on every later
-    call, every round of every later turn, until history passed `HISTORY_TOKEN_CEILING` and `compact_history` summarised it, and on a small model a long
-    stale result also pushes the current question away from where it generates (pattern 79). The stored `state["messages"]` and the checkpoint keep the
-    full results; this only shortens the copy the model reads. Items are replaced in place, so no index (the retrieval anchor) moves. 0 turns it off.
-
-    Cost: the provider's prompt cache keeps the previous call's prefix, so when a new turn starts the previous turn's long results become notes and the
-    prefix changes once, at that point; within a turn it is stable. One cache miss per turn buys a much shorter prompt on every call
-    (PRODUCTION_REVIEW.md R31)."""
-    turn_start = next((i for i in range(len(messages) - 1, -1, -1) if is_user_message(messages[i])), None)
-    if not max_chars or turn_start is None:
-        return messages
-    out = list(messages)
-    for i in range(turn_start):
-        m = out[i]
-        if isinstance(m, ToolMessage) and len(str(m.content)) > max_chars:  # the content may be a list of parts
-            out[i] = m.model_copy(update={"content": STALE_TOOL_RESULT_NOTE.format(name=m.name or "a tool")})
-    return out
-
-
 def _refusal_update(state: State, block: ContentBlock) -> dict[str, Any]:
     """The turn's answer when the gateway's content guardrail refused the call.
 
@@ -155,6 +129,9 @@ def make_graph_node_agent(
     read_only_llm: ChatModel | None = None,
     read_only_tool_names: frozenset[str] | None = None,
     autonomy: AutonomyPolicy | None = None,
+    count_resent_tokens: bool = False,
+    context_overhead: Mapping[str, int] | None = None,
+    read_only_context_overhead: Mapping[str, int] | None = None,
 ) -> Callable[..., Awaitable[dict[str, Any]]]:
     """Factory, not a plain function, because `agent` needs an LLM client; tests build it with a fake (e.g.
     GenericFakeChatModel) via `make_graph_node_agent(fake_llm)(state)` to cover message assembly without a network
@@ -176,6 +153,8 @@ def make_graph_node_agent(
       never reads a "not found" that is about to be replaced. `build_graph` passes it when that check is on.
     - `read_only_llm`, `read_only_tool_names`: the client bound to the domain's reading tools only, and their names, for a turn that asks for
       `read_only` (pattern 122). Such a turn's model is never told another tool exists.
+    - `count_resent_tokens`: the per-turn token limit counts every call whole (a nested run). Off, it counts only what the turn adds.
+    - `context_overhead`, `read_only_context_overhead`: what the system prompt and the bound tools weigh, recorded for the context meter.
     - `autonomy`: decides, as the model asks, which calls `human_approval` may approve itself (pattern 134). None asks a person for every one.
     - `system_prompt`: the calling domain's (`manifest.system_prompt`, bound by `build_graph`), the first
       message of EVERY call, taken from the manifest at call time rather than from the thread. Nothing
@@ -391,6 +370,9 @@ def make_graph_node_agent(
         turn_tokens = usage.get("total_tokens", 0)
         total_tokens = state.get("total_tokens", 0) + turn_tokens
 
+        counted = tokens_against_budget(usage, state.get("last_input_tokens", 0), count_resent=count_resent_tokens)
+        overhead = read_only_context_overhead if read_only else context_overhead
+
         # Cost ceiling bookkeeping (pattern 35), applied HERE incrementally so
         # graph_edge_route_after_agent can stop the run before the NEXT call.
         total_cost_usd = state.get("total_cost_usd", 0.0) + call.cost_usd
@@ -399,6 +381,9 @@ def make_graph_node_agent(
             "messages": [response],
             "iterations": state.get("iterations", 0) + 1,
             "total_tokens": total_tokens,
+            "budget_tokens": state.get("budget_tokens", 0) + counted,
+            "last_input_tokens": usage.get("input_tokens") or state.get("last_input_tokens", 0),
+            **({"context_overhead": dict(overhead)} if overhead else {}),
             "total_cost_usd": total_cost_usd,
             "turn_usage": [call.usage_entry],
             **(autonomy.plan(state, response.tool_calls) if autonomy else {}),

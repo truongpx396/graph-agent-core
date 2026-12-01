@@ -1,0 +1,24 @@
+meta {
+  name: Session context
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/chat/sessions/{{threadId}}/context
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.window_tokens: isNumber
+  res.body.used_tokens: isNumber
+}
+
+docs {
+  What one thread takes of the context window, in estimated tokens, by part. A thread that is not the caller's is a 404, the same as an unknown one.
+
+  `message_tokens` + `tool_result_tokens` + `skill_tokens` is the history: past `compact_at_tokens`, the next turn summarizes the earlier turns.
+  `system_prompt_tokens` and `tools_tokens` are null until a model call in the thread has recorded them.
+}

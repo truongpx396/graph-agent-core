@@ -1,4 +1,4 @@
-import { apiFetch, apiJson, type PendingApproval, type Schemas } from "@/shared/api";
+import { apiFetch, apiJson, type ContextUsage, type PendingApproval, type Schemas } from "@/shared/api";
 
 type TurnRequest = Pick<Schemas["ChatRequest"], "message" | "thread_id" | "images"> & Partial<Pick<Schemas["ChatRequest"], "autonomous">>;
 
@@ -21,3 +21,8 @@ export const sendFeedback = (body: Schemas["FeedbackRequest"]) => apiFetch("/cha
 
 export const readPendingApproval = (threadId: string) =>
   apiJson<PendingApproval | null>(`/chat/sessions/${encodeURIComponent(threadId)}/pending_approval`);
+
+/** The query a settled turn makes stale (app/wiring.ts). */
+export const CONTEXT_KEY = "context";
+
+export const readContext = (threadId: string) => apiJson<ContextUsage>(`/chat/sessions/${encodeURIComponent(threadId)}/context`);

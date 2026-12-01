@@ -222,13 +222,13 @@ The same code runs in both; only configuration and the compose files differ. Bot
 
 | | 💻 Dev: `deploy/dev/` | 🌍 Prod: `deploy/prod/` |
 |---|---|---|
-| **LLM** | Gemini's free tier behind `chat` (`GOOGLE_API_KEY`, optional backups), native Ollama on the host for embeddings and the chat fallback (`qwen2.5:7b`, `nomic-embed-text`), via `deploy/dev/litellm-config.yaml` | Any OpenAI-compatible endpoint via `deploy/prod/litellm-config.yaml`: `LLM_API_BASE`, `LLM_API_KEY`, `LLM_CHAT_MODEL`, `LLM_EMBED_MODEL` |
+| **LLM** | Gemini's free tier behind `chat` (`GOOGLE_API_KEY`, optional backups), native Ollama on the host for embeddings and an opt-in local chat model (`qwen2.5:7b`, `nomic-embed-text`), via `deploy/dev/litellm-config.yaml` | Any OpenAI-compatible endpoint via `deploy/prod/litellm-config.yaml`: `LLM_API_BASE`, `LLM_API_KEY`, `LLM_CHAT_MODEL`, `LLM_EMBED_MODEL` |
 | **Services** | Full stack: Langfuse, MinIO, open-webui, crawl4ai, opt-in app/sandbox/quality profiles; the exporters are the collectors file | `api`, `agent-worker`, `ingest-worker`, Postgres, Redis, Qdrant, LiteLLM, `ml-service`, behind Caddy (TLS) |
 | **Postgres access** | The containers reach `appdata` and `checkpointer` through PgBouncer (`:6432`, transaction mode, at most 18 server connections per database however many replicas run); LiteLLM and Langfuse connect directly; a host process (`make serve`) uses `:5432` unless pointed at `:6432` ([`.env.example`](.env.example)) | The same service, no published port; Postgres's `max_connections` is written down and a test checks the pooler fits inside it ([WORKER_CONCURRENCY.md](docs/WORKER_CONCURRENCY.md)) |
 | **Object storage** | MinIO | DigitalOcean Spaces (any S3-compatible store) |
 | **Observability** | Optional `make obs-up` (backends and collectors) | Separate droplet, fed by sidecars over the private VPC |
 | **Config** | `.env` from `.env.example` | `/opt/graph-agent-core/.env` from `deploy/prod/prod.env.example`, created once by hand, never touched by CI |
-| **Cost caps** | The same ceilings. Every dev alias carries a shadow price (nothing is billed), so they stay far away | `MAX_COST_USD_PER_TURN=0.50`, `MAX_COST_USD_PER_TENANT_PER_DAY=20.0`; the monthly and per-person limits are off at `0` until set in `.env` (the example starts them at 400, 5 and 100; [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md)) |
+| **Cost caps** | The same ceilings. Every dev alias carries a shadow price (nothing is billed), so they stay far away | `MAX_COST_USD_PER_TURN=2.00`, `MAX_COST_USD_PER_TENANT_PER_DAY=200.0`; the monthly and per-person limits are off at `0` until set in `.env` (the example starts them at 4000, 50 and 1000; [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md)) |
 | **Credits, payments** | Off | Off until `CREDITS_PER_USD` is set (a price is your decision); `BILLING_PROVIDERS` enables a signed webhook ([Credit billing](#credit-billing-optional)) |
 | **Provisioning** | `make up` | Terraform (human-run) + `deploy.yml` (automatic after CI passes on `main`) |
 
@@ -249,8 +249,8 @@ cp .env.example .env
 pip install -r requirements.txt
 
 make up              # litellm, qdrant, postgres, redis, minio, ml-service, langfuse, crawl4ai, ...
-make pull-models     # qwen2.5:7b (chat's local fallback) + qwen2.5:3b (the test tiers' default) + nomic-embed-text, into native Ollama
-# GOOGLE_API_KEY in .env: `chat` is a Gemini model on Google AI Studio's free tier (sample data only). Without it the local fallback answers.
+make pull-models     # qwen2.5:7b (the opt-in local chat model) + qwen2.5:3b (the test tiers' default) + nomic-embed-text, into native Ollama
+# GOOGLE_API_KEY in .env: `chat` is a Gemini model on Google AI Studio's free tier (sample data only). Required: nothing stands in for it (CHAT_MODEL=chat-backup runs locally).
 # Optional: GOOGLE_API_KEY_BACKUP1 / _BACKUP2, tried when it is out of quota (each from its own Google project: the free quota is per project).
 
 # Langfuse keys: open http://localhost:3000, create a project, paste the keys into .env, then
@@ -468,15 +468,15 @@ Three chat tiers, each a gateway alias (the app names aliases, never a provider'
 
 | Tier | Alias | Dev (`deploy/dev/litellm-config.yaml`) | Production | Used by |
 |---|---|---|---|---|
-| 🟢 easy | `chat` | gemini-3.5-flash-lite (needs `GOOGLE_API_KEY`); falls back to qwen2.5:7b, local (`chat-backup`) | `LLM_CHAT_MODEL` | every turn (`CHAT_MODEL=chat`) |
+| 🟢 easy | `chat` | gemini-3.5-flash-lite (needs `GOOGLE_API_KEY`; no fallback) | `LLM_CHAT_MODEL` | every turn (`CHAT_MODEL=chat`) |
 | 🟡 medium | `chat-medium` | gemini-3-flash-preview (needs `GOOGLE_API_KEY`) | `LLM_MEDIUM_*`; unset = `chat` | the router's middle tier; a specialist's `AGENT.md` `model:` |
 | 🔴 strong | `chat-strong` | gemini-4-hydrogen (needs `GOOGLE_API_KEY`) | `LLM_STRONG_*`; unset = `chat` | the router's top tier |
 
-- 💲 **Every alias states a price** in `model_info` (Gemini's paid list price for the three hosted aliases; the local fallback carries `chat`'s, so a fallback does not change what a call is priced at). They're shadow prices: without one LiteLLM reports a local model as unpriced or a flat $0, and no gateway budget can ever trip on $0. Change them if you like, but keep them above 0 ([pattern 74](docs/COST_GOVERNANCE.md)).
+- 💲 **Every alias states a price** in `model_info` (Gemini's paid list price for the three hosted aliases; the opt-in local `chat-backup` carries `chat`'s). They're shadow prices: without one LiteLLM reports a local model as unpriced or a flat $0, and no gateway budget can ever trip on $0. Change them if you like, but keep them above 0 ([pattern 74](docs/COST_GOVERNANCE.md)).
 - 🔧 **Strict tool schemas** (`TOOL_CALLS_STRICT`, **off**): leave off on Ollama, where the smallest model calls tools measurably worse with it; turn on only for a provider that enforces strict calling, with `make probe-tools` before and after ([docs/RETRIEVAL_AND_MODEL_PATTERNS.md](docs/RETRIEVAL_AND_MODEL_PATTERNS.md) pattern 74).
-- 🔑 **Backup keys (dev).** Each of the three aliases is three deployments of one model: `GOOGLE_API_KEY`, then `GOOGLE_API_KEY_BACKUP1`, then `GOOGLE_API_KEY_BACKUP2` (both optional, passed to the `litellm` container). A call that is refused (429 included) or silent goes to the next key; only when all three fail does `chat` reach the local model, and `chat-medium` / `chat-strong` return the error. Google counts the free quota **per project**, so a backup from the same project adds nothing. A silent Google costs `chat` 14 + 8 + 8 = 30 s before the local model answers. `make gateway-check` walks the keys against a stub.
+- 🔑 **Backup keys (dev).** Each of the three aliases is three deployments of one model: `GOOGLE_API_KEY`, then `GOOGLE_API_KEY_BACKUP1`, then `GOOGLE_API_KEY_BACKUP2` (both optional, passed to the `litellm` container). A call that is refused (429 included) or silent goes to the next key; when all three fail the call returns the error. Google counts the free quota **per project**, so a backup from the same project adds nothing. A silent Google costs `chat` 14 + 8 + 8 = 30 s before the call fails. `make gateway-check` walks the keys against a stub.
 - ♊ **Dev's chat models are Gemini, on Google AI Studio's free tier** (`GOOGLE_API_KEY` in `.env`). Know three things:
-  Google says **free-tier content is used to improve its products**, and every turn sends the conversation and what it retrieved, so use only sample data; the quotas are small (measured 2026-11-27: `gemini-3.5-flash-lite` 15 requests a minute, `gemini-3.6-flash` 20 a **day**), and models go through 503 "high demand" spells and silences; and when `chat` is refused the **local model answers instead**, which the app and its traces still call `chat` (the gateway's spend log shows it, model group `chat-backup`). A routed `chat-medium` or `chat-strong` call that is refused, or silent for `ROUTED_LLM_READ_TIMEOUT_SECONDS` (30), is repeated on `chat`. `make probe-tools` and `make prompt-check` ask a hosted alias through the running gateway, one request of its quota per case.
+  Google says **free-tier content is used to improve its products**, and every turn sends the conversation and what it retrieved, so use only sample data; the quotas are small (measured 2026-11-27: `gemini-3.5-flash-lite` 15 requests a minute, `gemini-3.6-flash` 20 a **day**), and models go through 503 "high demand" spells and silences; and **nothing stands in for them**: when every key is refused the turn fails. The local model is opt-in (`CHAT_MODEL=chat-backup`, with the history limits `deploy/dev/litellm-config.yaml` names). A routed `chat-medium` or `chat-strong` call that is refused, or silent for `ROUTED_LLM_READ_TIMEOUT_SECONDS` (30), is repeated on `chat`. `make probe-tools` and `make prompt-check` ask a hosted alias through the running gateway, one request of its quota per case.
 
 ### Routing a turn to a medium or strong model
 
@@ -705,13 +705,13 @@ spend, but only if the app doesn't send its **master key** (gateway admin, which
 `LITELLM_APP_KEY` when set and falls back to the master key only so an existing deployment keeps running until you mint one:
 
 ```
-LITELLM_MASTER_KEY=… make litellm-key ARGS="create --max-budget 600 --rpm-limit 600"   # prints the key once
+LITELLM_MASTER_KEY=… make litellm-key ARGS="create --max-budget 8000 --rpm-limit 600"   # prints the key once
 LITELLM_MASTER_KEY=… LITELLM_APP_KEY=… make litellm-key ARGS=info                      # spend, budget, reset time
 ```
 
-- **Size it above the app's own limits**, so it fires only when they've failed. One key covers chat **and** embeddings: when it's spent, retrieval degrades along with answers.
+- **Size it above the app's own limits**, so it fires only when they've failed (the example allows two tenants at a $4,000 month). One key covers chat **and** embeddings: when it's spent, retrieval degrades along with answers.
 - **Every call is attributed** to the person (`end_user` = `tenant:<tenant>/user:<principal>`, plus a `tenant:<name>` tag), so a runaway bill can be traced. `make gateway-check` proves, against the pinned image, that none of it reaches the model backend.
-- **A default cap per person:** `make litellm-key ARGS="person-budget set --max-budget 20"` (`info` reads it back); fails open until the budget exists.
+- **A default cap per person:** `make litellm-key ARGS="person-budget set --max-budget 1200"` (`info` reads it back); fails open until the budget exists.
 - **A stop is reported:** `budget_exceeded` becomes `provider_budget_exceeded`, counts `agent_gateway_budget_exceeded_total`, pages `GatewayBudgetExceeded`, and is never retried.
 - ⚠️ **Gap:** no tenant-wide cap at the gateway (a tenant with many people can spend many times the per-person cap), and embeddings carry no end user. Verified against a real LiteLLM; the surprises are in [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md) (patterns 26, 74).
 
@@ -995,7 +995,8 @@ anyone who sets the right headers.
 | `make chat` or Telegram answers "No response … is an agent-worker running for this domain?" | Nothing picked the turn up. Start a worker that serves that domain (`make agent-worker-all` serves every one); the channel's `AGENT_DOMAIN` must be among the worker's `AGENT_WORKER_DOMAINS` |
 | Telegram never answers and the webhook is set | Look at `channel_telegram_webhook_total`: `forbidden` means the secret Telegram sends is not `TELEGRAM_WEBHOOK_SECRET` (rotate it and re-run the bot, which registers it again); nothing at all means the proxy is not forwarding `/telegram/*` to the bot's listener or asks for a token there |
 | Telegram says "This approval expired or was already handled", or "You have an approval waiting above" | The buttons live `TELEGRAM_APPROVAL_TTL_SECONDS` and decide once. After they expire, write your message again: the old pause is cleared first. `/cancel` drops a waiting one |
-| Turns are slow | In dev, `chat` is probably being answered by its local fallback (no `GOOGLE_API_KEY`, or Google refused: quota, "high demand"): the Admin UI's logs show model group `chat-backup`. `qwen2.5:7b` runs at about 40 tokens/s on an M4 Pro (a cold load adds about 3 s), and a cold model can exceed `REQUEST_TIMEOUT_SECONDS` (60 s) on the first call. A smaller local model is faster but silently drops tool calls (`make probe-tools ARGS="--alias chat-backup"` shows how many), so measure before swapping |
+| Every turn fails | In dev, `chat` is Gemini and nothing stands in for it: no `GOOGLE_API_KEY`, every key out of quota, or Google overloaded (503). The Admin UI's logs show what each attempt got. `CHAT_MODEL=chat-backup` runs on the local model instead (`deploy/dev/litellm-config.yaml`, NO FALLBACK) |
+| Turns are slow on the local model | `qwen2.5:7b` runs at about 40 tokens/s on an M4 Pro (a cold load adds about 3 s), and a cold model can exceed `REQUEST_TIMEOUT_SECONDS` (60 s) on the first call. A smaller local model is faster but silently drops tool calls (`make probe-tools ARGS="--alias chat-backup"` shows how many), so measure before swapping |
 | No Grafana data, or a Prometheus target is down | `make obs-up` and `make up` are independent; both must run. Check http://localhost:9090/targets; a target that predates a LiteLLM config change needs the proxy restarted (`docker compose --project-directory . -f deploy/dev/docker-compose.yml restart litellm`) |
 | Readiness returns 503 | The body names the failing dependency, e.g. `ml-service` still downloading its models on first start; `postgres` or `checkpointer` means the pooler or Postgres behind it (`docker compose --project-directory . -f deploy/dev/docker-compose.yml logs pgbouncer`) |
 | Turns fail with `prepared statement "_pg3_N" does not exist`, or clients wait for a database connection | A connection that prepares statements is going through PgBouncer: every pool must pass `prepare_threshold=None` (`tests/core/test_pool_settings.py` finds the one that does not). Waiting clients: alert `PgBouncerClientsWaiting`, look for an `idle in transaction` session before raising `DEFAULT_POOL_SIZE` ([ENGINEERING_PATTERNS.md](docs/ENGINEERING_PATTERNS.md) 95) |

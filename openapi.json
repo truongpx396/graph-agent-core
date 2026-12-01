@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.7.0"
+    "version": "4.8.0"
   },
   "servers": [
     {
@@ -1625,6 +1625,115 @@
         }
       }
     },
+    "/chat/sessions/{thread_id}/context": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Chat Session Context",
+        "description": "What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13). Token counts only, no content. Same\n`session_belongs_to` authorization boundary as `.../messages`, for the same reason.",
+        "operationId": "chat_session_context_chat_sessions__thread_id__context_get",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextUsage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/chat/sessions/{thread_id}/pending_approval": {
       "get": {
         "tags": [
@@ -2577,6 +2686,87 @@
         ],
         "title": "CompactedEvent",
         "description": "Not terminal. Informational: older context was trimmed before the model ran."
+      },
+      "ContextUsage": {
+        "properties": {
+          "window_tokens": {
+            "type": "integer",
+            "title": "Window Tokens",
+            "description": "The size a client shows as 100%."
+          },
+          "compact_at_tokens": {
+            "type": "integer",
+            "title": "Compact At Tokens",
+            "description": "Past this much history (`message_tokens` + `tool_result_tokens` + `skill_tokens`), the next turn summarizes the earlier ones."
+          },
+          "used_tokens": {
+            "type": "integer",
+            "title": "Used Tokens",
+            "description": "The sum of the parts below; a part that is null adds nothing."
+          },
+          "system_prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt Tokens",
+            "description": "Null until a model call in this conversation has recorded it."
+          },
+          "tools_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools Tokens",
+            "description": "The tool schemas the last call carried. Null as above."
+          },
+          "message_tokens": {
+            "type": "integer",
+            "title": "Message Tokens",
+            "description": "What the person and the agent said, tool calls and attached images included."
+          },
+          "tool_result_tokens": {
+            "type": "integer",
+            "title": "Tool Result Tokens",
+            "description": "What tools returned. A long result from an earlier turn counts as the short note it is replaced by."
+          },
+          "skill_tokens": {
+            "type": "integer",
+            "title": "Skill Tokens",
+            "description": "Skills searched for and loaded."
+          },
+          "retrieved_tokens": {
+            "type": "integer",
+            "title": "Retrieved Tokens",
+            "description": "Documents and memories fetched for the latest turn."
+          },
+          "summary_tokens": {
+            "type": "integer",
+            "title": "Summary Tokens",
+            "description": "The summary that stands for earlier turns."
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_tokens",
+          "compact_at_tokens",
+          "used_tokens",
+          "message_tokens",
+          "tool_result_tokens",
+          "skill_tokens",
+          "retrieved_tokens",
+          "summary_tokens"
+        ],
+        "title": "ContextUsage",
+        "description": "What a conversation takes of the context window. Estimates: the model behind the gateway counts a little differently."
       },
       "CreditBalance": {
         "properties": {
