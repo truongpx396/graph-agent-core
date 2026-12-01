@@ -86,6 +86,12 @@ class ResumeRequest(BaseModel):
     )
 
 
+class CompactRequest(BaseModel):
+    thread_id: str = Field(
+        ..., min_length=1, max_length=THREAD_ID_MAX_LENGTH, description="The conversation whose earlier turns to summarize. It must be the caller's."
+    )
+
+
 class CancelRequest(BaseModel):
     thread_id: str = Field(
         ...,

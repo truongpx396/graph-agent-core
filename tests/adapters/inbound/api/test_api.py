@@ -20,7 +20,12 @@ from app.adapters.inbound.api.routers import chat as chat_router
 from app.adapters.inbound.api.routers import ingest as ingest_router
 from app.adapters.inbound.api.routers import system as system_router
 from app.adapters.inbound.api.routers import usage as usage_router
-from app.adapters.inbound.api.schemas import CancelRequest, ChatRequest, ResumeRequest
+from app.adapters.inbound.api.schemas import (
+    CancelRequest,
+    ChatRequest,
+    CompactRequest,
+    ResumeRequest,
+)
 from app.adapters.inbound.workers import ingest_streams, streams
 from app.adapters.outbound.minio import object_store as minio_object_store
 from app.adapters.outbound.redis import ingest_queue, queue
@@ -737,6 +742,22 @@ class TestConversationOwnership:
         assert exc.value.status_code == 404
         assert await streams.is_cancelled(redis, "owned") is False
         assert self._nothing_was_published(redis)
+
+    async def test_compacting_someone_elses_conversation_enqueues_nothing(self, redis, ownership):
+        await ownership.claim(TEST_CTX, "owned")
+
+        with pytest.raises(HTTPException) as exc:
+            await chat_router.chat_compact(CompactRequest(thread_id="owned"), ctx=OTHER_PRINCIPAL, domain="ecorp")
+
+        assert exc.value.status_code == 404
+        assert self._nothing_was_published(redis)
+
+    async def test_the_owner_can_compact(self, redis, ownership):
+        await ownership.claim(TEST_CTX, "owned")
+
+        await chat_router.chat_compact(CompactRequest(thread_id="owned"), ctx=TEST_CTX, domain="ecorp")
+
+        assert not self._nothing_was_published(redis)
 
     async def test_the_owner_can_still_cancel(self, redis, ownership):
         await ownership.claim(TEST_CTX, "owned")

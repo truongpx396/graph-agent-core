@@ -128,6 +128,10 @@ class TurnQueue(Protocol):
         pause being answered, when the client says. Says "queued" as a turn does; a cancel does not, being answered by its outcome."""
         ...
 
+    async def publish_compact_request(self, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp") -> None:
+        """Enqueues a summary of the conversation's earlier turns (`/compact`). Says "queued" as a turn does."""
+        ...
+
     async def publish_cancel_request(self, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp") -> None:
         """Enqueues a cancel for a turn paused at human approval (an actively streaming turn is stopped by `set_cancel_flag`)."""
         ...

@@ -151,6 +151,15 @@ async def publish_resume_request(
     await _enqueue(client, request_id=request_id, thread_id=thread_id, domain=domain, payload=payload, announce=True)
 
 
+async def publish_compact_request(
+    client: redis.Redis, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp"
+) -> None:
+    """Producer side: enqueue `/compact` (`runtime/compact.py`). A job like any other, so it takes the conversation's lock in the worker and a
+    summary is never written under a running turn."""
+    payload = encode_job({"kind": "compact", "request_id": request_id, "thread_id": thread_id, "ctx": ctx, "enqueued_at": time.time()})
+    await _enqueue(client, request_id=request_id, thread_id=thread_id, domain=domain, payload=payload, announce=True)
+
+
 async def publish_cancel_request(
     client: redis.Redis, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp"
 ) -> None:
@@ -458,6 +467,9 @@ class RedisTurnQueue:
         await publish_resume_request(
             get_client(), request_id=request_id, thread_id=thread_id, approved=approved, ctx=ctx, domain=domain, approval_id=approval_id
         )
+
+    async def publish_compact_request(self, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp") -> None:
+        await publish_compact_request(get_client(), request_id=request_id, thread_id=thread_id, ctx=ctx, domain=domain)
 
     async def publish_cancel_request(self, *, request_id: str, thread_id: str, ctx: SecurityCtx, domain: str = "ecorp") -> None:
         await publish_cancel_request(get_client(), request_id=request_id, thread_id=thread_id, ctx=ctx, domain=domain)

@@ -9,6 +9,7 @@ Endpoints:
   through a Redis Streams queue (pattern 43; needs `make agent-worker`), routed by the `X-Domain` header
   (default "ecorp") to that domain's worker pool
 - POST /chat/resume          continues a turn paused at human_approval, on the same per-domain queue
+- POST /chat/compact         summarizes a conversation's earlier turns
 - POST /chat/cancel          stops a turn, streaming or paused
 - GET  /chat/sessions        this caller's past threads for the given X-Domain, most recent first
 - GET  /chat/sessions/{thread_id}/messages            a thread's transcript (404 if it belongs to another

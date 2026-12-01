@@ -30,6 +30,7 @@ ENDPOINTS = [
     ("POST", "/chat/stream/queued", {"message": "hi", "thread_id": "t1"}),
     ("POST", "/chat/resume", {"thread_id": "t1", "approved": True}),
     ("POST", "/chat/cancel", {"thread_id": "t1"}),
+    ("POST", "/chat/compact", {"thread_id": "t1"}),
 ]
 
 HEADER_SETS = {

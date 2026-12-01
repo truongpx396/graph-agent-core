@@ -35,10 +35,14 @@ def test_the_containers_template_reads_the_same_settings_and_client_rule():
     assert f'"client_id_prefix" "{web_auth.CLIENT_ID_PREFIX}"' in template
 
 
+# Typed by a person into the message box, never requested (web/src/features/chat/model/store.ts).
+_TYPED_COMMANDS = {"/compact"}
+
+
 def _requested_by_the_client() -> set[str]:
     """The API paths written in the client's sources, up to the first variable part."""
     sources = [path for path in (REPO / "web" / "src").rglob("*.ts*") if not path.name.endswith((".test.ts", ".test.tsx", ".gen.ts"))]
-    return {found for path in sources for found in re.findall(r'["`](/[a-z][a-z0-9_/-]*)', path.read_text(encoding="utf-8"))}
+    return {found for path in sources for found in re.findall(r'["`](/[a-z][a-z0-9_/-]*)', path.read_text(encoding="utf-8"))} - _TYPED_COMMANDS
 
 
 def test_the_container_passes_on_every_api_path_the_client_requests():

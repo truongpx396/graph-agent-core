@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { ApiError, type ChatEvent, type PendingApproval, readEventStream, type ToolCall } from "@/shared/api";
 import { randomId } from "@/shared/lib/id";
-import { cancelTurn, readPendingApproval, resumeTurn, startTurn } from "../api";
+import { cancelTurn, compactThread, readPendingApproval, resumeTurn, startTurn } from "../api";
 import { type AssistantEntry, assistantEntry, type Entry } from "./entry";
 import { noticeFor } from "./notice";
 import { applyEvent, interrupted, promote } from "./reducer";
@@ -16,15 +16,8 @@ export interface Attachment {
   label: string;
 }
 
-/** Ways to make the next turns stricter. Neither can approve anything (constitution Principle II). */
-export interface Strictness {
-  /** Only tools that read are offered. */
-  readOnly: boolean;
-  /** An approval before every tool call, reading ones too. */
-  askFirst: boolean;
-}
-
-const FLAG_NAMES: Record<keyof Strictness, string> = { readOnly: "Read only", askFirst: "Asks before every step" };
+/** Typed in place of a message: summarize the conversation's earlier turns now. */
+export const COMPACT_COMMAND = "/compact";
 
 export interface Turn {
   id: string;
@@ -46,10 +39,9 @@ interface ChatState {
   turn: Turn | null;
   /** The turn's stream dropped and is being read again. */
   reconnecting: boolean;
-  /** Kept across conversations until switched off: the person's choice, not the conversation's. */
-  strictness: Strictness;
-  toggle: (flag: keyof Strictness) => void;
+  /** `/compact` sent as text, with nothing attached, is `compact` and not a message. */
   send: (text: string, attachment?: Attachment | null) => Promise<void>;
+  compact: () => Promise<void>;
   decide: (approved: boolean) => Promise<void>;
   stop: () => Promise<void>;
   note: (text: string) => void;
@@ -159,33 +151,44 @@ export const useChat = create<ChatState>((set, get) => {
     entries: [],
     turn: null,
     reconnecting: false,
-    strictness: { readOnly: false, askFirst: false },
-
-    toggle: (flag) => set((state) => ({ strictness: { ...state.strictness, [flag]: !state.strictness[flag] } })),
-
     async send(text, attachment) {
       if (get().turn) return; // one turn at a time
+      if (!attachment && text.toLowerCase() === COMPACT_COMMAND) return get().compact();
       const entryId = randomId();
       const turn = begin(entryId);
       const shown = attachment ? `${text}\n[attached image: ${attachment.label}]` : text;
-      const { readOnly, askFirst } = get().strictness;
-      const flags = (["readOnly", "askFirst"] as const).filter((flag) => get().strictness[flag]).map((flag) => FLAG_NAMES[flag]);
       set((state) => ({
         turn,
         entries: [
           ...state.entries,
-          { kind: "user", id: randomId(), text: shown, ...(flags.length > 0 ? { flags } : {}) },
+          { kind: "user", id: randomId(), text: shown },
           assistantEntry(entryId, { since: turn.since }),
         ],
       }));
-      const body = {
-        message: text,
-        thread_id: get().threadId,
-        images: attachment ? [attachment.uri] : [],
-        ...(readOnly ? { read_only: true } : {}),
-        ...(askFirst ? { require_approval: true } : {}),
-      };
+      const body = { message: text, thread_id: get().threadId, images: attachment ? [attachment.uri] : [] };
       await consume(turn, startTurn(body, turn.abort.signal));
+    },
+
+    async compact() {
+      if (get().turn) return;
+      // Nothing was said here and nothing was opened: the server has no such conversation to compact.
+      if (get().historyThreadId === null && !get().entries.some((entry) => entry.kind === "assistant")) {
+        get().note("There is nothing to compact yet.");
+        return;
+      }
+      const entryId = randomId();
+      const turn = begin(entryId);
+      set((state) => ({
+        turn,
+        entries: [
+          ...state.entries,
+          { kind: "user", id: randomId(), text: COMPACT_COMMAND },
+          assistantEntry(entryId, { since: turn.since, status: "Summarizing earlier messages" }),
+        ],
+      }));
+      await consume(turn, compactThread({ thread_id: get().threadId }, turn.abort.signal));
+      // A command has no answer of its own: the server says what it did in a system line, so only a reply carrying a notice stays.
+      set((state) => ({ entries: state.entries.filter((entry) => entry.id !== entryId || (entry.kind === "assistant" && entry.notice !== null)) }));
     },
 
     async decide(approved) {

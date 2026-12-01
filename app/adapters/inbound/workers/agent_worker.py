@@ -37,6 +37,7 @@ three; `"turn_continue"` comes only from this module's reclaim path.
   is cleared first.
 - `"cancel"`: cancels a paused turn via `cancel_run`; a no-op if the turn was streaming (that is the
   cancel-flag path).
+- `"compact"`: summarizes the conversation's earlier turns via `astream_events_compact` (`/compact`, pattern 133).
 - `"turn_continue"`: a crashed `"turn"` reclaimed mid-flight, continued with `astream_events_continue_turn`
   (see its docstring for why that is safe).
 
@@ -57,7 +58,7 @@ good (pattern 43). While a job runs its worker renews the conversation's lock (`
 entries as it has free slots, so a claimed entry's idle clock never runs while it waits to start (pattern 99). A worker that dies before the ack leaves the
 request pending; `_reclaim_loop` (every worker runs one) sweeps those via `streams.py::reclaim_stale_entries`
 (XAUTOCLAIM) and `_handle_reclaimed_job` decides per job whether re-running is provably safe:
-- `"cancel"`: always (idempotent).
+- `"cancel"`, `"compact"`: always (idempotent).
 - `"resume"`: always, because `app/core/tool_idempotency.py` guards every `mutating`/`outward` tool and a
   resume re-invokes the pending calls under the same `tool_call_id`s, so finished ones return their cached
   result. It answers only the pause it was first run against (`_answered_pause`), never a later one. If the dead
@@ -121,6 +122,7 @@ from app.adapters.inbound.workers.streams import (
     trim_stale_entries,
 )
 from app.agent.runtime import reclaimed_turn
+from app.agent.runtime.compact import astream_events_compact
 from app.agent.runtime.core import (
     AgentGraph,
     bind_domain,
@@ -393,6 +395,19 @@ async def _answered_pause(client: redis.Redis, request_id: str, payload: dict[st
     return await remember_answered_pause(client, request_id, found)
 
 
+async def _process_compact(client: redis.Redis, request_id: str, payload: dict[str, Any], release_lock: ReleaseLock) -> None:
+    """`/compact`: summarize the conversation's earlier turns (`runtime/compact.py`)."""
+    thread_id = payload["thread_id"]
+    if await _take_job(client, request_id, payload):
+        await _end_stopped_job(client, request_id, release_lock)
+        return
+
+    async def cancel_check() -> bool:
+        return await is_cancelled(client, thread_id)
+
+    await _publish_events(client, request_id, astream_events_compact(thread_id, payload["ctx"], cancel_check=cancel_check), release_lock)
+
+
 async def _process_cancel(client: redis.Redis, request_id: str, payload: dict[str, Any], release_lock: ReleaseLock) -> None:
     """Cancels a PAUSED turn only — an actively-streaming one is a no-op
     here (`cancel_run` reports "nothing to cancel", same as a thread never
@@ -408,6 +423,7 @@ _DISPATCH = {
     "turn_continue": _process_turn_continue,
     "resume": _process_resume,
     "cancel": _process_cancel,
+    "compact": _process_compact,
 }
 
 
@@ -647,8 +663,8 @@ async def _handle_reclaimed_job(client: redis.Redis, entry_id: str, fields: dict
         },
     )
 
-    if kind == "cancel":
-        safe_to_retry = True
+    if kind in ("cancel", "compact"):
+        safe_to_retry = True  # a compaction that had already landed leaves one turn, so a second run finds nothing to summarize
     elif kind == "resume":
         safe_to_retry = True
         answered = payload.get("approval_id") or (await remember_answered_pause(client, request_id, None) if request_id else None)

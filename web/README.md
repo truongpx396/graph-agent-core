@@ -80,7 +80,7 @@ changed route description included, since the file carries them).
 `tests/live/` and `scripts/checks/authlimit_web_check.py` find things by id (`#input`, `#send`, `#messages`, `#authBox`, ...), by class
 (`msg`, `user`, `assistant`, `status`, `answer-text`, `draft-text`, `activity-summary`, `tool-activity-line`, `declined`, `notice` with its
 `data-tone`, `approval`, `approval-question`, `approval-item`, `approval-details`, `citations`, `citation-item`) and by the button name
-"Approve". `needsYou`, `composerDomain`, `readOnly` and `askFirst` are ids the tests use too. Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
+"Approve". `needsYou`, `composerDomain` and `commandHint` are ids the tests use too. Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
 `activity-summary` is clicked.
 
 ## Adding a feature

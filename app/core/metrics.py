@@ -369,6 +369,13 @@ agent_history_compacted_total = Counter(
     "HISTORY_TOKEN_CEILING, down to HISTORY_TOKEN_FLOOR",
 )
 
+agent_compact_requests_total = Counter(
+    "agent_compact_requests_total",
+    "`/compact` requests by how they ended: compacted, nothing_to_compact, refused (a pause, a spend limit, a missing ctx), "
+    "failed (no usable summary, so nothing changed) or cancelled",
+    ["outcome"],
+)
+
 agent_capability_gate_total = Counter(
     "agent_capability_gate_total",
     "Tool-call batches routed to human_approval because a tool's declared "

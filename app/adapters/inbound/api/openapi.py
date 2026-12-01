@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.5.0"
+API_VERSION = "4.6.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -31,6 +31,7 @@ API_VERSION = "4.5.0"
 # 4.3.0: `GET /v1/runtime`, `GET /chat/approvals`, `?domain=*` on the session list, and `read_only` on a chat request.
 # 4.4.0: a subagent's tool events carry `parent_call_id`, the delegating call (optional).
 # 4.5.0: an answer has a `message_id` (on `done` and in the transcript, with the person's `rating`), and `POST /chat/feedback` takes it.
+# 4.6.0: a person can summarize a conversation's earlier turns now (`POST /chat/compact`).
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

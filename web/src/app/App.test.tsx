@@ -184,16 +184,34 @@ describe("the page", () => {
     expect((element(".other-domain") as unknown as HTMLDetailsElement).open).toBe(false);
   });
 
-  it("sends the strictness the person chose, and shows it on the message", async () => {
-    const { api, user, element } = start({ "POST /chat/stream/queued": () => sse({ type: "done" }) });
+  it("takes /compact as a command: it compacts this conversation and is never sent as a message", async () => {
+    const { api, user, element, container } = start({
+      "POST /chat/stream/queued": () => sse({ type: "token", content: "four" }, { type: "done" }),
+      "POST /chat/compact": () => sse({ type: "compacted" }, { type: "system_note", content: "Summarized 1 earlier turn." }, { type: "done" }),
+    });
     await screen.findByRole("option", { name: "General Assistant" });
-    expect(element("#composerDomain").textContent).toBe("General Assistant");
-    await user.click(screen.getByRole("button", { name: "Read only" }));
-    await user.click(screen.getByRole("button", { name: "Ask before every step" }));
-    await user.type(element("#input"), "tidy up{Enter}");
+    await user.type(element("#input"), "2+2?{Enter}");
     await waitFor(() => expect(element("#send").disabled).toBe(false));
-    expect(api.sent("POST /chat/stream/queued")[0]?.body).toMatchObject({ read_only: true, require_approval: true });
-    expect([...document.querySelectorAll(".msg.user .turn-flag")].map((node) => node.textContent)).toEqual(["Read only", "Asks before every step"]);
+
+    await user.type(element("#input"), "/com");
+    expect(element("#commandHint").textContent).toContain("/compact");
+    await user.type(element("#input"), "pact{Enter}");
+
+    await waitFor(() => expect(element("#send").disabled).toBe(false));
+    expect(api.sent("POST /chat/compact")[0]?.body).toEqual({ thread_id: useChat.getState().threadId });
+    expect(api.sent("POST /chat/stream/queued")).toHaveLength(1);
+    expect(container.querySelector("#messages .msg.system")?.textContent).toBe("Summarized 1 earlier turn.");
+    // The command leaves no empty reply behind: the one assistant message is the real answer's.
+    expect(useChat.getState().entries.filter((entry) => entry.kind === "assistant")).toHaveLength(1);
+  });
+
+  it("says there is nothing to compact in a new conversation without asking the server", async () => {
+    const { api, user, element, container } = start();
+    await screen.findByRole("option", { name: "General Assistant" });
+    await user.type(element("#input"), "/compact{Enter}");
+    await user.type(element("#input"), "/compact{Enter}");
+    expect([...container.querySelectorAll("#messages .msg.system")].map((node) => node.textContent)).toEqual(["There is nothing to compact yet.", "There is nothing to compact yet."]);
+    expect(api.sent("POST /chat/compact")).toHaveLength(0);
   });
 
   it("takes Shift+Enter as a new line, Enter as send and Esc as stop", async () => {
@@ -201,7 +219,6 @@ describe("the page", () => {
     const { api, user, element } = start({ "POST /chat/stream/queued": () => stream.response, "POST /chat/cancel": () => sse({ type: "done" }) });
     await user.type(element("#input"), "one{Shift>}{Enter}{/Shift}two{Enter}");
     expect(api.sent("POST /chat/stream/queued")[0]?.body).toMatchObject({ message: "one\ntwo" });
-    expect(api.sent("POST /chat/stream/queued")[0]?.body).not.toHaveProperty("read_only");
     await user.type(element("#input"), "{Escape}");
     await waitFor(() => expect(api.sent("POST /chat/cancel")).toHaveLength(1));
     stream.send({ type: "error", code: "cancelled", content: "cancelled" });

@@ -627,6 +627,16 @@ class TestCancel:
         assert "could not reach" in api.sent_texts()[-1]
 
 
+class TestCompact:
+    async def test_the_command_compacts_this_chats_conversation_and_says_what_happened(self):
+        bot, api, door, _ = make_bot()
+
+        await bot.handle_update({"update_id": 1, "message": message("/compact@my_bot")})
+
+        assert door.compactions == [THREAD] and door.turns == []
+        assert api.sent_texts() == ["Summarized 2 earlier turns."]
+
+
 class TestStreamingTheReply:
     async def test_the_reply_grows_in_one_message_and_the_last_word_is_exact(self, monkeypatch):
         monkeypatch.setattr(settings, "telegram_stream_replies", True)

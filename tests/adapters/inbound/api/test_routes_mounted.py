@@ -19,6 +19,7 @@ EXPECTED = {
     ("POST", "/chat/stream/queued"),
     ("POST", "/chat/resume"),
     ("POST", "/chat/cancel"),
+    ("POST", "/chat/compact"),
     ("POST", "/chat/feedback"),
     ("GET", "/chat/sessions"),
     ("DELETE", "/chat/sessions/{thread_id}"),

@@ -25,6 +25,7 @@ from app.adapters.inbound.api.events import ChatEvent, EventStreamResponse
 from app.adapters.inbound.api.schemas import (
     CancelRequest,
     ChatRequest,
+    CompactRequest,
     ErrorResponse,
     FeedbackRequest,
     PendingApproval,
@@ -302,6 +303,26 @@ async def chat_resume(
         domain=domain,
         approval_id=req.approval_id,
     )
+    return _queued_sse_response(request_id)
+
+
+@router.post("/chat/compact", tags=["chat"], **_EVENT_STREAM)
+async def chat_compact(
+    req: CompactRequest, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)
+) -> StreamingResponse:
+    """Summarize a conversation's earlier turns now (what a person types `/compact` for), keeping the latest exchange word for word. The same
+    summary the agent makes on its own once a history grows past its budget (GRAPH_PATTERNS.md pattern 133).
+
+    Events: `status`, then `compacted`, a `system_note` and `done`; or a `system_note` and `done` when only one exchange is there; or one `error`,
+    with the conversation unchanged (`pending_approval`, `thread_busy`, a spend limit, a summary that could not be made). It spends a model call,
+    so the front door limits it as a turn.
+
+    Queued like a turn, never run here: it writes the thread, so it needs the conversation's lock, which only a worker takes.
+    """
+    await _require_conversation_owner(ctx, req.thread_id, domain)
+    request_id = uuid.uuid4().hex
+    log_context.add(request_id=request_id)
+    await turn_queue.get().publish_compact_request(request_id=request_id, thread_id=req.thread_id, ctx=ctx, domain=domain)
     return _queued_sse_response(request_id)
 
 

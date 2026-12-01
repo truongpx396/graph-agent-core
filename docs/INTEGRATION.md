@@ -176,6 +176,13 @@ not yours, 422 for a bad request.
   without writing twice. A turn that had reached another pause ends with its `approval_required`. If the turn cannot be continued the stream ends with
   `worker_lost`.
 
+## Compacting a conversation
+
+`POST /chat/compact {"thread_id": …}` with the conversation's `X-Domain` summarizes its earlier turns now and keeps the latest exchange. It answers with a
+stream like a turn's: `status`, then `compacted`, `system_note` and `done`; or `system_note` and `done` when only one exchange is there; or one `error`
+(`pending_approval`, `thread_busy`, a spend limit, `timeout`, `internal`) with the conversation unchanged. It spends a model call and is limited as a turn
+is. A long history is compacted without being asked, so you never have to call it.
+
 ## Errors
 
 Switch on `code`, show `message`, and use `details.kind` for the tone: `blocked` (a rule said no: show it neutrally, and who can change it), `failed`

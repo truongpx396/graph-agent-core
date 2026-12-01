@@ -1072,13 +1072,14 @@ class TestWhoOwnsARequestId:
     """The results stream carries no owner. The publisher stores the conversation each request id belongs to, for the stream's lifetime, so a re-read can be
     authorized (PRODUCTION_REVIEW.md R13)."""
 
-    @pytest.mark.parametrize("publish", ["turn", "resume", "cancel"])
+    @pytest.mark.parametrize("publish", ["turn", "resume", "cancel", "compact"])
     async def test_every_kind_of_job_records_the_conversation_before_it_is_published(self, publish):
         client = FakeRedis()
         calls = {
             "turn": lambda: queue.publish_request(client, request_id="r1", text="hi", thread_id="t-9", ctx=TEST_CTX),
             "resume": lambda: queue.publish_resume_request(client, request_id="r1", thread_id="t-9", approved=True, ctx=TEST_CTX),
             "cancel": lambda: queue.publish_cancel_request(client, request_id="r1", thread_id="t-9", ctx=TEST_CTX),
+            "compact": lambda: queue.publish_compact_request(client, request_id="r1", thread_id="t-9", ctx=TEST_CTX),
         }
 
         await calls[publish]()

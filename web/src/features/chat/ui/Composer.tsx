@@ -1,30 +1,9 @@
 import { type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { control, cx } from "@/shared/lib/classes";
-import { pendingApproval, type Strictness, useChat } from "../model/store";
+import { COMPACT_COMMAND, pendingApproval, useChat } from "../model/store";
 import { useAttachment } from "./useAttachment";
 
 const round = "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
-// Its own styles, not `chip`'s: two colour utilities on one element are settled by the stylesheet's order, not by which came last here.
-const pill = "cursor-pointer rounded-full border px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-accent";
-
-function Pill({ flag, name, title }: { flag: keyof Strictness; name: string; title: string }) {
-  const on = useChat((state) => state.strictness[flag]);
-  const toggle = useChat((state) => state.toggle);
-  return (
-    <button
-      type="button"
-      id={flag}
-      className={cx(pill, on ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line bg-elevated text-ink hover:bg-surface-hover")}
-      aria-pressed={on}
-      title={title}
-      onClick={() => toggle(flag)}
-    >
-      {on ? "✓ " : ""}
-      {name}
-    </button>
-  );
-}
-
 /** `domainName`: which agent the message goes to, picked in the sidebar. */
 export function Composer({ domainName }: { domainName: string }) {
   const busy = useChat((state) => state.turn !== null);
@@ -74,6 +53,11 @@ export function Composer({ domainName }: { domainName: string }) {
         </output>
       )}
       {asking && <div className="basis-full text-xs text-muted">Answer the request above to send another message.</div>}
+      {text.startsWith("/") && (
+        <div id="commandHint" className="basis-full text-xs text-muted">
+          {COMPACT_COMMAND} summarizes the earlier messages and keeps the latest exchange.
+        </div>
+      )}
       {/* Above the input, where the person looks before sending. */}
       {image.file && (
         <div id="imagePreview" className="flex basis-full items-center gap-2 rounded-lg bg-surface px-2 py-1.5 text-xs text-ink-2">
@@ -92,7 +76,7 @@ export function Composer({ domainName }: { domainName: string }) {
         autoComplete="off"
         placeholder="Ask a question"
         aria-label="Message"
-        title="Enter sends · Shift+Enter starts a new line · Esc stops"
+        title={`Enter sends · Shift+Enter starts a new line · Esc stops · ${COMPACT_COMMAND} summarizes earlier messages`}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
@@ -117,8 +101,6 @@ export function Composer({ domainName }: { domainName: string }) {
         <span id="composerDomain" className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2" title="Pick another in the sidebar">
           {domainName}
         </span>
-        <Pill flag="readOnly" name="Read only" title="Offer the agent only tools that read: nothing is changed or sent" />
-        <Pill flag="askFirst" name="Ask before every step" title="Wait for your approval before every tool, reading ones too" />
       </div>
       <div className="flex basis-full items-center gap-2">
         <input

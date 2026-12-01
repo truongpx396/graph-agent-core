@@ -78,8 +78,7 @@ export interface AssistantEntry {
   followups: string[];
 }
 
-/** `flags`: how the person asked for this turn to be stricter, shown with the message. */
-export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; flags?: string[] };
+export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string };
 
 export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): AssistantEntry {
   return {

@@ -181,6 +181,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat Compact
+         * @description Summarize a conversation's earlier turns now (what a person types `/compact` for), keeping the latest exchange word for word. The same
+         *     summary the agent makes on its own once a history grows past its budget (GRAPH_PATTERNS.md pattern 133).
+         *
+         *     Events: `status`, then `compacted`, a `system_note` and `done`; or a `system_note` and `done` when only one exchange is there; or one `error`,
+         *     with the conversation unchanged (`pending_approval`, `thread_busy`, a spend limit, a summary that could not be made). It spends a model call,
+         *     so the front door limits it as a turn.
+         *
+         *     Queued like a turn, never run here: it writes the thread, so it needs the conversation's lock, which only a worker takes.
+         */
+        post: operations["chat_compact_chat_compact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/cancel": {
         parameters: {
             query?: never;
@@ -687,6 +714,14 @@ export interface components {
             items: components["schemas"]["Citation"][];
             /** Ungrounded Claims Count */
             ungrounded_claims_count: number;
+        };
+        /** CompactRequest */
+        CompactRequest: {
+            /**
+             * Thread Id
+             * @description The conversation whose earlier turns to summarize. It must be the caller's.
+             */
+            thread_id: string;
         };
         /**
          * CompactedEvent
@@ -1623,6 +1658,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResumeRequest"];
+            };
+        };
+        responses: {
+            /** @description A server-sent event stream: an `id: <position>` line and a `data: <event>` line per frame, until one terminal event (`done`, `error` or `approval_required`), with `: keepalive` comments while it is silent. The `X-Request-Id` response header names the job: if the connection drops, `GET /chat/stream/{request_id}` with `Last-Event-ID` reads on. The schema is that of one event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_compact_chat_compact_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompactRequest"];
             };
         };
         responses: {

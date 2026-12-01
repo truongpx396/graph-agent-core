@@ -881,6 +881,27 @@ class TestProcessRequestCancel:
         assert client.acked == [entry_id]
 
 
+class TestProcessRequestCompact:
+    async def test_the_job_runs_the_compaction_on_its_thread_and_publishes_what_it_says(self, monkeypatch):
+        captured = {}
+
+        async def fake_compact(thread_id, ctx, cancel_check=None):
+            captured.update(thread_id=thread_id, ctx=ctx)
+            yield {"type": "compacted"}
+            yield {"type": "done"}
+
+        monkeypatch.setattr(agent_worker, "astream_events_compact", fake_compact)
+        client = FakeRedis()
+        ctx = {"tenant": "ecorp", "principal": "p1", "claims": {}}
+        entry_id, fields = _entry(kind="compact", request_id="r11", thread_id="t11", ctx=ctx)
+
+        await _process(client, entry_id, fields)
+
+        assert captured == {"thread_id": "t11", "ctx": ctx}
+        assert _published(client, "r11") == [{"type": "compacted"}, {"type": "done"}]
+        assert client.acked == [entry_id]
+
+
 class TestProcessRequestUnknownKind:
     async def test_unknown_kind_publishes_an_error_and_still_acks(self):
         """A malformed/future-version payload must not silently hang or

@@ -93,6 +93,8 @@ async def _render_stream(events: AsyncGenerator[dict[str, Any], None]) -> dict[s
                         print(f"{_DIM}    {items[index]['effect']}{undo}{_RESET}")
                     print(f"{_DIM}    {_format_call(tc['name'], tc['args'])}{_RESET}")
                 return event
+            elif t == "system_note":
+                print(f"\n{_DIM}  [{event['content']}]{_RESET}", flush=True)
             elif t == "error":
                 print(f"\n{_RED}  [error: {event['content']}]{_RESET}", flush=True)
             elif t == "done":
@@ -146,7 +148,7 @@ async def async_main(*, hitl: bool = False) -> None:
         door = Door(auth, channel="cli", domain=AGENT_DOMAIN, http=http)
         print(
             f"Local RAG agent ready{mode} ({AGENT_DOMAIN} domain, through {settings.channel_api_url}: {who}; "
-            "needs a running `make agent-worker`). Type 'exit' to quit.\n"
+            "needs a running `make agent-worker`). Type '/compact' to summarize earlier turns, 'exit' to quit.\n"
         )
         while True:
             try:
@@ -156,6 +158,9 @@ async def async_main(*, hitl: bool = False) -> None:
             if text.lower() in {"exit", "quit"}:
                 break
             if not text:
+                continue
+            if text.lower() == "/compact":
+                await _render_stream(door.stream_compact(thread_id))
                 continue
             try:
                 await _async_turn(door, text, thread_id, hitl=hitl)

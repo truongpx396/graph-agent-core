@@ -46,7 +46,10 @@ from app.agent.graph.cache import (
     make_graph_node_check_semantic_cache,
     make_graph_node_write_semantic_cache,
 )
-from app.agent.graph.compaction import make_graph_node_compact_history
+from app.agent.graph.compaction import (
+    make_compact_on_request,
+    make_graph_node_compact_history,
+)
 from app.agent.graph.core import (
     AGENT_RETRY_POLICY,
     graph_edge_route_after_compact_history,
@@ -541,6 +544,8 @@ def build_graph(
     compiled.manifest = manifest  # type: ignore[attr-defined]  # deliberate stash, see comment above
     compiled.tools_by_name = {t.name: t for t in domain_tools}  # type: ignore[attr-defined]  # same
     compiled.prompt_version = version  # type: ignore[attr-defined]  # same; the runtime puts it on a turn's trace
+    # Same: what `/compact` runs (runtime/compact.py), bound to this graph's model. None for a graph that never compacts (a subagent's).
+    compiled.compact_on_request = make_compact_on_request(llm_client, model_alias) if profile.include_compaction else None  # type: ignore[attr-defined]
     return compiled
 
 
