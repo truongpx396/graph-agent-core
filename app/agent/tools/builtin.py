@@ -527,7 +527,8 @@ def skill_tools_first(
 # non-read_only tool call through human_approval unconditionally (mandatory,
 # not the opt-in require_approval gate) — a RAG agent's context is untrusted
 # on essentially every turn (GRAPH_PATTERNS.md pattern 12), so mutating or
-# reaching outward on top of that is never worth gambling unsupervised. A
+# reaching outward on top of that is never worth gambling unsupervised. The
+# one exception is autonomous mode's few listed writes (pattern 134). A
 # tool absent from a domain's mapping defaults to "outward" — fail closed.
 #
 # This mapping covers only the tools shared by more than one domain. A domain

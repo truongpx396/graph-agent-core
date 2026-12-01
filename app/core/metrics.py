@@ -160,6 +160,10 @@ agent_human_approval_total = Counter(
     "agent_human_approval_total", "HITL approval decisions", ["decision"]
 )  # decision: approved | rejected | cancelled | superseded (the pause answered had been replaced)
 
+agent_auto_approval_total = Counter(
+    "agent_auto_approval_total", "Writes run without asking a person, in autonomous mode (specs/028, GRAPH_PATTERNS.md pattern 134)", ["tool"]
+)
+
 agent_approval_mark_failed_total = Counter(
     "agent_approval_mark_failed_total",
     "Writes of a conversation's may-be-waiting mark that failed (app/agent/runtime/sessions.py): GET /chat/approvals can then leave a paused conversation out",

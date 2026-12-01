@@ -84,7 +84,7 @@ Text someone else wrote is wrapped in `<retrieved_document>` delimiters and ever
 `build_graph` wraps every node (never inside it) in `instrumented`: `node_started`, then `node_completed`, `node_failed` or `node_paused`, with node name, `run_id` and `duration_ms`. Never logged: message content or the `state` dict. A failure logs where, not what (class and origin, never the message).
 
 ### 15. Tool capability declarations: a mandatory gate
-Every tool declares `read_only`, `mutating` or `outward` (`SHARED_TOOL_CAPABILITIES` plus each domain's own). `graph_edge_route_after_agent` sends any batch with a non-`read_only` call through `human_approval` **unconditionally**; an undeclared tool defaults to `outward`. No flag turns this off.
+Every tool declares `read_only`, `mutating` or `outward` (`SHARED_TOOL_CAPABILITIES` plus each domain's own). `graph_edge_route_after_agent` sends any batch with a non-`read_only` call through `human_approval` **unconditionally**; an undeclared tool defaults to `outward`. No flag routes around it. The node asks a person, except for the few writes autonomous mode covers (134).
 - **Why:** a RAG agent carries untrusted content on nearly every turn (12), so a write capability is one gamble from a document steering a real write.
 - **Use when:** the moment a second tool exists.
 
@@ -281,6 +281,14 @@ A pause carries `approval_id` and one item per call (title, effect, target, who 
 - **The marker takes the first removed message's id,** so it sits where the turns were. Appended, it would be the thread's last message, and `turn_already_completed` reads the last message to decide whether a reclaimed turn finished.
 - **A pause refuses it** (`pending_approval`): writing the thread would drop the call a person was asked about.
 - **Gaps:** the latest exchange is always kept, so one very large exchange cannot be shrunk. A turn whose worker died and is waiting to be reclaimed is superseded, as a new message supersedes it. The call is not in `usage` events (it is in `GET /usage`). Older transcript pages are renumbered, as after an automatic compaction. A stop is honoured when the summary comes back, not while the model writes it. Nothing takes instructions ("/compact keep the numbers").
+
+### 134. Autonomous mode: decided when the model asks, read at the gate
+A person can send a message with `autonomous` (specs/028, constitution Principle II 3.0.0). `agent` then writes, beside its reply, the ids of the calls `human_approval` may approve itself (`graph/autonomy.py`, `State.auto_approved_calls`); the gate only reads them. A call qualifies when its domain lists it (`AgentManifest.auto_approvable`, `mutating` only), the operator names it (`AUTO_APPROVE_TOOLS`, empty = off), the conversation has made no `outward` call, and the turn is within `MAX_AUTO_APPROVALS_PER_TURN`. Anything unsure asks.
+- **Never recompute at the gate.** It runs again from its first line on a resume: eligibility worked out there, after a deploy or a settings change, could run a call the person just rejected (a test rebuilds the graph between the pause and the answer).
+- **The flag is the question's id**, not a boolean, so it cannot carry into a turn whose entry point never writes it.
+- **After an `outward` call the conversation asks for good** (`reached_outside`, and the history for threads older than it): a fetched page stays in what the model reads.
+- **Qualifying is about what happens later**, not only the write. `schedule_followup` looks internal, but the daily sweep takes its note as the instruction for a draft it posts to the team channel.
+- **Gaps:** what a read brings in (an uploaded document, a ticket note) does not end the mode, so it can steer a listed write unseen. A ticket comment can name any ticket of the tenant. The mark is on live steps only. The CLI and Telegram cannot ask for it. The operator's list is per deployment, not per person.
 
 ### Where the other numbers live
 These are not patterns of the graph. Their numbers are kept so references ("pattern 58") resolve.

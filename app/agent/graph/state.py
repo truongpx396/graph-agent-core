@@ -134,6 +134,11 @@ class State(TypedDict):
     require_approval: bool  # Opt-in: gate tool calls behind human_approval.
     read_only: bool  # Opt-in: the model is offered only tools that read (pattern 122). Set by every new turn's input, so it covers a pause and
     # its resume; absent in an older checkpoint means False. No STATE_SCHEMA_VERSION bump.
+    # Autonomous mode (pattern 134). No STATE_SCHEMA_VERSION bump: a checkpoint without these asks a person, as before.
+    autonomous_message_id: str | None  # The id of the question a person asked in autonomous mode; written by every new turn's input.
+    auto_approved_calls: list[str]  # The ids of `agent`'s last calls that human_approval approves itself. Written with them, never recomputed.
+    auto_approval_count: int  # Writes approved that way this turn; reset by validate_input.
+    reached_outside: bool  # The conversation has made an `outward` call. Never cleared.
     approved: bool  # Set by human_approval; read by graph_edge_route_after_human_approval. Reset
     # every turn by validate_input (it is not re-run on a resume, so a pause's
     # own decision is never cleared out from under it).

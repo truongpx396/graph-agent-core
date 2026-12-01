@@ -16,6 +16,7 @@ module's globals. Tests patch `app.agent.runtime.stream._open_trace` directly.
 import asyncio
 import logging
 import time
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import aclosing, contextmanager
 from contextvars import ContextVar
@@ -25,6 +26,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
+from app.agent.graph.autonomy import may_ask_for_autonomy
 from app.agent.graph.hitl import (
     CANCEL_SENTINEL,
     paused_approval_async,
@@ -658,6 +660,7 @@ async def astream_events_turn(
     *,
     require_approval: bool = False,
     read_only: bool = False,
+    autonomous: bool = False,
     images: list[str] | None = None,
     cancel_check: CancelCheck | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
@@ -670,7 +673,8 @@ async def astream_events_turn(
     astream_events_resume(thread_id, approved=..., ctx=...) — see
     app/adapters/inbound/channels/cli/chat.py's `--hitl` mode, which does it through the queue
     (a `resume` job) rather than by calling this module. `images` (pattern 44) is
-    optional. `cancel_check` forwards to `_run_graph_stream`; only
+    optional. `autonomous` (pattern 134) lets the writes the domain and the operator both list run without a pause, for this turn only; ignored with
+    `require_approval` or `read_only` and for a platform's user, and an unattended caller has no way to pass it. `cancel_check` forwards to `_run_graph_stream`; only
     agent_worker.py's turn-job dispatch passes one (wired to a Redis flag
     via `POST /chat/cancel`).
 
@@ -731,8 +735,10 @@ async def astream_events_turn(
             }
         await runtime_module.upsert_session(ctx, thread_id, text)
         def build_input() -> dict[str, Any]:  # called inside the trace: a failure here (a bad image) must still finish it as an error
-            # Both flags are written by every new turn, so one turn's strictness never carries into the next.
-            return {"messages": [HumanMessage(content=_build_human_content(text, images))], "require_approval": require_approval, "read_only": read_only}
+            # All three are written by every new turn, so none carries into the next. Autonomy is tied to this one question's id (pattern 134).
+            question = HumanMessage(content=_build_human_content(text, images), id=str(uuid.uuid4()))
+            asked = autonomous and may_ask_for_autonomy(ctx, require_approval=require_approval, read_only=read_only)
+            return {"messages": [question], "require_approval": require_approval, "read_only": read_only, "autonomous_message_id": question.id if asked else None}
 
         async with aclosing(_run_turn("chat-turn-stream", graph, thread_id, ctx, build_input, text, cancel_check)) as events:
             async for event in events:

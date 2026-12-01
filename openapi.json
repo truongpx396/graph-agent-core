@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.6.0"
+    "version": "4.7.0"
   },
   "servers": [
     {
@@ -2446,6 +2446,12 @@
             "description": "Nobody can answer an approval (the Telegram channel): the worker declines a pause and never approves it, and the conversation is left ready for the next message (GRAPH_PATTERNS.md 89).",
             "default": false
           },
+          "autonomous": {
+            "type": "boolean",
+            "title": "Autonomous",
+            "description": "A person asks for this turn to run its listed writes without asking (`GET /v1/runtime`, `auto_approve`). Outward calls still ask, as does everything after one in the conversation. Ignored with `require_approval`, `read_only` or `unattended`, for a platform's user, and where the operator has not turned the mode on.",
+            "default": false
+          },
           "replay_key": {
             "anyOf": [
               {
@@ -3391,6 +3397,12 @@
               "outward"
             ],
             "title": "Tier"
+          },
+          "auto_approve": {
+            "type": "boolean",
+            "title": "Auto Approve",
+            "description": "An `autonomous` turn runs it without asking, in this deployment.",
+            "default": false
           }
         },
         "type": "object",
@@ -3812,6 +3824,18 @@
             ],
             "title": "Subject",
             "description": "What this call is about, in a few words: a search, a name, a filter. Scrubbed and cut short; absent when there is nothing to add."
+          },
+          "auto_approved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Approved",
+            "description": "True on a write nobody was asked about (autonomous mode). Say so on the step; absent otherwise."
           }
         },
         "type": "object",

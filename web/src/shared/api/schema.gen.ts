@@ -674,6 +674,12 @@ export interface components {
              */
             unattended: boolean;
             /**
+             * Autonomous
+             * @description A person asks for this turn to run its listed writes without asking (`GET /v1/runtime`, `auto_approve`). Outward calls still ask, as does everything after one in the conversation. Ignored with `require_approval`, `read_only` or `unattended`, for a platform's user, and where the operator has not turned the mode on.
+             * @default false
+             */
+            autonomous: boolean;
+            /**
              * Replay Key
              * @description Makes this request one attempt however often it is sent: a second request for the same conversation with the same key streams the FIRST attempt's turn and starts none, for five minutes from the first one, unless that attempt was withdrawn (`worker_unreachable`). Scoped to the conversation, and so to its owner.
              */
@@ -1158,6 +1164,12 @@ export interface components {
              * @enum {string}
              */
             tier: "read_only" | "mutating" | "outward";
+            /**
+             * Auto Approve
+             * @description An `autonomous` turn runs it without asking, in this deployment.
+             * @default false
+             */
+            auto_approve: boolean;
         };
         /** SessionMessage */
         SessionMessage: {
@@ -1360,6 +1372,11 @@ export interface components {
              * @description What this call is about, in a few words: a search, a name, a filter. Scrubbed and cut short; absent when there is nothing to add.
              */
             subject?: string | null;
+            /**
+             * Auto Approved
+             * @description True on a write nobody was asked about (autonomous mode). Say so on the step; absent otherwise.
+             */
+            auto_approved?: boolean | null;
         };
         /**
          * UsageEvent

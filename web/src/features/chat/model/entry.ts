@@ -14,6 +14,8 @@ export interface Step {
   subagent: string | null;
   /** The `callId` of the call that handed the specialist this work. Null for the agent's own calls, and from an older server. */
   parentCallId: string | null;
+  /** A write that ran with nobody asked (autonomous mode). The row says so. */
+  autoApproved: boolean;
   outcome: "running" | "ok" | "error" | "refused";
   durationMs: number | null;
   summary: string | null;
@@ -78,7 +80,8 @@ export interface AssistantEntry {
   followups: string[];
 }
 
-export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string };
+/** `autonomous`: the person sent this message in autonomous mode, and it says so. */
+export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean };
 
 export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): AssistantEntry {
   return {

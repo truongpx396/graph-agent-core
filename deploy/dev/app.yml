@@ -41,6 +41,9 @@ x-app-env: &app-env
   WEB_SEARCH_MAX_RESULTS: ${WEB_SEARCH_MAX_RESULTS:-5}
   # An answer saying the pre-fetched documents lack it is asked again without them (GRAPH_PATTERNS.md pattern 105). "false" turns that off.
   CONTEXT_GAP_REASK_ENABLED: ${CONTEXT_GAP_REASK_ENABLED:-true}
+  # Autonomous mode (docs/GRAPH_PATTERNS.md pattern 134): the tools a person's autonomous turn may run without asking. Empty turns it off.
+  AUTO_APPROVE_TOOLS: ${AUTO_APPROVE_TOOLS:-}
+  MAX_AUTO_APPROVALS_PER_TURN: ${MAX_AUTO_APPROVALS_PER_TURN:-3}
   MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-40000}
   # Model routing (specs/014, 015; off by default, with Settings' own defaults). A container does not read `.env`, so without these lines setting
   # ROUTER_MODE there changed nothing. MEDIUM_CHAT_MODEL=chat-medium, STRONG_CHAT_MODEL=chat-strong and ROUTER_MODE=on turn it on.

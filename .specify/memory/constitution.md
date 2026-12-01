@@ -20,8 +20,28 @@ appears on an untested query; a store-native predicate fails loudly instead.
 
 ### II. Mandatory Human Approval for Side Effects (NON-NEGOTIABLE)
 Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPABILITIES`.
-- Any non-`read_only` call MUST route through `human_approval` unconditionally. No flag, env
-  var, or per-domain setting may bypass it.
+- Any non-`read_only` call MUST route through `human_approval` unconditionally. The node MUST ask
+  a person, except under autonomous mode below. No other flag, env var, or per-domain setting may
+  bypass it.
+- **Autonomous mode** (specs/028). `human_approval` MAY approve a batch of calls itself only when
+  ALL of the following hold. Anything unknown or missing MUST mean it asks.
+  - A person asked for it on the message that opened the turn. It never carries to a later one.
+  - Every non-`read_only` call in the batch is `mutating`, is listed `auto_approvable` by its
+    domain in code, and is named by the operator in `AUTO_APPROVE_TOOLS` (empty by default, which
+    turns the mode off).
+  - The conversation has made no `outward` call. An `outward` call is never approved this way, and
+    after one, nothing later in that conversation is.
+  - The turn is within `MAX_AUTO_APPROVALS_PER_TURN`.
+  - The turn is attended and its person is this deployment's own: not an unattended caller, and not
+    a registered platform's user (specs/026).
+  - The decision is made once, when the model asks for the calls, and checkpointed with them. A
+    waiting approval MUST NOT be answered by a later recomputation.
+  - Every call approved this way MUST be marked on the turn's events, so that a client shows it
+    while the turn runs, and MUST be logged and counted.
+- A tool MAY be listed `auto_approvable` only if what it writes stays inside the deployment, only
+  adds (never rewrites or removes), is read back only by a call that asks for it, framed as
+  untrusted data, and is never treated as instructions by a later step or job. A write to memory or
+  to the knowledge base, and anything that notifies or schedules, never qualifies.
 - A tool missing from the capability mapping MUST be treated as `outward` (fail closed).
 - Unattended callers (Telegram long-poll, fire-and-forget queue jobs) MUST auto-decline a pause
   via `astream_events_turn_unattended`; they MUST NOT auto-approve.
@@ -265,6 +285,9 @@ cannot be judged or safely changed later.
     generated from `openapi.json`, and CI fails while they are stale.
   - It decides nothing about identity, tenancy, authorization, approval or limits (Principles I and II): the server does.
     It sends an approval only after a person's action, never on its own.
+  - A control that makes a turn less strict (autonomous mode) is off until the person turns it on,
+    is not remembered after the page is reloaded or another conversation is opened, and shows on each
+    message it was used for.
   - Model output and retrieved text are data (Principle VI): no raw HTML is rendered from them, and nothing in them makes
     the browser request anything without a click.
   - It loads no script or asset from a third party at run time, and keeps an access token only in `sessionStorage`.
@@ -316,4 +339,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 2.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-11-30
+**Version**: 3.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-01

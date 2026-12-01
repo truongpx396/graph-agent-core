@@ -86,7 +86,8 @@ def graph_edge_route_after_agent(
     Two independent reasons route to `human_approval`, one optional:
     - `require_approval` on state: opt-in (default False), see `chat.py`'s `--hitl` mode.
     - Any pending tool_call whose declared capability (`tool_capabilities`, the calling domain's mapping)
-      isn't "read_only": mandatory, never skippable via `require_approval=False`. An *undeclared* tool counts
+      isn't "read_only": mandatory, never skippable via `require_approval=False`; what the node then does with a listed write in autonomous mode
+      is its own (pattern 134). An *undeclared* tool counts
       as "outward", so forgetting to register one fails toward caution.
 
     `tool_capabilities`/`valid_tool_names` are the calling domain's; `build_graph` binds them with

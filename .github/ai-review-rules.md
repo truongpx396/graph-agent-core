@@ -15,7 +15,9 @@ say what is missing instead of guessing.
    child table carries its own `tenant` column. Unknown state means refuse, never a default tenant.
 2. **Side effects need human approval.** Every tool declares `read_only`, `mutating` or `outward`
    in `TOOL_CAPABILITIES`; an undeclared tool is treated as `outward`. Nothing may bypass the
-   `human_approval` gate (no flag, env var or per-domain setting). Subagents are `read_only`
+   `human_approval` gate, and the gate asks a person except in autonomous mode exactly as the
+   constitution bounds it (only listed `mutating` tools, never `outward`; no other flag, env var
+   or per-domain setting). A change that widens that mode is a finding. Subagents are `read_only`
    only. Unattended jobs call the domain's `_impl` functions directly and never auto-approve.
 3. **Exactly-once writes.** A `mutating`/`outward` tool goes through `idempotent()` keyed by the
    provider's `tool_call_id`, and the write is idempotent at the target too (`tool_call_id

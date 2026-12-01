@@ -39,6 +39,9 @@ interface ChatState {
   turn: Turn | null;
   /** The turn's stream dropped and is being read again. */
   reconnecting: boolean;
+  /** The person asked for their messages to run autonomously. Off on load and in every other conversation: never saved (constitution). */
+  autonomous: boolean;
+  setAutonomous: (autonomous: boolean) => void;
   /** `/compact` sent as text, with nothing attached, is `compact` and not a message. */
   send: (text: string, attachment?: Attachment | null) => Promise<void>;
   compact: () => Promise<void>;
@@ -142,7 +145,7 @@ export const useChat = create<ChatState>((set, get) => {
   function leave(next: { threadId: string; historyThreadId: string | null }): void {
     // Stops reading, not the turn: the worker finishes it and it appears in the history.
     get().turn?.abort.abort();
-    set({ ...next, entries: [], turn: null, reconnecting: false });
+    set({ ...next, entries: [], turn: null, reconnecting: false, autonomous: false });
   }
 
   return {
@@ -151,6 +154,8 @@ export const useChat = create<ChatState>((set, get) => {
     entries: [],
     turn: null,
     reconnecting: false,
+    autonomous: false,
+    setAutonomous: (autonomous) => set({ autonomous }),
     async send(text, attachment) {
       if (get().turn) return; // one turn at a time
       if (!attachment && text.toLowerCase() === COMPACT_COMMAND) return get().compact();
@@ -161,11 +166,11 @@ export const useChat = create<ChatState>((set, get) => {
         turn,
         entries: [
           ...state.entries,
-          { kind: "user", id: randomId(), text: shown },
+          { kind: "user", id: randomId(), text: shown, ...(state.autonomous && { autonomous: true }) },
           assistantEntry(entryId, { since: turn.since }),
         ],
       }));
-      const body = { message: text, thread_id: get().threadId, images: attachment ? [attachment.uri] : [] };
+      const body = { message: text, thread_id: get().threadId, images: attachment ? [attachment.uri] : [], ...(get().autonomous && { autonomous: true }) };
       await consume(turn, startTurn(body, turn.abort.signal));
     },
 

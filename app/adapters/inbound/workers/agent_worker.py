@@ -316,6 +316,7 @@ async def _process_turn(client: redis.Redis, request_id: str, payload: dict[str,
             payload["ctx"],
             require_approval=payload.get("require_approval", False),
             read_only=payload.get("read_only", False),
+            autonomous=payload.get("autonomous", False),  # attended turns only: the unattended path above has no way to ask for it
             images=payload.get("images") or None,
             cancel_check=cancel_check,
         )

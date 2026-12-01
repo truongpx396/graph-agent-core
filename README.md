@@ -70,7 +70,7 @@ change, not a code change.
 - 🔎 **Hybrid RAG with citations**: dense + BM25, RRF-fused, cross-encoder reranked; numbered citations checked against what retrieval returned.
 - 🏢 **Multi-tenant**: every read and write is scoped to tenant + principal *inside the store query*, never a Python post-filter.
 - 🧩 **Multi-domain**: a domain is a module: a manifest and prompt (`domain.py`, `prompt.md`), its tools and its store; Ecorp, support, ops and sales run on one unmodified graph.
-- ✋ **Human-in-the-loop approval**: any `mutating`/`outward` tool call pauses for a human, and the pause survives a restart. No flag turns this off.
+- ✋ **Human-in-the-loop approval**: any `mutating`/`outward` tool call pauses for a human, and the pause survives a restart. The one exception is autonomous mode, off by default: a few internal, add-only writes, when the operator and the person both ask for it ([pattern 134](docs/GRAPH_PATTERNS.md)).
 - 1️⃣ **Exactly-once side effects**: keyed by the provider's `tool_call_id`, so a retry, crash-reclaim or double-submit can't write, send or spend twice.
 - ⚡ **Semantic cache**: repeated questions skip retrieval and the LLM; a turn that called a non-read-only tool is never cached.
 - 🧰 **Tools**: calculator, hybrid search, a fixed (never text-to-SQL) Postgres query, web crawling and search, an isolated code sandbox; MCP as server and client.

@@ -1,6 +1,6 @@
 import { apiFetch, apiJson, type PendingApproval, type Schemas } from "@/shared/api";
 
-type TurnRequest = Pick<Schemas["ChatRequest"], "message" | "thread_id" | "images">;
+type TurnRequest = Pick<Schemas["ChatRequest"], "message" | "thread_id" | "images"> & Partial<Pick<Schemas["ChatRequest"], "autonomous">>;
 
 export const startTurn = (body: TurnRequest, signal: AbortSignal) =>
   apiFetch("/chat/stream/queued", { method: "POST", json: body, signal });

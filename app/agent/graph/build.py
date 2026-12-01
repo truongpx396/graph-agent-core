@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables.config import patch_config
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
@@ -41,6 +42,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from app.agent.graph.agent_node import make_graph_node_agent
+from app.agent.graph.autonomy import AutonomyPolicy, auto_approvable_tools
 from app.agent.graph.cache import (
     graph_edge_route_after_check_semantic_cache,
     make_graph_node_check_semantic_cache,
@@ -102,7 +104,7 @@ from app.agent.graph.stream_events import (
 )
 from app.agent.graph.tool_display import approval_request
 from app.agent.graph.tool_guards import graph_node_tool_batch_guard
-from app.agent.graph.tool_node import AnnouncingToolNode
+from app.agent.graph.tool_node import AUTO_APPROVED_CONFIG_KEY, AnnouncingToolNode
 from app.agent.graph.tool_sources import number_tool_sources
 from app.agent.graph.utils import (
     NodeFn,
@@ -115,9 +117,11 @@ from app.agent.graph.utils import (
 )
 from app.agent.tools import builtin
 from app.core.config import (
+    AUTO_APPROVE_TOOLS,
     CHAT_MODEL,
     CONTEXT_GAP_REASK_ENABLED,
     FOLLOWUPS_ENABLED,
+    MAX_AUTO_APPROVALS_PER_TURN,
     MAX_COST_USD_PER_TURN,
     OUTPUT_CHECKS_OFF_ON_ROUTED_TIERS,
     SEMANTIC_CACHE_ENABLED,
@@ -269,6 +273,7 @@ def build_graph(
     history_token_ceiling: int | None = None,
     history_token_floor: int | None = None,
     profile: GraphProfile = FULL_PROFILE,
+    auto_approve_tools: frozenset[str] | None = None,
 ) -> AgentGraph:
     """Compile the graph.
 
@@ -292,6 +297,9 @@ def build_graph(
 
     `history_token_ceiling`/`history_token_floor` default to `None` (HISTORY_TOKEN_CEILING/FLOOR); no
     production caller overrides them, they let tests exercise compact_history's hysteresis with small budgets.
+
+    `auto_approve_tools` defaults to `None` (AUTO_APPROVE_TOOLS, the operator's list). What runs without a person is that list AND the
+    manifest's `auto_approvable` (pattern 134); a test passes its own.
     """
     deps = deps or GraphDeps()
 
@@ -314,7 +322,11 @@ def build_graph(
     # here, the one builder, so a domain or a subagent cannot be built without them (pattern 114).
     system_prompt = compose_system_prompt(manifest.system_prompt)
     version = prompt_version(system_prompt, [convert_to_openai_tool(t) for t in domain_tools])
-    logger.info("graph built", extra={"domain": manifest.name, "prompt_version": version})
+    auto_tools = auto_approvable_tools(
+        manifest.auto_approvable, tool_capabilities, valid_tool_names, AUTO_APPROVE_TOOLS if auto_approve_tools is None else auto_approve_tools
+    )
+    autonomy = AutonomyPolicy(auto_tools, tool_capabilities, valid_tool_names, MAX_AUTO_APPROVALS_PER_TURN)
+    logger.info("graph built", extra={"domain": manifest.name, "prompt_version": version, "auto_approve": sorted(auto_tools)})
 
     # Plain module-level functions bound to THIS domain with functools.partial, not factories:
     # they stay directly callable from tests with just `state` (and the domain's values), and
@@ -353,6 +365,7 @@ def build_graph(
         hold_context_gap=CONTEXT_GAP_REASK_ENABLED,
         read_only_llm=read_only_llm,
         read_only_tool_names=read_only_names,
+        autonomy=autonomy,
     )
     graph_node_retrieve_context = make_graph_node_retrieve_context(deps.search_docs or default_search)
 
@@ -367,6 +380,7 @@ def build_graph(
     tool_node = AnnouncingToolNode(domain_tools, capabilities=tool_capabilities, display=tool_display, handle_tool_errors=friendly_tool_error)
 
     async def graph_node_tools(state: State, config: RunnableConfig) -> Any:
+        config = patch_config(config, configurable={AUTO_APPROVED_CONFIG_KEY: tuple(state.get("auto_approved_calls") or ())})
         return number_tool_sources(await tool_node.ainvoke(state, config), state.get("citations") or [])
 
     builder = StateGraph(State)

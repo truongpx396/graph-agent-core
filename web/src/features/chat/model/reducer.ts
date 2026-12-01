@@ -37,6 +37,7 @@ function stepFrom(event: Of<"tool_start">, position: number): Step {
     tier: event.tier ?? null,
     subagent: event.subagent ?? null,
     parentCallId: event.parent_call_id ?? null,
+    autoApproved: event.auto_approved === true,
     outcome: "running",
     durationMs: null,
     summary: null,

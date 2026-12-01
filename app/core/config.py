@@ -227,6 +227,12 @@ class Settings(BillingSettings):
     # back if it uses none (GRAPH_PATTERNS.md pattern 105). One extra model call on those turns, and their first sentence is held back while it is judged.
     context_gap_reask_enabled: bool = True
 
+    # Autonomous mode (GRAPH_PATTERNS.md pattern 134, specs/028): the tools, comma-separated, that a turn a person asked to run autonomously may
+    # use without an approval. Only a tool its domain also lists as `auto_approvable` counts. Empty, the default, turns the mode off.
+    auto_approve_tools: str = ""
+    # The most writes one turn may approve that way; the next one asks.
+    max_auto_approvals_per_turn: int = Field(default=3, ge=1, le=20)
+
     # Cross-session memory retention (app/core/security.py, app/adapters/outbound/qdrant/memory.py)
     # — a memory older than this is invisible at RECALL time (Policy.lower),
     # not just eventually removed by delete_memories (pattern 33).
@@ -883,6 +889,8 @@ ANSWER_SAMPLE_TENANTS = tuple(t.strip() for t in settings.answer_sample_tenants.
 STALE_TOOL_RESULT_MAX_CHARS = settings.stale_tool_result_max_chars
 OUTPUT_CHECKS_OFF_ON_ROUTED_TIERS = settings.output_checks_off_on_routed_tiers
 CONTEXT_GAP_REASK_ENABLED = settings.context_gap_reask_enabled
+AUTO_APPROVE_TOOLS = frozenset(t.strip() for t in settings.auto_approve_tools.split(",") if t.strip())
+MAX_AUTO_APPROVALS_PER_TURN = settings.max_auto_approvals_per_turn
 SEMANTIC_CACHE_TTL_SECONDS = settings.semantic_cache_ttl_seconds
 MEMORY_RETENTION_DAYS = settings.memory_retention_days
 MAX_TOKENS_PER_TURN = settings.max_tokens_per_turn

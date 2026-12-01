@@ -157,6 +157,13 @@ not yours, 422 for a bad request.
 - A pause waits until it is answered or cancelled, or the conversation is deleted (by its owner, or by retention where
   `CHECKPOINT_RETENTION_DAYS` is set).
 
+### Autonomous mode
+
+A request MAY carry `autonomous: true`, when a person asked for it for that message. The writes `GET /v1/runtime` marks `auto_approve` then run
+with no pause, and their `tool_start` carries `auto_approved: true`: say so to the person. Outward calls still pause, and so does everything after
+one in the same conversation. It does nothing for a registered platform's users, with `unattended`, or where the operator has not turned it on
+(specs/028).
+
 ## Stop, retry, reconnect
 
 - **Stop:** `POST /chat/cancel {"thread_id": …}`. **Read the outcome from the turn's own stream**, which ends with `error` code `cancelled`. The cancel

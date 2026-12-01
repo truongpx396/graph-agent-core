@@ -89,6 +89,9 @@ SALES_MANIFEST = AgentManifest(
     name="sales",
     system_prompt=SALES_SYSTEM_PROMPT,
     allowed_tools=tuple(t.name for t in SALES_DOMAIN_PLUGIN.tools()),
+    # A note is a new row on a lead, read back framed. Not `schedule_followup`: the daily sweep takes its note as the instruction for a draft it
+    # posts to the team channel, so a person must have seen it.
+    auto_approvable=("log_lead_interaction",),
     display_name="Sales / CRM Concierge",
     description=(
         "Logs lead interactions, schedules and tracks follow-ups, packages a brief on a lead's history, researches a lead's company website live, and"

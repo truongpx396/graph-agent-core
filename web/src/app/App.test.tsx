@@ -1,6 +1,6 @@
 // The features together, as a person uses them, against a fake API.
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/features/auth";
@@ -212,6 +212,43 @@ describe("the page", () => {
     await user.type(element("#input"), "/compact{Enter}");
     expect([...container.querySelectorAll("#messages .msg.system")].map((node) => node.textContent)).toEqual(["There is nothing to compact yet.", "There is nothing to compact yet."]);
     expect(api.sent("POST /chat/compact")).toHaveLength(0);
+  });
+
+  it("offers autonomous mode only where something can be automated, says what ran unasked, and goes off with the conversation", async () => {
+    const tools = [{ name: "add_ticket_comment", label: "Add a comment to a ticket", tier: "mutating", auto_approve: true }];
+    const automatic = { ...card, agents: [{ ...agent("ecorp", "General Assistant"), tools }, agent("support", "Tier-1 Support Copilot")] };
+    const { api, user, element } = start({
+      "GET /v1/runtime": () => json(automatic),
+      "POST /chat/stream/queued": () =>
+        sse(
+          { type: "tool_start", tool: "add_ticket_comment", args: {}, call_id: "c1", label: "Add a comment to a ticket", tier: "mutating", auto_approved: true },
+          { type: "tool_end", tool: "add_ticket_comment", call_id: "c1", outcome: "ok", duration_ms: 400 },
+          { type: "token", content: "Added." },
+          { type: "done" },
+        ),
+    });
+    const toggle = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Autonomous" });
+    expect(toggle.checked).toBe(false);
+    await user.type(element("#input"), "one{Enter}");
+    await waitFor(() => expect(element("#send").disabled).toBe(false));
+    expect(api.sent("POST /chat/stream/queued")[0]?.body).not.toHaveProperty("autonomous");
+
+    await user.click(toggle);
+    expect(element("#autonomousHint").textContent).toContain("Add a comment to a ticket");
+    await user.type(element("#input"), "two{Enter}");
+    await waitFor(() => expect(element("#send").disabled).toBe(false));
+    expect(api.sent("POST /chat/stream/queued")[1]?.body).toMatchObject({ autonomous: true });
+    expect(element(".msg-mode").closest(".msg.user")?.textContent).toBe("twoAutonomous");
+    expect(screen.getAllByRole("button", { name: /1 step · 1 without asking/ })).toHaveLength(2);
+
+    act(() => useChat.getState().startFresh());
+    expect(toggle.checked).toBe(false);
+  });
+
+  it("has no autonomous switch where the server lists nothing to automate", async () => {
+    const { element } = start();
+    await screen.findByRole("option", { name: "General Assistant" });
+    expect(element("#autonomous")).toBeNull();
   });
 
   it("takes Shift+Enter as a new line, Enter as send and Esc as stop", async () => {

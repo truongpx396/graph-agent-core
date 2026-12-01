@@ -17,6 +17,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.cost import metering
+from app.agent.graph.autonomy import AutonomyPolicy
 from app.agent.graph.links import LINK_REMINDER, mentions_link
 from app.agent.graph.messages import (
     CANNOT_HELP_MESSAGE,
@@ -153,6 +154,7 @@ def make_graph_node_agent(
     hold_context_gap: bool = False,
     read_only_llm: ChatModel | None = None,
     read_only_tool_names: frozenset[str] | None = None,
+    autonomy: AutonomyPolicy | None = None,
 ) -> Callable[..., Awaitable[dict[str, Any]]]:
     """Factory, not a plain function, because `agent` needs an LLM client; tests build it with a fake (e.g.
     GenericFakeChatModel) via `make_graph_node_agent(fake_llm)(state)` to cover message assembly without a network
@@ -174,6 +176,7 @@ def make_graph_node_agent(
       never reads a "not found" that is about to be replaced. `build_graph` passes it when that check is on.
     - `read_only_llm`, `read_only_tool_names`: the client bound to the domain's reading tools only, and their names, for a turn that asks for
       `read_only` (pattern 122). Such a turn's model is never told another tool exists.
+    - `autonomy`: decides, as the model asks, which calls `human_approval` may approve itself (pattern 134). None asks a person for every one.
     - `system_prompt`: the calling domain's (`manifest.system_prompt`, bound by `build_graph`), the first
       message of EVERY call, taken from the manifest at call time rather than from the thread. Nothing
       persists a prompt in the checkpoint, so a prompt edit reaches every conversation on the next call with
@@ -398,6 +401,7 @@ def make_graph_node_agent(
             "total_tokens": total_tokens,
             "total_cost_usd": total_cost_usd,
             "turn_usage": [call.usage_entry],
+            **(autonomy.plan(state, response.tool_calls) if autonomy else {}),
         }
 
     return graph_node_agent

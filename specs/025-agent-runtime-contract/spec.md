@@ -105,7 +105,7 @@ A platform adapter is written against recorded turns and one guide, and a change
 
 **Never**
 
-- **FR-050**: No auto-approve, "allow for this session" or full-access mode for a mutating or outward tool.
+- **FR-050**: No auto-approve, "allow for this session" or full-access mode for a mutating or outward tool. *Superseded in part by specs/028: a narrow autonomous mode for listed `mutating` tools. Outward tools and session or full-access modes stay excluded.*
 - **FR-051**: No caller-settable tenant or "on behalf of" field.
 
 ### Key Entities

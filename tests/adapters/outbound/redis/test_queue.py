@@ -308,6 +308,7 @@ class TestPublishRequest:
             "images": [],
             "unattended": False,
             "read_only": False,
+            "autonomous": False,
         }
 
     async def test_an_unattended_job_says_so_on_the_payload_the_worker_reads(self):

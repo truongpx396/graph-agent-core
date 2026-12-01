@@ -4,13 +4,19 @@ import { COMPACT_COMMAND, pendingApproval, useChat } from "../model/store";
 import { useAttachment } from "./useAttachment";
 
 const round = "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
-/** `domainName`: which agent the message goes to, picked in the sidebar. */
-export function Composer({ domainName }: { domainName: string }) {
+const NOTHING: string[] = [];
+/**
+ * `domainName`: which agent the message goes to, picked in the sidebar. `automatic`: what that agent may do without asking in autonomous
+ * mode, in the server's words. Empty here means the mode does not exist and there is no switch.
+ */
+export function Composer({ domainName, automatic = NOTHING }: { domainName: string; automatic?: string[] }) {
   const busy = useChat((state) => state.turn !== null);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const asking = useChat((state) => pendingApproval(state) !== null);
   const reconnecting = useChat((state) => state.reconnecting);
   const send = useChat((state) => state.send);
+  const autonomous = useChat((state) => state.autonomous);
+  const setAutonomous = useChat((state) => state.setAutonomous);
   const stop = useChat((state) => state.stop);
   const [text, setText] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -101,6 +107,17 @@ export function Composer({ domainName }: { domainName: string }) {
         <span id="composerDomain" className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2" title="Pick another in the sidebar">
           {domainName}
         </span>
+        {automatic.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs text-ink-2">
+            <input id="autonomous" type="checkbox" checked={autonomous} onChange={(event) => setAutonomous(event.target.checked)} />
+            Autonomous
+          </label>
+        )}
+        {automatic.length > 0 && autonomous && (
+          <span id="autonomousHint" className="text-xs text-ink-2">
+            Runs without asking: {automatic.join(", ")}. Anything that reaches outside still asks.
+          </span>
+        )}
       </div>
       <div className="flex basis-full items-center gap-2">
         <input

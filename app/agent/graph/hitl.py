@@ -8,6 +8,7 @@ The node is built from the function that pauses the graph, `langgraph.types.inte
 pause passes a stand-in there; nothing patches a module attribute.
 """
 import functools
+import logging
 from collections.abc import Callable
 from typing import Any, Literal, cast
 
@@ -19,6 +20,8 @@ from app.agent.graph.messages import reject_tool_calls
 from app.agent.graph.state import STATE_SCHEMA_VERSION, AgentGraph, State
 from app.agent.graph.tool_display import approval_request
 from app.core import metrics
+
+logger = logging.getLogger(__name__)
 
 
 def _resumability_error_from_state(state: StateSnapshot) -> str | None:
@@ -120,6 +123,15 @@ CANCEL_SENTINEL = "cancelled"  # app/agent/runtime/stream.py::cancel_run resumes
 _UNBOUND_FACTS: Callable[[list[ToolCall]], dict[str, Any]] = functools.partial(approval_request, capabilities={}, display={})
 
 
+def _record_auto_approval(tool_calls: list[ToolCall], items: list[dict[str, Any]]) -> None:
+    """Every write nobody was asked about is counted and logged (Principle II). Names and ids only: never arguments."""
+    writes = {item["call_id"] for item in items if item["tier"] != "read_only"}
+    for call in tool_calls:
+        if call["id"] in writes:
+            metrics.agent_auto_approval_total.labels(tool=call["name"]).inc()
+            logger.info("auto_approved", extra={"tool": call["name"], "tool_call_id": call["id"]})
+
+
 def make_graph_node_human_approval(
     interrupt_fn: Callable[[Any], Any], facts: Callable[[list[ToolCall]], dict[str, Any]] = _UNBOUND_FACTS
 ) -> Callable[[State], dict[str, Any]]:
@@ -140,6 +152,12 @@ def make_graph_node_human_approval(
         """
         last_ai = cast(AIMessage, state["messages"][-1])
         tool_calls = last_ai.tool_calls or []
+        # Autonomous mode (pattern 134): `agent` decided when it asked for these calls. Nothing is recomputed here, so a resume, which runs this
+        # node again, reads the same answer and a batch that paused stays one a person decides.
+        planned = set(state.get("auto_approved_calls") or ())
+        if tool_calls and all(tc["id"] in planned for tc in tool_calls):
+            _record_auto_approval(tool_calls, facts(tool_calls)["items"])
+            return {"approved": True}
         decision = interrupt_fn(
             {
                 "action": "approve_tool_calls",

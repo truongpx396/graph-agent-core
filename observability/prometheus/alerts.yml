@@ -798,6 +798,17 @@ groups:
             paused one out; it is still shown when opened. Check appdata Postgres
             and that postgres-init/27 has been applied (GET /health/ready says).
 
+      - alert: AutoApprovalBurst
+        expr: sum(increase(agent_auto_approval_total[15m])) > 50
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many writes are running with nobody asked"
+          description: >-
+            agent_auto_approval_total grew by more than 50 in 15 minutes: autonomous mode (docs/GRAPH_PATTERNS.md pattern 134) is writing far
+            more than a few people would. The `auto_approved` log lines name the tool and the call. To turn the mode off, empty
+            AUTO_APPROVE_TOOLS and restart the API and the workers.
+
       - alert: IngestUploadFailing
         expr: increase(agent_upload_failed_total[15m]) > 0
         for: 15m

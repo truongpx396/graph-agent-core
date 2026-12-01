@@ -101,6 +101,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
             }
           >
             {entry.text}
+            {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-[0.7rem] opacity-80">Autonomous</span>}
           </div>
         );
       })}

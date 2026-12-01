@@ -89,6 +89,8 @@ SUPPORT_MANIFEST = AgentManifest(
     name="support",
     system_prompt=SUPPORT_SYSTEM_PROMPT,
     allowed_tools=tuple(t.name for t in SUPPORT_DOMAIN_PLUGIN.tools()),
+    # A comment is a new row on a ticket of the caller's tenant, read back framed. Not `create_ticket`: with `escalation_reason` it notifies the team.
+    auto_approvable=("add_ticket_comment",),
     display_name="Tier-1 Support Copilot",
     description=(
         "Answers from the knowledge base and manages support tickets — opens one, checks status, adds a follow-up comment, lists yours. Can read a "
