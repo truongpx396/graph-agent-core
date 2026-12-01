@@ -21,4 +21,6 @@ docs {
 
   `message_tokens` + `tool_result_tokens` + `skill_tokens` is the history: past `compact_at_tokens`, the next turn summarizes the earlier turns.
   `system_prompt_tokens` and `tools_tokens` are null until a model call in the thread has recorded them.
+
+  `conversation_usage` is what the thread has used since it began (tokens, cost, model calls, delegated runs included): totals, not a size.
 }

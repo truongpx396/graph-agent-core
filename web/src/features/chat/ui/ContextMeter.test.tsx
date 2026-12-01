@@ -11,7 +11,8 @@ import { ContextMeter } from "./ContextMeter";
 
 const usage = (over: Partial<ContextUsage> = {}): ContextUsage => ({
   window_tokens: 300_000, compact_at_tokens: 250_000, used_tokens: 36_900, system_prompt_tokens: 1_500, tools_tokens: 3_400,
-  message_tokens: 20_000, tool_result_tokens: 10_000, skill_tokens: 2_000, retrieved_tokens: 0, summary_tokens: 0, ...over,
+  message_tokens: 20_000, tool_result_tokens: 10_000, skill_tokens: 2_000, retrieved_tokens: 0, summary_tokens: 0,
+  conversation_usage: { tokens: 102_672, cost_usd: 0.0389, model_calls: 26 }, ...over,
 });
 
 const ROUTE = "GET /chat/sessions/t1/context";
@@ -51,6 +52,25 @@ describe("the context meter", () => {
     expect(screen.getByRole("dialog").textContent).toContain("History is 32k of 250k.");
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says what the conversation has used, apart from the size", async () => {
+    fakeApi({ [ROUTE]: () => json(usage()) });
+    show();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Context used: 12%" }));
+
+    expect(screen.getByRole("dialog").textContent).toContain("Used by this conversation102.7k tokens · $0.04 · 26 model calls");
+  });
+
+  it("says unknown when the total cannot be read, and shows the breakdown still", async () => {
+    fakeApi({ [ROUTE]: () => json(usage({ conversation_usage: null })) });
+    show();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Context used/ }));
+
+    expect(screen.getByRole("dialog").textContent).toContain("Used by this conversationunknown");
+    expect(row("Tools")).toBe("Tools3.4k1%");
   });
 
   it("says a part no model call has recorded is unknown, not zero", async () => {

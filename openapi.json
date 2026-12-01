@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.8.0"
+    "version": "4.9.0"
   },
   "servers": [
     {
@@ -1631,7 +1631,7 @@
           "sessions"
         ],
         "summary": "Chat Session Context",
-        "description": "What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13). Token counts only, no content. Same\n`session_belongs_to` authorization boundary as `.../messages`, for the same reason.",
+        "description": "What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.\nSame `session_belongs_to` authorization boundary as `.../messages`, for the same reason.",
         "operationId": "chat_session_context_chat_sessions__thread_id__context_get",
         "parameters": [
           {
@@ -2752,6 +2752,17 @@
             "type": "integer",
             "title": "Summary Tokens",
             "description": "The summary that stands for earlier turns."
+          },
+          "conversation_usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationUsage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Totals, not a size. Null when they cannot be read."
           }
         },
         "type": "object",
@@ -2767,6 +2778,38 @@
         ],
         "title": "ContextUsage",
         "description": "What a conversation takes of the context window. Estimates: the model behind the gateway counts a little differently."
+      },
+      "ConversationUsage": {
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens",
+            "description": "Input and output tokens of those calls, the re-sent history included."
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd",
+            "description": "Null when any of the calls had no price: unknown, not zero."
+          },
+          "model_calls": {
+            "type": "integer",
+            "title": "Model Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tokens",
+          "model_calls"
+        ],
+        "title": "ConversationUsage",
+        "description": "What a conversation has used since it began: every model call, follow-up suggestions, summaries and delegated runs included. Not embeddings."
       },
       "CreditBalance": {
         "properties": {

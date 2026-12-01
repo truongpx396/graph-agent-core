@@ -14,6 +14,7 @@ schema does with it:
 
 Each test uses its own tenant: the container is shared across tests and xdist workers.
 """
+import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from app.agent.cost import budgets, metering, spend
 from scripts.tools import usage_events_carry_over as carry
 from tests.containers import ensure_postgres
 from tests.integration.postgres_adapters import use_real_postgres
+from tests.integration.schema_reapply import reapply
 from tests.integration.usage_seed import purge_events, seed_event, seed_ledger_row
 
 # One test here copies three-year-old history into `usage_events` (a carry-over), and the usage-event retention sweep tests
@@ -81,6 +83,53 @@ async def test_it_sums_only_this_tenant(tenant, real_appdata):
 
     assert summary["total_tokens"] == 300
     assert summary["total_cost_usd"] == pytest.approx(0.30)
+
+
+async def test_a_conversations_usage_is_its_own_calls_and_its_delegated_runs(tenant, real_appdata):
+    """The thread id holds `%` and `_` on purpose: unescaped, the prefix read would take in `a_b%c` look-alikes."""
+    thread = "a_b%c"
+    async with real_appdata() as conn:
+        await seed_event(conn, tenant, thread_id=thread, total_tokens=100, cost_usd=0.10)
+        await seed_event(conn, tenant, thread_id=f"{thread}:subagent:researcher:1f", total_tokens=40, cost_usd=0.04, kind="subagent")
+        await seed_event(conn, tenant, thread_id="aXbYc:subagent:researcher:1f", total_tokens=7)
+        await seed_event(conn, tenant, thread_id=f"{thread}0", total_tokens=7)
+        await seed_event(conn, tenant, thread_id=thread, principal="bob", total_tokens=7)
+        await seed_event(conn, f"{tenant}-other", thread_id=thread, total_tokens=7)
+
+    used = await spend.conversation_usage(tenant, "alice", thread)
+
+    assert used == {"tokens": 140, "cost_usd": pytest.approx(0.14), "model_calls": 2}
+    assert await spend.conversation_usage(tenant, "alice", "never-used") == {"tokens": 0, "cost_usd": 0.0, "model_calls": 0}
+
+
+async def test_one_unpriced_call_makes_a_conversations_cost_unknown(tenant, real_appdata):
+    async with real_appdata() as conn:
+        await seed_event(conn, tenant, thread_id="t", cost_usd=0.10)
+        await seed_event(conn, tenant, thread_id="t", cost_usd=None)
+
+    assert (await spend.conversation_usage(tenant, "alice", "t"))["cost_usd"] is None
+
+
+async def test_the_conversation_read_can_use_its_index_for_both_halves(real_appdata):
+    """Planned against a tenant with a realistic number of events: on a near-empty table the planner has no reason to prefer any index. Rolled back."""
+    from app.adapters.outbound.postgres import usage_events
+
+    await reapply(ensure_postgres()["appdata_database_url"], "28-usage-events-thread-index.sql")  # the shared container may predate the script
+    tenant = f"plan-{uuid.uuid4().hex[:8]}"
+    params = {"tenant": tenant, "principal": "alice", "thread_id": "x", "delegated": "x:subagent:%"}
+    async with real_appdata() as conn:
+        await conn.execute(
+            "INSERT INTO usage_events (event_id, tenant, principal, thread_id, kind, model_alias, total_tokens) "
+            "SELECT %s || n, %s, 'alice', 'thread-' || (n %% 2000), 'chat', 'chat', 1 FROM generate_series(1, 20000) AS n",
+            (tenant, tenant),
+        )
+        await conn.execute("ANALYZE usage_events")
+        cur = await conn.execute("EXPLAIN " + usage_events._CONVERSATION, params)
+        plan = "\n".join(row[0] for row in await cur.fetchall())
+        await conn.rollback()
+
+    assert plan.count("usage_events_conversation_idx") == 2, plan
+    assert len(re.findall(r"Index Cond: \(+thread_id", plan)) == 2, plan  # not merely a scan of the index that filters afterwards
 
 
 async def test_it_narrows_to_one_principal_inside_a_tenant(tenant, real_appdata):

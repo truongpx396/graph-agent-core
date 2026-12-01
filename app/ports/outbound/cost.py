@@ -78,6 +78,10 @@ class BudgetHoldStore(Protocol):
 
 # --- usage events -----------------------------------------------------------------------------------------------------------
 
+# A delegated run records its calls under `<parent thread id><this><name>:<hex>` (app/agent/tools/run_subagent.py): a conversation's usage includes them.
+DELEGATED_THREAD_INFIX = ":subagent:"
+
+
 class UsageEventRow(TypedDict):
     event_id: str
     tenant: str
@@ -99,6 +103,13 @@ class UsageEventRow(TypedDict):
 class UsageTotals:
     total_tokens: int
     total_cost_usd: float
+
+
+@dataclass(frozen=True)
+class ConversationUsage:
+    total_tokens: int
+    total_cost_usd: float | None  # None when any of the calls had no price: unknown, not a smaller total
+    model_calls: int
 
 
 @dataclass(frozen=True)
@@ -138,6 +149,10 @@ class UsageEventStore(Protocol):
 
     async def totals(self, tenant: str, principal: str | None = None, since: datetime | None = None) -> UsageTotals:
         """Tokens and cost for the tenant, optionally narrowed to one principal and to events on or after `since`."""
+        ...
+
+    async def for_conversation(self, tenant: str, principal: str, thread_id: str) -> ConversationUsage:
+        """Every call one person's conversation made, its delegated runs' included. Raises `UsageTableMissingError` when the table is absent."""
         ...
 
     async def delete_older_than(self, *, days: int, limit: int) -> int:

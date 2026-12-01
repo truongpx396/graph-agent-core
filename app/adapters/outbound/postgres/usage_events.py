@@ -17,6 +17,8 @@ from psycopg import errors as pg_errors
 from app.billing_integration import port as billing_port
 from app.platform.sql_store import fetch_row, get_connection
 from app.ports.outbound.cost import (
+    DELEGATED_THREAD_INFIX,
+    ConversationUsage,
     EventsByTenantDay,
     UsageEventRow,
     UsageTableMissingError,
@@ -38,6 +40,19 @@ _VALUES = (
 _INSERT = f"INSERT INTO usage_events ({_COLUMNS}) VALUES ({_VALUES}) ON CONFLICT (event_id) DO NOTHING"
 
 _ALLOW_DELETE = "SELECT set_config('usage_events.allow_delete', 'on', true)"
+
+# Served by (thread_id text_pattern_ops), postgres-init/28. Tenant and person are in both halves: a thread id is the client's to choose. Two halves and
+# not an OR, so each is an index read whatever the planner thinks of the table; they cannot overlap.
+_MINE = "SELECT total_tokens, cost_usd FROM usage_events WHERE tenant = %(tenant)s AND principal = %(principal)s AND "
+_CONVERSATION = (
+    "SELECT COUNT(*), COALESCE(SUM(total_tokens), 0), COALESCE(SUM(cost_usd), 0), COUNT(*) FILTER (WHERE cost_usd IS NULL) "
+    f"FROM ({_MINE}thread_id = %(thread_id)s UNION ALL {_MINE}thread_id LIKE %(delegated)s) AS calls"
+)
+
+
+def _literally(text: str) -> str:
+    """`text` as a LIKE pattern that matches only itself: a thread id may hold `%` or `_`."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 # No ORDER BY, on purpose: events are inserted in time order, so the oldest sit first in the heap and the scan finds a full batch
 # quickly, whereas sorting a year of rows to delete the oldest few thousand would cost more than the delete.
@@ -97,6 +112,16 @@ class PgUsageEventStore:
             cur = await conn.execute(sql, params)
             total_tokens, total_cost = await fetch_row(cur)
         return UsageTotals(int(total_tokens), float(total_cost))
+
+    async def for_conversation(self, tenant: str, principal: str, thread_id: str) -> ConversationUsage:
+        params = {"tenant": tenant, "principal": principal, "thread_id": thread_id, "delegated": _literally(thread_id + DELEGATED_THREAD_INFIX) + "%"}
+        try:
+            async with get_connection() as conn:
+                cur = await conn.execute(_CONVERSATION, params)
+                calls, tokens, cost, unpriced = await fetch_row(cur)
+        except (pg_errors.UndefinedTable, pg_errors.UndefinedColumn) as exc:
+            raise UsageTableMissingError from exc
+        return ConversationUsage(int(tokens), None if unpriced else float(cost), int(calls))
 
     async def delete_older_than(self, *, days: int, limit: int) -> int:
         async with get_connection() as conn:

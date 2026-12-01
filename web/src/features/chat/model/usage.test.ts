@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assistantEntry, type Usage } from "./entry";
-import { costText, tokensText, totalOf, usageText } from "./usage";
+import type { Usage } from "./entry";
+import { costText, tokensText, usageText } from "./usage";
 
 const usage = (over: Partial<Usage> = {}): Usage => ({ model: "gemini/gemini-3.5-flash-lite", route: "local", tokens: 2042, costUsd: 0.0021, calls: 2, ...over });
-const turn = (over: Partial<Usage>) => assistantEntry("a", { usage: usage(over) });
 
 describe("what a turn used", () => {
   it("is one line: model, tier, tokens, cost", () => {
@@ -35,9 +34,4 @@ describe("what a turn used", () => {
     expect(tokensText(999)).toBe("999 tokens");
   });
 
-  it("adds up the turns on screen, and one unknown makes the sum unknown", () => {
-    expect(totalOf([turn({ tokens: 10, costUsd: 1 }), turn({ tokens: 5, costUsd: 2 })])).toEqual({ tokens: 15, costUsd: 3 });
-    expect(totalOf([turn({ tokens: 10, costUsd: 1 }), turn({ tokens: 5, costUsd: null })])).toEqual({ tokens: 15, costUsd: null });
-    expect(totalOf([assistantEntry("replayed")])).toBeNull();
-  });
 });

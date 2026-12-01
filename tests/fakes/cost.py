@@ -4,7 +4,9 @@ from datetime import datetime
 
 from app.ports.outbound.cost import (
     ALL_PRINCIPALS,
+    DELEGATED_THREAD_INFIX,
     TENANT_SUBJECT,
+    ConversationUsage,
     EventsByTenantDay,
     Override,
     UsageEventRow,
@@ -28,6 +30,15 @@ class InMemoryUsageEventStore:
     async def totals(self, tenant: str, principal: str | None = None, since: datetime | None = None) -> UsageTotals:
         mine = [r for r in self.rows if r["tenant"] == tenant and (not principal or r["principal"] == principal)]
         return UsageTotals(sum(r["total_tokens"] for r in mine), float(sum(r["cost_usd"] or 0 for r in mine)))
+
+    async def for_conversation(self, tenant: str, principal: str, thread_id: str) -> ConversationUsage:
+        mine = [
+            r for r in self.rows
+            if (r["tenant"], r["principal"]) == (tenant, principal)
+            and (r["thread_id"] == thread_id or r["thread_id"].startswith(thread_id + DELEGATED_THREAD_INFIX))
+        ]
+        costs = [r["cost_usd"] for r in mine]
+        return ConversationUsage(sum(r["total_tokens"] for r in mine), None if None in costs else float(sum(costs)), len(mine))
 
     async def delete_older_than(self, *, days: int, limit: int) -> int:
         return 0  # the fake has no clock: a row is never old

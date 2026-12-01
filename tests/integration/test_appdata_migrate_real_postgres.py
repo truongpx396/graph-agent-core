@@ -38,21 +38,21 @@ def test_an_old_database_gets_what_it_lacks_and_a_second_run_changes_nothing():
             return output.strip()
 
         present = (
-            "SELECT count(*) FILTER (WHERE column_name = 'approval_waiting'), to_regclass('chat_feedback') IS NOT NULL, to_regclass('budget_policies') IS NOT NULL "
-            "FROM information_schema.columns WHERE table_name = 'chat_sessions'"
+            "SELECT count(*) FILTER (WHERE column_name = 'approval_waiting'), to_regclass('chat_feedback') IS NOT NULL, to_regclass('budget_policies') IS NOT NULL, "
+            "to_regclass('usage_events_conversation_idx') IS NOT NULL FROM information_schema.columns WHERE table_name = 'chat_sessions'"
         )
         for _ in range(90):  # the init scripts run first, on a server that does not listen on TCP yet
             if run("pg_isready")[0] == 0:
                 break
             time.sleep(1)
-        sql("ALTER TABLE chat_sessions DROP COLUMN approval_waiting; DROP TABLE chat_feedback, budget_policies")
+        sql("ALTER TABLE chat_sessions DROP COLUMN approval_waiting; DROP TABLE chat_feedback, budget_policies; DROP INDEX usage_events_conversation_idx")
         sql("INSERT INTO chat_sessions (thread_id, tenant, principal, title) VALUES ('t1', 'ecorp', 'alice', 'kept')")
-        assert sql(present) == "0|f|f"
+        assert sql(present) == "0|f|f|f"
 
         for attempt in ("first", "second"):
             code, output = run("sh", "/appdata-migrate.sh")
             assert code == 0, f"{attempt} run: {output}"
-            assert sql(present) == "1|t|t"
+            assert sql(present) == "1|t|t|t"
         assert sql("SELECT title, approval_waiting IS NULL FROM chat_sessions") == "kept|t", "an old row is unmarked, so it is looked at once"
     finally:
         container.stop()

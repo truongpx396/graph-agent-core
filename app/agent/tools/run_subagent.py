@@ -38,6 +38,7 @@ from app.core.config import (
 from app.core.scrubbing import scrub
 from app.core.security import DEFAULT_POLICY, Policy, valid_ctx
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout, ctx_from_config
+from app.ports.outbound.cost import DELEGATED_THREAD_INFIX
 from app.ports.outbound.domains import AgentManifest, ToolDisplay
 
 # --- Subagents (app/agent/tools/subagent_catalog.py, GRAPH_PATTERNS.md pattern 46) -------
@@ -309,7 +310,7 @@ async def run_subagent_impl(
             _subagent_graph_cache[cache_key] = nested_graph
 
     parent_thread_id = (config or {}).get("configurable", {}).get("thread_id", "unknown")
-    nested_thread_id = f"{parent_thread_id}:subagent:{record.name}:{uuid.uuid4().hex[:8]}"
+    nested_thread_id = f"{parent_thread_id}{DELEGATED_THREAD_INFIX}{record.name}:{uuid.uuid4().hex[:8]}"
     nested_config = {
         "configurable": {"thread_id": nested_thread_id, "ctx": ctx},
         # Threads the parent's tracing callbacks (e.g. Langfuse) through, so

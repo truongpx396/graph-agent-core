@@ -22,6 +22,10 @@ and NOT added: it saves ~5 ms on an opt-in cap and costs 118 MB (32% of the tabl
 call. The monthly caps are linear in a month's calls and off by default; the lever, if a tenant makes them
 slow, is a per-day rollup written in the event's transaction (not built; in the README's known gaps).
 
+## One conversation
+
+`conversation_usage` is a display figure, not a cap: the sum behind the context panel, read after each turn through the index of postgres-init/28.
+
 ## History and failure
 
 Events begin when postgres-init/19 is applied, so `scripts/tools/usage_events_carry_over.py` copies the older ledger
@@ -48,3 +52,10 @@ async def usage_summary(tenant: str, principal: str | None = None, since: dateti
     adapter's: `app/adapters/outbound/postgres/usage_events.py`)."""
     totals = await ports.usage_events.get().totals(tenant, principal, since)
     return {"total_tokens": totals.total_tokens, "total_cost_usd": totals.total_cost_usd}
+
+
+async def conversation_usage(tenant: str, principal: str, thread_id: str) -> dict[str, Any]:
+    """What one conversation has used since it began: every call it made, delegated ones included. Bounded, like every total here, by how long
+    events are kept; embeddings are not metered. Tenant and person scope it, a thread id being the client's to choose."""
+    usage = await ports.usage_events.get().for_conversation(tenant, principal, thread_id)
+    return {"tokens": usage.total_tokens, "cost_usd": usage.total_cost_usd, "model_calls": usage.model_calls}

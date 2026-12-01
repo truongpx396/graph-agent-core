@@ -52,6 +52,8 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 - A ring beside the composer's pills shows how much of the context window the conversation takes, with the figure in words. A click opens the parts.
 - It shows only what the server counted. It is absent until the conversation has something to count, and a part not yet known reads `unknown`.
+- What the conversation has **used** (tokens, cost, calls) is a total, kept in its own part of the panel and never mixed into the size. The page adds up no
+  totals of its own: a sum over what one tab has seen starts again on reload and reads like the size.
 - The figures are estimates and say so.
 
 ## Layout

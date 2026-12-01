@@ -1,5 +1,5 @@
 import { AuthBox, useAuth } from "@/features/auth";
-import { ApprovalCard, Composer, pendingApproval, Transcript, UsageTotal, useChat } from "@/features/chat";
+import { ApprovalCard, Composer, pendingApproval, Transcript, useChat } from "@/features/chat";
 import { NeedsYou, SessionList, useHistory } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
@@ -48,7 +48,6 @@ export function App() {
             <span className="size-2.5 shrink-0 rounded-full bg-accent ring-3 ring-accent-soft" />
             Graph Agent Core
           </h1>
-          <UsageTotal />
           {identity ? <AuthBox /> : <IdentityPickers />}
           <ThemeToggle />
         </header>

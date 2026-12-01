@@ -109,6 +109,13 @@ class TestUsage:
     called once all-time and once scoped to the rolling 24h window
     app/agent/cost/budgets.py::check_allowance itself checks."""
 
+    @pytest.fixture(autouse=True)
+    def no_optional_limits(self, monkeypatch):
+        """A developer's `.env` reaches the tests (`crawl4ai` calls `load_dotenv` on import), and a monthly or per-person limit set there changed what these
+        count. A test that wants one sets it."""
+        for name in ("MAX_COST_USD_PER_TENANT_PER_MONTH", "MAX_COST_USD_PER_PRINCIPAL_PER_DAY", "MAX_COST_USD_PER_PRINCIPAL_PER_MONTH"):
+            monkeypatch.setattr(usage_router, name, 0.0)
+
     async def test_reports_all_time_and_rolling_24h_figures(self, monkeypatch):
         calls = []
 
@@ -1072,7 +1079,8 @@ class TestChatSessionContext:
         async def owned(ctx, thread_id, domain):
             return True
 
-        async def usage(thread_id):
+        async def usage(thread_id, ctx):
+            assert (thread_id, ctx) == ("t1", TEST_CTX)
             return {"used_tokens": 5, "window_tokens": 300_000}
 
         monkeypatch.setattr(sessions, "session_belongs_to", owned)
@@ -1087,7 +1095,7 @@ class TestChatSessionContext:
         async def not_owned(ctx, thread_id, domain):
             return False
 
-        async def fail_if_called(thread_id):
+        async def fail_if_called(thread_id, ctx):
             raise AssertionError("get_context_usage should not be called")
 
         monkeypatch.setattr(sessions, "session_belongs_to", not_owned)

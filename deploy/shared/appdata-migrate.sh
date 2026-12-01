@@ -25,7 +25,8 @@ done
 for script in \
   18-budget-policies.sql \
   26-chat-feedback.sql \
-  27-chat-sessions-approval-waiting.sql
+  27-chat-sessions-approval-waiting.sql \
+  28-usage-events-thread-index.sql
 do
   echo "appdata-migrate: $script"
   psql -X -q -d postgres -v ON_ERROR_STOP=1 -f "${SCHEMA_DIR:-/postgres-init}/$script"

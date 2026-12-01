@@ -17,13 +17,14 @@ async def seed_event(
     occurred_at: datetime | None = None,
     event_id: str | None = None,
     kind: str = "chat",
+    thread_id: str = "seed",
 ) -> str:
     """Inserts one event on `conn` (a psycopg async connection) and returns its id. `cost_usd=None` is an unpriced call."""
     event_id = event_id or str(uuid.uuid4())
     await conn.execute(
         "INSERT INTO usage_events (event_id, tenant, principal, thread_id, kind, model_alias, total_tokens, cost_usd, "
-        "occurred_at, recorded_at) VALUES (%s, %s, %s, 'seed', %s, 'chat', %s, %s, COALESCE(%s, now()), COALESCE(%s, now()))",
-        (event_id, tenant, principal, kind, total_tokens, cost_usd, occurred_at, occurred_at),
+        "occurred_at, recorded_at) VALUES (%s, %s, %s, %s, %s, 'chat', %s, %s, COALESCE(%s, now()), COALESCE(%s, now()))",
+        (event_id, tenant, principal, thread_id, kind, total_tokens, cost_usd, occurred_at, occurred_at),
     )
     return event_id
 

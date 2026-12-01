@@ -1198,7 +1198,8 @@ class TestTokenBudgetPath:
 
 class TestContextOverheadIsRecorded:
     async def test_a_turn_records_what_its_call_carried_and_the_meter_reads_it(self, monkeypatch):
-        graph = build_graph(GraphDeps(llm=_fake_llm(AIMessage(content="Two, and that is the whole answer."))))
+        answer = AIMessage(content="Two, and that is the whole answer.", usage_metadata={"input_tokens": 900, "output_tokens": 10, "total_tokens": 910})
+        graph = build_graph(GraphDeps(llm=_fake_llm(answer)))
         config = _config()
         await graph.ainvoke({"messages": [HumanMessage(content="what is 1+1?")]}, config=config)
 
@@ -1206,11 +1207,13 @@ class TestContextOverheadIsRecorded:
             return graph
 
         monkeypatch.setattr(runtime_module, "init_graph_async", this_graph)
-        usage = await get_context_usage(config["configurable"]["thread_id"])
+        usage = await get_context_usage(config["configurable"]["thread_id"], TEST_CTX)
 
         assert usage["system_prompt_tokens"] > 0 and usage["tools_tokens"] > 0
         assert usage["message_tokens"] > 0
         assert usage["used_tokens"] >= usage["system_prompt_tokens"] + usage["tools_tokens"] + usage["message_tokens"]
+        used = usage["conversation_usage"]  # the turn's own call, read back from the usage events
+        assert (used["model_calls"], used["tokens"]) == (1, 910)
 
 
 def _asks_for_a_calculation(prompt_tokens: int, reply_tokens: int, *, call_id: str = "c1") -> AIMessage:

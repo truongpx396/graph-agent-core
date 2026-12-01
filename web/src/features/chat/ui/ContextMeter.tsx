@@ -1,10 +1,12 @@
-// How much of the context window the open conversation takes (GRAPH_PATTERNS.md pattern 13): a ring, and the breakdown behind a click.
+// How much of the context window the open conversation takes (GRAPH_PATTERNS.md pattern 13): a ring, and behind a click the breakdown and what
+// the conversation has used. The two are kept apart: one is a size, the other a total that grows with every call.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type ContextUsage } from "@/shared/api";
 import { chip, cx } from "@/shared/lib/classes";
 import { CONTEXT_KEY, readContext } from "../api";
 import { useChat } from "../model/store";
+import { costText, tokensText } from "../model/usage";
 
 const RADIUS = 8;
 const AROUND = 2 * Math.PI * RADIUS;
@@ -37,6 +39,18 @@ function Ring({ share }: { share: number }) {
   );
 }
 
+function Used({ total }: { total: ContextUsage["conversation_usage"] }) {
+  return (
+    <div id="conversationUsage" className="mt-2 border-t border-line pt-2">
+      <div className="font-bold text-ink">Used by this conversation</div>
+      <div className="font-mono text-muted">
+        {total ? `${tokensText(total.tokens)} · ${costText(total.cost_usd ?? null)} · ${total.model_calls} model ${total.model_calls === 1 ? "call" : "calls"}` : "unknown"}
+      </div>
+      <div className="mt-1 text-muted">Each call sends the context again.</div>
+    </div>
+  );
+}
+
 function Breakdown({ usage }: { usage: ContextUsage }) {
   const history = usage.message_tokens + usage.tool_result_tokens + usage.skill_tokens;
   return (
@@ -65,6 +79,7 @@ function Breakdown({ usage }: { usage: ContextUsage }) {
         History is {short(history)} of {short(usage.compact_at_tokens)}. Past that, earlier messages are summarized.
       </div>
       <div className="mt-1 text-muted">Estimates: the model counts a little differently.</div>
+      <Used total={usage.conversation_usage} />
     </dialog>
   );
 }

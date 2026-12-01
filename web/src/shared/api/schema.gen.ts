@@ -373,8 +373,8 @@ export interface paths {
         };
         /**
          * Chat Session Context
-         * @description What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13). Token counts only, no content. Same
-         *     `session_belongs_to` authorization boundary as `.../messages`, for the same reason.
+         * @description What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.
+         *     Same `session_belongs_to` authorization boundary as `.../messages`, for the same reason.
          */
         get: operations["chat_session_context_chat_sessions__thread_id__context_get"];
         put?: never;
@@ -816,6 +816,26 @@ export interface components {
              * @description The summary that stands for earlier turns.
              */
             summary_tokens: number;
+            /** @description Totals, not a size. Null when they cannot be read. */
+            conversation_usage?: components["schemas"]["ConversationUsage"] | null;
+        };
+        /**
+         * ConversationUsage
+         * @description What a conversation has used since it began: every model call, follow-up suggestions, summaries and delegated runs included. Not embeddings.
+         */
+        ConversationUsage: {
+            /**
+             * Tokens
+             * @description Input and output tokens of those calls, the re-sent history included.
+             */
+            tokens: number;
+            /**
+             * Cost Usd
+             * @description Null when any of the calls had no price: unknown, not zero.
+             */
+            cost_usd?: number | null;
+            /** Model Calls */
+            model_calls: number;
         };
         /**
          * CreditBalance

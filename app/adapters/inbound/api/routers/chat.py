@@ -470,11 +470,11 @@ async def chat_session_messages(
 
 @router.get("/chat/sessions/{thread_id}/context", response_model=ContextUsage, tags=["sessions"])
 async def chat_session_context(thread_id: str, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> ContextUsage:
-    """What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13). Token counts only, no content. Same
-    `session_belongs_to` authorization boundary as `.../messages`, for the same reason."""
+    """What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.
+    Same `session_belongs_to` authorization boundary as `.../messages`, for the same reason."""
     if not await sessions.session_belongs_to(ctx, thread_id, domain):
         raise HTTPException(status_code=404, detail="session not found")
-    return await get_context_usage(thread_id)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
+    return await get_context_usage(thread_id, ctx)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
 
 
 @router.get("/chat/sessions/{thread_id}/pending_approval", response_model=PendingApproval | None, tags=["sessions"])

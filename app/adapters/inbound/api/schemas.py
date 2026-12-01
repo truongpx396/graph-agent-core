@@ -214,6 +214,14 @@ class SessionMessage(BaseModel):
     rating: Literal["up", "down"] | None = Field(default=None, description="This person's rating of the answer, when they gave one.")
 
 
+class ConversationUsage(BaseModel):
+    """What a conversation has used since it began: every model call, follow-up suggestions, summaries and delegated runs included. Not embeddings."""
+
+    tokens: int = Field(..., description="Input and output tokens of those calls, the re-sent history included.")
+    cost_usd: float | None = Field(default=None, description="Null when any of the calls had no price: unknown, not zero.")
+    model_calls: int
+
+
 class ContextUsage(BaseModel):
     """What a conversation takes of the context window. Estimates: the model behind the gateway counts a little differently."""
 
@@ -229,6 +237,7 @@ class ContextUsage(BaseModel):
     skill_tokens: int = Field(..., description="Skills searched for and loaded.")
     retrieved_tokens: int = Field(..., description="Documents and memories fetched for the latest turn.")
     summary_tokens: int = Field(..., description="The summary that stands for earlier turns.")
+    conversation_usage: ConversationUsage | None = Field(default=None, description="Totals, not a size. Null when they cannot be read.")
 
 
 class PendingApproval(BaseModel):
