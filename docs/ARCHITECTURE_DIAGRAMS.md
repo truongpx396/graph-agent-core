@@ -663,6 +663,7 @@ sequenceDiagram
 - **The scope is lowered once and applied in the query.** A Python post-filter looks identical to a correct one until a cross-tenant leak; `DocumentIndex.search` cannot be called without an `AccessScope`, and the unscoped lookup for the skills catalog is a separate, named method (`search_catalog`).
 - **Documents are tenant-wide; memories are also scoped to their owner** and invisible after `MEMORY_RETENTION_DAYS`, enforced at read time (patterns 17, 18, 33). The two searches run concurrently, so the pre-fetch costs the slower of them.
 - **Retrieval degrades, never fails the turn**: it is enrichment, and the model can still call `search_docs` itself. Each degrade is counted (`agent_retrieval_degraded_total`).
+- **One numbering per turn:** what `search_docs` finds is numbered after these and recorded the same way (GRAPH_PATTERNS.md 130). The question searched carries the previous one only when it points back at it (RETRIEVAL_AND_MODEL_PATTERNS.md 132).
 - Small child chunks are what is matched; their larger parent passage is what the model sees (pattern 24).
 
 ### 14. Cost: allowance, hold, metering, backstop

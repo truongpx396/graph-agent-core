@@ -91,14 +91,11 @@ GOLDEN_CASES: list[GoldenCase] = [
         expect_keywords=["checkpointer", "thread_id", "memory", "persist"],
         min_answer_length=20,
     ),
-    # `retrieval_company_topic_filter` and `calculator_basic` retired
-    # 2026-09-16 — superseded by tests/deepeval/test_tool_correctness_deepeval.py's
-    # real tool-call SET/argument checks (ToolCorrectnessMetric/
-    # ArgumentCorrectnessMetric) on near-identical questions. What stays
-    # here: this file's N-repetition statistical gate and its deterministic
-    # grounded-claims-ratio check (see module docstring) — deepeval has no
-    # equivalent for either, nor for the HITL approval flow or the
-    # no-tool-needed case below.
+    # `retrieval_company_topic_filter` and `calculator_basic` were retired
+    # 2026-09-16 in favour of deepeval cases, which do not gate: nothing that
+    # fails a release asks those two questions now. This file keeps what
+    # tests/deepeval/ has no gate for: the N-repetition statistical gate, the
+    # grounded-claims ratio (module docstring) and the cases below.
     GoldenCase(
         id="calculator_with_human_approval",
         input="what is 12 * 7?",

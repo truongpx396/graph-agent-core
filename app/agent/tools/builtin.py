@@ -37,6 +37,7 @@ import asyncio
 import logging
 import operator
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Literal, TypeVar
 
@@ -51,6 +52,7 @@ from app.core.config import (
     SKILLS_COLLECTION,
     SKILLS_SEARCH_TOP_K,
 )
+from app.core.scrubbing import scrub
 from app.core.security import DEFAULT_POLICY, SecurityCtx, valid_ctx
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout, ctx_or_refuse
 from app.core.tool_schema import ToolArgs
@@ -168,6 +170,20 @@ def _format_cited_context(hits: list[SearchHit], offset: int = 0) -> str:
     )
 
 
+def format_sources(records: Sequence[dict[str, Any]]) -> str:
+    """The same `[n] text` lines as `_format_cited_context`, from citation records."""
+    return "\n".join(f"{r['marker']} {r['text']}" for r in records)
+
+
+@dataclass(frozen=True)
+class ToolSources:
+    """What a tool hands the graph beside its text (the ToolMessage's artifact), so what it found can be cited: the tools node numbers `records`
+    after the turn's other sources and adds them to `State.citations` (graph/tool_sources.py, pattern 130). A type of its own, not a dict key, so
+    no other tool's artifact (a remote MCP server's) can pass itself off as a source."""
+
+    records: list[dict[str, Any]]
+
+
 def _citation_records(hits: list[SearchHit], offset: int = 0) -> list[dict[str, Any]]:
     """Structured citation metadata — marker, source id, title, text,
     relevance score, and `source_url` when the document has an original to
@@ -237,27 +253,29 @@ NOTHING_FOUND = (
 
 async def _search_docs_impl(
     query: str, topic: Topic | None, ctx: SecurityCtx, doc_ids: list[str] | None = None
-) -> str:
+) -> tuple[str, ToolSources | None]:
     hits = await _document_hits(ctx, query, topic, doc_ids)
     if not hits:
-        return NOTHING_FOUND
+        return NOTHING_FOUND, None
+    # Scrubbed here, record by record: `arun_with_timeout` scrubs only a result that is a string, and these reach the model and the client both.
+    records = [{**r, "title": scrub(str(r["title"])), "text": scrub(r["text"])} for r in _citation_records(hits)]
     # Framed like the pre-fetched block: the same documents, reached by a call the model made.
-    return frame_untrusted(_format_cited_context(hits))
+    return frame_untrusted(format_sources(records)), ToolSources(records)
 
 
-@tool(args_schema=SearchDocsArgs)
+@tool(args_schema=SearchDocsArgs, response_format="content_and_artifact")
 async def search_docs(
     query: str,
     config: RunnableConfig,
     topic: Topic | None = None,
     doc_ids: list[str] | None = None,
-) -> str:
+) -> tuple[str, ToolSources | None]:
     """Search the knowledge base for company facts — hours, policies,
     procedures, product/service information, and similar. Use this for
     ANY general company-facts question."""
     ctx = ctx_or_refuse(config, "search")
     if ctx is None:
-        return NO_CTX_REFUSAL
+        return NO_CTX_REFUSAL, None
     return await arun_with_timeout(_search_docs_impl, query, topic, ctx, doc_ids)
 
 

@@ -154,6 +154,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The adapter Paperclip loads (specs/027): its tests replay tests/contract/recordings over a fake runtime, so no service and no Docker.
+  paperclip-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: integrations/paperclip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: integrations/paperclip/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Type check, build and test
+        run: npm test
+
   # The authlimit service (specs/018), its own Go module: an in-memory Redis, a fake authorization server, no Docker. Its image is the `image`
   # job's, its known vulnerabilities security.yml's.
   authlimit:
@@ -449,6 +469,7 @@ jobs:
       - test
       - billing-package
       - web
+      - paperclip-adapter
       - authlimit
       - openapi
       - test-integration

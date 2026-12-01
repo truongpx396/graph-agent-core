@@ -1,0 +1,125 @@
+"""Runs in the DEFAULT suite (no marker, no model, no Docker): what the DeepEval tier relies on and a nightly run would find too late.
+
+The suite ran with no backend behind its tools: each returned an error, the model wrote an answer anyway and the case passed. So every tool of
+every domain must work against `world.py` (a new tool or port without a fake fails here), and the eval gateway must have no way to let another
+model answer for the one under test.
+"""
+import pytest
+import yaml
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+
+from app.agent.tools import run_subagent
+from app.domains.registry import DOMAINS
+from tests.deepeval.gateway import DEV_CONFIG, eval_config
+from tests.deepeval.harness import Conversation, HarnessError, Target, Turn
+from tests.deepeval.world import World
+from tests.fakes.conformance import mismatches
+
+_URL = "https://example.com"
+_JANE = "jane@acme.com"
+_ARGS: dict[str, dict] = {
+    "skill_search": {"query": "a task"},
+    "search_docs": {"query": "support hours", "topic": None, "doc_ids": None},
+    "calculator": {"expression": "2 + 2"},
+    "add_note": {"title": "t", "content": "c", "topic": "company"},
+    "remember": {"content": "likes short answers"},
+    "query_employees": {"department": "Sales", "name_contains": None},
+    "ask_clarification": {"question": "Which one?", "options": ["a", "b"]},
+    "create_ticket": {"subject": "s", "description": "d", "priority": "normal", "escalation_reason": "refund"},
+    "check_ticket_status": {"ticket_id": 4201},
+    "escalate_to_human": {"ticket_id": 4201, "reason": "r"},
+    "list_my_tickets": {},
+    "add_ticket_comment": {"ticket_id": 4201, "comment": "more"},
+    "fetch_external_reference": {"url": _URL},
+    "check_vendor_status_page": {"url": _URL},
+    "web_search": {"query": "status page"},
+    "run_command_in_sandbox": {"command": "ls"},
+    "run_python_in_sandbox": {"script": "print(1)"},
+    "read_sandbox_file": {"path": "a.txt"},
+    "write_sandbox_file": {"path": "a.txt", "content": "x"},
+    "fetch_metrics_summary": {},
+    "post_to_team_channel": {"channel": "ops", "message": "all good"},
+    "log_incident": {"summary": "slow", "detail": None},
+    "list_recent_incidents": {"status": None},
+    "resolve_incident": {"incident_id": 101, "resolution": "fixed"},
+    "log_lead_interaction": {"name": "Jane Doe", "contact": _JANE, "notes": "asked"},
+    "schedule_followup": {"contact": _JANE, "due_in_days": 3, "note": "call"},
+    "package_lead_brief": {"contact": _JANE},
+    "handoff_to_human": {"contact": _JANE, "brief_summary": "hot", "reason": "pricing"},
+    "list_pending_followups": {"contact": None},
+    "mark_lead_lost": {"contact": _JANE, "reason": "not interested"},
+    "enrich_lead_from_website": {"contact": _JANE, "url": _URL},
+}
+_PER_DOMAIN: dict[str, dict[str, dict]] = {
+    "ecorp": {"use_skill": {"name": "onboarding-brief"}, "run_subagent": {"subagent_name": "researcher", "task": "t"}},
+    "support": {"use_skill": {"name": "support-tier1-triage"}, "run_subagent": {"subagent_name": "ticket-researcher", "task": "t"}},
+    "ops": {"use_skill": {"name": "shift-handover"}, "run_subagent": {"subagent_name": "metrics-researcher", "task": "t"}},
+    "sales": {"use_skill": {"name": "deal-economics"}, "run_subagent": {"subagent_name": "lead-researcher", "task": "t"}},
+}
+
+
+def _world() -> World:
+    return World(
+        tickets=[{"id": 4201, "subject": "Login fails"}],
+        incidents=[{"id": 101, "summary": "Latency"}],
+        leads=[{"name": "Jane Doe", "contact": _JANE}],
+        pages={_URL: "A page."},
+    )
+
+
+class _Scripted(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+async def _call(domain: str, tool: str, args: dict, monkeypatch) -> Turn:
+    replies = [AIMessage(content="", tool_calls=[{"name": tool, "args": args, "id": f"call-{tool}"}])]
+    model = _Scripted(messages=iter(replies + [AIMessage(content="Done.")] * 20))
+    monkeypatch.setattr(run_subagent, "make_llm", lambda tools, **kwargs: model)
+    world = _world()
+    with world.bound():
+        return await Conversation(domain, Target("", "", "chat"), llm_factory=lambda tools: model).say("go")
+
+
+@pytest.mark.parametrize("domain,tool", [(d, t.name) for d, (_, plugin) in DOMAINS.items() for t in plugin.tools()])
+async def test_every_tool_runs_against_the_eval_world(domain, tool, monkeypatch):
+    args = _PER_DOMAIN[domain].get(tool, _ARGS.get(tool))
+    assert args is not None, f"give {tool!r} sample arguments here and, if it reaches a new port, a fake in tests/deepeval/world.py"
+
+    turn = await _call(domain, tool, args, monkeypatch)
+
+    assert turn.called(tool, **args), turn.calls  # how a case asks what happened
+    output = turn.ran(tool)[0].output
+
+    # A tool can also decline in words, which is no better for an eval than an error.
+    assert output and not output.startswith(("Tool failed", "No skills catalog", "No skill named", "No subagent named")), output
+
+
+async def test_a_tool_with_nothing_behind_it_stops_the_turn(monkeypatch):
+    """The failure that went unnoticed: the harness must raise, not hand the answer to a judge."""
+
+    class _Down(World):
+        def ports(self):
+            from app.domains.ecorp import ports as ecorp_ports
+
+            return {**super().ports(), ecorp_ports.employee_directory: object()}
+
+    replies = [AIMessage(content="", tool_calls=[{"name": "query_employees", "args": _ARGS["query_employees"], "id": "c"}])]
+    model = _Scripted(messages=iter(replies + [AIMessage(content="Done.")] * 20))
+    with _Down().bound(), pytest.raises(HarnessError, match="query_employees did not run"):
+        await Conversation("ecorp", Target("", "", "chat"), llm_factory=lambda tools: model).say("go")
+
+
+def test_every_fake_matches_its_port():
+    problems = {slot.name: mismatches(slot.port, fake) for slot, fake in World().ports().items()}
+    assert not {name: found for name, found in problems.items() if found}
+
+
+def test_the_eval_gateway_cannot_answer_with_another_model():
+    dev, config = yaml.safe_load(DEV_CONFIG.read_text(encoding="utf-8")), eval_config()
+
+    assert dev["litellm_settings"]["fallbacks"], "the dev gateway no longer falls back: the eval copy may not need to differ"
+    assert set(config["litellm_settings"]) <= {"drop_params", "num_retries", "request_timeout"}
+    assert "router_settings" not in config
+    assert config["model_list"] == dev["model_list"]

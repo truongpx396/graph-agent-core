@@ -5,7 +5,8 @@ name: LLM evals
 # broke (a crash, an unreachable model, a missing key), never that a judge disagreed: read the reasons, the summary and the artifact.
 on:
   schedule:
-    - cron: "0 6 * * *" # 06:00 UTC daily
+    # After Google's free-tier day resets (midnight Pacific: 08:00 UTC in winter, 07:00 in summer). Earlier, the run gets what the day left over.
+    - cron: "30 8 * * *" # 08:30 UTC daily
   workflow_dispatch: {}
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -19,15 +20,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Faithfulness, relevancy, multi-turn behaviour and tool-call trajectory (tests/deepeval/). Every case is `flaky=True`, so a failed metric warns
-  # instead of failing. The judges, their failover chain and why there are two providers are in tests/deepeval/conftest.py.
+  # Whole turns of every domain's agent on the dev `chat` model (Gemini), through a LiteLLM container the tests start (tests/deepeval/). A failed
+  # check does not fail the job: it is in the run summary, with a warning. The job fails when a case could not run. The judges and their failover
+  # chain are in tests/deepeval/judge_providers.py.
   deepeval:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'llm-evals')
     runs-on: ubuntu-latest
-    timeout-minutes: 150 # usually 2-21 minutes, with a slow tail of 56-140
-    env:
-      # The model the app deploys is the target: a smaller stand-in's findings would be about the stand-in (GRAPH_PATTERNS.md pattern 48).
-      DEEPEVAL_MODEL: qwen2.5:3b
+    timeout-minutes: 60 # about 100 paced model calls; reruns of a rate-limited case take the slack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,29 +37,20 @@ jobs:
           billing: "true"
       # requirements-deepeval-nodeps.txt says which caps are being ignored and why that is safe.
       - run: pip install --no-deps -r requirements-deepeval-nodeps.txt
-      # The tests start Ollama themselves (testcontainers), with this directory mounted. Same key as test-live: both models are in it.
-      - id: ollama-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/graph-agent-core-ollama-models
-          key: ollama-models-${{ runner.os }}-${{ env.DEEPEVAL_MODEL }}-nomic-embed-text
       # `shell: bash` is what adds pipefail: with the default shell `tee`'s exit code hid three failed tests.
       - run: make deepeval 2>&1 | tee deepeval-results.log
         shell: bash
         env:
+          # The model under test, and the second judge.
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          # The other judges. Try-order is Groq, Google, Plugsky, OpenRouter; an unset secret leaves that provider out.
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          # Optional backup providers: an unset secret leaves that one out of the chain.
           PLUGSKY_API_KEY: ${{ secrets.PLUGSKY_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          # Optional overrides of each judge's failover models (comma-separated, `none` turns it off).
-          DEEPEVAL_JUDGE_FALLBACK_MODELS: ${{ vars.DEEPEVAL_JUDGE_FALLBACK_MODELS }}
-          DEEPEVAL_CONVERSATION_JUDGE_FALLBACK_MODELS: ${{ vars.DEEPEVAL_CONVERSATION_JUDGE_FALLBACK_MODELS }}
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/save-ollama-cache
-        with:
-          key: ${{ steps.ollama-cache.outputs.cache-primary-key }}
-          cache-hit: ${{ steps.ollama-cache.outputs.cache-hit }}
+          # Optional overrides (an unset variable means the default): the alias under test, and each judge's models.
+          DEEPEVAL_TARGET: ${{ vars.DEEPEVAL_TARGET }}
+          DEEPEVAL_GROQ_MODELS: ${{ vars.DEEPEVAL_GROQ_MODELS }}
+          DEEPEVAL_GOOGLE_MODELS: ${{ vars.DEEPEVAL_GOOGLE_MODELS }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

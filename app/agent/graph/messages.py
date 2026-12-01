@@ -6,8 +6,8 @@
 - Where the current turn starts (`current_turn_messages`).
 - Answering a tool batch that will not run (`reject_tool_calls`).
 - Keeping a model's tool call ids short enough to be database keys (`with_bounded_tool_call_ids`).
-- Building retrieval query text for a vague follow-up (`retrieval_query`, with the crude
-  word-overlap helper `content_words` it and the citation checks share).
+- Building retrieval query text for a follow-up that points back (`retrieval_query`, with the
+  crude word-overlap helper `content_words` it and the citation checks share).
 - Cutting an answer into sentences the way the citation checks and the closing-offer repair need
   it (`sentence_spans`, `split_sentences`): a `[n]` marker belongs to the sentence it follows.
 - Normalizing a `HumanMessage`'s content — plain string or multimodal content list
@@ -124,8 +124,8 @@ def with_turn_notes(question: HumanMessage, before: list[str], after: list[str])
 
 def previous_human_message(messages: list[BaseMessage], before_index: int) -> HumanMessage | None:
     """The HumanMessage immediately before `before_index` — the prior
-    turn's question, used by `retrieval_query` to enrich a vague
-    follow-up. `before_index` is retrieve_context's `anchor`, so
+    turn's question, used by `retrieval_query` to enrich a
+    follow-up that points back. `before_index` is retrieve_context's `anchor`, so
     `messages[:before_index]` is everything before THIS turn. None on the
     first turn."""
     return next(
@@ -134,31 +134,41 @@ def previous_human_message(messages: list[BaseMessage], before_index: int) -> Hu
     )
 
 
-# Below this many content words, a query rarely has enough distinctive
-# vocabulary for hybrid search to match anything real. "pls be more the
-# detailed" scores 3 ("be"/"the" are stopwords); real questions score well
-# above it. 4 sits below genuine questions and at/above short follow-ups
-# worth enriching.
-_VAGUE_QUERY_MAX_CONTENT_WORDS = 4
+# A short question that points back ("explain that", "does it apply to them?") is searched with the previous one. Short alone is not enough: a new
+# "who is <name>?" has two content words, was glued to an unrelated question about building agents and fetched passages of a book about them instead
+# of the page about that person (RETRIEVAL_AND_MODEL_PATTERNS.md 132). 4 sits below genuine questions and at/above short follow-ups.
+_SHORT_QUERY_MAX_CONTENT_WORDS = 4
+# "he" and "she" count at any length: a question to a knowledge base seldom holds the person they stand for ("is she a good fit for the platform
+# team or the data team?"). "it", "they" and "this" count only in a short one, because a longer question usually names what they stand for itself.
+_PERSON_PRONOUN_RE = re.compile(r"\b(he|him|his|she|her|hers)\b", re.IGNORECASE)
+_BACK_REFERENCE_RE = re.compile(
+    r"\b(it|its|they|them|their|theirs|this|that|these|those)\b"
+    r"|\b(more|detail|details|detailed|elaborate|expand|continue|again|else|another|same|above|also|too|instead|examples?)\b"
+    r"|\b(what|how) about\b|\bwhich one\b"
+    r"|^\W*(and|but|or|so|then|in|for|with|without)\b",
+    re.IGNORECASE,
+)
+# A message made only of these has nothing to search for on its own: "why?", "how so?", "yes please".
+_NOTHING_OF_ITS_OWN = frozenset("who what when where which why how so and then go on yes no ok okay sure pls please".split())
+
+
+def _points_back(text: str) -> bool:
+    if _PERSON_PRONOUN_RE.search(text) or set(re.findall(r"\w+", text.lower())) <= _NOTHING_OF_ITS_OWN:
+        return True
+    return len(content_words(text)) <= _SHORT_QUERY_MAX_CONTENT_WORDS and bool(_BACK_REFERENCE_RE.search(text))
 
 
 def retrieval_query(current_text: str, previous_human: HumanMessage | None) -> str:
-    """The text `retrieve_context` searches on — the current turn's
-    question, unless too vague/short to search meaningfully alone, in
-    which case the PRIOR turn's question is folded in too.
+    """The text `retrieve_context` searches on: the current turn's question, and the PRIOR turn's question before it when the current one points back
+    at the conversation and so cannot be searched alone.
 
-    Found live (Langfuse trace `e46c97c4`): "pls be more the detailed"
-    alone matched nothing in Qdrant, so the model answered with generic
-    filler while still reusing `[1]`/`[2]` citations from the previous
-    turn — check_output flagged it as ungrounded but is directional-only
-    and never retries over it, so the answer shipped as-is.
+    Found live (Langfuse trace `e46c97c4`): "pls be more the detailed" alone matched nothing in Qdrant, so the model answered with generic filler
+    while still reusing `[1]`/`[2]` citations from the previous turn.
 
-    Folding in the prior question gives the search real vocabulary again
-    (same move a human makes re-reading the last question). Only one turn
-    back, not the whole history — a rarer multi-vague-follow-up chain
-    isn't chased, and reaching further risks a stale topic.
+    Only one turn back, not the whole history: a chain of follow-ups isn't chased, and reaching further risks a stale topic. The words are English: a
+    follow-up in another language is searched on its own, as is one that only implies its subject ("the cost?").
     """
-    if previous_human is not None and len(content_words(current_text)) <= _VAGUE_QUERY_MAX_CONTENT_WORDS:
+    if previous_human is not None and _points_back(current_text):
         return f"{human_text(previous_human)} {current_text}"
     return current_text
 

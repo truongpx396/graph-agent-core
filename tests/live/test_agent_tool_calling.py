@@ -9,10 +9,9 @@ maintainer-run pre-release scanning. This file runs ONE repetition of the simple
 SMALL model, in CI, on every push: a smoke test that the model/graph integration hasn't broken, not a quality
 gate.
 
-(`scripts/checks/eval.py`'s `calculator_basic`, the golden case a comment below used to cite, was retired 2026-09-16
-into tests/deepeval/test_tool_correctness_deepeval.py's
-`test_calculator_tool_call_is_correct_and_well_argued`. This file's role is unaffected: it tests what that
-case never did, a SMALL CI-speed model rather than `scripts/checks/eval.py`'s production one.)
+(`scripts/checks/eval.py`'s `calculator_basic`, the golden case a comment below used to cite, was retired 2026-09-16.
+This file's role is unaffected: it tests what that case never did, a SMALL CI-speed model rather than
+`scripts/checks/eval.py`'s production one.)
 
 `build_graph()` is called directly, with no `app.agent.runtime.core` wrapper and no Postgres/Redis/Qdrant
 (only `ollama_endpoint`, the cheaper of tests/live/conftest.py's fixtures): the "assert the real dependency,

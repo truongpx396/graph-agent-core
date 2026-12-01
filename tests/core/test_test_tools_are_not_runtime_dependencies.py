@@ -16,7 +16,7 @@ OWN_TEST_EXTRA = {"ci.yml:billing-package"}
 # A step that runs the Python tests: `pytest ...`, or a make target that does.
 RUNS_PYTHON_TESTS = re.compile(r"(?m)^\s*(?:pytest\s|make (?:test(?:-[a-z0-9-]+)?|deepeval)\b)")
 # What the hermetic suite imports that the lock file does not carry, and one more: the ML service image installs prometheus-client itself.
-SHARED_PINS = {"services/ml-service/requirements.txt": ("prometheus-client",), "requirements-deepeval.txt": ("ollama", "google-auth")}
+SHARED_PINS = {"services/ml-service/requirements.txt": ("prometheus-client",), "requirements-deepeval.txt": ("ollama",)}
 
 
 def _requirement_names(filename: str) -> set[str]:

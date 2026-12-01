@@ -8,17 +8,17 @@ retry with `reraise=False` (4.2.0 `models/retry_policy.py`), so when attempts ru
 token limit with `PLUGSKY_API_KEY` set and the backup NEVER engaged. `chain_of` now walks into a RetryError
 and down `__cause__`/`__context__`, and the classifier looks at every exception in it.
 
-The chain: each judge fixture is an ordered list of its primary, then other models on the SAME provider (each
-has its own free-tier quota), then the optional Plugsky backup. A transient failure (rate limit, overload,
+The chain: one ordered list of judge models, provider by provider (tests/deepeval/judge_providers.py), each
+model with its own free-tier quota. A transient failure (rate limit, overload,
 timeout) moves to the next model, and so does an UNUSABLE ANSWER. Anything else (auth, a 400 bad schema, a
 real bug) is re-raised untouched: another model can't fix it and a fallback must not hide it.
 
-Unusable answers (CI run 37320398499, the merge of #121): both conversation-simulator tests went red on `main`
+Unusable answers (CI run 37320398499, the merge of #121): two multi-turn cases went red on `main`
 with the judge having ANSWERED in the wrong shape. deepeval's `LocalModel` sends no `response_format` (Groq is
 asked for JSON only in the prompt), then runs `trim_and_load_json` and `schema.model_validate`. One run
 returned `{"verdicts": {...}}` where a list was wanted (`ValidationError`), the other an EMPTY completion
 (`DeepEvalError: invalid JSON`, where the `JSONDecodeError` is only its `__context__`). Neither is transient
-or a repo bug, so the chain re-raised and `flaky=True` (which swallows only a failed SCORE) couldn't help. The
+or a repo bug, so the chain re-raised. The
 Groq primary had just run out of daily tokens, so the answers most likely came from a weaker fallback
 (unproven: a non-transient failure never named its model; now it does). An unusable answer moves to the next
 model for THAT call only, with no cooldown. If the last model also answers badly the error is raised, so a
@@ -36,7 +36,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-# By class name (or any base class's name) so this module needs neither openai nor google-genai.
+# By class name (or any base class's name) so this module needs no provider SDK.
 TRANSIENT_NAMES = frozenset(
     {"RateLimitError", "APITimeoutError", "APIConnectionError", "InternalServerError", "ServerError", "TimeoutError"}
 )
@@ -159,6 +159,7 @@ class FailoverChain:
         self._clock = clock
         self._notify = notify
         self._skip_until: dict[int, float] = {}
+        self.last_used = ""  # the model that answered most recently: a score means nothing without knowing who gave it
 
     @property
     def primary(self) -> Any:
@@ -182,7 +183,9 @@ class FailoverChain:
         order = self._order()
         for position, index in enumerate(order):
             try:
-                return _content(self._links[index].model.generate(prompt, schema=schema))
+                answer = _content(self._links[index].model.generate(prompt, schema=schema))
+                self.last_used = self._links[index].name
+                return answer
             except Exception as exc:  # classified right below: anything that is neither transient nor an unusable answer is re-raised untouched
                 if not (is_transient(exc) or is_unusable_output(exc)):
                     raise
@@ -196,7 +199,9 @@ class FailoverChain:
         order = self._order()
         for position, index in enumerate(order):
             try:
-                return _content(await self._links[index].model.a_generate(prompt, schema=schema))
+                answer = _content(await self._links[index].model.a_generate(prompt, schema=schema))
+                self.last_used = self._links[index].name
+                return answer
             except Exception as exc:  # classified right below: anything that is neither transient nor an unusable answer is re-raised untouched
                 if not (is_transient(exc) or is_unusable_output(exc)):
                     raise
@@ -207,10 +212,9 @@ class FailoverChain:
         raise AssertionError("unreachable: the loop returns or raises")  # pragma: no cover
 
 
-def build_chain(primary: Any, fallbacks: Sequence[Any] = (), backups: Sequence[Any] = (), **kwargs: Any) -> FailoverChain:
-    """primary, then the same-provider fallbacks in order, then the backup providers' models in order
-    (tests/deepeval/backup_providers.py); each link is named by its model."""
-    return FailoverChain([Link(model.get_model_name(), model) for model in (primary, *fallbacks, *backups)], **kwargs)
+def build_chain(models: Sequence[Any], **kwargs: Any) -> FailoverChain:
+    """The judge models in try-order (tests/deepeval/judge_providers.py), each link named by its model."""
+    return FailoverChain([Link(model.get_model_name(), model) for model in models], **kwargs)
 
 
 def make_judge(chain: FailoverChain) -> Any:
@@ -232,6 +236,10 @@ def make_judge(chain: FailoverChain) -> Any:
 
         def load_model(self) -> Any:
             return self._chain.primary
+
+        @property
+        def last_used(self) -> str:
+            return self._chain.last_used
 
         def get_model_name(self) -> str:
             return str(self._chain.primary.get_model_name())

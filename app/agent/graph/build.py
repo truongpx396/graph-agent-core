@@ -100,6 +100,7 @@ from app.agent.graph.stream_events import (
 from app.agent.graph.tool_display import approval_request
 from app.agent.graph.tool_guards import graph_node_tool_batch_guard
 from app.agent.graph.tool_node import AnnouncingToolNode
+from app.agent.graph.tool_sources import number_tool_sources
 from app.agent.graph.utils import (
     NodeFn,
     RouterFn,
@@ -357,12 +358,13 @@ def build_graph(
     # turn instead of the graph blowing up. Parallel: ToolNode already runs multiple tool_calls
     # from one AIMessage concurrently — no extra wiring needed. Wrapped in a function so it gets
     # the same lifecycle logging as every other node (pattern 14); the ToolNode does the work and
-    # its result (messages, or Commands from a tool like run_subagent) is returned unchanged.
+    # its result (messages, or Commands from a tool like run_subagent) is returned as it is, except that what a search found is numbered after
+    # the turn's other sources (pattern 130). Here, once every call has returned: two searches at once would otherwise both start at the same number.
     tool_display = domain.tool_display()
     tool_node = AnnouncingToolNode(domain_tools, capabilities=tool_capabilities, display=tool_display, handle_tool_errors=friendly_tool_error)
 
     async def graph_node_tools(state: State, config: RunnableConfig) -> Any:
-        return await tool_node.ainvoke(state, config)
+        return number_tool_sources(await tool_node.ainvoke(state, config), state.get("citations") or [])
 
     builder = StateGraph(State)
 

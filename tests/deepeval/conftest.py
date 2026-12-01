@@ -1,140 +1,89 @@
-"""Fixtures for tests/deepeval/: LLM-judged quality checks (`@pytest.mark.deepeval`, `make deepeval`;
-GRAPH_PATTERNS.md pattern 48). Manual-only (never in `test-live`'s `-m "llm or e2e"`), with their own
-TARGET/JUDGE knobs, distinct from `tests/live/`'s CI-speed `TEST_LLM_MODEL`.
+"""Fixtures for the DeepEval tier (`@pytest.mark.deepeval`, `make deepeval`; ENGINEERING_PATTERNS.md pattern 48).
 
-`deepeval_ollama`: the TARGET (`DEEPEVAL_MODEL`, the graph's `CHAT_MODEL`, monkeypatched in by each file's
-`real_ollama_chat_model` fixture). It stays local, like promptfoo's `PROMPTFOO_MODEL`: a finding must be about
-the model this app deploys.
+Layout: `platform/` is what every domain's agent must do, run on each; `domains/<domain>/` cases are that domain's own work. Both judge a
+WHOLE turn, after the tools have answered: `make prompt-check` already checks the first decision a prompt leads to.
 
-`deepeval_judge`: the GRADER, a separate knob (`DEEPEVAL_JUDGE_MODEL`), the same split as promptfoo's
-`PROMPTFOO_MODEL`/`PROMPTFOO_REDTEAM_MODEL`, so strengthening the grader doesn't change what is under test. A
-local judge was tried first: `FaithfulnessMetric` scored a hand-verified good answer 0.0 with a `reason`
-contradicting its score. It is now `gemini-3.1-flash-lite` via deepeval's `GeminiModel`, the model
-`promptfoo/redteam.yaml` uses, so there is one offline-by-default exception and one shared key
-(`GOOGLE_API_KEY`, already a secret for `.github/workflows/llm-evals.yml`'s red team). It needs `google-genai`
-(requirements-dev.txt; llm-evals.yml installs it) and fails fast with a clear message if the key is
-unset. Used by the RAG-quality and tool-correctness files.
-
-`deepeval_conversation_judge`: a THIRD knob, Groq's `openai/gpt-oss-120b`
-(`DEEPEVAL_CONVERSATION_JUDGE_MODEL`, needs `GROQ_API_KEY`). CI run 35230147154 (PR #41) crashed both
-conversation-simulator tests on Gemini with `400 INVALID_ARGUMENT ... "additional_properties"`:
-`KnowledgeRetentionMetric` always requests structured output against a `Dict[...]` schema, Pydantic renders it
-as `additionalProperties`, and Gemini's `response_schema` (a restricted OpenAPI-3.0 subset) rejects that
-keyword for every Gemini model. A structural limit, not a version issue. The other two files never hit a Dict
-schema and stay on `deepeval_judge`.
-
-Both judges answer through a FAILOVER CHAIN (tests/deepeval/fallback.py; `_with_fallbacks` here): the primary,
-then other models on the same provider (`DEFAULT_*_FALLBACKS`, each with its own free-tier quota), then the
-optional free backup providers (tests/deepeval/backup_providers.py: Plugsky, then OpenRouter, each enabled by
-its own key). A hand-over happens ONLY after the primary's own retry policy (a few attempts with backoff) gave
-up on a rate limit or transient overload. With no backup key and `none` fallbacks a fixture behaves as before:
-additive, never a new requirement.
-
-History: the first version (one Plugsky backup) couldn't engage on the case it existed for, because deepeval's
-tenacity policy has `reraise=False` and the exception arrives as `tenacity.RetryError` wrapping the
-`RateLimitError` (PR #101: Groq's daily token limit hit, backup never engaged). fallback.py looks inside, with
-the tests the old code lacked.
+- Target (`DEEPEVAL_TARGET`, default `chat`): the model behind that alias of deploy/dev/litellm-config.yaml, asked through a LiteLLM container
+  with the same entries and no fallbacks (`gateway.py`), so another model can never answer for it. Dev's `chat` is a free-tier Gemini model
+  (GOOGLE_API_KEY). Production runs whatever `LLM_CHAT_MODEL` names: this tier says nothing about that model unless it is the same one.
+  `DEEPEVAL_TARGET_RPM` (default 12) paces the calls under the free tier's per-minute limit.
+- Judge: a failover chain over whichever providers have a key (`judge_providers.py`), Groq first.
+- World: each case's data behind every port (`world.py`), so nothing here needs Postgres, Qdrant, Redis or a sandbox.
+- Report: `scoring.py`. A failed check does not fail the run; a case that could not run does.
 """
 import os
+from contextlib import ExitStack
 
 import pytest
+import yaml
 
-from tests.containers import ensure_crawl4ai, ensure_ollama
-from tests.deepeval.backup_providers import build_backup_models
-from tests.deepeval.fallback import build_chain, make_judge, model_list
-
-# Separate from tests/live/conftest.py's TEST_LLM_MODEL, deliberately: these
-# `deepeval`-marked tests are manual-only, unlike that file's CI-speed 1.5b.
-# DEEPEVAL_MODEL drives the TARGET only — see this module's own docstring.
-DEEPEVAL_MODEL = os.environ.get("DEEPEVAL_MODEL", "qwen2.5:3b")
-DEEPEVAL_JUDGE_MODEL = os.environ.get("DEEPEVAL_JUDGE_MODEL", "gemini-3.1-flash-lite")
-# test_conversation_simulator_deepeval.py ONLY — see this module's own
-# docstring for why Gemini can't grade KnowledgeRetentionMetric at all.
-DEEPEVAL_CONVERSATION_JUDGE_MODEL = os.environ.get(
-    "DEEPEVAL_CONVERSATION_JUDGE_MODEL", "openai/gpt-oss-120b"
-)
-GROQ_BASE_URL = "https://api.groq.com/openai/v1"
-# Other models on the SAME provider (same key), tried in order before the backup providers when a judge is rate
-# limited or overloaded: each model has its own free-tier quota (a Groq 429 names the model; a Gemini one says
-# `PerProjectPerModel`), so one being spent says nothing about the next. Comma-separated; `none` turns them off;
-# unset means these defaults, so CI needs no new secret or variable. See tests/deepeval/fallback.py.
-#  - Gemini judge: gemini-3.5-flash-lite is stable and free-tier.
-#  - Conversation judge: each has its own 200K tokens/day. These three were picked because per Groq's docs they are the
-#    ones with strict structured outputs, but deepeval 4.2.0's `LocalModel` sends no `response_format` (checked in its
-#    source), so nothing here is enforced: the model is only asked for JSON in the prompt. A fallback can therefore answer
-#    in the wrong shape or not at all; the chain treats that as a reason to try the next model (fallback.py, UNUSABLE
-#    ANSWERS). Not verified against live Groq: whether passing a `response_format` through `generation_kwargs` would help.
-DEFAULT_JUDGE_FALLBACKS = ("gemini-3.5-flash-lite",)
-DEFAULT_CONVERSATION_JUDGE_FALLBACKS = ("openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+from tests.deepeval import scoring
+from tests.deepeval.fallback import build_chain, make_judge
+from tests.deepeval.gateway import KEY_PREFIX, eval_config, provider_keys
+from tests.deepeval.harness import Conversation, Target, pin_graph_settings
+from tests.deepeval.judge_providers import build_judge_models
+from tests.deepeval.world import World
 
 
 @pytest.fixture(scope="session")
-def deepeval_ollama() -> dict[str, str]:
-    return ensure_ollama(DEEPEVAL_MODEL)
+def eval_target() -> Target:
+    from langchain_core.rate_limiters import InMemoryRateLimiter
 
+    from tests.containers import ensure_litellm
 
-def _with_fallbacks(primary, fallbacks):
-    """`primary` answered through the failover chain (tests/deepeval/fallback.py): then `fallbacks` (other models
-    on the same provider), then the optional backup providers' models (tests/deepeval/backup_providers.py:
-    Plugsky, then OpenRouter, each only if its key is set).
-    """
-    backups = build_backup_models()  # [] (and no deepeval import) when no backup key is set
-    if not fallbacks and not backups:
-        return primary
-    return make_judge(build_chain(primary, fallbacks, backups))
+    keys = provider_keys(dict(os.environ))
+    if KEY_PREFIX not in keys:
+        pytest.fail(f"{KEY_PREFIX} is not set: the model under test is a Gemini model. Get a key at https://aistudio.google.com/app/apikey")
+    config = eval_config()
+    alias = os.environ.get("DEEPEVAL_TARGET") or "chat"
+    aliases = {entry["model_name"] for entry in config["model_list"]}
+    if alias not in aliases:
+        pytest.fail(f"DEEPEVAL_TARGET={alias!r} is not an alias of the dev gateway: {sorted(aliases)}")
+    info = ensure_litellm(yaml.safe_dump(config, sort_keys=False), keys)
+    per_minute = float(os.environ.get("DEEPEVAL_TARGET_RPM") or 12)
+    limiter = InMemoryRateLimiter(requests_per_second=per_minute / 60, max_bucket_size=2)
+    return Target(info["base_url"], config["general_settings"]["master_key"], alias, limiter)
 
 
 @pytest.fixture(scope="session")
 def deepeval_judge():
-    """The GRADER, pointed at Gemini — see DEEPEVAL_JUDGE_MODEL's own module comment for why this is separate
-    from `deepeval_ollama` (the TARGET), and for why Gemini specifically (the same model+key
-    `promptfoo/redteam.yaml`'s `redteam.provider` already uses).
-    """
-    from deepeval.models import GeminiModel
+    models = build_judge_models()
+    if not models:
+        pytest.fail("no judge: set GROQ_API_KEY, GOOGLE_API_KEY, PLUGSKY_API_KEY or OPENROUTER_API_KEY (tests/deepeval/judge_providers.py)")
+    return make_judge(build_chain(models))
 
-    api_key = os.environ.get("GOOGLE_API_KEY")
-    if not api_key:
-        pytest.fail(
-            "GOOGLE_API_KEY is not set — required for the deepeval judge "
-            "(DEEPEVAL_JUDGE_MODEL, see tests/deepeval/conftest.py). Get one "
-            "at https://aistudio.google.com/app/apikey and set it in .env."
+
+@pytest.fixture
+def open_chat(eval_target, monkeypatch):
+    """`open_chat(domain, world)`: a new conversation with that domain's agent, over that world, for the length of the case."""
+    pin_graph_settings(monkeypatch, eval_target)
+    with ExitStack() as worlds:
+
+        def open_(domain: str, world: World) -> Conversation:
+            worlds.enter_context(world.bound())
+            return Conversation(domain, eval_target)
+
+        yield open_
+
+
+@pytest.fixture
+def scorer(request, deepeval_judge, usage_event_sink):
+    case = request.node.nodeid.split("tests/deepeval/")[-1]
+    yield scoring.Scorer(case, deepeval_judge)
+    scoring.MODEL_CALLS[case] = len(usage_event_sink)  # one usage event per model call, subagents included
+
+
+def pytest_exception_interact(node, call, report):
+    """A per-DAY quota does not come back for a rerun or for the next case, so the run stops at the first one. The first CI run of this suite
+    spent 27 minutes rerunning 15 cases against a Gemini quota that would not reset for 12 hours. Google names it
+    `GenerateRequestsPerDayPerProjectPerModel`; the free tier allows `gemini-3.5-flash-lite` 500 a day per project (2026-12-01)."""
+    if "PerDay" in str(call.excinfo.value):
+        pytest.exit(
+            "a daily free-tier quota is spent, so no more cases can run today (Google resets at midnight Pacific time). "
+            "The cases that did run are in the report.",
+            returncode=1,
         )
-    primary = GeminiModel(model=DEEPEVAL_JUDGE_MODEL, api_key=api_key, temperature=0)
-    names = model_list(os.environ.get("DEEPEVAL_JUDGE_FALLBACK_MODELS"), DEFAULT_JUDGE_FALLBACKS, exclude=[DEEPEVAL_JUDGE_MODEL])
-    return _with_fallbacks(primary, [GeminiModel(model=name, api_key=api_key, temperature=0) for name in names])
 
 
-@pytest.fixture(scope="session")
-def deepeval_conversation_judge():
-    """The GRADER (and simulated-persona model) for test_conversation_simulator_deepeval.py ONLY — see this
-    module's own docstring, `deepeval_conversation_judge` paragraph, for the real 400 INVALID_ARGUMENT finding
-    that put this fixture back on Groq rather than `deepeval_judge`'s Gemini.
-    """
-    from deepeval.models import LocalModel
-
-    api_key = os.environ.get("GROQ_API_KEY")
-    if not api_key:
-        pytest.fail(
-            "GROQ_API_KEY is not set — required for "
-            "test_conversation_simulator_deepeval.py's judge "
-            "(DEEPEVAL_CONVERSATION_JUDGE_MODEL, see "
-            "tests/deepeval/conftest.py). Get one at "
-            "https://console.groq.com/keys and set it in .env."
-        )
-    primary = LocalModel(model=DEEPEVAL_CONVERSATION_JUDGE_MODEL, api_key=api_key, base_url=GROQ_BASE_URL, temperature=0)
-    names = model_list(
-        os.environ.get("DEEPEVAL_CONVERSATION_JUDGE_FALLBACK_MODELS"),
-        DEFAULT_CONVERSATION_JUDGE_FALLBACKS,
-        exclude=[DEEPEVAL_CONVERSATION_JUDGE_MODEL],
-    )
-    fallbacks = [LocalModel(model=name, api_key=api_key, base_url=GROQ_BASE_URL, temperature=0) for name in names]
-    return _with_fallbacks(primary, fallbacks)
-
-
-@pytest.fixture(scope="session")
-def crawl4ai_server() -> dict[str, str]:
-    """`tests/containers.py::ensure_crawl4ai()` (2026-09-17) — used only by `test_tool_correctness_deepeval.py`'s
-    own `test_fetch_external_reference_tool_call_is_correct_and_well_argued`, via that file's non-autouse
-    `_use_crawl4ai_server` fixture.
-    """
-    return ensure_crawl4ai()
+def pytest_terminal_summary(terminalreporter):
+    scoring.publish(terminalreporter.write_line)
