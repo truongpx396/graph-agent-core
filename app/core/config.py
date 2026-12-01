@@ -243,8 +243,10 @@ class Settings(BillingSettings):
 
     # Cumulative input+output tokens one turn may use before its next tool call is refused (graph/routing.py). Every call re-sends the system prompt
     # and the tool schemas, about 4,000 tokens in the sales domain, so the old fixed 16,000 stopped any four-call flow: skill_search, use_skill, the
-    # tool, the answer (measured: the deal-economics skill never reached its script). The dollar ceiling below bounds what the work costs.
-    max_tokens_per_turn: int = Field(default=40_000, gt=0)
+    # tool, the answer (measured: the deal-economics skill never reached its script). 40,000 was then about eight calls: a lead was qualified,
+    # researched and briefed, passed it at 40,027 and was refused the handoff. 80,000 leaves MAX_ITERATIONS to stop a loop first in most turns, and
+    # the dollar ceiling below bounds what the work costs.
+    max_tokens_per_turn: int = Field(default=80_000, gt=0)
 
     # Per-run cost ceiling (graph/routing.py::graph_edge_route_after_agent, pattern 35) —
     # a HARD stop before the next tool/LLM call, independent of

@@ -500,6 +500,16 @@ class TestTokenBudget:
         state = {"iterations": 3, "total_tokens": 20_000, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
         assert graph_edge_route_after_agent(state) != "no_answer"
 
+    def test_the_default_budget_lets_a_lead_workflow_hand_off_after_its_brief(self):
+        """A "qualify this lead" turn had used 40,027 tokens once the brief was packaged, was refused the handoff, and the person got the apology."""
+        state = {"iterations": 7, "total_tokens": 40_027, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        assert graph_edge_route_after_agent(state) != "no_answer"
+
+    def test_a_specialist_may_take_a_second_round_of_tools(self):
+        """Measured specialist runs used up to 5,400 tokens in two or three calls; the old 4,000 refused the next tool."""
+        state = {"iterations": 2, "total_tokens": 5_400, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        assert graph_edge_route_after_agent(state, max_tokens=MAX_SUBAGENT_TOKENS_PER_RUN) != "no_answer"
+
     def test_missing_total_tokens_defaults_to_zero(self):
         state = {"iterations": 1, "messages": [AIMessage(content="final answer here.")]}
         assert graph_edge_route_after_agent(state) == "check_output"

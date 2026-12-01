@@ -222,7 +222,7 @@ FULL_PROFILE = GraphProfile()
 # - suggest_followups: a full extra LLM call whose result the caller simply discarded.
 # - compact_history / context_window_exceeded: provably inert, not just unlikely. Compaction only
 #   fires past HISTORY_TOKEN_CEILING (24000), but a subagent run is hard-capped at
-#   MAX_SUBAGENT_TOKENS_PER_RUN (4000).
+#   MAX_SUBAGENT_TOKENS_PER_RUN (12000).
 # Deliberately KEPT despite looking like overhead: moderate_input (cheap, and the delegated `task`
 # came from the PARENT model, not a person), retrieve_context (a lookup-focused subagent is usually
 # well served by the same pre-fetch), and human_approval (currently unreachable here since only

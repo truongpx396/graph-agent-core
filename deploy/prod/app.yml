@@ -50,7 +50,7 @@ x-app-env: &app-env
   # Blank (the default) follows the turn's limit; deploy/prod/prod.env.example suggests 30 for a hosted model.
   LLM_READ_TIMEOUT_SECONDS: ${LLM_READ_TIMEOUT_SECONDS:-}
   MAX_COST_USD_PER_TURN: ${MAX_COST_USD_PER_TURN:-0.50}
-  MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-40000}
+  MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-80000}
   # Model routing (specs/014, 015; off by default, with Settings' own defaults). A container does not read `.env`, so without these lines setting
   # ROUTER_MODE there changed nothing. MEDIUM_CHAT_MODEL=chat-medium, STRONG_CHAT_MODEL=chat-strong and ROUTER_MODE=on turn it on.
   ROUTER_MODE: ${ROUTER_MODE:-off}

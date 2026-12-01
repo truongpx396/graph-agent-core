@@ -64,10 +64,12 @@ CONTEXT_GAP_REASON = "context_gap"
 # pattern 46) — separate from the constants above; a subagent's own
 # graph_edge_route_after_agent is bound to THESE via functools.partial, independent of
 # the parent turn's remaining budget. Hardcoded (not Settings-backed) as a
-# loop-count safety net, unlike MAX_SUBAGENT_COST_USD_PER_RUN
+# loop safety net, unlike MAX_SUBAGENT_COST_USD_PER_RUN
 # (app/core/config.py, IS Settings-backed — a $ policy knob, not a safety net).
 MAX_SUBAGENT_ITERATIONS = 6
-MAX_SUBAGENT_TOKENS_PER_RUN = 4000
+# Cumulative across the run's own calls. 4,000 was passed by a specialist's second call (measured runs used 1,400 to 5,400 tokens in two or three
+# calls), so a second round of tools was refused. The cost ceiling above bounds what the work costs.
+MAX_SUBAGENT_TOKENS_PER_RUN = 12_000
 
 
 # Bump only on a genuinely incompatible State/topology change (a renamed/
