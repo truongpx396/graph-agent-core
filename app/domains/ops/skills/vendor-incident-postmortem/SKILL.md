@@ -38,8 +38,15 @@ and don't log an incident on a hunch when the evidence doesn't support it.
    - Vendor's page shows nothing notable, or the timing doesn't line up →
      don't blame them speculatively; keep investigating our own side, or
      say plainly you couldn't find a vendor-side cause.
+   - A quiet vendor page does not clear them, and does not make it ours
+     either. Call it ours only when OUR
+     metrics show the anomaly. If they have no value or show nothing
+     past a threshold, the verdict is "not established": say what you
+     checked and what data is missing, and give no "their fault" or "our
+     fault". "No data" is not a normal reading.
 6. Only call `post_to_team_channel` if explicitly asked to notify the
    team — logging the incident is not the same as posting about it.
 
 Never write "this is probably their fault" without the specific numbers
-from step 3 or the specific incident numbers from step 4 backing it up.
+from step 3 or the specific incident numbers from step 4 backing it up, nor
+"this is our fault" without our own numbers from step 1.

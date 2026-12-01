@@ -227,10 +227,11 @@ async def _memory_hits(ctx: SecurityCtx, query: str) -> list[SearchHit]:
 
 
 # What an empty search says. A bare "No relevant documents found." read as "try other words": a turn about something the knowledge base does not
-# hold searched 8 times, and one passed its token budget and ended in the apology (RETRIEVAL_AND_MODEL_PATTERNS.md 128). `tools/display.py` matches on the first sentence.
+# hold searched 8 times, and one passed its token budget and ended in the apology. It says what to do about SEARCHING and nothing about the answer: a
+# first wording ("say the knowledge base does not cover this") made a support turn end there and open no ticket (RETRIEVAL_AND_MODEL_PATTERNS.md 128).
+# `tools/display.py` matches on the first sentence.
 NOTHING_FOUND = (
-    "No relevant documents found. If a second search in other words finds nothing either, stop searching and say the knowledge base "
-    "does not cover this."
+    "No relevant documents found. Search at most once more in other words, then stop searching and take your next step."
 )
 
 

@@ -305,6 +305,8 @@ class TestAnEmptySearch:
         result = await search_docs.ainvoke({"query": "enterprise pricing"}, config=_cfg())
 
         assert "stop searching" in result
+        # Not what to answer: told to "say the knowledge base does not cover this", a support turn did only that and opened no ticket (0 of 3).
+        assert "next step" in result and "cover" not in result
         assert SHARED_TOOL_DISPLAY["search_docs"].summarize(result) == "No results"
 
 
