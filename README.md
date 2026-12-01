@@ -228,7 +228,7 @@ The same code runs in both; only configuration and the compose files differ. Bot
 | **Object storage** | MinIO | DigitalOcean Spaces (any S3-compatible store) |
 | **Observability** | Optional `make obs-up` (backends and collectors) | Separate droplet, fed by sidecars over the private VPC |
 | **Config** | `.env` from `.env.example` | `/opt/graph-agent-core/.env` from `deploy/prod/prod.env.example`, created once by hand, never touched by CI |
-| **Cost caps** | The same ceilings. Every dev alias carries a shadow price (nothing is billed), so they stay far away | `MAX_COST_USD_PER_TURN=2.00`, `MAX_COST_USD_PER_TENANT_PER_DAY=200.0`; the monthly and per-person limits are off at `0` until set in `.env` (the example starts them at 400, 5 and 100; [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md)) |
+| **Cost caps** | The same ceilings. Every dev alias carries a shadow price (nothing is billed), so they stay far away | `MAX_COST_USD_PER_TURN=2.00`, `MAX_COST_USD_PER_TENANT_PER_DAY=200.0`; the monthly and per-person limits are off at `0` until set in `.env` (the example starts them at 4000, 50 and 1000; [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md)) |
 | **Credits, payments** | Off | Off until `CREDITS_PER_USD` is set (a price is your decision); `BILLING_PROVIDERS` enables a signed webhook ([Credit billing](#credit-billing-optional)) |
 | **Provisioning** | `make up` | Terraform (human-run) + `deploy.yml` (automatic after CI passes on `main`) |
 
@@ -705,13 +705,13 @@ spend, but only if the app doesn't send its **master key** (gateway admin, which
 `LITELLM_APP_KEY` when set and falls back to the master key only so an existing deployment keeps running until you mint one:
 
 ```
-LITELLM_MASTER_KEY=… make litellm-key ARGS="create --max-budget 600 --rpm-limit 600"   # prints the key once
+LITELLM_MASTER_KEY=… make litellm-key ARGS="create --max-budget 8000 --rpm-limit 600"   # prints the key once
 LITELLM_MASTER_KEY=… LITELLM_APP_KEY=… make litellm-key ARGS=info                      # spend, budget, reset time
 ```
 
-- **Size it above the app's own limits**, so it fires only when they've failed. One key covers chat **and** embeddings: when it's spent, retrieval degrades along with answers.
+- **Size it above the app's own limits**, so it fires only when they've failed (the example allows two tenants at a $4,000 month). One key covers chat **and** embeddings: when it's spent, retrieval degrades along with answers.
 - **Every call is attributed** to the person (`end_user` = `tenant:<tenant>/user:<principal>`, plus a `tenant:<name>` tag), so a runaway bill can be traced. `make gateway-check` proves, against the pinned image, that none of it reaches the model backend.
-- **A default cap per person:** `make litellm-key ARGS="person-budget set --max-budget 20"` (`info` reads it back); fails open until the budget exists.
+- **A default cap per person:** `make litellm-key ARGS="person-budget set --max-budget 1200"` (`info` reads it back); fails open until the budget exists.
 - **A stop is reported:** `budget_exceeded` becomes `provider_budget_exceeded`, counts `agent_gateway_budget_exceeded_total`, pages `GatewayBudgetExceeded`, and is never retried.
 - ⚠️ **Gap:** no tenant-wide cap at the gateway (a tenant with many people can spend many times the per-person cap), and embeddings carry no end user. Verified against a real LiteLLM; the surprises are in [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md) (patterns 26, 74).
 

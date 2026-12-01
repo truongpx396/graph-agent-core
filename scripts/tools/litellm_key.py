@@ -10,7 +10,7 @@ the app has failed.
 
     # mint it ONCE (the master key comes from the environment, never from an argument)
     LITELLM_MASTER_KEY=sk-... python -m scripts.tools.litellm_key create \\
-        --max-budget 600 --budget-duration 30d --rpm-limit 600 --tpm-limit 400000
+        --max-budget 8000 --budget-duration 30d --rpm-limit 600 --tpm-limit 400000
 
     # how much of it is used, and when it resets
     LITELLM_MASTER_KEY=sk-... LITELLM_APP_KEY=sk-... python -m scripts.tools.litellm_key info
@@ -22,7 +22,7 @@ the app has failed.
     python -m scripts.tools.litellm_key end-user --tenant acme
 
     # the default per-person cap (COST_GOVERNANCE.md pattern 74): create or change it, then read it back
-    LITELLM_MASTER_KEY=sk-... python -m scripts.tools.litellm_key person-budget set --max-budget 20 --budget-duration 30d
+    LITELLM_MASTER_KEY=sk-... python -m scripts.tools.litellm_key person-budget set --max-budget 1200 --budget-duration 30d
     LITELLM_MASTER_KEY=sk-... python -m scripts.tools.litellm_key person-budget info
 
 Sizing `--max-budget`: it is the LAST line of defence, so set it ABOVE what the app's own limits can
