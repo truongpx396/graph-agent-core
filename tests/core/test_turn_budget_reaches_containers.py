@@ -14,8 +14,16 @@ def test_the_containers_default_budgets_are_settings_own(environment, name):
     assert passed == {f"${{{name}:-{Settings.model_fields[name.lower()].default}}}"}
 
 
-def test_production_containers_default_cost_ceiling_is_settings_own():
+@pytest.mark.parametrize("name", ["MAX_COST_USD_PER_TURN", "MAX_COST_USD_PER_TENANT_PER_DAY"])
+def test_production_containers_default_cost_ceilings_are_settings_own(name):
     services = load(REPO / "deploy/prod/app.yml")["services"]
-    passed = {s["environment"]["MAX_COST_USD_PER_TURN"] for s in services.values() if "MAX_COST_USD_PER_TURN" in (s.get("environment") or {})}
+    passed = {s["environment"][name] for s in services.values() if name in (s.get("environment") or {})}
 
-    assert [float(value.removeprefix("${MAX_COST_USD_PER_TURN:-").removesuffix("}")) for value in passed] == [Settings.model_fields["max_cost_usd_per_turn"].default]
+    assert [float(value.removeprefix(f"${{{name}:-").removesuffix("}")) for value in passed] == [Settings.model_fields[name.lower()].default]
+
+
+def test_the_daily_tenant_cap_leaves_room_for_many_turns_at_once():
+    """Each running turn holds the per-turn ceiling against it (cost/budget_holds.py): raising that alone cut a tenant to ten turns at once."""
+    fields = Settings.model_fields
+
+    assert fields["max_cost_usd_per_tenant_per_day"].default >= 40 * fields["max_cost_usd_per_turn"].default

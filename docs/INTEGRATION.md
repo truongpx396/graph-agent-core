@@ -87,7 +87,7 @@ which declines every pause, or `read_only`.
 | Web fetches and searches, model calls | Your network and your bill |
 
 - **Spend.** A platform's tenant has no credit wallet, and a tenant without one is never refused for credits, even with `CREDITS_ENFORCEMENT` on. What bounds it
-  is the app's caps (`MAX_COST_USD_PER_TENANT_PER_DAY`, 20 by default; `make budget-policy` for one tenant) or a wallet you open for it.
+  is the app's caps (`MAX_COST_USD_PER_TENANT_PER_DAY`, 200 by default; `make budget-policy` for one tenant) or a wallet you open for it.
 - **To stop a user:** `make authlimit-block TENANT=<name>~<tenant> SUB=<name>~<user>`. **To stop the platform:** remove its entry and restart the front door.
 - **A new key without a gap:** list both public keys in the file, restart, let the platform switch, remove the old one.
 - Nothing proves a person gave an approval: you are trusting the platform's promise. Each answer is logged (`approval_answered`) with the tenant and user.

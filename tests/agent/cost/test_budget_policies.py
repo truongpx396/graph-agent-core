@@ -325,7 +325,7 @@ class TestWhenTheOverridesCannotBeRead:
         assert metric_value(metrics.agent_cost_governance_degraded_total, path="policy_read") == before + 1
 
     async def test_the_defaults_still_apply_while_the_overrides_are_unreadable(self, monkeypatch, ledger):
-        ledger["tenant"] = 25.0  # past the $20 default
+        ledger["tenant"] = 250.0  # past the $200 default
         _overrides(monkeypatch, error=ConnectionError("down"))
 
         assert (await budgets.check(TEST_CTX, defaults=DEFAULTS, fail_policy="open")).status == "exceeded"

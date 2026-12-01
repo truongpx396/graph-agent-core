@@ -228,7 +228,7 @@ The same code runs in both; only configuration and the compose files differ. Bot
 | **Object storage** | MinIO | DigitalOcean Spaces (any S3-compatible store) |
 | **Observability** | Optional `make obs-up` (backends and collectors) | Separate droplet, fed by sidecars over the private VPC |
 | **Config** | `.env` from `.env.example` | `/opt/graph-agent-core/.env` from `deploy/prod/prod.env.example`, created once by hand, never touched by CI |
-| **Cost caps** | The same ceilings. Every dev alias carries a shadow price (nothing is billed), so they stay far away | `MAX_COST_USD_PER_TURN=2.00`, `MAX_COST_USD_PER_TENANT_PER_DAY=20.0`; the monthly and per-person limits are off at `0` until set in `.env` (the example starts them at 400, 5 and 100; [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md)) |
+| **Cost caps** | The same ceilings. Every dev alias carries a shadow price (nothing is billed), so they stay far away | `MAX_COST_USD_PER_TURN=2.00`, `MAX_COST_USD_PER_TENANT_PER_DAY=200.0`; the monthly and per-person limits are off at `0` until set in `.env` (the example starts them at 400, 5 and 100; [COST_GOVERNANCE.md](docs/COST_GOVERNANCE.md)) |
 | **Credits, payments** | Off | Off until `CREDITS_PER_USD` is set (a price is your decision); `BILLING_PROVIDERS` enables a signed webhook ([Credit billing](#credit-billing-optional)) |
 | **Provisioning** | `make up` | Terraform (human-run) + `deploy.yml` (automatic after CI passes on `main`) |
 

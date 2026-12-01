@@ -268,8 +268,8 @@ class Settings(BillingSettings):
     # re-sent on each call) make every one of MAX_ITERATIONS calls on the
     # default and medium tiers, and about six on the strong one, at the dev
     # shadow prices. It is also what each running turn HOLDS against its
-    # tenant's daily cap and credit balance (cost/budget_holds.py): at $20 a
-    # day, about ten turns of one tenant can run at once.
+    # tenant's daily cap and credit balance (cost/budget_holds.py): at $200 a
+    # day, about a hundred turns of one tenant can run at once.
     max_cost_usd_per_turn: float = 2.00
 
     # Per-run cost ceiling for a NESTED subagent run (app/agent/tools/run_subagent.py::run_subagent_impl,
@@ -283,7 +283,7 @@ class Settings(BillingSettings):
     # budgets.check_tenant_daily), rolling 24h window against the usage events —
     # distinct from MAX_COST_USD_PER_TURN, which only sees one turn at a
     # time. Same "$0 on local Ollama" note applies.
-    max_cost_usd_per_tenant_per_day: float = 20.0
+    max_cost_usd_per_tenant_per_day: float = 200.0
 
     # The other three spend limits (app/agent/cost/budgets.py). All are OFF at 0, so a deployment that
     # sets none of them behaves exactly as before and pays for none of their ledger reads.
