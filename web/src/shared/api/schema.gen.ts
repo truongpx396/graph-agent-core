@@ -364,6 +364,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/sessions/{thread_id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Session Context
+         * @description What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13). Token counts only, no content. Same
+         *     `session_belongs_to` authorization boundary as `.../messages`, for the same reason.
+         */
+        get: operations["chat_session_context_chat_sessions__thread_id__context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/sessions/{thread_id}/pending_approval": {
         parameters: {
             query?: never;
@@ -739,6 +760,62 @@ export interface components {
              * @enum {string}
              */
             type: "compacted";
+        };
+        /**
+         * ContextUsage
+         * @description What a conversation takes of the context window. Estimates: the model behind the gateway counts a little differently.
+         */
+        ContextUsage: {
+            /**
+             * Window Tokens
+             * @description The size a client shows as 100%.
+             */
+            window_tokens: number;
+            /**
+             * Compact At Tokens
+             * @description Past this much history (`message_tokens` + `tool_result_tokens` + `skill_tokens`), the next turn summarizes the earlier ones.
+             */
+            compact_at_tokens: number;
+            /**
+             * Used Tokens
+             * @description The sum of the parts below; a part that is null adds nothing.
+             */
+            used_tokens: number;
+            /**
+             * System Prompt Tokens
+             * @description Null until a model call in this conversation has recorded it.
+             */
+            system_prompt_tokens?: number | null;
+            /**
+             * Tools Tokens
+             * @description The tool schemas the last call carried. Null as above.
+             */
+            tools_tokens?: number | null;
+            /**
+             * Message Tokens
+             * @description What the person and the agent said, tool calls and attached images included.
+             */
+            message_tokens: number;
+            /**
+             * Tool Result Tokens
+             * @description What tools returned. A long result from an earlier turn counts as the short note it is replaced by.
+             */
+            tool_result_tokens: number;
+            /**
+             * Skill Tokens
+             * @description Skills searched for and loaded.
+             */
+            skill_tokens: number;
+            /**
+             * Retrieved Tokens
+             * @description Documents and memories fetched for the latest turn.
+             */
+            retrieved_tokens: number;
+            /**
+             * Summary Tokens
+             * @description The summary that stands for earlier turns.
+             */
+            summary_tokens: number;
         };
         /**
          * CreditBalance
@@ -1997,6 +2074,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionMessage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_session_context_chat_sessions__thread_id__context_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextUsage"];
                 };
             };
             /** @description Validation Error */

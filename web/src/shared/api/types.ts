@@ -6,6 +6,7 @@ export type ToolCall = Schemas["ToolCall"];
 export type SessionSummary = Schemas["SessionSummary"];
 export type SessionMessage = Schemas["SessionMessage"];
 export type PendingApproval = Schemas["PendingApproval"];
+export type ContextUsage = Schemas["ContextUsage"];
 export type ApprovalItem = Schemas["ApprovalItem"];
 export type Tier = ApprovalItem["tier"];
 export type UsageEvent = Schemas["UsageEvent"];

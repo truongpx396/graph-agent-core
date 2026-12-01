@@ -42,6 +42,7 @@ EXPECTED_CLASS = {
     ("DELETE", "/chat/sessions/{thread_id}"): "read",  # one indexed lookup and two small deletes, owner-scoped: as cheap as the GETs beside it, and throttling it would break "clear my history"
     ("GET", "/chat/sessions/{thread_id}/messages"): "read",
     ("GET", "/chat/sessions/{thread_id}/pending_approval"): "read",
+    ("GET", "/chat/sessions/{thread_id}/context"): "read",
     ("GET", "/usage"): "read",
     ("GET", "/chat/stream/{request_id}"): "read",  # re-reading a turn that was already charged when it started
     ("GET", "/ingest/stream/{job_id}"): "read",

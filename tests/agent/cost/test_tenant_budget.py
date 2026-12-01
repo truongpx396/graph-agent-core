@@ -120,7 +120,7 @@ class TestCheckAllowance:
             return {"total_cost_usd": 6.0, "total_tokens": 100}
 
         async def fake_in_flight_reservation(tenant):
-            return 4.5  # e.g. 9 concurrent turns each reserving MAX_COST_USD_PER_TURN=0.5
+            return 4.5  # e.g. 9 concurrent turns each holding $0.50
 
         monkeypatch.setattr(agent, "MAX_COST_USD_PER_TENANT_PER_DAY", 10.0)
         monkeypatch.setattr(spend, "usage_summary", fake_usage_summary)

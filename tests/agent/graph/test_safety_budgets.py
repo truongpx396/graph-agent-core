@@ -481,7 +481,7 @@ class TestTokenBudget:
     def test_under_budget_continues_normally(self):
         state = {
             "iterations": 1,
-            "total_tokens": MAX_TOKENS_PER_TURN - 1,
+            "budget_tokens": MAX_TOKENS_PER_TURN - 1,
             "messages": [AIMessage(content="final answer, long enough.")],
         }
         assert graph_edge_route_after_agent(state) == "check_output"
@@ -489,7 +489,7 @@ class TestTokenBudget:
     def test_over_budget_ends_even_with_a_pending_tool_call(self):
         state = {
             "iterations": 1,
-            "total_tokens": MAX_TOKENS_PER_TURN,
+            "budget_tokens": MAX_TOKENS_PER_TURN,
             "messages": [_tool_call_message("calculator", {"expression": "1+1"})],
         }
         assert graph_edge_route_after_agent(state) == "no_answer"
@@ -497,25 +497,25 @@ class TestTokenBudget:
     def test_the_default_budget_lets_a_skill_flow_make_its_third_tool_call(self):
         """Every call re-sends the prompt and about 4,000 tokens of tool schemas. At the old fixed 16,000, `skill_search` then `use_skill` left no room
         for the tool the skill named, and the deal-economics script never ran."""
-        state = {"iterations": 3, "total_tokens": 20_000, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        state = {"iterations": 3, "budget_tokens": 20_000, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
         assert graph_edge_route_after_agent(state) != "no_answer"
 
     def test_the_default_budget_lets_a_lead_workflow_hand_off_after_its_brief(self):
         """A "qualify this lead" turn had used 40,027 tokens once the brief was packaged, was refused the handoff, and the person got the apology."""
-        state = {"iterations": 7, "total_tokens": 40_027, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        state = {"iterations": 7, "budget_tokens": 40_027, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
         assert graph_edge_route_after_agent(state) != "no_answer"
 
     def test_a_long_lead_workflow_is_not_stopped_at_its_tenth_call(self):
         """Qualification turns on the medium model reached 10 model calls, mid-workflow and after their writes, and ended in the apology."""
-        state = {"iterations": 10, "total_tokens": 53_000, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        state = {"iterations": 10, "budget_tokens": 53_000, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
         assert graph_edge_route_after_agent(state) != "no_answer"
 
     def test_a_specialist_may_take_a_second_round_of_tools(self):
         """Measured specialist runs used up to 5,400 tokens in two or three calls; the old 4,000 refused the next tool."""
-        state = {"iterations": 2, "total_tokens": 5_400, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
+        state = {"iterations": 2, "budget_tokens": 5_400, "messages": [_tool_call_message("calculator", {"expression": "1+1"})]}
         assert graph_edge_route_after_agent(state, max_tokens=MAX_SUBAGENT_TOKENS_PER_RUN) != "no_answer"
 
-    def test_missing_total_tokens_defaults_to_zero(self):
+    def test_a_checkpoint_without_the_count_starts_at_zero(self):
         state = {"iterations": 1, "messages": [AIMessage(content="final answer here.")]}
         assert graph_edge_route_after_agent(state) == "check_output"
 
@@ -529,7 +529,7 @@ class TestSubagentSpendBudget:
     def test_own_tokens_under_budget_but_subagent_spend_tips_it_over(self):
         state = {
             "iterations": 1,
-            "total_tokens": MAX_TOKENS_PER_TURN - 1,
+            "budget_tokens": MAX_TOKENS_PER_TURN - 1,
             "subagent_spend": [(1, 0.0)],
             "messages": [AIMessage(content="final answer, long enough.")],
         }
@@ -547,7 +547,7 @@ class TestSubagentSpendBudget:
     def test_missing_subagent_spend_defaults_to_empty(self):
         state = {
             "iterations": 1,
-            "total_tokens": MAX_TOKENS_PER_TURN - 1,
+            "budget_tokens": MAX_TOKENS_PER_TURN - 1,
             "messages": [AIMessage(content="final answer, long enough.")],
         }
         assert graph_edge_route_after_agent(state) == "check_output"
@@ -560,7 +560,7 @@ class TestSubagentSpendBudget:
         once combined with what the turn already spent directly."""
         state = {
             "iterations": 1,
-            "total_tokens": MAX_TOKENS_PER_TURN - 1,
+            "budget_tokens": MAX_TOKENS_PER_TURN - 1,
             "subagent_spend": [(MAX_SUBAGENT_TOKENS_PER_RUN // 2, 0.0)],
             "messages": [AIMessage(content="final answer, long enough.")],
         }

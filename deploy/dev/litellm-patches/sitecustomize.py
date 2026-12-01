@@ -100,7 +100,7 @@ except Exception as exc:  # noqa: BLE001 - fail loud to stderr, never crash prox
 # Root cause (verified live 2026-11-30 on litellm 1.94.1): `_map_vertex_exception` (used for `gemini/` too) asks `"403" in error_str` BEFORE it
 # looks for a 429, and error_str is Google's whole error body. A daily-quota body ends "Please retry in 19h40m15.340370076s.", which contains
 # "403", so the refusal became a 403 BadRequestError. A STREAMED call (every call this app makes) that raises a 4xx other than 429 gets no
-# failover at all: no backup key, no `fallbacks`, not even `chat`'s local model, and the app does not repeat a 403 on `chat` either. The turn
+# failover at all: no backup key, no `fallbacks`, and the app does not repeat a 403 on `chat` either. The turn
 # failed with "something went wrong". The HTTP status says what happened; the text of the body does not.
 try:
     import httpx

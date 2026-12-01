@@ -114,7 +114,7 @@ def graph_edge_route_after_agent(
     # ceiling (pattern 46's disclosed gap) — each nested run is still
     # separately bounded by its own MAX_SUBAGENT_* ceiling.
     subagent_spend = state.get("subagent_spend", [])
-    effective_tokens = state.get("total_tokens", 0) + sum(t for t, _ in subagent_spend)
+    effective_tokens = state.get("budget_tokens", 0) + sum(t for t, _ in subagent_spend)
     if effective_tokens >= max_tokens:
         metrics.agent_token_budget_exceeded_total.inc()
         return "no_answer"

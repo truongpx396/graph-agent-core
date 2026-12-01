@@ -44,7 +44,13 @@ x-app-env: &app-env
   # Autonomous mode (docs/GRAPH_PATTERNS.md pattern 134): the tools a person's autonomous turn may run without asking. Empty turns it off.
   AUTO_APPROVE_TOOLS: ${AUTO_APPROVE_TOOLS:-}
   MAX_AUTO_APPROVALS_PER_TURN: ${MAX_AUTO_APPROVALS_PER_TURN:-3}
-  MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-80000}
+  # `chat-backup` runs the containers on the local model, which needs no key (deploy/dev/litellm-config.yaml, NO FALLBACK).
+  CHAT_MODEL: ${CHAT_MODEL:-chat}
+  MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-100000}
+  # Conversation history and the web client's context meter (docs/GRAPH_PATTERNS.md pattern 13).
+  CONTEXT_WINDOW_TOKENS: ${CONTEXT_WINDOW_TOKENS:-300000}
+  HISTORY_TOKEN_CEILING: ${HISTORY_TOKEN_CEILING:-250000}
+  HISTORY_TOKEN_FLOOR: ${HISTORY_TOKEN_FLOOR:-10000}
   # Model routing (specs/014, 015; off by default, with Settings' own defaults). A container does not read `.env`, so without these lines setting
   # ROUTER_MODE there changed nothing. MEDIUM_CHAT_MODEL=chat-medium, STRONG_CHAT_MODEL=chat-strong and ROUTER_MODE=on turn it on.
   ROUTER_MODE: ${ROUTER_MODE:-off}

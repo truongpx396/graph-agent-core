@@ -13,11 +13,17 @@ from app.core.config import Settings
 DEV = yaml.safe_load((Path(__file__).resolve().parents[2] / "deploy/dev/litellm-config.yaml").read_text(encoding="utf-8"))
 
 
-def test_a_silent_chat_call_reaches_the_local_model_with_half_the_turn_left():
-    """Every key is tried before the fallback, so their timeouts add up: past the turn's limit the local model would never get to answer."""
+def test_a_silent_chat_call_has_tried_every_key_with_half_the_turn_left():
+    """The keys' timeouts add up. Half the turn must be left: a routed call that went unanswered is repeated on `chat` after
+    ROUTED_LLM_READ_TIMEOUT_SECONDS."""
     timeouts = [entry["litellm_params"]["timeout"] for entry in DEV["model_list"] if entry["model_name"] == "chat"]
 
     assert sum(timeouts) <= Settings.model_fields["request_timeout_seconds"].default / 2, timeouts
+
+
+def test_no_other_model_answers_for_a_dev_tier():
+    """The local fallback answered under the name `chat`, and holds 32,000 tokens of a history that may reach 250,000."""
+    assert "fallbacks" not in DEV["litellm_settings"] and "router_settings" not in DEV
 
 
 def test_no_two_deployments_share_one_object_because_litellm_writes_each_ones_id_into_it():

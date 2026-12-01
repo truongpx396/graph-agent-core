@@ -126,6 +126,8 @@ def graph_node_validate_input(state: State, config: RunnableConfig) -> dict[str,
     updates: dict[str, Any] = {
         "iterations": 0,
         "total_tokens": 0,
+        "budget_tokens": 0,
+        "last_input_tokens": 0,
         "total_cost_usd": 0.0,
         # `None` = the reducer's explicit reset marker (see concat_or_reset);
         # writing `[]` through a concatenating reducer would be a no-op.

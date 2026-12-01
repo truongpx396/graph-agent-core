@@ -322,7 +322,7 @@ class TestShouldContinueBudgetOverrides:
         assert graph_edge_route_after_agent(state, max_iterations=3) == "no_answer"
 
     def test_custom_max_tokens_ends_a_run_the_default_would_still_allow(self):
-        state = {"iterations": 1, "total_tokens": 500, "messages": [AIMessage(content="still going")]}
+        state = {"iterations": 1, "budget_tokens": 500, "messages": [AIMessage(content="still going")]}
         assert graph_edge_route_after_agent(state) == "check_output"
         assert graph_edge_route_after_agent(state, max_tokens=500) == "no_answer"
 

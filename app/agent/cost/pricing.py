@@ -18,7 +18,7 @@ Three rules keep a ceiling from under-counting:
     unpriced: the ceiling must bound the worst case.
   * Cached input tokens get the cache-read rate only when LiteLLM states one; otherwise the full input rate.
 
-Disclosed limits: a LiteLLM fallback (`chat` -> `chat-backup`) can serve a call at another deployment's price
+Disclosed limits: a LiteLLM fallback, where a gateway config adds one (none ships), can serve a call at another deployment's price
 without the response saying so (`ChatOpenAI` doesn't surface the `x-litellm-response-cost` header), and cache
 WRITE tokens, which some providers bill above the input rate, are billed at the input rate because
 `langchain-openai` drops that field from `usage_metadata`.

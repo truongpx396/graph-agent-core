@@ -17,6 +17,9 @@ services:
       # Below what locustfile_queued.py's HUGE_MESSAGE comes back as, so its token-budget scenario can end a turn at the ceiling: the default is
       # more words than the API's message limit lets one request carry.
       MAX_TOKENS_PER_TURN: "12000"
+      # locustfile_queued.py's compaction scenario sizes its messages to cross this; the default (250,000) is past anything it sends.
+      HISTORY_TOKEN_CEILING: "24000"
+      HISTORY_TOKEN_FLOOR: "4000"
 
   ingest-worker:
     environment:

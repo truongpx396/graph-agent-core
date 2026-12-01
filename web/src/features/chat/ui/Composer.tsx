@@ -1,6 +1,7 @@
 import { type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { control, cx } from "@/shared/lib/classes";
 import { COMPACT_COMMAND, pendingApproval, useChat } from "../model/store";
+import { ContextMeter } from "./ContextMeter";
 import { useAttachment } from "./useAttachment";
 
 const round = "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
@@ -118,6 +119,7 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
             Runs without asking: {automatic.join(", ")}. Anything that reaches outside still asks.
           </span>
         )}
+        <ContextMeter />
       </div>
       <div className="flex basis-full items-center gap-2">
         <input

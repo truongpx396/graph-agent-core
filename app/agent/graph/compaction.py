@@ -1,5 +1,4 @@
-"""Token estimation and history trimming/compaction: `_estimate_tokens` (tiktoken-based approximate
-budget check), `_messages_to_trim`/`_trim_history` (which whole turns fall outside the kept window),
+"""History trimming and compaction (the token estimate is `context_tokens.py`'s): `_messages_to_trim`/`_trim_history` (which whole turns fall outside the kept window),
 `_format_turns_for_summary`/`make_graph_node_compact_history` (folding trimmed turns into a running
 `history_summary` instead of discarding them, AR-015a), and `COMPACTION_MARKER_KEY`/
 `_compaction_marker_message` (the permanent breadcrumb left in `state["messages"]` when compaction
@@ -10,12 +9,12 @@ Depends only on `graph/state.py` (for `HISTORY_TOKEN_CEILING`/`HISTORY_TOKEN_FLO
 `COMPACTION_MARKER_KEY` is read by `runtime/stream.py::get_session_messages` and
 `graph/agent_node.py`.
 """
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
-import tiktoken
 from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
@@ -25,6 +24,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.cost import metering
+from app.agent.graph.context_tokens import token_counts
 from app.agent.graph.messages import (
     COMPACTION_MARKER_KEY,
     human_text,
@@ -44,23 +44,9 @@ from app.ports.outbound.llm import ChatModel
 
 logger = logging.getLogger(__name__)
 
-# No local Qwen tokenizer, so this is a deliberately approximate,
-# directional check (same posture as MIN_ANSWER_LENGTH's char count).
-# tiktoken is already pulled in transitively by langchain-openai. Built
-# once at module scope since it's not cheap to rebuild per call.
-_TOKEN_ENCODING = tiktoken.get_encoding("cl100k_base")
-
-
-def _message_text(message: BaseMessage) -> str:
-    content = getattr(message, "content", "") or ""
-    return content if isinstance(content, str) else str(content)
-
-
 def _estimate_tokens(messages: list[BaseMessage]) -> int:
-    """What the model will be sent. A retry artifact (a rejected answer and the feedback it drew) stays in the
-    stored history but `agent` drops an earlier turn's before every call, so it is not counted: counting it
-    made a history that fits look over budget, and paid for a summary and a trim earlier than needed."""
-    return sum(len(_TOKEN_ENCODING.encode(_message_text(m))) for m in messages if not is_retry_artifact(m))
+    """What the history will cost the model to be sent (`context_tokens.token_counts`)."""
+    return sum(token_counts(messages))
 
 
 def _messages_to_trim(
@@ -76,7 +62,7 @@ def _messages_to_trim(
     at/under `ceiling`; once exceeded, drops whole oldest turns until the
     kept tail is at/under `floor` (a strictly lower bar), so the next turn
     starts with real headroom instead of re-triggering every turn. See
-    HISTORY_TOKEN_CEILING/FLOOR's comments (app/agent/graph/core.py) for why a plain
+    pattern 13 for why a plain
     "always trim to the same ceiling" design re-triggers forever.
 
     Trims by whole turn (HumanMessage through the next HumanMessage),
@@ -90,13 +76,13 @@ def _messages_to_trim(
     turn_starts = [i for i, m in enumerate(messages) if is_user_message(m)]
     if len(turn_starts) <= 1:
         return []  # nothing to drop without losing the current turn itself
-    non_system = [m for m in messages if not isinstance(m, SystemMessage)]
-    if _estimate_tokens(non_system) <= ceiling:
+    # Counted once: re-encoding every candidate tail took 2.3 s on 265,000 tokens of history, on the event loop.
+    counts = token_counts(messages)
+    if sum(counts) <= ceiling:
         return []
     cutoff = turn_starts[-1]  # worst case: keep only the most recent turn
     for idx in turn_starts[1:]:
-        kept = [m for m in messages[idx:] if not isinstance(m, SystemMessage)]
-        if _estimate_tokens(kept) <= floor:
+        if sum(counts[idx:]) <= floor:
             cutoff = idx
             break
     return [
@@ -209,7 +195,8 @@ def make_graph_node_compact_history(
         event loop, not the shared default executor other turns' nodes
         queue behind.
         """
-        to_summarize = _messages_to_trim(state["messages"], ceiling, floor)
+        # Off the loop: encoding a long history takes long enough to stall every other turn on this worker.
+        to_summarize = await asyncio.to_thread(_messages_to_trim, state["messages"], ceiling, floor)
         if not to_summarize:
             return {}
 

@@ -345,3 +345,30 @@ def split_sentences(text: str) -> list[str]:
     """The sentences of `text`, each an exact substring of it and in order (callers locate them
     again with `text.find`)."""
     return [text[start:end] for start, end in sentence_spans(text)]
+
+
+# What an earlier turn's long tool result is replaced by in what the model is SENT (never in what is stored). The tool_call_id and the name stay on the
+# message, so every tool call still has its answer, which an OpenAI-style API insists on (pattern 8).
+STALE_TOOL_RESULT_NOTE = "[Earlier result of {name}, omitted to save space. Call the tool again if you need it.]"
+
+
+def without_stale_tool_results(messages: list[BaseMessage], max_chars: int) -> list[BaseMessage]:
+    """A copy of `messages` in which each ToolMessage from a turn BEFORE the current one that is longer than `max_chars` is replaced by a short note.
+
+    A crawled page (up to 20,000 characters), a sandbox output, a loaded skill's full text and a subagent's answer were each paid for again on every later
+    call, every round of every later turn, until history passed `HISTORY_TOKEN_CEILING` and `compact_history` summarised it, and on a small model a long
+    stale result also pushes the current question away from where it generates (pattern 79). The stored `state["messages"]` and the checkpoint keep the
+    full results; this only shortens the copy the model reads. Items are replaced in place, so no index (the retrieval anchor) moves. 0 turns it off.
+
+    Cost: the provider's prompt cache keeps the previous call's prefix, so when a new turn starts the previous turn's long results become notes and the
+    prefix changes once, at that point; within a turn it is stable. One cache miss per turn buys a much shorter prompt on every call
+    (PRODUCTION_REVIEW.md R31)."""
+    turn_start = next((i for i in range(len(messages) - 1, -1, -1) if is_user_message(messages[i])), None)
+    if not max_chars or turn_start is None:
+        return messages
+    out = list(messages)
+    for i in range(turn_start):
+        m = out[i]
+        if isinstance(m, ToolMessage) and len(str(m.content)) > max_chars:  # the content may be a list of parts
+            out[i] = m.model_copy(update={"content": STALE_TOOL_RESULT_NOTE.format(name=m.name or "a tool")})
+    return out

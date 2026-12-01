@@ -36,7 +36,7 @@ src/
   features/
     auth/             sign-in (authorization code with PKCE) and the Authorization header
     chat/             the live conversation: model/ (messages, event reducer, turn store, reconnect, usage), ui/ (message,
-                      activity rail, approval card, composer)
+                      activity rail, approval card, composer, context meter)
     sessions/         the sidebar: "Needs you" and its notifications, conversations (by domain, then last activity), history, restoring a pause
     theme/            light and dark
     uploads/          the dialog that adds documents to the knowledge base, with per-file progress
