@@ -159,6 +159,8 @@ def graph_node_validate_input(state: State, config: RunnableConfig) -> dict[str,
         "last_retry_reason": None,
         "retry_reason_repeat_count": 0,
         "cache_hit": False,
+        "cache_lookup": None,
+        "cache_write": None,
         "moderation_blocked": False,
         # The routing decision is per turn (route_model sets it, after moderation and the cache). Reset here so a refused or
         # cache-hit turn never carries the last turn's `strong` into its own accounting, and never on a resume (which skips this node).

@@ -113,7 +113,7 @@ class TestCheckSemanticCache:
         assert len(result["messages"]) == 1
         assert result["messages"][0].content == "A cached answer [1]."
 
-    async def test_miss_returns_no_state_change(self):
+    async def test_a_miss_changes_nothing_but_its_name_in_the_trace(self):
         async def fake_cache_get(ctx, query):
             return None
 
@@ -122,7 +122,7 @@ class TestCheckSemanticCache:
             "messages": [HumanMessage(content="what is a checkpointer?")],
             "ctx": TEST_CTX,
         }
-        assert await check_semantic_cache(state) == {}
+        assert await check_semantic_cache(state) == {"cache_lookup": "miss"}
 
     async def test_no_human_message_skips_the_lookup(self):
         async def fail_cache_get(ctx, query):
@@ -224,7 +224,7 @@ class TestWriteSemanticCache:
 
         result = await write_semantic_cache(state)
 
-        assert result == {}
+        assert result == {"cache_write": "stored"}
         assert captured["query"] == "what is a checkpointer?"
         assert captured["answer"] == "A checkpointer persists state [1]."
         assert captured["citations"] == [{"marker": "[1]", "text": "persists state"}]

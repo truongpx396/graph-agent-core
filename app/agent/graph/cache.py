@@ -22,7 +22,15 @@ from app.agent.graph.messages import (
     previous_human_message,
 )
 from app.agent.graph.state import State
+from app.core import metrics
 from app.core.security import SecurityCtx
+
+
+def _skipped(op: str, reason: str) -> str:
+    """Counts a deliberate skip and names it for the trace. A turn the cache was never allowed to answer is not a miss, and is not nothing either:
+    both left `{}` in the node's output and no count, so a repeated question in a thread that never hit looked like a cache that did not work."""
+    metrics.agent_semantic_cache_skipped_total.labels(op=op, reason=reason).inc()
+    return f"skipped_{reason}"
 
 
 def _is_the_conversations_first_question(messages: list[Any]) -> bool:
@@ -63,19 +71,22 @@ def make_graph_node_check_semantic_cache(
         is needed here.
         """
         # The node stays in the graph whatever the setting, so the topology does not change with it (a paused conversation's checkpoint names nodes).
-        if not enabled or not _is_the_conversations_first_question(state["messages"]):
+        if not enabled:
             return {}
         last_human = last_human_message(state["messages"])
         if last_human is None:
-            return {}
+            return {}  # no question to look up: neither a miss nor a follow-up
+        if not _is_the_conversations_first_question(state["messages"]):
+            return {"cache_lookup": _skipped("lookup", "follow_up")}
         hit = await cache_get(state.get("ctx"), human_text(last_human))
         if hit is None:
-            return {}
+            return {"cache_lookup": "miss"}
         answer, citations = hit
         return {
             "messages": [AIMessage(content=answer)],
             "citations": citations,
             "cache_hit": True,
+            "cache_lookup": "hit",
         }
 
     return graph_node_check_semantic_cache
@@ -130,20 +141,22 @@ def make_graph_node_write_semantic_cache(
         """
         if state.get("cache_hit") or not enabled:
             return {}
-        if not _is_the_conversations_first_question(state["messages"]):
-            return {}  # the other half of the rule in check_semantic_cache: only a first question is ever stored, so none is replayed against a follow-up
-        if _turn_acted(state, tool_capabilities):
-            return {}
-        if state.get("read_only"):
-            return {}  # an answer that says "I can't do that in read-only mode" must not be replayed to a turn that could
         last_human = last_human_message(state["messages"])
+        if last_human is None:
+            return {}  # no question to store an answer under: not a follow-up
+        if not _is_the_conversations_first_question(state["messages"]):
+            return {"cache_write": _skipped("write", "follow_up")}  # the other half of the rule in check_semantic_cache: only a first question is ever stored, so none is replayed against a follow-up
+        if _turn_acted(state, tool_capabilities):
+            return {"cache_write": _skipped("write", "acted")}
+        if state.get("read_only"):
+            return {"cache_write": _skipped("write", "read_only")}  # an answer that says "I can't do that in read-only mode" must not be replayed to a turn that could
         last = state["messages"][-1]
         content = getattr(last, "content", "") or ""
-        if last_human is None or not content:
+        if not content:
             return {}
         await cache_set(
             state.get("ctx"), human_text(last_human), content, state.get("used_citations") or []
         )
-        return {}
+        return {"cache_write": "stored"}
 
     return graph_node_write_semantic_cache

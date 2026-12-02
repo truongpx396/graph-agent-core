@@ -201,7 +201,7 @@ class Settings(BillingSettings):
     # Whether the answer cache is consulted and written at all (the two nodes stay in the graph either way, so the topology does not depend on it). It is only
     # ever used for a conversation's FIRST question (graph/cache.py): the lookup is by meaning, and "yes" or "and for March?" means nothing on its own. Each
     # lookup adds an embedding and a vector search to a first turn and each finished turn an embedding and a write, so turn it off when
-    # `agent_semantic_cache_total` shows hits are a small share of lookups (PRODUCTION_REVIEW.md R33).
+    # hit / (hit + miss) of `agent_semantic_cache_total` is small (PRODUCTION_REVIEW.md R33). A turn skipped by rule is `agent_semantic_cache_skipped_total`, not a miss.
     semantic_cache_enabled: bool = True
 
     # Whether any domain suggests follow-up questions after a cited answer (a manifest's `suggest_followups` is the per-domain switch; this is the
