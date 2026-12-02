@@ -103,7 +103,8 @@ async def test_a_thread_id_containing_the_or_operator_cannot_read_another_thread
     assert await semantic_cache.get(_ctx(tenant), QUESTION, domain="ecorp", scope=_later("a|b")) is None
 
 
-@pytest.mark.parametrize("thread", [str(uuid.uuid4()), "o'neil", "a|b", "back\\slash", "a b", "x/y?z", "plus+minus-dot."])
+# A fixed UUID, not `uuid4()`: a test id built at collection time differs between xdist workers and pytest refuses to run ("Different tests were collected").
+@pytest.mark.parametrize("thread", ["3f2b8c1e-9d4a-4e7b-8a56-1c0d2e9f7a43", "o'neil", "a|b", "back\\slash", "a b", "x/y?z", "plus+minus-dot."])
 async def test_a_thread_id_with_punctuation_still_finds_its_own_entry(tenant, thread):
     """The escape must round-trip: a value stored raw has to match the query built from it (a session id is a UUID with hyphens in practice)."""
     await semantic_cache.set(_ctx(tenant), QUESTION, "mine", CITED, domain="ecorp", scope=_later(thread))
