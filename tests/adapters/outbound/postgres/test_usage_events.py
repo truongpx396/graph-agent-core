@@ -5,13 +5,14 @@ is translated); what the database DOES with them (the PRIMARY KEY's `ON CONFLICT
 Postgres in tests/integration/test_usage_events_real_postgres.py and test_usage_events_retention_real_postgres.py. The application's use of
 the store is tested against a fake, in tests/agent/cost/."""
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from psycopg import errors as pg_errors
 
 from app.adapters.outbound.postgres import usage_events as adapter
-from app.ports.outbound.cost import UsageTableMissingError
+from app.ports.outbound.cost import LastCall, UsageTableMissingError
 
 
 class _Cursor:
@@ -99,6 +100,32 @@ async def test_any_other_database_error_is_not_translated(monkeypatch):
 
     with pytest.raises(pg_errors.OperationalError):
         await adapter.PgUsageEventStore().insert({"event_id": "e"})  # type: ignore[typeddict-item] - the row never reaches a statement
+
+
+class TestTheLastCallRead:
+    async def test_it_reads_the_threads_own_newest_chat_call_of_this_person(self, monkeypatch):
+        at = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
+        conn = _use(monkeypatch, [(2000, 1300, at)])
+
+        call = await adapter.PgUsageEventStore().last_call("acme", "alice", "t1")
+
+        sql, params = conn.calls[0]
+        assert call == LastCall(2000, 1300, at)
+        assert params == {"tenant": "acme", "principal": "alice", "thread_id": "t1"}
+        assert "thread_id = %(thread_id)s" in sql and "LIKE" not in sql, "the thread itself: a delegated run has its own prompt"
+        assert "kind = 'chat'" in sql and "ORDER BY occurred_at DESC LIMIT 1" in sql
+
+    async def test_a_conversation_with_no_call_has_none(self, monkeypatch):
+        _use(monkeypatch, [None])
+
+        assert await adapter.PgUsageEventStore().last_call("acme", "alice", "t1") is None
+
+    @pytest.mark.parametrize("error", [pg_errors.UndefinedTable("no table"), pg_errors.UndefinedColumn("no column")])
+    async def test_a_migration_that_was_not_applied_is_the_ports_error(self, monkeypatch, error):
+        _use(monkeypatch, [error])
+
+        with pytest.raises(UsageTableMissingError):
+            await adapter.PgUsageEventStore().last_call("acme", "alice", "t1")
 
 
 class TestTheInsertStatement:

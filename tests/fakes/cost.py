@@ -8,6 +8,7 @@ from app.ports.outbound.cost import (
     TENANT_SUBJECT,
     ConversationUsage,
     EventsByTenantDay,
+    LastCall,
     Override,
     UsageEventRow,
     UsageTotals,
@@ -39,6 +40,11 @@ class InMemoryUsageEventStore:
         ]
         costs = [r["cost_usd"] for r in mine]
         return ConversationUsage(sum(r["total_tokens"] for r in mine), None if None in costs else float(sum(costs)), len(mine))
+
+    async def last_call(self, tenant: str, principal: str, thread_id: str) -> LastCall | None:
+        """The newest `chat` row of the thread itself, by insertion order (the fake has no clock; a test gives a row its own `occurred_at`)."""
+        mine = [r for r in self.rows if (r["tenant"], r["principal"], r["thread_id"]) == (tenant, principal, thread_id) and r.get("kind") == "chat"]
+        return LastCall(mine[-1]["input_tokens"], mine[-1]["cached_input_tokens"], mine[-1]["occurred_at"]) if mine else None  # type: ignore[typeddict-item]  # occurred_at is the table's default, not a row field
 
     async def delete_older_than(self, *, days: int, limit: int) -> int:
         return 0  # the fake has no clock: a row is never old

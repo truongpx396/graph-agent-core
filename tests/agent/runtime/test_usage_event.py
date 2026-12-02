@@ -19,8 +19,8 @@ from tests.ecorp import build_graph
 ANSWER = "Here is the answer you asked me for just now."
 
 
-def _entry(kind="chat", alias="chat", input_tokens=10, output_tokens=2, cost=0.5):
-    return {"alias": alias, "kind": kind, "input_tokens": input_tokens, "output_tokens": output_tokens, "cost_usd": cost}
+def _entry(kind="chat", alias="chat", input_tokens=10, output_tokens=2, cost=0.5, cached=4):
+    return {"alias": alias, "kind": kind, "input_tokens": input_tokens, "output_tokens": output_tokens, "cached_input_tokens": cached, "cost_usd": cost}
 
 
 class _Catalog:
@@ -39,7 +39,7 @@ async def test_the_totals_are_of_every_call_and_the_model_is_the_one_that_answer
 
     assert event == {
         "type": "usage", "model": "ollama_chat/small", "route": "local",
-        "input_tokens": 40, "output_tokens": 8, "cost_usd": 1.75, "model_calls": 4,
+        "input_tokens": 40, "output_tokens": 8, "cached_input_tokens": 16, "cost_usd": 1.75, "model_calls": 4,
     }
 
 
@@ -49,10 +49,30 @@ async def test_one_unknown_part_makes_that_total_unknown_not_smaller():
     assert (event["cost_usd"], event["input_tokens"], event["model_calls"]) == (None, 20, 2)
 
 
+async def test_the_cached_part_of_the_input_is_summed_and_zero_is_a_real_answer():
+    assert (await usage_event([_entry(cached=0), _entry(cached=0)]))["cached_input_tokens"] == 0
+    assert (await usage_event([_entry(cached=6), _entry(cached=3)]))["cached_input_tokens"] == 9
+
+
+async def test_a_call_that_reported_no_cache_figure_makes_the_cached_total_unknown_not_smaller():
+    event = await usage_event([_entry(cached=6), _entry(cached=None)])
+
+    assert (event["cached_input_tokens"], event["input_tokens"]) == (None, 20)
+
+
+async def test_an_entry_an_older_build_wrote_before_an_approval_pause_does_not_fail_the_turn_that_resumes_it():
+    """`turn_usage` is state: a turn paused before a deploy resumes with entries that have no `cached_input_tokens`."""
+    old = {k: v for k, v in _entry().items() if k != "cached_input_tokens"}
+
+    event = await usage_event([old, _entry()])
+
+    assert (event["cached_input_tokens"], event["input_tokens"], event["cost_usd"]) == (None, 20, 1.0)
+
+
 async def test_a_delegated_run_that_failed_makes_the_totals_unknown_and_is_not_counted_as_a_call():
     event = await usage_event([_entry(), metering.UNKNOWN_USAGE])
 
-    assert (event["input_tokens"], event["output_tokens"], event["cost_usd"], event["model_calls"]) == (None, None, None, 1)
+    assert (event["input_tokens"], event["output_tokens"], event["cached_input_tokens"], event["cost_usd"], event["model_calls"]) == (None, None, None, None, 1)
 
 
 async def test_a_turn_no_model_answered_used_nothing_and_names_no_model():
@@ -69,7 +89,15 @@ def test_a_call_the_provider_reported_no_usage_for_is_unknown_not_free():
     priced = pricing.PricedCall(0, 0, 0, 0, 0.0, None)
     silent = metering.MeteredCall(response=None, usage={}, cost_usd=0.0, priced=priced, model_alias="chat", kind="chat")
 
-    assert silent.usage_entry == {"alias": "chat", "kind": "chat", "input_tokens": None, "output_tokens": None, "cost_usd": None}
+    assert silent.usage_entry == {"alias": "chat", "kind": "chat", "input_tokens": None, "output_tokens": None, "cached_input_tokens": None, "cost_usd": None}
+
+
+def test_a_call_keeps_how_much_of_its_input_the_provider_served_from_cache():
+    priced = pricing.PricedCall(6407, 88, 4005, 6495, 0.001, None)
+    usage = {"input_tokens": 6407, "output_tokens": 88, "total_tokens": 6495, "input_token_details": {"cache_read": 4005}}
+    call = metering.MeteredCall(response=None, usage=usage, cost_usd=0.001, priced=priced, model_alias="chat", kind="chat")
+
+    assert (call.usage_entry["input_tokens"], call.usage_entry["cached_input_tokens"]) == (6407, 4005)
 
 
 def test_the_entries_are_appended_and_reset_by_none():

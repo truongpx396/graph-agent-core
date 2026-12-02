@@ -86,8 +86,8 @@ describe("applyEvent", () => {
   });
 
   it("keeps what the turn used, with unknown staying unknown", () => {
-    const usage: ChatEvent = { type: "usage", model: "m", route: "local", input_tokens: null, output_tokens: 3, cost_usd: null, model_calls: 1 };
-    expect(after(usage).usage).toEqual({ model: "m", route: "local", tokens: null, costUsd: null, calls: 1 });
+    const usage: ChatEvent = { type: "usage", model: "m", route: "local", input_tokens: null, output_tokens: 3, cached_input_tokens: null, cost_usd: null, model_calls: 1 };
+    expect(after(usage).usage).toEqual({ model: "m", route: "local", tokens: null, cachedTokens: null, costUsd: null, calls: 1 });
   });
 
   it("ignores an event type it does not know", () => {

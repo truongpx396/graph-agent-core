@@ -102,6 +102,49 @@ async def test_a_conversations_usage_is_its_own_calls_and_its_delegated_runs(ten
     assert await spend.conversation_usage(tenant, "alice", "never-used") == {"tokens": 0, "cost_usd": 0.0, "model_calls": 0}
 
 
+async def test_the_last_call_is_the_newest_chat_call_of_the_thread_itself(tenant, real_appdata):
+    """`%` and `_` in the id again, and every row that looks like the thread but is not its own newest answer."""
+    thread = "a_b%c"
+    now = datetime.now(UTC)
+    async with real_appdata() as conn:
+        await seed_event(conn, tenant, thread_id=thread, input_tokens=1000, cached_input_tokens=0, occurred_at=now - timedelta(minutes=9))
+        await seed_event(conn, tenant, thread_id=thread, input_tokens=2000, cached_input_tokens=1300, occurred_at=now - timedelta(minutes=2))
+        await seed_event(conn, tenant, thread_id=thread, kind="followups", input_tokens=50, occurred_at=now - timedelta(minutes=1))
+        await seed_event(conn, tenant, thread_id=f"{thread}:subagent:researcher:1f", kind="subagent", input_tokens=70, occurred_at=now)
+        await seed_event(conn, tenant, thread_id=f"{thread}0", input_tokens=30, occurred_at=now)
+        await seed_event(conn, tenant, thread_id=thread, principal="bob", input_tokens=30, occurred_at=now)
+        await seed_event(conn, f"{tenant}-other", thread_id=thread, input_tokens=30, occurred_at=now)
+
+    last = await spend.last_call(tenant, "alice", thread)
+
+    assert last is not None
+    assert (last["input_tokens"], last["cached_input_tokens"], last["at"]) == (2000, 1300, now - timedelta(minutes=2))
+    assert await spend.last_call(tenant, "alice", "never-used") is None
+
+
+async def test_the_last_call_read_can_use_the_thread_index_and_not_walk_the_tenants_newest_events(real_appdata):
+    """Sorted by time, the planner could instead read the tenant's newest events backwards until one is the thread's: a long walk for a thread idle
+    for a month in a busy tenant. Planned against a realistic number of events, as the conversation read is. Rolled back."""
+    from app.adapters.outbound.postgres import usage_events
+
+    await reapply(ensure_postgres()["appdata_database_url"], "28-usage-events-thread-index.sql")  # the shared container may predate the script
+    tenant = f"plan-{uuid.uuid4().hex[:8]}"
+    params = {"tenant": tenant, "principal": "alice", "thread_id": "thread-7"}
+    async with real_appdata() as conn:
+        await conn.execute(
+            "INSERT INTO usage_events (event_id, tenant, principal, thread_id, kind, model_alias, total_tokens, occurred_at) "
+            "SELECT %s || n, %s, 'alice', 'thread-' || (n %% 2000), 'chat', 'chat', 1, now() - make_interval(secs => n) FROM generate_series(1, 20000) AS n",
+            (tenant, tenant),
+        )
+        await conn.execute("ANALYZE usage_events")
+        cur = await conn.execute("EXPLAIN " + usage_events._LAST_CALL, params)
+        plan = "\n".join(row[0] for row in await cur.fetchall())
+        await conn.rollback()
+
+    assert "usage_events_conversation_idx" in plan, plan
+    assert re.search(r"Index Cond: \(+thread_id", plan), plan
+
+
 async def test_one_unpriced_call_makes_a_conversations_cost_unknown(tenant, real_appdata):
     async with real_appdata() as conn:
         await seed_event(conn, tenant, thread_id="t", cost_usd=0.10)

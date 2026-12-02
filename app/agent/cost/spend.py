@@ -59,3 +59,11 @@ async def conversation_usage(tenant: str, principal: str, thread_id: str) -> dic
     events are kept; embeddings are not metered. Tenant and person scope it, a thread id being the client's to choose."""
     usage = await ports.usage_events.get().for_conversation(tenant, principal, thread_id)
     return {"tokens": usage.total_tokens, "cost_usd": usage.total_cost_usd, "model_calls": usage.model_calls}
+
+
+async def last_call(tenant: str, principal: str, thread_id: str) -> dict[str, Any] | None:
+    """The conversation's latest answer-writing call, for the context panel's "how much of it the provider cached, and how long ago". Scoped as above."""
+    call = await ports.usage_events.get().last_call(tenant, principal, thread_id)
+    if call is None:
+        return None
+    return {"input_tokens": call.input_tokens, "cached_input_tokens": call.cached_input_tokens, "at": call.occurred_at}

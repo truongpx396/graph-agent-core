@@ -222,6 +222,14 @@ class ConversationUsage(BaseModel):
     model_calls: int
 
 
+class LastModelCall(BaseModel):
+    """The conversation's latest call that wrote an answer. A provider's prompt cache lasts minutes, not a promised time, so a client says what happened and when."""
+
+    input_tokens: int
+    cached_input_tokens: int = Field(..., description="Of `input_tokens`, the part the provider served from its prompt cache. Zero also when the provider reports none.")
+    at: datetime = Field(..., description="When the call finished.")
+
+
 class ContextUsage(BaseModel):
     """What a conversation takes of the context window. Estimates: the model behind the gateway counts a little differently."""
 
@@ -238,6 +246,7 @@ class ContextUsage(BaseModel):
     retrieved_tokens: int = Field(..., description="Documents and memories fetched for the latest turn.")
     summary_tokens: int = Field(..., description="The summary that stands for earlier turns.")
     conversation_usage: ConversationUsage | None = Field(default=None, description="Totals, not a size. Null when they cannot be read.")
+    last_model_call: LastModelCall | None = Field(default=None, description="Null before any call, or when it cannot be read.")
 
 
 class PendingApproval(BaseModel):

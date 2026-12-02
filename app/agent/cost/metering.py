@@ -31,7 +31,9 @@ from app.core import gateway
 from app.ports.outbound.llm import ChatModel
 
 # A `State.turn_usage` entry for model use that happened and cannot be counted: it makes the turn's totals unknown, not smaller.
-UNKNOWN_USAGE: dict[str, Any] = {"alias": None, "kind": "unknown", "input_tokens": None, "output_tokens": None, "cost_usd": None}
+UNKNOWN_USAGE: dict[str, Any] = {
+    "alias": None, "kind": "unknown", "input_tokens": None, "output_tokens": None, "cached_input_tokens": None, "cost_usd": None,
+}
 
 # Set around one tool call by the tool node; a delegated run that fails appends to it. A list and not a flag: the tool runs in a COPY of the context, so
 # only a change to the same object reaches the node.
@@ -72,6 +74,7 @@ class MeteredCall:
             "kind": self.kind,
             "input_tokens": self.priced.input_tokens if reported else None,
             "output_tokens": self.priced.output_tokens if reported else None,
+            "cached_input_tokens": self.priced.cached_input_tokens if reported else None,
             "cost_usd": self.priced.cost_usd if reported else None,
         }
 

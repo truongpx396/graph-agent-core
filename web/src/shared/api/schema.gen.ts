@@ -818,6 +818,8 @@ export interface components {
             summary_tokens: number;
             /** @description Totals, not a size. Null when they cannot be read. */
             conversation_usage?: components["schemas"]["ConversationUsage"] | null;
+            /** @description Null before any call, or when it cannot be read. */
+            last_model_call?: components["schemas"]["LastModelCall"] | null;
         };
         /**
          * ConversationUsage
@@ -1081,6 +1083,25 @@ export interface components {
              * @description Set instead of job_id if THIS file failed (bad type, upload, or publish failure) — other files in the same request still succeed independently; see ingest_upload's own docstring.
              */
             error?: string | null;
+        };
+        /**
+         * LastModelCall
+         * @description The conversation's latest call that wrote an answer. A provider's prompt cache lasts minutes, not a promised time, so a client says what happened and when.
+         */
+        LastModelCall: {
+            /** Input Tokens */
+            input_tokens: number;
+            /**
+             * Cached Input Tokens
+             * @description Of `input_tokens`, the part the provider served from its prompt cache. Zero also when the provider reports none.
+             */
+            cached_input_tokens: number;
+            /**
+             * At
+             * Format: date-time
+             * @description When the call finished.
+             */
+            at: string;
         };
         /** PendingApproval */
         PendingApproval: {
@@ -1502,6 +1523,11 @@ export interface components {
             input_tokens: number | null;
             /** Output Tokens */
             output_tokens: number | null;
+            /**
+             * Cached Input Tokens
+             * @description Of `input_tokens`, the part the provider served from its prompt cache (billed at a lower rate). Null when any call's usage is unknown.
+             */
+            cached_input_tokens: number | null;
             /**
              * Cost Usd
              * @description Of every call. Null when any call has no known price or reported no usage.

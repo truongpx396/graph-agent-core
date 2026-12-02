@@ -149,6 +149,7 @@
             "route": "local",
             "input_tokens": 200,
             "output_tokens": 40,
+            "cached_input_tokens": 0,
             "cost_usd": 0.00028,
             "model_calls": 2
           }

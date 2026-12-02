@@ -47,7 +47,7 @@ describe("the page", () => {
           { type: "token", content: "It is **42**." },
           { type: "citations", items: [{ marker: "[1]", doc_id: "d", title: "Support Hours", text: "", score: 1 }], ungrounded_claims_count: 0 },
           { type: "followups", items: ["And doubled?"] },
-          { type: "usage", model: "ollama_chat/qwen2.5:7b", route: "local", input_tokens: 1900, output_tokens: 100, cost_usd: 0.0021, model_calls: 2 },
+          { type: "usage", model: "ollama_chat/qwen2.5:7b", route: "local", input_tokens: 1900, output_tokens: 100, cached_input_tokens: 1200, cost_usd: 0.0021, model_calls: 2 },
           { type: "done" },
         ),
     });
@@ -57,7 +57,7 @@ describe("the page", () => {
     expect(element(".tool-activity-line")).toBeNull();
     await user.click(screen.getByRole("button", { name: /^Worked for .* · 1 step/ }));
     expect(element(".tool-activity-line").textContent).toBe("Reads: Calculate420.4 s");
-    expect(element(".usage").textContent).toBe("qwen2.5:7b · default tier · 2.0k tokens · $0.0021");
+    expect(element(".usage").textContent).toBe("qwen2.5:7b · default tier · 2.0k tokens (1.2k cached) · $0.0021");
     expect(element(".citations .citation-item").textContent).toBe("[1]Support Hours");
     expect(screen.getByRole("button", { name: "And doubled?" })).toBeTruthy();
     expect(element("#send").disabled).toBe(false);

@@ -204,7 +204,7 @@ Switch on `code`, show `message`, and use `details.kind` for the tone: `blocked`
 
 ## Usage and cost
 
-`usage` gives `model`, `route`, `input_tokens`, `output_tokens`, `cost_usd` and `model_calls` for the whole turn, delegated calls and the calls before
+`usage` gives `model`, `route`, `input_tokens`, `output_tokens`, `cached_input_tokens` (the part of the input the provider served from its prompt cache), `cost_usd` and `model_calls` for the whole turn, delegated calls and the calls before
 a pause included. **`null` means unknown, never zero.** Only a turn that finishes sends it: a paused, failed or cancelled one does not, though the
 model calls that completed are still counted in `GET /usage`. After a worker takes a turn over, the call the dead one was making is not counted.
 

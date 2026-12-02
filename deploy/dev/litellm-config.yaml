@@ -45,6 +45,11 @@
 # local one the order of magnitude hosted providers charge for open weights of that size. They make the meter, the caps and LiteLLM's own spend
 # log see usage as non-zero. YAML note: write decimals, because PyYAML reads `1e-7` as a string. Two aliases on one underlying model should
 # state the same price (a deployment with none inherits it). The three keys of a tier carry its first entry's price (copied, above).
+#
+# CACHED INPUT. Each Gemini tier also states `cache_read_input_token_cost`, what Google charges for a prompt prefix it has seen lately: 10% of
+# the input rate. The app reads it through `/model/info` (app/agent/cost/pricing.py) and bills a call's cached tokens at it; a tier that states none is billed
+# at the full input rate, so the meter would run above LiteLLM's own spend log. The three figures are those of LiteLLM's built-in cost map for
+# these models (read from the proxy image on 2026-12-03); they are written here so a price does not change with the next image.
 
 model_list:
   # Tier "easy": the model every turn uses unless the router picks another. `gemini/` is LiteLLM's own Google AI Studio provider: it carries
@@ -63,6 +68,7 @@ model_list:
     model_info: &chat_price
       input_cost_per_token: 0.0000003
       output_cost_per_token: 0.0000025
+      cache_read_input_token_cost: 0.00000003
   - model_name: chat
     litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2, timeout: 8}
     model_info: {<<: *chat_price}
@@ -153,6 +159,7 @@ model_list:
     model_info: &medium_price
       input_cost_per_token: 0.0000005
       output_cost_per_token: 0.000003
+      cache_read_input_token_cost: 0.00000005
   - model_name: chat-medium
     litellm_params: {<<: *medium_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2}
     model_info: {<<: *medium_price}
@@ -174,6 +181,7 @@ model_list:
     model_info: &strong_price
       input_cost_per_token: 0.0000015
       output_cost_per_token: 0.0000075
+      cache_read_input_token_cost: 0.000000075
   - model_name: chat-strong
     litellm_params: {<<: *strong_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2}
     model_info: {<<: *strong_price}

@@ -10,7 +10,8 @@ logger = logging.getLogger(__name__)
 
 
 def _total(entries: Sequence[Mapping[str, Any]], key: str, zero: float) -> float | None:
-    parts = [entry[key] for entry in entries]
+    # `.get`: a turn paused for approval before a deploy resumes with entries written without a key this build added; that part is unknown.
+    parts: list[Any] = [entry.get(key) for entry in entries]
     return None if any(part is None for part in parts) else sum(parts, zero)
 
 
@@ -32,6 +33,7 @@ async def usage_event(entries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "route": tier_of(answer["alias"]) if answer else None,
         "input_tokens": _total(entries, "input_tokens", 0),
         "output_tokens": _total(entries, "output_tokens", 0),
+        "cached_input_tokens": _total(entries, "cached_input_tokens", 0),
         "cost_usd": _total(entries, "cost_usd", 0.0),
         "model_calls": sum(entry["alias"] is not None for entry in entries),
     }

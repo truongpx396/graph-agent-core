@@ -1,4 +1,6 @@
 """What a conversation has used, beside what it takes of the window (`GET /chat/sessions/{thread_id}/context`, COST_GOVERNANCE.md pattern 51)."""
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from app.agent.runtime import context_usage as module
@@ -21,10 +23,17 @@ def empty_thread(monkeypatch):
     monkeypatch.setattr(runtime_module, "init_graph_async", graph)
 
 
-def _row(thread_id: str, *, tenant: str | None = None, principal: str | None = None, tokens: int = 100, cost: float | None = 0.001):
+NOW = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
+
+
+def _row(
+    thread_id: str, *, tenant: str | None = None, principal: str | None = None, tokens: int = 100, cost: float | None = 0.001,
+    kind: str = "chat", cached: int = 0, minutes_ago: int = 0,
+):
     return {
-        "event_id": f"{thread_id}:{tenant}:{principal}:{tokens}", "thread_id": thread_id, "total_tokens": tokens, "cost_usd": cost,
+        "event_id": f"{thread_id}:{tenant}:{principal}:{tokens}:{kind}:{minutes_ago}", "thread_id": thread_id, "total_tokens": tokens, "cost_usd": cost,
         "tenant": tenant or TEST_CTX["tenant"], "principal": principal or TEST_CTX["principal"],
+        "kind": kind, "input_tokens": tokens, "cached_input_tokens": cached, "occurred_at": NOW - timedelta(minutes=minutes_ago),
     }
 
 
@@ -33,6 +42,50 @@ async def _used(rows):
     store.rows.extend(rows)
     with ports.usage_events.overriding(store):
         return (await module.get_context_usage("t1", TEST_CTX))["conversation_usage"]
+
+
+async def _last(rows):
+    store = InMemoryUsageEventStore()
+    store.rows.extend(rows)
+    with ports.usage_events.overriding(store):
+        return (await module.get_context_usage("t1", TEST_CTX))["last_model_call"]
+
+
+async def test_the_last_call_is_the_newest_answer_of_this_conversation_and_says_how_much_of_it_the_provider_cached():
+    last = await _last([_row("t1", tokens=1000, cached=0, minutes_ago=9), _row("t1", tokens=2000, cached=1300, minutes_ago=2)])
+
+    assert last == {"input_tokens": 2000, "cached_input_tokens": 1300, "at": NOW - timedelta(minutes=2)}
+
+
+async def test_a_follow_up_a_delegated_run_or_someone_elses_call_is_not_the_last_call():
+    """The next answer is built on the last ANSWER's prompt: a follow-up call carries no tools, and a subagent has its own prompt."""
+    last = await _last(
+        [
+            _row("t1", tokens=1000, cached=800, minutes_ago=5),
+            _row("t1", tokens=50, kind="followups", minutes_ago=1), _row("t1:subagent:researcher:ab12", tokens=70, minutes_ago=1),
+            _row("t1", tenant="other", tokens=30, minutes_ago=0), _row("t1", principal="someone-else", tokens=30, minutes_ago=0),
+            _row("t10", tokens=40, minutes_ago=0),
+        ]
+    )
+
+    assert (last["input_tokens"], last["cached_input_tokens"]) == (1000, 800)
+
+
+async def test_a_conversation_with_no_call_has_no_last_call():
+    assert await _last([]) is None
+
+
+async def test_a_failed_read_of_the_last_call_leaves_the_breakdown_and_is_counted():
+    class _Down(InMemoryUsageEventStore):
+        async def last_call(self, tenant, principal, thread_id):
+            raise ConnectionError("down")
+
+    before = metric_value(metrics.agent_cost_governance_degraded_total, path="last_model_call_read")
+    with ports.usage_events.overriding(_Down()):
+        usage = await module.get_context_usage("t1", TEST_CTX)
+
+    assert usage["last_model_call"] is None and usage["window_tokens"] > 0
+    assert metric_value(metrics.agent_cost_governance_degraded_total, path="last_model_call_read") == before + 1
 
 
 async def test_it_adds_every_call_of_the_conversation_delegated_runs_included_and_nobody_elses():

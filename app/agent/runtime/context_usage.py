@@ -22,9 +22,19 @@ async def _used(ctx: SecurityCtx, thread_id: str) -> dict[str, Any] | None:
         return None
 
 
+async def _last_call(ctx: SecurityCtx, thread_id: str) -> dict[str, Any] | None:
+    try:
+        return await spend.last_call(ctx["tenant"], ctx["principal"], thread_id)
+    except Exception as exc:  # noqa: BLE001 - a hint beside a ring: the rest of the panel is still worth showing
+        metrics.agent_cost_governance_degraded_total.labels(path="last_model_call_read").inc()
+        logger.warning("last_model_call_unavailable", extra={"error_class": type(exc).__name__})
+        return None
+
+
 async def get_context_usage(thread_id: str, ctx: SecurityCtx) -> dict[str, Any]:
     """Ownership of the thread is the CALLER's job (`sessions.session_belongs_to`), as for `get_session_messages`; `ctx` here scopes the usage read."""
     graph = await runtime_module.init_graph_async()
     state = await graph.aget_state({"configurable": {"thread_id": thread_id}})
     breakdown = await asyncio.to_thread(context_usage, state.values)  # encoding a long history would stall the event loop
-    return {**breakdown, "conversation_usage": await _used(ctx, thread_id)}
+    used, last = await asyncio.gather(_used(ctx, thread_id), _last_call(ctx, thread_id))
+    return {**breakdown, "conversation_usage": used, "last_model_call": last}

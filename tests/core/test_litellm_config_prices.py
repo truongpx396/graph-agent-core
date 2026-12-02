@@ -89,6 +89,29 @@ def test_the_app_reads_every_dev_price_through_its_own_parser():
         assert (price.input_per_token, price.output_per_token) == _prices(entry)
 
 
+def _hosted_gemini() -> list[dict]:
+    return [e for e in _dev_entries() if e["litellm_params"]["model"].startswith("gemini/")]
+
+
+def test_every_hosted_gemini_alias_states_a_cached_token_price_below_its_input_price():
+    """Without it the app bills cached tokens at the full input rate (pricing.py), above what LiteLLM's own spend log charges for the same call."""
+    assert _hosted_gemini(), "the dev config has no hosted Gemini alias: this test checks nothing"
+    for entry in _hosted_gemini():
+        cached = entry["model_info"].get("cache_read_input_token_cost")
+        assert isinstance(cached, float), f"{entry['model_name']}: cache_read_input_token_cost is {cached!r}, write a decimal"
+        assert 0 < cached < entry["model_info"]["input_cost_per_token"], entry["model_name"]
+
+
+def test_the_app_reads_the_cached_token_price_of_every_hosted_gemini_alias_through_its_own_parser():
+    info = [{"model_name": e["model_name"], "model_info": e["model_info"]} for e in _hosted_gemini()]
+
+    parsed = parse_model_info(info)
+
+    for entry in _hosted_gemini():
+        price = parsed[entry["model_name"]]
+        assert price is not None and price.cache_read_per_token == entry["model_info"]["cache_read_input_token_cost"], entry["model_name"]
+
+
 def test_both_configs_name_the_per_person_budget_the_script_creates():
     for path in (DEV, PROD):
         assert _config(path)["litellm_settings"]["max_end_user_budget_id"] == litellm_key.PERSON_BUDGET_ID, path.name

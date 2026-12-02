@@ -60,6 +60,7 @@ function usageFrom(event: Of<"usage">): AssistantEntry["usage"] {
     model: event.model,
     route: event.route,
     tokens: input === null || output === null ? null : input + output,
+    cachedTokens: event.cached_input_tokens,
     costUsd: event.cost_usd,
     calls: event.model_calls,
   };

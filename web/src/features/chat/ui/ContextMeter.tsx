@@ -4,9 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type ContextUsage } from "@/shared/api";
 import { chip, cx } from "@/shared/lib/classes";
+import { useNow } from "@/shared/lib/useNow";
 import { CONTEXT_KEY, readContext } from "../api";
 import { useChat } from "../model/store";
-import { costText, tokensText } from "../model/usage";
+import { cacheText, costText, type LastCall, tokensText } from "../model/usage";
 
 const RADIUS = 8;
 const AROUND = 2 * Math.PI * RADIUS;
@@ -48,6 +49,21 @@ function Used({ total }: { total: ContextUsage["conversation_usage"] }) {
       </div>
       <div className="mt-1 text-muted">Each call sends the context again.</div>
     </div>
+  );
+}
+
+/** What the latest call read from the provider's prompt cache, and how long ago: beside the ring, because both are about the next call's size and price. */
+function CacheHint({ call }: { call: LastCall }) {
+  const text = cacheText(call, useNow(5_000));
+  if (!text) return null;
+  return (
+    <span
+      id="contextCache"
+      className="font-mono text-[0.7rem] whitespace-nowrap text-muted"
+      title="How much of the latest model call's input the provider served from its prompt cache, and when that call finished. A cache usually expires after a few minutes without a call; the provider promises no time."
+    >
+      {text}
+    </span>
   );
 }
 
@@ -120,7 +136,8 @@ export function ContextMeter() {
   const share = data.used_tokens / data.window_tokens;
   const used = percent(data.used_tokens, data.window_tokens);
   return (
-    <div ref={box} className="relative ml-auto">
+    <div ref={box} className="relative ml-auto flex items-center gap-2">
+      {data.last_model_call && <CacheHint call={data.last_model_call} />}
       <button
         type="button"
         id="contextMeter"

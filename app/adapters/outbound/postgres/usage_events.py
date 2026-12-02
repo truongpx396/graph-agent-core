@@ -20,6 +20,7 @@ from app.ports.outbound.cost import (
     DELEGATED_THREAD_INFIX,
     ConversationUsage,
     EventsByTenantDay,
+    LastCall,
     UsageEventRow,
     UsageTableMissingError,
     UsageTotals,
@@ -86,6 +87,13 @@ async def _insert(row: UsageEventRow) -> bool:
             )
         return inserted
 
+# Same index as above: the thread's own rows (equality, not the delegated prefix), newest first. A thread holds a handful of calls per turn.
+_LAST_CALL = (
+    "SELECT input_tokens, cached_input_tokens, occurred_at FROM usage_events "
+    "WHERE tenant = %(tenant)s AND principal = %(principal)s AND thread_id = %(thread_id)s AND kind = 'chat' "
+    "ORDER BY occurred_at DESC LIMIT 1"
+)
+
 
 class PgUsageEventStore:
     async def insert(self, row: UsageEventRow) -> bool:
@@ -122,6 +130,16 @@ class PgUsageEventStore:
         except (pg_errors.UndefinedTable, pg_errors.UndefinedColumn) as exc:
             raise UsageTableMissingError from exc
         return ConversationUsage(int(tokens), None if unpriced else float(cost), int(calls))
+
+    async def last_call(self, tenant: str, principal: str, thread_id: str) -> LastCall | None:
+        params = {"tenant": tenant, "principal": principal, "thread_id": thread_id}
+        try:
+            async with get_connection() as conn:
+                cur = await conn.execute(_LAST_CALL, params)
+                row = await cur.fetchone()
+        except (pg_errors.UndefinedTable, pg_errors.UndefinedColumn) as exc:
+            raise UsageTableMissingError from exc
+        return None if row is None else LastCall(int(row[0]), int(row[1]), row[2])
 
     async def delete_older_than(self, *, days: int, limit: int) -> int:
         async with get_connection() as conn:

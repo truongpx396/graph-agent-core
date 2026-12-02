@@ -34,6 +34,8 @@ export interface Usage {
   route: string | null;
   /** Null when unknown, never zero. */
   tokens: number | null;
+  /** Of the input, what the provider served from its prompt cache. Null when unknown. */
+  cachedTokens: number | null;
   costUsd: number | null;
   calls: number;
 }

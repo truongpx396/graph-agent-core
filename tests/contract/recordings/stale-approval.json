@@ -300,6 +300,7 @@
             "route": "local",
             "input_tokens": 300,
             "output_tokens": 60,
+            "cached_input_tokens": 0,
             "cost_usd": 0.00042,
             "model_calls": 3
           }

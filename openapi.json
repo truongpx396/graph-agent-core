@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.9.0"
+    "version": "4.10.0"
   },
   "servers": [
     {
@@ -2763,6 +2763,17 @@
               }
             ],
             "description": "Totals, not a size. Null when they cannot be read."
+          },
+          "last_model_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastModelCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null before any call, or when it cannot be read."
           }
         },
         "type": "object",
@@ -3279,6 +3290,33 @@
           "filename"
         ],
         "title": "IngestUploadResult"
+      },
+      "LastModelCall": {
+        "properties": {
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "cached_input_tokens": {
+            "type": "integer",
+            "title": "Cached Input Tokens",
+            "description": "Of `input_tokens`, the part the provider served from its prompt cache. Zero also when the provider reports none."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When the call finished."
+          }
+        },
+        "type": "object",
+        "required": [
+          "input_tokens",
+          "cached_input_tokens",
+          "at"
+        ],
+        "title": "LastModelCall",
+        "description": "The conversation's latest call that wrote an answer. A provider's prompt cache lasts minutes, not a promised time, so a client says what happened and when."
       },
       "PendingApproval": {
         "properties": {
@@ -4139,6 +4177,18 @@
             ],
             "title": "Output Tokens"
           },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens",
+            "description": "Of `input_tokens`, the part the provider served from its prompt cache (billed at a lower rate). Null when any call's usage is unknown."
+          },
           "cost_usd": {
             "anyOf": [
               {
@@ -4164,6 +4214,7 @@
           "route",
           "input_tokens",
           "output_tokens",
+          "cached_input_tokens",
           "cost_usd",
           "model_calls"
         ],

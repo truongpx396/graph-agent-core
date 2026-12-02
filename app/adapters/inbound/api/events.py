@@ -61,6 +61,9 @@ class UsageEvent(BaseModel):
     route: str | None = Field(description="The tier that served it. Ignore a value you do not know.", json_schema_extra={"x-extensible-enum": ["local", "medium", "strong"]})
     input_tokens: int | None = Field(description="Of every call. Null when any call's tokens are unknown.")
     output_tokens: int | None
+    cached_input_tokens: int | None = Field(
+        description="Of `input_tokens`, the part the provider served from its prompt cache (billed at a lower rate). Null when any call's usage is unknown."
+    )
     cost_usd: float | None = Field(description="Of every call. Null when any call has no known price or reported no usage.")
     model_calls: int = Field(description="Calls counted. A delegated run that failed is not counted, and makes the other totals null.")
 

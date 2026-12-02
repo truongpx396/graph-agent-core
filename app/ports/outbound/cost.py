@@ -113,6 +113,15 @@ class ConversationUsage:
 
 
 @dataclass(frozen=True)
+class LastCall:
+    """The latest call that wrote an answer in one conversation: `cached_input_tokens` of its `input_tokens` came from the provider's prompt cache."""
+
+    input_tokens: int
+    cached_input_tokens: int
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
 class Window:
     """`[start, end]` in UTC, both inclusive (the gateway's own convention, so both sides read the same instants)."""
 
@@ -153,6 +162,11 @@ class UsageEventStore(Protocol):
 
     async def for_conversation(self, tenant: str, principal: str, thread_id: str) -> ConversationUsage:
         """Every call one person's conversation made, its delegated runs' included. Raises `UsageTableMissingError` when the table is absent."""
+        ...
+
+    async def last_call(self, tenant: str, principal: str, thread_id: str) -> LastCall | None:
+        """The conversation's latest `chat` call (its own, not a delegated run's: the next answer is built on its prompt), or None before any.
+        Raises `UsageTableMissingError` when the table is absent."""
         ...
 
     async def delete_older_than(self, *, days: int, limit: int) -> int:
