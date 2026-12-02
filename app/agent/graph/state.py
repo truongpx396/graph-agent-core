@@ -181,10 +181,11 @@ class State(TypedDict):
     # write_semantic_cache to skip a redundant re-embed+write on a turn that
     # was already served from cache (GRAPH_PATTERNS.md pattern 22).
     cache_lookup: str | None  # Set by check_semantic_cache, for the trace only (nothing routes on it): "hit", "miss" (a degraded lookup
-    # reads "miss" here; the counter has it as outcome=error) or "skipped_follow_up". None = the cache is off or the node has not run. Reset by
+    # reads "miss" here; the counter has it as outcome=error) or "skipped_<reason>" (a later question the cache must not answer: later_turns_off, no_thread, too_short,
+    # points_back; the reasons are `agent_semantic_cache_skipped_total`'s). None = the cache is off or the node has not run. Reset by
     # validate_input. Without it a skipped lookup and a real miss both left `{}` in the node's trace output (pattern 22).
     cache_write: str | None  # Same, set by write_semantic_cache: "stored" (handed to the cache; the adapter swallows a failed write and counts it as
-    # outcome=error), "skipped_follow_up", "skipped_acted" or "skipped_read_only". None = nothing was decided (a cache hit, or the cache is off).
+    # outcome=error) or "skipped_<reason>" (the lookup's reasons, and ungrounded, acted, read_only). None = nothing was decided (a cache hit, or the cache is off).
     # No STATE_SCHEMA_VERSION bump for the two: a checkpoint without them reads None.
     moderation_blocked: bool  # Set by moderate_input — read by
     # graph_edge_route_after_moderate_input (GRAPH_PATTERNS.md pattern 25).

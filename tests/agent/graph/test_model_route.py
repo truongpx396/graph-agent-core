@@ -326,11 +326,11 @@ def _llm(*replies):
     return GenericFakeChatModel(messages=iter(replies))
 
 
-async def _miss(ctx, query):
+async def _miss(ctx, query, scope=None):
     return None
 
 
-async def _noop_set(*args):
+async def _noop_set(*args, **kwargs):
     return None
 
 
@@ -357,7 +357,7 @@ async def test_a_refused_input_never_reaches_the_router(monkeypatch):
 async def test_a_cache_hit_never_reaches_the_router(monkeypatch):
     rec = Recorder(monkeypatch)
 
-    async def hit(ctx, query):
+    async def hit(ctx, query, scope=None):
         return ("Support hours are nine to five on weekdays.", [])
 
     names = await _nodes_run(build_graph(GraphDeps(llm=_llm(), cache_get=hit, cache_set=_noop_set)), "support hours?")

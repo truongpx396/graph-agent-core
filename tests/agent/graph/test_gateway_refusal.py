@@ -241,7 +241,7 @@ class TestARefusalIsTheAnswer:
         seen: list = []
         cache_writes: list = []
 
-        async def cache_set(ctx, query, answer, citations):
+        async def cache_set(ctx, query, answer, citations, scope=None):
             cache_writes.append(query)
 
         graph = build_graph(GraphDeps(llm=_guarded_llm(seen), cache_set=cache_set))

@@ -42,10 +42,10 @@ class _OneDictCache:
     def _scope(ctx):
         return (ctx["tenant"], ctx["principal"])
 
-    async def get(self, ctx, query):
+    async def get(self, ctx, query, scope=None):
         return self.entries.get((*self._scope(ctx), query))
 
-    async def set(self, ctx, query, answer, citations):
+    async def set(self, ctx, query, answer, citations, scope=None):
         self.writes += 1
         self.entries[(*self._scope(ctx), query)] = (answer, citations)
 
@@ -131,12 +131,12 @@ def _called(name, call_id="c1"):
 async def _written_for(state, tool_capabilities=None):
     seen: list = []
 
-    async def cache_set(ctx, query, answer, citations):
+    async def cache_set(ctx, query, answer, citations, scope=None):
         seen.append((query, answer))
 
     kwargs = {} if tool_capabilities is None else {"tool_capabilities": tool_capabilities}
     node = make_graph_node_write_semantic_cache(cache_set, **kwargs)
-    await node(state)
+    await node(state, {"configurable": {"thread_id": "thread-a"}})  # a known thread: a later question is eligible for the cache at all
     return seen
 
 
@@ -173,8 +173,7 @@ async def test_one_non_read_only_call_among_read_only_ones_is_enough_to_skip_the
 
 
 def test_only_the_current_turn_counts_an_earlier_turns_write_is_not_this_turns_action():
-    """The rule `_turn_acted` applies, on its own: an earlier turn's write says nothing about this turn's answer. (Since R33 a later turn is never written to the
-    cache at all, so this is no longer visible through the node; the rule is still what keeps a first question's own write out when IT acted.)"""
+    """The rule `_turn_acted` applies, on its own: an earlier turn's write says nothing about this turn's answer."""
     from app.agent.graph.cache import _turn_acted
 
     state = {
@@ -193,20 +192,27 @@ def test_only_the_current_turn_counts_an_earlier_turns_write_is_not_this_turns_a
     assert _turn_acted(state, _CAPS) is False
 
 
-async def test_a_later_turn_is_not_written_whatever_it_did():
-    """PRODUCTION_REVIEW.md R33: only a conversation's first question is cached."""
-    state = {
+async def test_a_later_turn_that_acted_is_not_written_even_when_grounded_and_in_a_known_thread():
+    """A later question can now be cached inside its thread (R33, pattern 22), so this is the rule that keeps an action out of it: a replay would answer
+    "Changed." with nothing changed and no approval asked."""
+    question = "Please change the shipping address on my last order"
+    cited = [{"marker": "[1]", "text": "orders can be changed within a day"}]
+    acted = {
         "messages": [
             HumanMessage(content="earlier request"),
             AIMessage(content="An answer."),
-            HumanMessage(content="what is the refund policy?"),
-            AIMessage(content="Refunds take 5 days."),
+            HumanMessage(content=question),
+            _called("change_a_thing"),
+            ToolMessage(content="done", tool_call_id="c1"),
+            AIMessage(content="Changed it [1]."),
         ],
         "ctx": TEST_CTX,
-        "used_citations": [],
+        "used_citations": cited,
     }
+    only_read = {**acted, "messages": [*acted["messages"][:3], _called("read_a_thing"), ToolMessage(content="found", tool_call_id="c1"), AIMessage(content="It can be [1].")]}
 
-    assert await _written_for(state, _CAPS) == []
+    assert await _written_for(acted, _CAPS) == []
+    assert await _written_for(only_read, _CAPS) == [(question, "It can be [1].")], "control: the same later turn that only read is stored, so the line above is the rule at work"
 
 
 async def test_a_cache_served_turn_is_still_never_rewritten():

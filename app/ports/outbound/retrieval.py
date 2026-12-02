@@ -115,15 +115,35 @@ class DocumentWriter(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class CacheScope:
+    """Which entries a question may read and which a finished answer is written as (GRAPH_PATTERNS.md pattern 22).
+
+    No scope, or `later=False`: a conversation's FIRST question, whose meaning does not depend on the conversation. It is looked up among that person's
+    first questions of every thread, and `thread` (when given) only records where an entry came from.
+
+    `later=True`: a question after the first. "yes" and "and for March?" mean nothing alone, so it is read and written only inside `thread`, never
+    across conversations (R33), and only an entry whose answer was grounded (retrieval found passages for the question and the answer used them)
+    is kept or served."""
+
+    thread: str | None = None
+    later: bool = False
+
+
 class AnswerCache(Protocol):
-    async def get(self, ctx: SecurityCtx | None, query: str, *, domain: str) -> tuple[str, list[dict[str, Any]]] | None:
+    async def get(
+        self, ctx: SecurityCtx | None, query: str, *, domain: str, scope: CacheScope | None = None
+    ) -> tuple[str, list[dict[str, Any]]] | None:
         """A cached `(answer, citations)` for a semantically close query from the same tenant, person AND domain, or None. The domain is part of the key
         because another domain has another prompt and other tools: the same person asking the same question there must not be handed this one's answer.
-        `build_graph` passes the domain's name and the version of what its model is told, so an answer from before a prompt change is not replayed."""
+        `build_graph` passes the domain's name and the version of what its model is told, so an answer from before a prompt change is not replayed.
+        `scope` narrows it for a question after the first (`CacheScope`); a later question with no thread is never answered."""
         ...
 
-    async def set(self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str) -> None:
-        """Remembers a finished answer for `domain`. Best effort."""
+    async def set(
+        self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None
+    ) -> None:
+        """Remembers a finished answer for `domain`, under `scope`. Best effort."""
         ...
 
 

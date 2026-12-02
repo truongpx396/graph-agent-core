@@ -30,11 +30,11 @@ def _llm():
     return scripted_llm(lambda _m: AIMessage(content="The support desk is open nine to five on weekdays."))
 
 
-async def _miss(ctx, query):
+async def _miss(ctx, query, scope=None):
     return None
 
 
-async def _noop_set(*args):
+async def _noop_set(*args, **kwargs):
     return None
 
 

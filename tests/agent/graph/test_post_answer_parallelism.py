@@ -51,10 +51,10 @@ async def test_the_cache_write_begins_while_the_follow_ups_are_still_being_gener
     async def search(query, ctx):
         return "[1] REFUND POLICY TEXT", [{"marker": "[1]", "text": "REFUND POLICY TEXT"}]
 
-    async def miss(ctx, query):
+    async def miss(ctx, query, scope=None):
         return None
 
-    async def cache_set(ctx, query, answer, citations):
+    async def cache_set(ctx, query, answer, citations, scope=None):
         import asyncio
 
         started_after_followups = await asyncio.to_thread(followups_in_flight.wait, WAIT)
@@ -85,10 +85,10 @@ def _cited_answer_calls(graph_kwargs, monkeypatch=None):
     async def search(query, ctx):
         return "[1] REFUND POLICY TEXT", [{"marker": "[1]", "text": "REFUND POLICY TEXT"}]
 
-    async def miss(ctx, query):
+    async def miss(ctx, query, scope=None):
         return None
 
-    async def cache_set(ctx, query, answer, citations):
+    async def cache_set(ctx, query, answer, citations, scope=None):
         return None
 
     graph = build_graph(GraphDeps(llm=scripted_llm(respond), search_docs=search, cache_get=miss, cache_set=cache_set), **graph_kwargs)

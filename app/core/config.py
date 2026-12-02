@@ -198,11 +198,20 @@ class Settings(BillingSettings):
     semantic_cache_similarity_threshold: float = 0.95  # cosine; a query must
     # be nearly identical in meaning to reuse a cached answer, not just topically close
     semantic_cache_ttl_seconds: int = 3600
-    # Whether the answer cache is consulted and written at all (the two nodes stay in the graph either way, so the topology does not depend on it). It is only
-    # ever used for a conversation's FIRST question (graph/cache.py): the lookup is by meaning, and "yes" or "and for March?" means nothing on its own. Each
-    # lookup adds an embedding and a vector search to a first turn and each finished turn an embedding and a write, so turn it off when
+    # Whether the answer cache is consulted and written at all (the two nodes stay in the graph either way, so the topology does not depend on it). A
+    # conversation's FIRST question is looked up among everything that person asked in the last hour; a later one only among what was cached in its own thread
+    # (below). Each lookup adds an embedding and a vector search to a turn and each finished turn an embedding and a write, so turn it off when
     # hit / (hit + miss) of `agent_semantic_cache_total` is small (PRODUCTION_REVIEW.md R33). A turn skipped by rule is `agent_semantic_cache_skipped_total`, not a miss.
     semantic_cache_enabled: bool = True
+    # Whether a question AFTER the first uses the cache, inside its own thread only. "yes" or "and for March?" means nothing on its own, so a lookup across
+    # conversations matched whatever similar short message was cached elsewhere (R33): a later question is looked up and stored only within its thread, and
+    # only when it is long enough, does not point back at the conversation, and what is stored was grounded (graph/cache.py). It adds an embedding and a
+    # search to every later turn; `agent_semantic_cache_total{scope="thread"}` says whether that pays, and false returns to first-question-only.
+    semantic_cache_threads_enabled: bool = True
+    # A later question shorter than this many characters never uses the cache, in either direction: "yes", "do it" and "and for March?" repeat verbatim at
+    # different points of one thread and each means something else there. 25 keeps "What is the refund policy?" (26) and drops "more detail please" (18).
+    # Characters, not words, so it holds for languages written without spaces; it does not apply to a conversation's first question.
+    semantic_cache_min_question_chars: int = Field(default=25, ge=0)
 
     # Whether any domain suggests follow-up questions after a cited answer (a manifest's `suggest_followups` is the per-domain switch; this is the
     # operator's, for every domain at once, with no code change). `build_graph` reads it when the graph is built, once per process (R30).
@@ -904,6 +913,8 @@ REDIS_URL = settings.redis_url
 SEMANTIC_CACHE_REDIS_URL = settings.semantic_cache_redis_url or settings.redis_url
 SEMANTIC_CACHE_SIMILARITY_THRESHOLD = settings.semantic_cache_similarity_threshold
 SEMANTIC_CACHE_ENABLED = settings.semantic_cache_enabled
+SEMANTIC_CACHE_THREADS_ENABLED = settings.semantic_cache_threads_enabled
+SEMANTIC_CACHE_MIN_QUESTION_CHARS = settings.semantic_cache_min_question_chars
 FOLLOWUPS_ENABLED = settings.followups_enabled
 ANSWER_SAMPLE_SIZE = settings.answer_sample_size
 ANSWER_SAMPLE_TENANTS = tuple(t.strip() for t in settings.answer_sample_tenants.split(",") if t.strip())

@@ -95,7 +95,7 @@ async def test_a_read_only_turn_stays_read_only_after_a_pause_is_answered():
 async def test_a_read_only_answer_is_never_cached_for_a_turn_that_could_do_more():
     stored: list[str] = []
 
-    async def cache_set(ctx, question, answer, citations):
+    async def cache_set(ctx, question, answer, citations, scope=None):
         stored.append(answer)
 
     async def cache_get(ctx, question):

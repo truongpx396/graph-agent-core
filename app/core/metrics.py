@@ -477,16 +477,19 @@ agent_retrieval_degraded_total = Counter(
 
 agent_semantic_cache_total = Counter(
     "agent_semantic_cache_total",
-    "Semantic cache lookups by outcome (app/adapters/outbound/redis/semantic_cache.py)",
-    ["outcome"],
-)  # outcome: hit | miss | error (degraded — treated as a miss, recorded separately)
+    "Semantic cache lookups by outcome and scope (app/adapters/outbound/redis/semantic_cache.py)",
+    ["outcome", "scope"],
+)  # outcome: hit | miss | error (degraded — treated as a miss, recorded separately); scope: first (a conversation's first question, across threads) |
+# thread (a later question, inside its thread): each scope has its own hit rate, so whether a later turn's extra embedding and search pay for
+# themselves is read per scope
 
 agent_semantic_cache_skipped_total = Counter(
     "agent_semantic_cache_skipped_total",
     "Turns the semantic cache deliberately did not read or write, by operation and reason (app/agent/graph/cache.py). Kept apart from "
     "agent_semantic_cache_total so the hit rate, hit / (hit + miss), is over lookups that were allowed to hit; a skip is a policy, not a miss.",
     ["op", "reason"],
-)  # op: lookup | write; reason: follow_up (not the conversation's first question, R33) | acted (a tool that is not read_only ran) | read_only
+)  # op: lookup | write; reason: later_turns_off (SEMANTIC_CACHE_THREADS_ENABLED false) | no_thread | too_short (under SEMANTIC_CACHE_MIN_QUESTION_CHARS) |
+# points_back (it refers to the conversation) | ungrounded (a later question's answer cited nothing) | acted (a tool that is not read_only ran) | read_only
 
 agent_embedding_identity_total = Counter(
     "agent_embedding_identity_total",

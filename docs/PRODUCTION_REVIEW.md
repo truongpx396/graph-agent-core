@@ -1269,6 +1269,13 @@ conversation. Every miss also costs an embedding and a vector search, and every 
 
 **Docs.** Pattern 22 in `GRAPH_PATTERNS.md`; remove the bullet from "Known gaps" in the same PR.
 
+**Revisited (the cache used by later questions).** Using the cache for the first question only was the safe cut, but it also kept a self-contained
+question asked again later in a thread from ever hitting (a Langfuse trace: "What is a LangGraph checkpointer?" twice in one thread). The cache is now
+used for a later question too, inside its own thread only, when it is long enough (`SEMANTIC_CACHE_MIN_QUESTION_CHARS`), does not point back at the
+conversation, and (to be stored) was grounded; the cross-conversation lookup that caused the bug is still first-question-only. Pattern 22 has the rules and what
+they do not prove; `SEMANTIC_CACHE_THREADS_ENABLED=false` restores the behaviour this section describes. The "decide after a week" step now reads
+`agent_semantic_cache_total` by `scope`.
+
 ### R34. Every change to the history stores the whole history again
 
 **Established:** reproduced on `langgraph==0.2.76`; verified in `langgraph-checkpoint-postgres==2.0.25`

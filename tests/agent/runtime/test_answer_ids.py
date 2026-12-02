@@ -69,7 +69,7 @@ async def test_done_names_the_answer_the_transcript_names_and_the_answer_carries
 
 
 async def test_an_answer_the_model_did_not_write_carries_its_trace_too(monkeypatch, traces):
-    async def cache_get(ctx, query):
+    async def cache_get(ctx, query, scope=None):
         return "A cached answer, not freshly generated.", []
 
     graph = build_graph(GraphDeps(llm=queue_llm(), cache_get=cache_get))

@@ -152,7 +152,10 @@ _BACK_REFERENCE_RE = re.compile(
 _NOTHING_OF_ITS_OWN = frozenset("who what when where which why how so and then go on yes no ok okay sure pls please".split())
 
 
-def _points_back(text: str) -> bool:
+def points_back(text: str) -> bool:
+    """True when the message refers to the conversation ("explain that", "and for March?", "yes please") and so cannot be searched, or cached, alone.
+    English words only, and it fails OPEN for another language or an implied subject: retrieval can afford that (a weaker search), a cache cannot rest on it
+    alone, which is why `graph/cache.py` also asks for a minimum length and for a grounded answer."""
     if _PERSON_PRONOUN_RE.search(text) or set(re.findall(r"\w+", text.lower())) <= _NOTHING_OF_ITS_OWN:
         return True
     return len(content_words(text)) <= _SHORT_QUERY_MAX_CONTENT_WORDS and bool(_BACK_REFERENCE_RE.search(text))
@@ -168,7 +171,7 @@ def retrieval_query(current_text: str, previous_human: HumanMessage | None) -> s
     Only one turn back, not the whole history: a chain of follow-ups isn't chased, and reaching further risks a stale topic. The words are English: a
     follow-up in another language is searched on its own, as is one that only implies its subject ("the cost?").
     """
-    if previous_human is not None and _points_back(current_text):
+    if previous_human is not None and points_back(current_text):
         return f"{human_text(previous_human)} {current_text}"
     return current_text
 

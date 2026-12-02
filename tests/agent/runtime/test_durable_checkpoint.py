@@ -643,10 +643,10 @@ class TestResumabilityErrorRejectsAnActivelyRunningThread:
         # (app/adapters/outbound/redis/semantic_cache.py), irrelevant to what's under test here.
         llm = self._SlowFakeLLM(messages=iter([AIMessage(content="one two three four five")]))
 
-        async def fake_cache_get(ctx, query):
+        async def fake_cache_get(ctx, query, scope=None):
             return None
 
-        async def fake_cache_set(ctx, query, answer, citations):
+        async def fake_cache_set(ctx, query, answer, citations, scope=None):
             return None
 
         monkeypatch.setattr(

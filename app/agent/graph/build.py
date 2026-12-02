@@ -44,6 +44,8 @@ from langgraph.types import interrupt
 from app.agent.graph.agent_node import make_graph_node_agent
 from app.agent.graph.autonomy import AutonomyPolicy, auto_approvable_tools
 from app.agent.graph.cache import (
+    CacheGet,
+    CacheSet,
     graph_edge_route_after_check_semantic_cache,
     make_graph_node_check_semantic_cache,
     make_graph_node_write_semantic_cache,
@@ -129,7 +131,7 @@ from app.core.config import (
 )
 from app.core.prompt_rules import compose_system_prompt, prompt_version
 from app.core.security import SecurityCtx
-from app.ports.outbound.retrieval import answer_cache
+from app.ports.outbound.retrieval import CacheScope, answer_cache
 
 logger = logging.getLogger(__name__)
 
@@ -137,12 +139,16 @@ if TYPE_CHECKING:
     from app.ports.outbound.domains import AgentManifest, DomainPlugin
 
 
-async def default_cache_get(ctx: SecurityCtx | None, query: str, *, domain: str) -> tuple[str, list[dict[str, Any]]] | None:
-    return await answer_cache.get().get(ctx, query, domain=domain)
+async def default_cache_get(
+    ctx: SecurityCtx | None, query: str, *, domain: str, scope: CacheScope | None = None
+) -> tuple[str, list[dict[str, Any]]] | None:
+    return await answer_cache.get().get(ctx, query, domain=domain, scope=scope)
 
 
-async def default_cache_set(ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str) -> None:
-    await answer_cache.get().set(ctx, query, answer, citations, domain=domain)
+async def default_cache_set(
+    ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None
+) -> None:
+    await answer_cache.get().set(ctx, query, answer, citations, domain=domain, scope=scope)
 
 
 async def default_search(query: str, ctx: SecurityCtx | None) -> tuple[str, list[dict[str, Any]]]:
@@ -185,12 +191,8 @@ class GraphDeps:
     search_docs: (
         Callable[[str, "SecurityCtx | None"], Awaitable[tuple[str, list[dict[str, Any]]]]] | None
     ) = None
-    cache_get: (
-        Callable[["SecurityCtx | None", str], Awaitable[tuple[str, list[dict[str, Any]]] | None]] | None
-    ) = None
-    cache_set: (
-        Callable[["SecurityCtx | None", str, str, list[dict[str, Any]]], Awaitable[None]] | None
-    ) = None
+    cache_get: CacheGet | None = None
+    cache_set: CacheSet | None = None
     # Builds the chat client from the domain's tools when `llm` is unset (default: `make_llm`, the
     # configured endpoint). A test pointing the graph at a local Ollama passes
     # `functools.partial(make_llm, model=..., base_url=...)` here instead of patching a module.

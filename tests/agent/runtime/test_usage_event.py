@@ -154,7 +154,7 @@ async def test_a_new_turn_starts_from_nothing():
         assert (usage["model_calls"], usage["input_tokens"]) == (1, 100)
 
 
-async def _never(ctx, query):
+async def _never(ctx, query, scope=None):
     return None
 
 

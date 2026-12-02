@@ -22,10 +22,10 @@ async def _run_one_turn(graph):
 def _record(monkeypatch):
     asked, written = [], []
 
-    async def get(ctx, query, *, domain):
+    async def get(ctx, query, *, domain, scope=None):
         asked.append(domain)
 
-    async def set_(ctx, query, answer, citations, *, domain):
+    async def set_(ctx, query, answer, citations, *, domain, scope=None):
         written.append(domain)
 
     monkeypatch.setattr(graph_build, "default_cache_get", get)
@@ -59,10 +59,10 @@ async def test_another_domains_graph_uses_its_own_name(monkeypatch):
 async def test_a_cache_a_test_injects_is_used_as_given_with_no_domain_forced_on_it(monkeypatch):
     calls = []
 
-    async def get(ctx, query):
+    async def get(ctx, query, scope=None):
         calls.append(("get", query))
 
-    async def set_(ctx, query, answer, citations):
+    async def set_(ctx, query, answer, citations, scope=None):
         calls.append(("set", query))
 
     await _run_one_turn(build_graph(GraphDeps(llm=_llm(), cache_get=get, cache_set=set_)))

@@ -13,8 +13,11 @@ predicate.
 Graceful degradation, always: Redis unreachable, index missing, or an
 embedding call failing all fall through to a cache miss (`get`) or a
 swallowed no-op (`set`) — never a correctness dependency. Every outcome
-(hit/miss/error) is recorded via `agent_semantic_cache_total`
+(hit/miss/error, by scope) is recorded via `agent_semantic_cache_total`
 (`app/core/metrics.py`).
+
+Two kinds of entry (`CacheScope`, `app/ports/outbound/retrieval.py`): a conversation's first question, looked up among that person's first questions of
+every thread; and a grounded answer to a later question, written and read only inside its own thread.
 """
 import json
 import logging
@@ -38,6 +41,7 @@ from app.core.config import (
     SEMANTIC_CACHE_TTL_SECONDS,
 )
 from app.core.security import SecurityCtx
+from app.ports.outbound.retrieval import CacheScope
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +59,11 @@ logger = logging.getLogger(__name__)
 # flush or a failing `FT.CREATE` against the old one: entries written under `v1` are never read again and expire on their own.
 INDEX_PREFIX = "idx:semantic_cache:v2:"
 KEY_PREFIX = "cache:v2:"
+# A question AFTER the first lives in an index of its own, never among the first questions: those are looked up across every thread of a person, and an
+# entry written for one thread (a "yes", a "more detail please") must not be found by another (R33). Its own index also leaves the first-question
+# entries and their lookups exactly as they were. The key prefix does not start with `cache:`, so the legacy index above does not pick these up.
+THREAD_INDEX_PREFIX = "idx:semantic_cache_thread:v1:"
+THREAD_KEY_PREFIX = "semcache_thread:v1:"
 # COSINE distance (RediSearch) is 1 - cosine_similarity: 0 for identical
 # vectors, up to 2 for opposite ones. A cached entry only counts as a hit
 # within this much distance of the incoming query.
@@ -96,21 +105,13 @@ class _Namespace:
     prefix: str  # the key prefix its entries are written under
 
 
-async def _ensure_index(client: redis.Redis) -> _Namespace:
-    """The index and key prefix for the configured embedding identity, creating the index on first use (idempotent).
-
-    The dimension comes from that identity, which comes from a real embedding call, never a constant, so this cannot drift out of sync
-    with whatever embedding model is configured; the names carry the identity's hash, so a change of model, dimension or prefix scheme
-    is a different index rather than an incompatible one."""
-    identity = await embedding_identity.current_identity()
-    digest = identity.hash8()
-    ns = _Namespace(f"{INDEX_PREFIX}{digest}", f"{KEY_PREFIX}{digest}:")
-    if ns.index in _ready_indexes:
-        return ns
-    schema = [
+def _schema(dim: int, *extra_tags: str) -> list[Any]:
+    """The index's fields: the owner (tenant, person, domain), any `extra_tags`, the text a hit projects back and the vector."""
+    return [
         TagField("$.tenant", as_name="tenant"),
         TagField("$.principal", as_name="principal"),
         TagField("$.domain", as_name="domain"),
+        *(TagField(f"$.{tag}", as_name=tag) for tag in extra_tags),
         TextField("$.query", as_name="query"),
         # Declared (not just stored) so return_fields can project them back
         # on a hit — RediSearch's JSON index only returns schema fields; an
@@ -120,10 +121,15 @@ async def _ensure_index(client: redis.Redis) -> _Namespace:
         VectorField(
             "$.embedding",
             "FLAT",
-            {"TYPE": "FLOAT32", "DIM": identity.dim, "DISTANCE_METRIC": "COSINE"},
+            {"TYPE": "FLOAT32", "DIM": dim, "DISTANCE_METRIC": "COSINE"},
             as_name="embedding",
         ),
     ]
+
+
+async def _create(client: redis.Redis, ns: _Namespace, schema: list[Any]) -> None:
+    if ns.index in _ready_indexes:
+        return
     try:
         await client.ft(ns.index).create_index(
             schema,
@@ -133,10 +139,43 @@ async def _ensure_index(client: redis.Redis) -> _Namespace:
         if "already exists" not in str(exc).lower():
             raise
     _ready_indexes.add(ns.index)
+
+
+async def _ensure_index(client: redis.Redis) -> _Namespace:
+    """The index and key prefix for the configured embedding identity, creating the index on first use (idempotent).
+
+    The dimension comes from that identity, which comes from a real embedding call, never a constant, so this cannot drift out of sync
+    with whatever embedding model is configured; the names carry the identity's hash, so a change of model, dimension or prefix scheme
+    is a different index rather than an incompatible one."""
+    identity = await embedding_identity.current_identity()
+    digest = identity.hash8()
+    ns = _Namespace(f"{INDEX_PREFIX}{digest}", f"{KEY_PREFIX}{digest}:")
+    await _create(client, ns, _schema(identity.dim))
     return ns
 
 
-async def get(ctx: SecurityCtx | None, query: str, *, domain: str) -> tuple[str, list[dict[str, Any]]] | None:
+async def _ensure_thread_index(client: redis.Redis) -> _Namespace:
+    """`_ensure_index` for the entries of questions after the first: the same identity rule, and one more field, the thread an entry belongs to."""
+    identity = await embedding_identity.current_identity()
+    digest = identity.hash8()
+    ns = _Namespace(f"{THREAD_INDEX_PREFIX}{digest}", f"{THREAD_KEY_PREFIX}{digest}:")
+    await _create(client, ns, _schema(identity.dim, "thread"))
+    return ns
+
+
+def _label(scope: CacheScope | None) -> str:
+    """The `scope` label of `agent_semantic_cache_total`: each kind of lookup has its own hit rate."""
+    return "thread" if scope is not None and scope.later else "first"
+
+
+def _owner(ctx: SecurityCtx, domain: str) -> str:
+    """The filter every lookup starts from: tenant, person and domain, server-side (never a Python post-filter)."""
+    return f"@tenant:{{{_escape_tag(ctx['tenant'])}}} @principal:{{{_escape_tag(ctx['principal'])}}} @domain:{{{_escape_tag(domain)}}}"
+
+
+async def get(
+    ctx: SecurityCtx | None, query: str, *, domain: str, scope: CacheScope | None = None
+) -> tuple[str, list[dict[str, Any]]] | None:
     """Look up a near-identical past query, scoped to ctx's tenant AND
     principal (never just tenant — a cached answer can carry citations to
     that principal's own memories, so this is at least as narrow as
@@ -144,76 +183,101 @@ async def get(ctx: SecurityCtx | None, query: str, *, domain: str) -> tuple[str,
     another prompt and other tools). Returns `(answer, citations)` on a
     hit, `None` on a miss OR any failure — a degraded cache is always a
     miss, never an exception the caller has to guard against.
+
+    A question after the first (`scope.later`) is narrowed to its own thread (`CacheScope`); one with no thread is a miss that queries
+    nothing, never an answer from another conversation.
     """
     if not ctx or not ctx.get("tenant") or not ctx.get("principal"):
         return None
+    later = scope is not None and scope.later
+    if scope is not None and later and not scope.thread:
+        return None
+    label = _label(scope)
     try:
         client = _get_client()
-        ns = await _ensure_index(client)
+        ns = await (_ensure_thread_index(client) if later else _ensure_index(client))
         vector = np.array(await embed_query(query), dtype=np.float32).tobytes()
+        where = _owner(ctx, domain)
+        if scope is not None and later:
+            where += f" @thread:{{{_escape_tag(cast(str, scope.thread))}}}"
         q = (
-            Query(
-                f"(@tenant:{{{_escape_tag(ctx['tenant'])}}} "
-                f"@principal:{{{_escape_tag(ctx['principal'])}}} "
-                f"@domain:{{{_escape_tag(domain)}}})"
-                "=>[KNN 1 @embedding $vec AS dist]"
-            )
+            Query(f"({where})=>[KNN 1 @embedding $vec AS dist]")
             .sort_by("dist")
             .return_fields("answer", "citations", "dist")
             .dialect(2)
         )
         result = await client.ft(ns.index).search(q, query_params={"vec": vector})
         if not result.docs or float(result.docs[0].dist) > _MAX_DISTANCE:
-            metrics.agent_semantic_cache_total.labels(outcome="miss").inc()
+            metrics.agent_semantic_cache_total.labels(outcome="miss", scope=label).inc()
             return None
         doc = result.docs[0]
-        metrics.agent_semantic_cache_total.labels(outcome="hit").inc()
+        metrics.agent_semantic_cache_total.labels(outcome="hit", scope=label).inc()
         return doc.answer, json.loads(doc.citations)
     except Exception:  # a cache is a latency optimization, never a correctness dependency
         logger.warning("semantic cache lookup failed; treating as a miss", exc_info=True)
-        metrics.agent_semantic_cache_total.labels(outcome="error").inc()
+        metrics.agent_semantic_cache_total.labels(outcome="error", scope=label).inc()
         return None
 
 
-async def set(ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str) -> None:
+def _put(pipe: Any, ns: _Namespace, doc: dict[str, Any]) -> None:
+    key = f"{ns.prefix}{uuid.uuid4().hex}"
+    pipe.json().set(key, "$", doc)
+    pipe.expire(key, SEMANTIC_CACHE_TTL_SECONDS)
+
+
+async def set(
+    ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None
+) -> None:
     """Best-effort write-through after a turn completes (app/agent/graph/core.py's
     write_semantic_cache node, only on the miss path — see its docstring
     for why a hit never re-writes). Swallows every failure: a cache write
-    that fails must not fail the turn whose answer it's trying to cache."""
+    that fails must not fail the turn whose answer it's trying to cache.
+
+    A conversation's first question is written for the person across threads, and, when it was grounded and its thread is known, once more as an
+    entry of that thread: that copy is what lets the same question asked again later in the conversation hit. A later question is written only
+    inside its thread, and only when grounded."""
     if not ctx or not ctx.get("tenant") or not ctx.get("principal"):
         return
+    later = scope is not None and scope.later
+    if scope is not None and later and not scope.thread:
+        return
+    if scope is not None and later and not citations:
+        return  # a later question is kept only when its answer rests on passages found for it: that is the evidence it did not need the conversation
     try:
         client = _get_client()
-        ns = await _ensure_index(client)
-        vector = await embed_query(query)
-        key = f"{ns.prefix}{uuid.uuid4().hex}"
+        vector = cast(list[Any], await embed_query(query))
+        entry = {
+            "tenant": ctx["tenant"],
+            "principal": ctx["principal"],
+            "domain": domain,
+            "query": query,
+            "answer": answer,
+            "citations": json.dumps(citations),
+            "embedding": vector,
+        }
         # One MULTI: a failure between a separate JSON.SET and EXPIRE left an entry that never expired (and, being a cached answer, never stopped being served).
         async with client.pipeline(transaction=True) as pipe:
-            pipe.json().set(
-                key,
-                "$",
-                {
-                    "tenant": ctx["tenant"],
-                    "principal": ctx["principal"],
-                    "domain": domain,
-                    "query": query,
-                    "answer": answer,
-                    "citations": json.dumps(citations),
-                    "embedding": cast(list[Any], vector),
-                },
-            )
-            pipe.expire(key, SEMANTIC_CACHE_TTL_SECONDS)
+            if later and scope is not None:
+                _put(pipe, await _ensure_thread_index(client), {**entry, "thread": scope.thread})
+            else:
+                _put(pipe, await _ensure_index(client), entry)
+                if scope is not None and scope.thread and citations:
+                    _put(pipe, await _ensure_thread_index(client), {**entry, "thread": scope.thread})
             await pipe.execute()
     except Exception:  # see get()'s matching note
         logger.warning("semantic cache write failed; continuing without caching", exc_info=True)
-        metrics.agent_semantic_cache_total.labels(outcome="error").inc()
+        metrics.agent_semantic_cache_total.labels(outcome="error", scope=_label(scope)).inc()
 
 
 class RedisAnswerCache:
     """The `AnswerCache` adapter (`app/ports/outbound/retrieval.py`): this module's `get` and `set` behind the port, looked up at CALL time."""
 
-    async def get(self, ctx: SecurityCtx | None, query: str, *, domain: str) -> tuple[str, list[dict[str, Any]]] | None:
-        return await get(ctx, query, domain=domain)
+    async def get(
+        self, ctx: SecurityCtx | None, query: str, *, domain: str, scope: CacheScope | None = None
+    ) -> tuple[str, list[dict[str, Any]]] | None:
+        return await get(ctx, query, domain=domain, scope=scope)
 
-    async def set(self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str) -> None:
-        await set(ctx, query, answer, citations, domain=domain)
+    async def set(
+        self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None
+    ) -> None:
+        await set(ctx, query, answer, citations, domain=domain, scope=scope)

@@ -984,7 +984,7 @@ class TestSemanticCache:
         llm = _fake_llm()  # would raise StopIteration if .invoke() were ever called
         cached_citations = [{"marker": "[1]", "text": "cached fact"}]
 
-        async def fake_cache_get(ctx, query):
+        async def fake_cache_get(ctx, query, scope=None):
             return "A cached answer [1].", cached_citations
 
         g = build_graph(GraphDeps(llm=llm, cache_get=fake_cache_get))
@@ -999,13 +999,13 @@ class TestSemanticCache:
     async def test_cache_miss_runs_the_full_turn_and_writes_the_result_back(self):
         written = {}
 
-        async def fake_cache_set(ctx, query, answer, citations):
+        async def fake_cache_set(ctx, query, answer, citations, scope=None):
             written["ctx"] = ctx
             written["query"] = query
             written["answer"] = answer
             written["citations"] = citations
 
-        async def fake_cache_get(ctx, query):
+        async def fake_cache_get(ctx, query, scope=None):
             return None
 
         llm = _fake_llm(AIMessage(content="A general-knowledge answer, no cache yet."))
@@ -1020,10 +1020,10 @@ class TestSemanticCache:
         assert written["answer"] == "A general-knowledge answer, no cache yet."
 
     async def test_cache_hit_does_not_re_write_itself_back_to_the_cache(self):
-        async def fail_cache_set(ctx, query, answer, citations):
+        async def fail_cache_set(ctx, query, answer, citations, scope=None):
             raise AssertionError("a cache hit must not re-write itself")
 
-        async def fake_cache_get(ctx, query):
+        async def fake_cache_get(ctx, query, scope=None):
             return "A cached answer.", []
 
         llm = _fake_llm()
@@ -1286,10 +1286,10 @@ class TestRetryFeedbackIsNotConversation:
     async def test_retry_feedback_is_never_treated_as_something_the_user_said(self, monkeypatch):
         cache_keys, search_queries, seen = [], [], []
 
-        async def cache_get(ctx, query):
+        async def cache_get(ctx, query, scope=None):
             return None
 
-        async def cache_set(ctx, query, answer, citations):
+        async def cache_set(ctx, query, answer, citations, scope=None):
             cache_keys.append(query)
 
         async def search(query, ctx):
@@ -1329,10 +1329,10 @@ class TestRetryFeedbackIsNotConversation:
     async def test_a_turn_that_acted_is_not_cached_even_after_a_retry_round(self):
         writes = []
 
-        async def cache_get(ctx, query):
+        async def cache_get(ctx, query, scope=None):
             return None
 
-        async def cache_set(ctx, query, answer, citations):
+        async def cache_set(ctx, query, answer, citations, scope=None):
             writes.append(query)
 
         @tool
@@ -1397,13 +1397,13 @@ async def test_compaction_runs_only_after_moderation_and_a_cache_miss():
     moderated-out turn on a long thread, and a cache-hit turn, each still paid for a
     summarization. That broke pattern 25's "input moderation before any spend"."""
 
-    async def miss(ctx, query):
+    async def miss(ctx, query, scope=None):
         return None
 
-    async def hit(ctx, query):
+    async def hit(ctx, query, scope=None):
         return ("Support hours are nine to five on weekdays.", [])
 
-    async def noop_set(*args):
+    async def noop_set(*args, **kwargs):
         return None
 
     on_miss = await _nodes_run(

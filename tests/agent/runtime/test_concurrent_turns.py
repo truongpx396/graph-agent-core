@@ -340,8 +340,8 @@ class TestSemanticCacheIsolationUnderConcurrency:
             # the race below starts.
             await drive("tenant-a")
 
-            hits_before = _count(metrics.agent_semantic_cache_total, outcome="hit")
-            misses_before = _count(metrics.agent_semantic_cache_total, outcome="miss")
+            hits_before = _count(metrics.agent_semantic_cache_total, outcome="hit", scope="first")
+            misses_before = _count(metrics.agent_semantic_cache_total, outcome="miss", scope="first")
 
             await asyncio.gather(
                 drive("tenant-a"),  # same tenant, same question again -> must HIT
@@ -351,12 +351,12 @@ class TestSemanticCacheIsolationUnderConcurrency:
 
         hits_before, misses_before = await run_with_checkpointer_cleanup(_run)
 
-        assert _count(metrics.agent_semantic_cache_total, outcome="hit") == hits_before + 1, (
+        assert _count(metrics.agent_semantic_cache_total, outcome="hit", scope="first") == hits_before + 1, (
             "tenant-a's repeat query should have hit its own cached entry — if this "
             "doesn't hold, the isolation assertion below would pass for the wrong "
             "reason (a cache that never hits anything looks 'isolated' too)"
         )
-        assert _count(metrics.agent_semantic_cache_total, outcome="miss") == misses_before + 1, (
+        assert _count(metrics.agent_semantic_cache_total, outcome="miss", scope="first") == misses_before + 1, (
             "tenant-b's identical question incorrectly hit tenant-a's cached entry — "
             "a cross-tenant cache leak"
         )
