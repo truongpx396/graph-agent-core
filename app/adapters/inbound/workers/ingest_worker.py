@@ -135,7 +135,9 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
         retried=bool(payload.get(RECLAIM_ATTEMPTS_FIELD)),
         attributes={"agent.job_id": str(job_id), "agent.tenant": str(ctx.get("tenant") or "")},
     )
-    with traced as job, log_context.scope(request_id=job_id, job_id=job_id, tenant=ctx.get("tenant"), principal=ctx.get("principal")):
+    # The upload's own request id when the API sent it, so its `X-Request-Id` finds every file's lines; a job queued before the field existed has only its id.
+    request_id = payload.get("request_id") or job_id
+    with traced as job, log_context.scope(request_id=request_id, job_id=job_id, tenant=ctx.get("tenant"), principal=ctx.get("principal")):
         started = time.monotonic()
         queued_at = _queued_at(payload)
         logger.info(

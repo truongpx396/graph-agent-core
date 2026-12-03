@@ -15,7 +15,7 @@ from typing import Any
 import redis.asyncio as redis
 
 from app.adapters.outbound.redis.queue import encode_job, read_events
-from app.core import metrics
+from app.core import log_context, metrics
 from app.core.errors import ErrorCode, ErrorEnvelope
 from app.core.security import SecurityCtx
 from app.platform.redis_client import get_client
@@ -38,6 +38,9 @@ async def publish_ingest_request(
     already-uploaded file in MinIO (app/adapters/outbound/minio/object_store.py) — the job
     payload carries a pointer, never the file bytes themselves, keeping
     Redis Streams entries small regardless of document size."""
+    # The upload request that queued this job, read from the log scope like the trace context `encode_job` adds: one request can queue several files,
+    # so the worker logs it as `request_id` (what the client was given in `X-Request-Id`) and the file's own id as `job_id` (RUNTIME_PATTERNS.md 112).
+    request_id = log_context.current().get("request_id")
     payload = encode_job(
         {
             "job_id": job_id,
@@ -47,6 +50,7 @@ async def publish_ingest_request(
             "ctx": ctx,
             "topic": topic,
             "enqueued_at": time.time(),  # the worker observes how long the job waited (agent_queue_wait_seconds, R17)
+            **({"request_id": request_id} if request_id else {}),
         }
     )
     await client.xadd(INGEST_REQUESTS_STREAM, {"payload": payload})

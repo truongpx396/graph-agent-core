@@ -18,6 +18,12 @@ common:
     kvstore:
       store: inmemory
 
+ingester:
+  # By default (2h41m, from max_chunk_age and the idle period) Loki stops asking its ingester for a line it assumes was flushed long ago. When the flush
+  # stalls (the single-process ring went unhealthy, Promtail got 500s for hours) a job's lines were unsearchable until it caught up. The filesystem store
+  # has no other reader, so the ingester can be asked for a day. Keeps unflushed lines searchable; it does not stop a stall (RUNTIME_PATTERNS.md 112).
+  query_store_max_look_back_period: 24h
+
 schema_config:
   configs:
     - from: 2024-01-01

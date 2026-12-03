@@ -12,6 +12,7 @@ import pytest
 
 from app.adapters.inbound.workers import ingest_streams
 from app.adapters.outbound.redis import ingest_queue
+from app.core import log_context
 from app.ports.outbound import jobs
 from tests.adapters.outbound.redis.test_queue import FakeRedis
 
@@ -79,6 +80,24 @@ class TestPublishIngestRequest:
             )
         payload = json.loads(client.streams[jobs.INGEST_REQUESTS_STREAM][0][1]["payload"])
         assert payload["topic"] is None
+
+
+    async def test_the_job_carries_the_request_that_queued_it_when_there_is_one(self):
+        """One upload request can queue several files: the worker logs this as `request_id` and the file's own id as `job_id` (RUNTIME_PATTERNS.md 112)."""
+        client = FakeRedis()
+        with log_context.scope(request_id="req-7"):
+            await ingest_queue.publish_ingest_request(
+                client, job_id="j3", object_key="k", filename="a.pdf", content_type="application/pdf", ctx={"tenant": "ecorp", "principal": "p1", "claims": {}}
+            )
+        payload = json.loads(client.streams[jobs.INGEST_REQUESTS_STREAM][0][1]["payload"])
+        assert (payload["request_id"], payload["job_id"]) == ("req-7", "j3")
+
+    async def test_a_job_published_outside_any_request_carries_no_request_id(self):
+        client = FakeRedis()
+        await ingest_queue.publish_ingest_request(
+            client, job_id="j4", object_key="k", filename="a.pdf", content_type="application/pdf", ctx={"tenant": "ecorp", "principal": "p1", "claims": {}}
+        )
+        assert "request_id" not in json.loads(client.streams[jobs.INGEST_REQUESTS_STREAM][0][1]["payload"])
 
 
 class TestPublishResultAndReadResults:

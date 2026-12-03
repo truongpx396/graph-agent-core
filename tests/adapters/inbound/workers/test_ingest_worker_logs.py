@@ -14,7 +14,7 @@ from tests.adapters.outbound.redis.test_queue import FakeRedis
 from tests.fakes.json_logs import json_logs
 
 CTX = {"tenant": "ecorp", "principal": "p1", "claims": {}}
-JOB_IDS = {"request_id": "j1", "job_id": "j1", "tenant": "ecorp", "principal": "p1"}
+JOB_IDS = {"request_id": "j1", "job_id": "j1", "tenant": "ecorp", "principal": "p1"}  # a job queued before the upload's request id was sent has only its own
 
 
 def _fields(*, filename="report.pdf", **extra):
@@ -59,6 +59,15 @@ async def test_every_line_of_a_job_carries_its_ids_and_the_trace(tracer, pipelin
         assert {name: line[name] for name in JOB_IDS} == JOB_IDS
         assert line["trace_id"] and line["span_id"]
     assert len({line["trace_id"] for line in job_lines}) == 1
+
+
+async def test_a_job_logs_the_request_id_of_the_upload_and_keeps_its_own_job_id(pipeline):
+    """Several files of one upload are several jobs: the id the client was given finds them all, `job_id` tells them apart."""
+    with json_logs() as lines:
+        await ingest_worker.process_job(FakeRedis(), "0-1", _fields(request_id="req-upload"))
+
+    job_lines = [line for line in lines() if line["logger"] == ingest_worker.logger.name]
+    assert job_lines and {(line["request_id"], line["job_id"]) for line in job_lines} == {("req-upload", "j1")}
 
 
 async def test_the_job_logs_in_the_trace_of_the_upload_that_queued_it(tracer, pipeline):
