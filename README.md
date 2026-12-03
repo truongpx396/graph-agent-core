@@ -114,23 +114,25 @@ flowchart TB
     WebServer["web container (Caddy)<br/>the page and its bundle"]
     Caddy -->|"/ and /static/*"| WebServer
 
-    subgraph api_sg["FastAPI service"]
-        Queued["POST /chat/stream/queued<br/>/resume, /cancel<br/>(trusts only the signed identity)"]
+    subgraph api_sg["FastAPI service (trusts only the signed identity)"]
+        Queued["POST /chat/stream/queued<br/>/resume, /cancel"]
+        UploadEP["POST /ingest/upload"]
+        ProgressEP["GET /ingest/stream/{job_id}<br/>(relays the progress)"]
     end
 
-    WebUI --> Caddy
-    ExtMCP -.->|"Streamable HTTP + OAuth 2.1 token"| Caddy
+    WebUI <-->|"HTTPS in, SSE back"| Caddy
+    ExtMCP <-.->|"Streamable HTTP + OAuth 2.1 token"| Caddy
     WebUI -. sign in .-> Casdoor
     ExtMCP -. get a token .-> Casdoor
     Caddy -- asks about every request --> Authlimit
     Authlimit -. signing keys .-> Casdoor
     Authlimit --> LimitState
-    Caddy -- signed identity --> Queued
-    Caddy -- bearer token --> MCPGateway["MCP gateway<br/>(app/adapters/inbound/mcp/gateway.py)"]
-    MCPGateway -. response .-> Caddy
-    Caddy -. response .-> ExtMCP
-    CLI -->|"HTTPS, signed in as the person"| Caddy
-    Telegram -->|"HTTPS, one person per Telegram user"| Caddy
+    Caddy <-->|"signed identity in, SSE out (not buffered)"| Queued
+    Caddy <-->|"signed identity in"| UploadEP
+    Caddy <-->|"signed identity in, SSE progress out"| ProgressEP
+    Caddy <-.->|"bearer token"| MCPGateway["MCP gateway<br/>(app/adapters/inbound/mcp/gateway.py)"]
+    CLI <-->|"HTTPS, signed in as the person, SSE back"| Caddy
+    Telegram <-->|"HTTPS, one person per Telegram user, SSE back"| Caddy
     CLI -.->|"sign in (browser)"| Casdoor
     Telegram -.->|"sign in as the person"| Casdoor
 
@@ -138,11 +140,7 @@ flowchart TB
     TurnQueue --> AgentWorker["agent-worker pool"]
     AgentWorker --> Runtime["Shared runtime<br/>(app/agent/runtime/core.py)"]
     Runtime -- stream events --> Results[("Redis Stream: results<br/>one per request, 5 min TTL")]
-    Results -- answer + citations as SSE --> Queued
-    Queued -->|"SSE, not buffered"| Caddy
-    Caddy -- SSE --> WebUI
-    Caddy -->|"SSE"| CLI
-    Caddy -->|"SSE"| Telegram
+    Queued -.->|"reads the results, relays answer + citations as SSE"| Results
 
     Runtime --> Validate
 
@@ -196,15 +194,15 @@ flowchart TB
     Runtime -. OTLP push .-> OtelCollector["otel-collector"]
 
     subgraph ingest_sg["Upload pipeline"]
-        UploadEP["POST /ingest/upload"] --> ObjectStore[("MinIO / Spaces")]
-        ObjectStore --> IngestQueue[("Redis Stream: ingest jobs<br/>consumer group")]
-        IngestQueue --> IngestWorker["ingest-worker pool"]
-        IngestWorker -. progress .-> IngestResults[("Redis Stream: job progress")]
-        IngestResults --> ProgressEP["GET /ingest/stream/{job_id}<br/>(relays the progress)"]
+        ObjectStore[("MinIO / Spaces")]
+        IngestQueue[("Redis Stream: ingest jobs<br/>consumer group")]
+        IngestWorker["ingest-worker pool"]
+        IngestResults[("Redis Stream: job progress")]
     end
-    Caddy -- signed identity --> UploadEP
-    Caddy -- signed identity --> ProgressEP
-    ProgressEP -- SSE progress --> Caddy
+    UploadEP --> ObjectStore
+    ObjectStore --> IngestQueue --> IngestWorker
+    IngestWorker -. progress .-> IngestResults
+    ProgressEP -.->|"reads the progress"| IngestResults
     IngestWorker --> Qdrant
     IngestWorker -. OTLP push .-> OtelCollector
 ```
