@@ -98,7 +98,7 @@ class TestNodeLevelMetrics:
 
         retrieve_context = make_graph_node_retrieve_context(failing_search_docs)
         before = _count(metrics.agent_context_retrieval_degraded_total)
-        await retrieve_context({"messages": [HumanMessage(content="hi")], "ctx": TEST_CTX})
+        await retrieve_context({"messages": [HumanMessage(content="what is a checkpointer?")], "ctx": TEST_CTX})
         assert _count(metrics.agent_context_retrieval_degraded_total) == before + 1
 
     async def test_history_trim_increments_compacted_counter(self):

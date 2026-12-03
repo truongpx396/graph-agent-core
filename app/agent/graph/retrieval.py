@@ -11,6 +11,7 @@ from typing import Any
 
 from app.agent.graph.messages import (
     human_text,
+    is_courtesy,
     last_human_message,
     previous_human_message,
     retrieval_query,
@@ -67,6 +68,11 @@ def make_graph_node_retrieve_context(
             else len(messages) - 1
         )
         if last_human is None:
+            return {"context": "", "citations": [], "context_anchor_index": anchor}
+        # Not a degrade (nothing failed): a greeting has nothing to search for, and what the search returned for one was noise the model had to ignore
+        # (pattern 136). The model can still call `search_docs` itself if it wants to.
+        if is_courtesy(human_text(last_human)):
+            metrics.agent_context_retrieval_skipped_total.labels(reason="courtesy").inc()
             return {"context": "", "citations": [], "context_anchor_index": anchor}
         try:
             query = retrieval_query(

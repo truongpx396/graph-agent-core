@@ -176,6 +176,30 @@ def retrieval_query(current_text: str, previous_human: HumanMessage | None) -> s
     return current_text
 
 
+# A message made only of a greeting, thanks or goodbye has nothing in it to look up. Found live (Langfuse trace `8f8e5688`): "hi" fetched a passage of a book
+# that quotes "Hello, who are you?" and five memories with it, none of them about anything, and an earlier "hi" in that thread made the model call
+# `search_docs("hi")` (RETRIEVAL_AND_MODEL_PATTERNS.md 136). Deliberately narrow: yes/no/ok are answers to a question the agent asked, and `retrieval_query`
+# above still searches them with the previous question.
+_COURTESY_ANCHORS = frozenset(
+    "hi hello hey hiya howdy yo thanks thank thx ty cheers bye goodbye cya morning afternoon evening night later".split()
+)
+_COURTESY_FILLER = frozenset("there you so much very a lot again all everyone team good see many guys folks".split())
+_COURTESY_MAX_WORDS = 5
+
+
+def is_courtesy(text: str) -> bool:
+    """True when `text` is only a greeting, thanks or goodbye ("hi", "thanks a lot", "good morning team", "see you later").
+
+    Every word must be on the two short lists and at least one must be a greeting word, so "hi, who is Priya?" and "hello world" are searched as before.
+    English words only, and a message in another language fails open: it is searched, as it always was."""
+    words = re.findall(r"\w+", text.lower())
+    return (
+        0 < len(words) <= _COURTESY_MAX_WORDS
+        and all(w in _COURTESY_ANCHORS or w in _COURTESY_FILLER for w in words)
+        and any(w in _COURTESY_ANCHORS for w in words)
+    )
+
+
 def human_text(message: BaseMessage | None) -> str:
     """The TEXT portion of a HumanMessage's content — a plain string, or
     a multimodal content list (`[{"type": "text", ...}, {"type":

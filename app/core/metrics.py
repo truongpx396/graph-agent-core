@@ -367,6 +367,13 @@ agent_context_retrieval_degraded_total = Counter(
     "retrieve_context calls that failed and degraded to no pre-fetched context",
 )
 
+agent_context_retrieval_skipped_total = Counter(
+    "agent_context_retrieval_skipped_total",
+    "Turns whose pre-fetch (retrieve_context) deliberately did not search, by reason. A policy, not a failure: kept apart from "
+    "agent_context_retrieval_degraded_total.",
+    ["reason"],
+)  # reason: courtesy (the message is only a greeting, thanks or goodbye: messages.is_courtesy)
+
 agent_history_compacted_total = Counter(
     "agent_history_compacted_total",
     "Turns where conversation history was trimmed after crossing "
