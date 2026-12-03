@@ -8,6 +8,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from app.adapters.inbound.channels.telegram.link import CALLBACK_PATH, CONFIRM_PATH
 from app.adapters.inbound.channels.telegram.server import WEBHOOK_PATH
 
@@ -26,3 +28,52 @@ def test_every_address_limit_caddy_asks_authlimit_for_is_one_its_route_table_def
 
     assert asked, "gateway.caddyfile asks for no address limit: the sign-in and the webhooks are unmetered"
     assert asked <= defined, f"gateway.caddyfile asks for {sorted(asked - defined)}, which routes.json does not define"
+
+
+# The guard that keeps an unclean URL out of the public handlers. It must read the PATH only: `{http.request.uri}` carries the query too, and the way back from
+# signing in is `/?code=...&state=...` with an escape or a `//` in it. That was read as unclean, so the page went to the API, which answered "The web client is
+# not built here" (ACCESS_PATTERNS.md 84). Run against a real Caddy: the callback gets the page, and the path tricks below still get a 401.
+GUARD = re.compile(r"not expression `\{http\.request\.uri\}\.matches\(r\"([^\"]+)\"\)`")
+
+
+def test_every_public_matcher_carries_the_same_path_only_guard():
+    guards = GUARD.findall(GATEWAY_CADDY)
+
+    assert len(guards) == GATEWAY_CADDY.count("not expression"), "a `not expression` in gateway.caddyfile is not the unclean-URL guard this test holds"
+    assert len(guards) >= 5, "the page, health, webhook and Telegram matchers each carry the guard"
+    assert len(set(guards)) == 1, f"the public matchers disagree about what an unclean URL is: {sorted(set(guards))}"
+
+
+@pytest.mark.parametrize(
+    "request_uri",
+    [
+        "/static/a%5c..%5cchat/resume",
+        "/static/%2e%2e/chat/stream/queued",
+        "/static/..%2fchat/stream/queued",
+        "//chat/stream/queued",
+        "/static/../chat/resume",
+        "/billing/webhooks/../../chat/resume",
+        "/static/a\\b",
+    ],
+)
+def test_a_path_with_an_escape_a_backslash_a_dot_segment_or_a_double_slash_is_not_public(request_uri):
+    (guard,) = set(GUARD.findall(GATEWAY_CADDY))
+    assert re.search(guard, request_uri)
+
+
+@pytest.mark.parametrize(
+    "request_uri",
+    [
+        "/",
+        "/static/assets/index-abc123.js",
+        "/health/ready",
+        "/?code=abc&state=xyz",
+        "/?code=abc&state=xyz&iss=https%3A%2F%2Fauth.localhost%3A8443",
+        "/?scope=openid%20profile",
+        "/?redirect=https://example.com/a/b",
+        "/telegram/link/callback?code=abc&state=https%3A%2F%2Fx",
+    ],
+)
+def test_the_way_back_from_signing_in_is_public_whatever_its_query_holds(request_uri):
+    (guard,) = set(GUARD.findall(GATEWAY_CADDY))
+    assert not re.search(guard, request_uri)

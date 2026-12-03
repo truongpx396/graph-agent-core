@@ -163,18 +163,21 @@
 	# Only PLAIN URLs are public here. A request Caddy declares public goes straight to the upstream and authlimit never sees it, so
 	# authlimit's stricter reading of the path cannot rescue a request this matcher lets through: found by the smoke check, where
 	# `/static/a%5c..%5cchat/resume` matched `/static/*` and reached the upstream with no token. A public route never legitimately
-	# contains a percent escape, a backslash, a dot segment or a double slash, so any URL that does is NOT public: it falls through to
+	# contains a percent escape, a backslash, a dot segment or a double slash in its PATH, so any URL that does is NOT public: it falls through to
 	# the checked handler below, where authlimit classifies it (an unclean path is always verified) and refuses it without a token.
+	# The test reads the path only (what comes before the first `?`). `{http.request.uri}` carries the query too, and a sign-in's return to `/` is
+	# `/?code=...&state=...` with an escape or a `//` in it (a URL as a value): that was read as unclean, went to the API instead of the web
+	# client's server and answered "The web client is not built here" (ACCESS_PATTERNS.md 84).
 	@web_path {
 		path / /static/*
-		not expression `{http.request.uri}.matches(r"%|\\|\.\.|//")`
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
 	}
 	handle @web_path {
 		import web_proxy
 	}
 	@public_path {
 		path /health /health/ready /.well-known/*
-		not expression `{http.request.uri}.matches(r"%|\\|\.\.|//")`
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
 	}
 	handle @public_path {
 		import api_proxy
@@ -184,7 +187,7 @@
 	# rule as above: a URL with an escape or a dot segment is not a webhook, it is checked (and refused for want of a token).
 	@webhook {
 		path /billing/webhooks/*
-		not expression `{http.request.uri}.matches(r"%|\\|\.\.|//")`
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
 	}
 	handle @webhook {
 		import address_limit webhook
@@ -197,7 +200,7 @@
 	# link pages are part of signing in, so they share the sign-in bucket. `telegram_proxy` is the entry file's.
 	@telegram_webhook {
 		path /telegram/webhook
-		not expression `{http.request.uri}.matches(r"%|\\|\.\.|//")`
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
 	}
 	handle @telegram_webhook {
 		import address_limit webhook
@@ -205,7 +208,7 @@
 	}
 	@telegram_link {
 		path /telegram/link/callback /telegram/link/confirm
-		not expression `{http.request.uri}.matches(r"%|\\|\.\.|//")`
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
 	}
 	handle @telegram_link {
 		import address_limit signin
