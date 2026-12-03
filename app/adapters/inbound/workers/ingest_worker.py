@@ -110,6 +110,10 @@ def _queued_at(payload: dict[str, Any]) -> float | None:
     return None if isinstance(value, bool) or not isinstance(value, int | float) else float(value)
 
 
+def _elapsed_ms(since: float) -> int:
+    return int((time.monotonic() - since) * 1000)
+
+
 async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]) -> None:
     """Run one ingest job and publish its outcome — always ack, even on
     failure, same shape as `agent_worker.py::process_request`. Not because
@@ -133,7 +137,19 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
     )
     with traced as job, log_context.scope(request_id=job_id, job_id=job_id, tenant=ctx.get("tenant"), principal=ctx.get("principal")):
         started = time.monotonic()
-        logger.info("ingest_job_started")
+        queued_at = _queued_at(payload)
+        logger.info(
+            "ingest_job_started",
+            extra={
+                "upload_filename": payload.get("filename"),  # a name, as the API's own `ingest_job_queued` logs it
+                # A retried job starts a trace of its own (spans.job_span), so a different trace_id than the upload's is explained here.
+                "reclaim_attempts": payload.get(RECLAIM_ATTEMPTS_FIELD, 0),
+                **({} if queued_at is None else {"queue_wait_ms": max(0, int((time.time() - queued_at) * 1000))}),
+            },
+        )
+        stage = "start"  # where a failure happened, said by the failure line: the results stream that also holds the message expires
+        outcome = "failed"
+        chunks: int | None = None
         try:
             await publish_result(client, job_id, {"type": "started"})
             filename = payload["filename"]
@@ -147,8 +163,13 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
             # Both offloaded via asyncio.to_thread — see module docstring:
             # a blocking call on the event loop would stall every OTHER
             # in-flight job's I/O.
+            stage, step = "download", time.monotonic()
             data = await asyncio.to_thread(object_store.get().download_bytes, payload["object_key"])
+            logger.info("ingest_file_downloaded", extra={"bytes": len(data), "duration_ms": _elapsed_ms(step)})
+            stage, step = "extract", time.monotonic()
             text = await asyncio.to_thread(extractor, data)
+            logger.info("ingest_text_extracted", extra={"file_type": suffix, "characters": len(text), "duration_ms": _elapsed_ms(step)})
+            stage = "ingest"
             on_progress = _make_progress_reporter(client, job_id)
             chunks = await ingestor.ingest_text(
                 text,
@@ -162,7 +183,9 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
                 ingest_id=job_id,
                 queued_at=_queued_at(payload),
             )
+            stage = "publish"
             await publish_result(client, job_id, {"type": "done", "chunks": chunks})
+            outcome = "done"
         except Exception as exc:  # noqa: BLE001 - the queue must keep moving regardless
             spans.failed(job, exc)
             # Log the actual message, not just error_class (same truncated-
@@ -173,6 +196,8 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
                 "ingest_worker_job_failed",
                 extra={
                     "job_id": job_id,
+                    "upload_filename": payload.get("filename"),
+                    "stage": stage,
                     "error_class": type(exc).__name__,
                     "error": str(exc)[:300],
                 },
@@ -180,7 +205,10 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
             await publish_result(client, job_id, {"type": "error", "content": str(exc)})
         finally:
             await ack_and_delete(client, INGEST_REQUESTS_STREAM, INGEST_CONSUMER_GROUP, entry_id)
-            logger.info("ingest_job_finished", extra={"duration_ms": int((time.monotonic() - started) * 1000)})
+            logger.info(
+                "ingest_job_finished",
+                extra={"outcome": outcome, "duration_ms": _elapsed_ms(started), **({} if chunks is None else {"chunks": chunks})},
+            )
 
 
 async def _process_with_limit(

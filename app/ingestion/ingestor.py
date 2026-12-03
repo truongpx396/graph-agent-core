@@ -169,6 +169,9 @@ async def ingest_text(
 
     child_texts = [child_text for parent in parents for child_text in parent.children]
     total = len(child_texts)
+    # Counts and milliseconds only: the job's own line says which document, and a URL source can carry a query (RUNTIME_PATTERNS.md 112).
+    logger.info("ingest_chunked", extra={"parents": len(parents), "chunks": total})
+    embedding_started = time.monotonic()
     sparse_vectors = await _sparse_vectors_or_none(child_texts)
 
     dense_vectors: list[list[float]] = []
@@ -176,6 +179,10 @@ async def ingest_text(
         dense_vectors.extend(await embedder.get().embed_documents(child_texts[start : start + EMBED_BATCH_SIZE]))
         if on_progress is not None:
             await on_progress(len(dense_vectors), total)
+    logger.info(
+        "ingest_embedded",
+        extra={"chunks": total, "sparse": sparse_vectors is not None, "duration_ms": int((time.monotonic() - embedding_started) * 1000)},
+    )
 
     version = (queued_at if queued_at is not None else time.time()) if ingest_id is not None else None
     link = linkable_url(source_url)
@@ -213,7 +220,9 @@ async def ingest_text(
             )
             i += 1
 
+    store_started = time.monotonic()
     await document_writer.get().upsert(points)
+    logger.info("ingest_stored", extra={"points": len(points), "duration_ms": int((time.monotonic() - store_started) * 1000)})
     if version is not None:
         await _remove_older_versions(ctx["tenant"], source, version)
     metrics.agent_ingest_total.labels(source=source.split(":")[0]).inc()
