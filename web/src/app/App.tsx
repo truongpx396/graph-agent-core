@@ -1,9 +1,16 @@
 import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, pendingApproval, Transcript, useChat } from "@/features/chat";
+import { ConnectorsPage } from "@/features/connectors";
 import { NeedsYou, SessionList, useHistory } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
 import { DomainBrief, DomainSelect, IdentityPickers, useRuntime, useWorkspace, Welcome } from "@/features/workspace";
+import { showView, useView, type View } from "./view";
+
+const PAGES: { view: View; name: string }[] = [
+  { view: "chat", name: "Chat" },
+  { view: "connectors", name: "Connectors" },
+];
 
 export function App() {
   const ready = useAuth((state) => state.ready);
@@ -19,10 +26,13 @@ export function App() {
   const agent = agents.find((candidate) => candidate.id === domain);
   const names = Object.fromEntries(agents.map((candidate) => [candidate.id, candidate.display_name]));
   const ask = (question: string) => void send(question);
+  const view = useView();
+  const chatting = view === "chat";
   return (
     <div className="flex h-screen flex-row max-[700px]:h-auto max-[700px]:min-h-screen max-[700px]:flex-col">
       {/* Where am I. Two halves that scroll on their own, so neither a long brief nor a long history pushes the other off screen. */}
-      <aside id="domainSidebar" className="flex h-screen w-68 shrink-0 flex-col border-r border-line bg-sidebar max-[700px]:h-auto max-[700px]:w-auto max-[700px]:border-r-0 max-[700px]:border-b">
+      {/* Hidden, not unmounted, on the other page: a half-typed message, the scroll position and a turn in flight are all still there on the way back. */}
+      <aside id="domainSidebar" hidden={!chatting} className="flex h-screen w-68 shrink-0 flex-col border-r border-line bg-sidebar max-[700px]:h-auto max-[700px]:w-auto max-[700px]:border-r-0 max-[700px]:border-b">
         <div className="flex min-h-0 flex-1 basis-0 flex-col max-[700px]:flex-none">
           {/* Outside the part that scrolls: which domain you are in does not leave the screen. */}
           <div className="shrink-0 px-4 pt-5 pb-3.5">
@@ -48,13 +58,31 @@ export function App() {
             <span className="size-2.5 shrink-0 rounded-full bg-accent ring-3 ring-accent-soft" />
             Graph Agent Core
           </h1>
+          {/* The pages: the conversation, and where its critical notices go. The fragment is the page (app/view.ts). */}
+          <nav aria-label="Pages" className="flex items-center gap-1">
+            {PAGES.map((page) => (
+              <button
+                key={page.view}
+                type="button"
+                id={`nav-${page.view}`}
+                aria-current={page.view === view ? "page" : undefined}
+                className="cursor-pointer rounded-lg px-2.5 py-1 text-sm text-ink-2 hover:bg-surface-hover aria-[current=page]:bg-surface-hover aria-[current=page]:font-semibold aria-[current=page]:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                onClick={() => showView(page.view)}
+              >
+                {page.name}
+              </button>
+            ))}
+          </nav>
           {identity ? <AuthBox /> : <IdentityPickers />}
           <ThemeToggle />
         </header>
-        <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
-        {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
-        {approval && !history.loading && <ApprovalCard approval={approval} onDecide={(approved) => void decide(approved)} />}
-        <Composer domainName={agent?.display_name ?? domain} automatic={agent?.tools.filter((tool) => tool.auto_approve).map((tool) => tool.label)} />
+        <div hidden={!chatting} className="flex min-h-0 flex-1 flex-col">
+          <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
+          {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
+          {approval && !history.loading && <ApprovalCard approval={approval} onDecide={(approved) => void decide(approved)} />}
+          <Composer domainName={agent?.display_name ?? domain} automatic={agent?.tools.filter((tool) => tool.auto_approve).map((tool) => tool.label)} />
+        </div>
+        {!chatting && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}
       </main>
     </div>
   );

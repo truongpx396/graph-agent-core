@@ -459,6 +459,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Connectors
+         * @description The caller's tenant's connectors, and whether this caller may change them. Every person of the tenant sees the same list; a webhook URL is never in it.
+         */
+        get: operations["list_connectors_v1_connectors_get"];
+        put?: never;
+        /**
+         * Create Connector
+         * @description Set up a Slack channel for the tenant's critical notices: the escalations, handoffs and incidents the support, sales and ops agents already send to the team channel.
+         *     The webhook URL must be on `hooks.slack.com`; it is stored and not returned again. Nothing is sent until a notice happens (use the test route to check it now).
+         */
+        post: operations["create_connector_v1_connectors_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Connector
+         * @description Change a connector: its label, the agents it carries, whether it is on, and, only if `webhook_url` is given, its URL.
+         */
+        put: operations["update_connector_v1_connectors__connector_id__put"];
+        post?: never;
+        /**
+         * Delete Connector
+         * @description Remove a connector and the webhook URL stored with it.
+         */
+        delete: operations["delete_connector_v1_connectors__connector_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{connector_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Connector
+         * @description Send one message through the connector now. The answer is 200 either way: `delivered` says whether Slack took it, and `detail` why not.
+         */
+        post: operations["test_connector_v1_connectors__connector_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingest/upload": {
         parameters: {
             query?: never;
@@ -760,6 +829,132 @@ export interface components {
              * @enum {string}
              */
             type: "compacted";
+        };
+        /** ConnectorCreate */
+        ConnectorCreate: {
+            /**
+             * Kind
+             * @description What to send through.
+             * @default slack
+             * @constant
+             */
+            kind: "slack";
+            /**
+             * Name
+             * @description A label for the person, for example `#ops-alerts`. 60 characters after surrounding space is trimmed.
+             */
+            name: string;
+            /**
+             * Webhook Url
+             * @description A Slack incoming-webhook URL (`https://hooks.slack.com/services/...`). Any other host is refused. It is stored and never shown again.
+             */
+            webhook_url: string;
+            /**
+             * Domains
+             * @description The agents whose notices to send; empty means every one. Names are from `GET /v1/runtime`.
+             */
+            domains?: string[];
+            /**
+             * Enabled
+             * @description Send to it.
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** ConnectorTestResult */
+        ConnectorTestResult: {
+            /**
+             * Delivered
+             * @description Whether Slack took the test message.
+             */
+            delivered: boolean;
+            /**
+             * Detail
+             * @description Why not, in words that never include the webhook URL.
+             */
+            detail?: string | null;
+        };
+        /** ConnectorUpdate */
+        ConnectorUpdate: {
+            /**
+             * Name
+             * @description The label.
+             */
+            name: string;
+            /**
+             * Webhook Url
+             * @description Replace the stored webhook URL. Leave it out to keep the one stored (a client never has it to send back).
+             */
+            webhook_url?: string | null;
+            /**
+             * Domains
+             * @description The agents whose notices to send; empty means every one.
+             */
+            domains?: string[];
+            /**
+             * Enabled
+             * @description Send to it.
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** ConnectorView */
+        ConnectorView: {
+            /**
+             * Id
+             * @description The connector's id, for the routes below.
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it sends through. Only Slack's incoming webhook today.
+             * @constant
+             */
+            kind: "slack";
+            /**
+             * Name
+             * @description What the person called it, for example the channel.
+             */
+            name: string;
+            /**
+             * Webhook Hint
+             * @description The last four characters of the stored webhook URL. The URL itself is never returned.
+             */
+            webhook_hint: string;
+            /**
+             * Domains
+             * @description The agents (domains) whose notices it carries; empty means every one.
+             */
+            domains: string[];
+            /**
+             * Enabled
+             * @description A disabled connector is kept and sent nothing.
+             */
+            enabled: boolean;
+            /**
+             * Updated By
+             * @description The person who last changed it.
+             */
+            updated_by: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When it was last changed.
+             */
+            updated_at: string;
+        };
+        /** ConnectorsResponse */
+        ConnectorsResponse: {
+            /**
+             * Connectors
+             * @description The tenant's connectors, oldest first.
+             */
+            connectors: components["schemas"]["ConnectorView"][];
+            /**
+             * Can Edit
+             * @description Whether this caller may create, change, delete or test one. A deployment can limit that to named people (`CONNECTORS_ADMINS`).
+             */
+            can_edit: boolean;
         };
         /**
          * ContextUsage
@@ -2273,6 +2468,257 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UsageResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_connectors_v1_connectors_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_connector_v1_connectors_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorView"];
+                };
+            };
+            /** @description The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such connector for this tenant (another tenant's id reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The tenant already has the most connectors it may. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a Slack incoming-webhook URL, an unknown domain, or a name out of bounds. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_connector_v1_connectors__connector_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                connector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorView"];
+                };
+            };
+            /** @description The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such connector for this tenant (another tenant's id reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a Slack incoming-webhook URL, an unknown domain, or a name out of bounds. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_connector_v1_connectors__connector_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                connector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such connector for this tenant (another tenant's id reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_connector_v1_connectors__connector_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                connector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorTestResult"];
+                };
+            };
+            /** @description The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such connector for this tenant (another tenant's id reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

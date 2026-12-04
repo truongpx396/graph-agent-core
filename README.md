@@ -753,6 +753,7 @@ hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 | `26-chat-feedback` | A person's thumbs up or down on one answer (`POST /chat/feedback`), advisory | A rating fails with a 5xx; `/health/ready` warns that the table is missing and names this script. Applied by `up` and a release (`make appdata-migrate`) |
 | `27-chat-sessions-approval-waiting` | `chat_sessions.approval_waiting`: which conversations `GET /chat/approvals` reads | `GET /chat/approvals` answers 5xx, so "Needs you" stays empty, and each mark fails (counted, alerted); turns are unaffected. Applied by `up` and a release (`make appdata-migrate`) |
 | `28-usage-events-thread-index` | The index behind a conversation's own usage in the context panel | The panel's total is read by a slower scan. Applied by `up` and a release (`make appdata-migrate`) |
+| `29-notification-connectors` | A tenant's own Slack channels for its critical notices (the web client's Connectors page, `/v1/connectors`) | The page's save fails with a 5xx and a notice reaches only the deployment-wide sinks (counted, alerted); `/health/ready` warns that the table is missing and names this script. Applied by `up` and a release (`make appdata-migrate`) |
 | `20`, `22`, `24`, `25` | The billing package's wallet, webhook inbox, usage record and export outbox | Billing writes fail (counted, paged); the agent's own meter is unaffected |
 
 </details>

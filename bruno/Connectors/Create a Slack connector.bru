@@ -1,0 +1,36 @@
+meta {
+  name: Create a Slack connector
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/connectors
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "kind": "slack",
+    "name": "#ops-alerts",
+    "webhook_url": "https://hooks.slack.com/services/T00000000/B00000000/replace-with-your-webhook",
+    "domains": ["ops", "support"],
+    "enabled": true
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.kind: eq slack
+}
+
+script:post-response {
+  if (res.status === 201) bru.setVar("connectorId", res.body.id);
+}
+
+docs {
+  Sets up a Slack channel for the escalations, handoffs and incidents the support, sales and ops agents send to the team channel. The URL must be on `hooks.slack.com` (anything
+  else is a 422). Replace the placeholder with a real incoming-webhook URL from your Slack app to receive messages; it is stored and not returned again. `domains` empty means every agent.
+  Saves the new id as `connectorId` for the requests below.
+}

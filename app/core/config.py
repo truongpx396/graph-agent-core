@@ -493,6 +493,10 @@ class Settings(BillingSettings):
     # refusing to start (opposite posture from TELEGRAM_BOT_TOKEN) — a demo
     # sink nobody's on-call actually depends on.
     slack_webhook_url: str = ""
+    # Connectors a tenant sets up on the Connectors page (docs/CHANNEL_PATTERNS.md 137): its own Slack channels for the same notices. `connectors_admins` is a comma-separated list of
+    # principals allowed to change them; empty (the default) lets every signed-in person of a tenant do it, because this app has no role model to ask.
+    connectors_admins: str = ""
+    max_connectors_per_tenant: int = 10
 
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an
@@ -957,6 +961,8 @@ AGENT_DOMAIN = settings.agent_domain
 AGENT_WORKER_DOMAINS = settings.agent_worker_domains
 PROMETHEUS_URL = settings.prometheus_url
 SLACK_WEBHOOK_URL = settings.slack_webhook_url
+CONNECTORS_ADMINS = frozenset(p.strip() for p in settings.connectors_admins.split(",") if p.strip())
+MAX_CONNECTORS_PER_TENANT = settings.max_connectors_per_tenant
 MINIO_ENDPOINT = settings.minio_endpoint
 MINIO_ACCESS_KEY = settings.minio_access_key
 MINIO_SECRET_KEY = settings.minio_secret_key

@@ -1,0 +1,20 @@
+meta {
+  name: Test a connector
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/connectors/{{connectorId}}/test
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.delivered: isBoolean
+}
+
+docs {
+  Sends one message through the connector now. The answer is 200 either way: `delivered` says whether Slack took it and `detail` says why not (a status or a failure class, never the URL).
+}

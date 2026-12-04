@@ -35,6 +35,11 @@ EXPECTED_CLASS = {
     ("POST", "/ingest/upload"): "upload",
     ("DELETE", "/ingest/documents"): "upload",  # it lists a tenant's stored files: charged like the upload it undoes
     ("POST", "/chat/feedback"): "upload",  # a small write per rating: charged in the upload bucket, so it cannot be hammered
+    ("POST", "/v1/connectors"): "upload",  # a small write, charged in the upload bucket like a rating
+    ("PUT", "/v1/connectors/{connector_id}"): "upload",
+    ("DELETE", "/v1/connectors/{connector_id}"): "upload",
+    ("POST", "/v1/connectors/{connector_id}/test"): "upload",  # it makes the server call out to Slack: never in the unlimited class
+    ("GET", "/v1/connectors"): "read",
     ("POST", "/chat/cancel"): "cancel",
     ("GET", "/chat/sessions"): "read",
     ("GET", "/chat/approvals"): "read",  # a bounded read of the caller's own checkpoints, polled by the page
@@ -115,7 +120,8 @@ def test_fastapis_own_pages_are_listed_as_read_not_left_to_burn_a_persons_turn_b
 
 def test_only_the_routes_that_start_work_are_limited():
     """The routes the front door charges to a bucket: the two that start a turn, the compaction (a model call), the upload, and the delete of an uploaded document (it lists a tenant's stored
-    files and writes to two stores, so it is charged like the upload it undoes; PRODUCTION_REVIEW.md R18). Every other route is verified and never charged."""
+    files and writes to two stores, so it is charged like the upload it undoes; PRODUCTION_REVIEW.md R18), the rating, and the four writes of the Connectors page (the test one
+    makes this server call Slack). Every other route is verified and never charged."""
     limited = {r for r in _documented_routes() if classify(*r)[0] in TABLE["limits"] and classify(*r)[0] != "mcp"}
 
     assert limited == {
@@ -125,6 +131,10 @@ def test_only_the_routes_that_start_work_are_limited():
         ("POST", "/ingest/upload"),
         ("DELETE", "/ingest/documents"),
         ("POST", "/chat/feedback"),
+        ("POST", "/v1/connectors"),
+        ("PUT", "/v1/connectors/{connector_id}"),
+        ("DELETE", "/v1/connectors/{connector_id}"),
+        ("POST", "/v1/connectors/{connector_id}/test"),
     }
 
 

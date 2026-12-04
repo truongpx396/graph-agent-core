@@ -30,6 +30,11 @@ EXPECTED = {
     ("GET", "/v1/runtime"),
     ("POST", "/ingest/upload"),
     ("DELETE", "/ingest/documents"),
+    ("GET", "/v1/connectors"),
+    ("POST", "/v1/connectors"),
+    ("PUT", "/v1/connectors/{connector_id}"),
+    ("DELETE", "/v1/connectors/{connector_id}"),
+    ("POST", "/v1/connectors/{connector_id}/test"),
     ("GET", "/chat/stream/{request_id}"),
     ("GET", "/ingest/stream/{job_id}"),
 }

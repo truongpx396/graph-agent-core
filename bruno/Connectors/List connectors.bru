@@ -1,0 +1,21 @@
+meta {
+  name: List connectors
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/connectors
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.connectors: isArray
+  res.body.can_edit: isBoolean
+}
+
+docs {
+  The tenant's connectors (where its critical notices go) and whether this caller may change them. A webhook URL is never returned, only `webhook_hint`, its last four characters.
+}

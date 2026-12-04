@@ -424,7 +424,9 @@ groups:
             handoff/incident write already committed; see
             app/adapters/outbound/notify/team_channel.py's own docstring), so a human may be
             going unnotified about real, already-applied business state.
-            Check SLACK_WEBHOOK_URL / var/team_channel.log permissions.
+            Check SLACK_WEBHOOK_URL / var/team_channel.log permissions;
+            for sink="connector", a tenant's own Slack webhook (the Connectors page) was
+            refused or unreachable: its connector id is in the warning log.
 
       - alert: TelegramUpdatesDropped
         expr: increase(channel_telegram_update_total{outcome="dropped"}[15m]) > 0

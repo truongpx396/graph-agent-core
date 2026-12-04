@@ -83,6 +83,8 @@ changed route description included, since the file carries them).
 "Approve". `needsYou`, `composerDomain`, `commandHint`, `autonomous` and `autonomousHint` are ids the tests use too. Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
 `activity-summary` is clicked.
 
+The pages are Chat and Connectors (`app/view.ts`: the address's fragment, `#/connectors`, so a page can be linked and the back button works; the chat is hidden, not unmounted, so a draft and a turn in flight survive a visit). The Connectors page is `features/connectors/`: ids `connectorsPage`, `connectorForm`, `connectorName`, `connectorUrl` (a password field: the webhook URL is a credential the API never returns), `connectorSave`, `connectorAdd`, and `nav-chat`/`nav-connectors` in the header. It uses `workspace` for its cache key (an edge in `architecture.test.ts`).
+
 ## Adding a feature
 
 A folder under `features/` with an `index.ts` as its public face; its API calls in its own `api.ts`, using `shared/api`; compose it in

@@ -197,6 +197,11 @@ CALLER_ROUTES = [
     ("POST", "/chat/feedback", {"thread_id": "t1", "rating": "up", "message_index": 0}),
     ("POST", "/ingest/upload", None),
     ("DELETE", "/ingest/documents", {"filename": "a.pdf"}),
+    ("GET", "/v1/connectors", None),
+    ("POST", "/v1/connectors", {"name": "n", "webhook_url": "https://hooks.slack.com/services/T/B/x"}),
+    ("PUT", "/v1/connectors/c1", {"name": "n"}),
+    ("DELETE", "/v1/connectors/c1", None),
+    ("POST", "/v1/connectors/c1/test", None),
 ]
 
 
@@ -234,5 +239,5 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
             (uses_get_ctx if "x-internal-identity" in names else without).add((method.upper(), path))
 
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
-    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}")) for m, p, _ in CALLER_ROUTES}
+    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("c1", "{connector_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"

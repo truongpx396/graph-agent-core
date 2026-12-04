@@ -313,8 +313,9 @@ async def test_escalate_to_human_notifies_the_team_channel(monkeypatch):
     monkeypatch.setattr(store, "escalate_ticket", fake_escalate_ticket)
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
         posted.setdefault(channel, message)
+        posted["routing"] = (tenant, domain)  # see the sales test: the ctx's tenant and the module's own name
 
     monkeypatch.setattr(notify, "post_to_team_channel", fake_post_to_team_channel)
 
@@ -323,6 +324,7 @@ async def test_escalate_to_human_notifies_the_team_channel(monkeypatch):
     assert "escalated" in result.lower()
     assert "support-escalations" in posted
     assert "needs a refund" in posted["support-escalations"]
+    assert posted["routing"] == (TEST_CTX["tenant"], "support")
 
 
 async def test_run_command_in_sandbox_pauses_for_approval_and_runs_once_approved(monkeypatch):

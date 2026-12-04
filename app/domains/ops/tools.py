@@ -94,8 +94,8 @@ class PostToTeamChannelArgs(BaseModel):
         return v
 
 
-async def _post_to_team_channel_impl(channel: str, message: str) -> str:
-    return await team_channel.get().post(channel, message)
+async def _post_to_team_channel_impl(channel: str, message: str, tenant: str) -> str:
+    return await team_channel.get().post(channel, message, tenant=tenant, domain="ops")
 
 
 @tool(args_schema=PostToTeamChannelArgs)
@@ -116,7 +116,7 @@ async def post_to_team_channel(
         ctx=ctx,
         config=config,
         tool_name="post_to_team_channel",
-        fn=lambda: arun_with_timeout(_post_to_team_channel_impl, channel, message),
+        fn=lambda: arun_with_timeout(_post_to_team_channel_impl, channel, message, ctx["tenant"]),
     )
 
 

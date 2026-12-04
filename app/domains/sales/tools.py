@@ -223,6 +223,8 @@ async def _handoff_to_human_impl(contact: str, brief_summary: str, reason: str, 
     await team_channel.get().post(
         "sales-handoffs",
         f"[{ctx['tenant']}] Hot lead {contact} handed off by {ctx['principal']} ({reason}):\n{brief_summary}",
+        tenant=ctx["tenant"],
+        domain="sales",
     )
     return f"Lead {contact} handed off to a human rep."
 

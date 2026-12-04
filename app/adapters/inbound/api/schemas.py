@@ -159,6 +159,42 @@ class FeedbackRequest(BaseModel):
         return self
 
 
+class ConnectorView(BaseModel):
+    id: str = Field(..., description="The connector's id, for the routes below.")
+    kind: Literal["slack"] = Field(..., description="What it sends through. Only Slack's incoming webhook today.")
+    name: str = Field(..., description="What the person called it, for example the channel.")
+    webhook_hint: str = Field(..., description="The last four characters of the stored webhook URL. The URL itself is never returned.")
+    domains: list[str] = Field(..., description="The agents (domains) whose notices it carries; empty means every one.")
+    enabled: bool = Field(..., description="A disabled connector is kept and sent nothing.")
+    updated_by: str = Field(..., description="The person who last changed it.")
+    updated_at: datetime = Field(..., description="When it was last changed.")
+
+
+class ConnectorsResponse(BaseModel):
+    connectors: list[ConnectorView] = Field(..., description="The tenant's connectors, oldest first.")
+    can_edit: bool = Field(..., description="Whether this caller may create, change, delete or test one. A deployment can limit that to named people (`CONNECTORS_ADMINS`).")
+
+
+class ConnectorCreate(BaseModel):
+    kind: Literal["slack"] = Field("slack", description="What to send through.")
+    name: str = Field(..., min_length=1, max_length=200, description="A label for the person, for example `#ops-alerts`. 60 characters after surrounding space is trimmed.")
+    webhook_url: str = Field(..., min_length=1, max_length=300, description="A Slack incoming-webhook URL (`https://hooks.slack.com/services/...`). Any other host is refused. It is stored and never shown again.")
+    domains: list[str] = Field(default_factory=list, max_length=20, description="The agents whose notices to send; empty means every one. Names are from `GET /v1/runtime`.")
+    enabled: bool = Field(default=True, description="Send to it.")
+
+
+class ConnectorUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200, description="The label.")
+    webhook_url: str | None = Field(None, min_length=1, max_length=300, description="Replace the stored webhook URL. Leave it out to keep the one stored (a client never has it to send back).")
+    domains: list[str] = Field(default_factory=list, max_length=20, description="The agents whose notices to send; empty means every one.")
+    enabled: bool = Field(default=True, description="Send to it.")
+
+
+class ConnectorTestResult(BaseModel):
+    delivered: bool = Field(..., description="Whether Slack took the test message.")
+    detail: str | None = Field(None, description="Why not, in words that never include the webhook URL.")
+
+
 class ErrorResponse(BaseModel):
     """The envelope the front door answers with, for an error the API itself reports over plain HTTP (the streaming routes report theirs as an `error` event)."""
 

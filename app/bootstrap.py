@@ -27,10 +27,12 @@ from app.adapters.outbound.minio.object_store import MinioObjectStore
 from app.adapters.outbound.mlservice.classification import MlServiceClassifier
 from app.adapters.outbound.mlservice.http import close_ml_client
 from app.adapters.outbound.mlservice.prompt_guard import MlServicePromptGuard
+from app.adapters.outbound.notify.slack import SlackConnectorSink
 from app.adapters.outbound.notify.team_channel import LocalAndSlackTeamChannel
 from app.adapters.outbound.postgres.budget_holds import PgBudgetHoldStore
 from app.adapters.outbound.postgres.budget_policies import PgBudgetPolicyStore
 from app.adapters.outbound.postgres.checkpointing import PgCheckpointing
+from app.adapters.outbound.postgres.connectors import PgConnectorStore
 from app.adapters.outbound.postgres.feedback import PgFeedbackStore
 from app.adapters.outbound.postgres.sessions import PgSessionStore
 from app.adapters.outbound.postgres.tool_idempotency import PgToolCallLedger
@@ -61,6 +63,7 @@ from app.domains.support import store as support_store
 from app.ports.outbound import (
     checkpointing,
     classification,
+    connectors,
     cost,
     domains,
     feedback,
@@ -104,6 +107,8 @@ def adapters() -> dict[Slot[Any], object]:
         web.page_renderer: Crawl4aiPageRenderer(),
         web.page_fetcher: HttpxPageFetcher(),
         notify.team_channel: LocalAndSlackTeamChannel(),
+        connectors.connector_store: PgConnectorStore(),
+        connectors.connector_sink: SlackConnectorSink(),
         storage.object_store: MinioObjectStore(),
         jobs.turn_queue: RedisTurnQueue(),
         jobs.ingest_queue: RedisIngestQueue(),

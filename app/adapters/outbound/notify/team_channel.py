@@ -4,7 +4,8 @@ effects) — one implementation instead of three copies.
 
 Default sink is local/offline: appends to `var/team_channel.log` plus a
 structured log line. If `SLACK_WEBHOOK_URL` is set, also best-effort POSTs
-there — additive, never load-bearing (unlike e.g. TELEGRAM_BOT_TOKEN, which
+there, and so to each connector the caller's tenant set up on the Connectors page
+for the caller's domain (docs/CHANNEL_PATTERNS.md 137) — additive, never load-bearing (unlike e.g. TELEGRAM_BOT_TOKEN, which
 fails loud on missing config since that channel has no degraded mode).
 
 This is a saga PIVOT transaction: whatever write it follows (an escalation,
@@ -22,8 +23,10 @@ from pathlib import Path
 
 import httpx
 
+from app.adapters.outbound.notify.slack import SlackConnectorSink
 from app.core import metrics
 from app.core.config import SLACK_WEBHOOK_URL
+from app.ports.outbound.connectors import connector_store
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +34,7 @@ _LOG_PATH = Path("var/team_channel.log")
 _POST_TIMEOUT_SECONDS = 5
 
 
-async def post_to_team_channel(channel: str, message: str) -> str:
+async def post_to_team_channel(channel: str, message: str, *, tenant: str | None = None, domain: str | None = None) -> str:
     """Best-effort notify — never raises. `channel` is a free-text label
     (e.g. "support-escalations"), not a real Slack channel id — folded into
     the logged/written line rather than used as a routing parameter.
@@ -73,11 +76,35 @@ async def post_to_team_channel(channel: str, message: str) -> str:
             )
             metrics.agent_team_channel_notify_total.labels(sink="slack", outcome="error").inc()
 
+    if tenant:
+        await _post_to_connectors(tenant, domain, channel, f"*[{channel}]* {message}")
+
     return f"Posted to {channel!r}."
+
+
+async def _post_to_connectors(tenant: str, domain: str | None, channel: str, text: str) -> None:
+    """The tenant's own connectors (the Connectors page). Each is its own try: one dead webhook never keeps the others from the notice, and nothing raises (the pivot rule).
+    A connector is named by its id in the log, never by its URL."""
+    try:
+        targets = await connector_store.get().for_delivery(tenant, domain)
+    except Exception as exc:  # noqa: BLE001 - additive sink, never blocks the caller; counted and alerted below
+        logger.warning("team_channel_connectors_unreadable", extra={"channel": channel, "error_class": type(exc).__name__})
+        metrics.agent_team_channel_notify_total.labels(sink="connector", outcome="error").inc()
+        return
+    for target in targets:
+        try:
+            await SlackConnectorSink().deliver(target.kind, target.secret, text)
+            metrics.agent_team_channel_notify_total.labels(sink="connector", outcome="ok").inc()
+        except Exception as exc:  # noqa: BLE001 - additive sink, never blocks the caller
+            logger.warning(
+                "team_channel_connector_post_failed",
+                extra={"channel": channel, "connector_id": target.id, "connector_kind": target.kind, "error_class": type(exc).__name__},
+            )
+            metrics.agent_team_channel_notify_total.labels(sink="connector", outcome="error").inc()
 
 
 class LocalAndSlackTeamChannel:
     """The adapter: `post_to_team_channel` behind the port, looked up at CALL time so a test that patches the module function is seen."""
 
-    async def post(self, channel: str, message: str) -> str:
-        return await post_to_team_channel(channel, message)
+    async def post(self, channel: str, message: str, *, tenant: str | None = None, domain: str | None = None) -> str:
+        return await post_to_team_channel(channel, message, tenant=tenant, domain=domain)

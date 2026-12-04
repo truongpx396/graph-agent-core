@@ -1,0 +1,27 @@
+meta {
+  name: Update a connector
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/v1/connectors/{{connectorId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "#ops-alerts",
+    "domains": ["ops"],
+    "enabled": true
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Changes the label, the agents it carries and whether it is on. Leave `webhook_url` out to keep the stored URL; send one to replace it. Run `Create a Slack connector` first (it saves `connectorId`).
+}

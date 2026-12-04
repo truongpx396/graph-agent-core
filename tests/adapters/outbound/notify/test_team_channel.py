@@ -8,9 +8,13 @@ gained specifically because this is a saga PIVOT send (see its own module
 docstring) — a failed push must still be OBSERVABLE even though it's never
 load-bearing, which is exactly what every "_records_..." test below proves.
 """
+import pytest
+
 from app.adapters.outbound.notify import team_channel as notify
 from app.core import metrics
+from app.ports.outbound.connectors import connector_store
 from tests.conftest import metric_value as _count
+from tests.fakes.connectors import InMemoryConnectorStore, RecordingConnectorSink
 
 
 class _FakeResponse:
@@ -117,3 +121,78 @@ class TestSlackSink:
         await notify.post_to_team_channel("ops-alerts", "something happened")
 
         assert _count(metrics.agent_team_channel_notify_total, sink="slack", outcome="error") == before + 1
+
+
+class TestTenantConnectors:
+    """The connectors a tenant set up on the Connectors page (specs/029): the same notice, also sent to its own Slack channels. Still a pivot send: nothing here raises."""
+
+    URL_A = "https://hooks.slack.com/services/T0000/B0000/aaaaaaaa1111"
+    URL_B = "https://hooks.slack.com/services/T0000/B0000/bbbbbbbb2222"
+
+    @pytest.fixture
+    def world(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(notify, "_LOG_PATH", tmp_path / "team_channel.log")
+        monkeypatch.setattr(notify, "SLACK_WEBHOOK_URL", None)
+        store, sink = InMemoryConnectorStore(), RecordingConnectorSink()
+        monkeypatch.setattr(notify, "SlackConnectorSink", lambda: sink)
+        with connector_store.overriding(store):
+            yield store, sink
+
+    async def _add(self, store, tenant, secret, *, domains=(), enabled=True, name="c"):
+        return await store.create(tenant=tenant, connector_id=name, kind="slack", name=name, secret=secret, domains=list(domains), enabled=enabled, principal="alice")
+
+    async def test_a_notice_reaches_the_tenants_connectors_and_no_other_tenants(self, world):
+        store, sink = world
+        await self._add(store, "acme", self.URL_A, name="mine")
+        await self._add(store, "other", self.URL_B, name="theirs")
+
+        await notify.post_to_team_channel("support-escalations", "ticket 7", tenant="acme", domain="support")
+
+        assert sink.sent == [("slack", self.URL_A, "*[support-escalations]* ticket 7")]
+
+    async def test_a_connector_that_names_domains_gets_only_those_and_a_disabled_one_gets_nothing(self, world):
+        store, sink = world
+        await self._add(store, "acme", self.URL_A, domains=["ops"], name="ops-only")
+        await self._add(store, "acme", self.URL_B, enabled=False, name="off")
+
+        await notify.post_to_team_channel("sales-handoffs", "hot lead", tenant="acme", domain="sales")
+        assert sink.sent == []
+
+        await notify.post_to_team_channel("ops-alerts", "queue backing up", tenant="acme", domain="ops")
+        assert [secret for _, secret, _ in sink.sent] == [self.URL_A]
+
+    async def test_a_post_without_a_tenant_does_not_read_the_store(self, world):
+        store, sink = world
+        store.fail = AssertionError("must not be read")
+
+        await notify.post_to_team_channel("ops-alerts", "x")
+
+        assert sink.sent == []
+
+    async def test_one_dead_connector_does_not_keep_the_next_from_the_notice_and_is_counted_not_raised(self, world, caplog):
+        store, sink = world
+        await self._add(store, "acme", self.URL_A, name="dead")
+        await self._add(store, "acme", self.URL_B, name="alive")
+        sink.refuse[self.URL_A] = "Slack answered 404"
+        failed = _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="error")
+        sent = _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="ok")
+
+        with caplog.at_level("WARNING"):
+            result = await notify.post_to_team_channel("ops-alerts", "x", tenant="acme", domain="ops")
+
+        assert "ops-alerts" in result
+        assert [secret for _, secret, _ in sink.sent] == [self.URL_B]
+        assert _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="error") == failed + 1
+        assert _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="ok") == sent + 1
+        assert self.URL_A not in caplog.text and "hooks.slack.com" not in caplog.text
+        assert any(getattr(record, "connector_id", None) == "dead" for record in caplog.records), "named by id, so an operator can find it"
+
+    async def test_an_unreadable_store_is_counted_and_never_raises(self, world):
+        store, _ = world
+        store.fail = ConnectionError("db down")
+        failed = _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="error")
+
+        result = await notify.post_to_team_channel("ops-alerts", "x", tenant="acme", domain="ops")
+
+        assert "ops-alerts" in result
+        assert _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="error") == failed + 1

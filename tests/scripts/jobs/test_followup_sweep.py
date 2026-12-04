@@ -67,7 +67,7 @@ def test_the_draft_is_given_the_history_it_is_told_about_framed_as_data(monkeypa
     async def fake_due_followups(tenant, as_of):
         return [{"id": 1, "due_at": "2099-01-01", "note": "n", "contact": "a@example.com", "lead_name": "A"}]
 
-    async def nothing(*_args):
+    async def nothing(*_args, **_routing):
         return None
 
     monkeypatch.setattr(sales_store, "due_followups", fake_due_followups)
@@ -122,7 +122,7 @@ def test_run_followup_sweep_drafts_posts_and_marks_each_followup_done(monkeypatc
 
     posted = []
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         posted.append((channel, message))
 
     monkeypatch.setattr(team_channel_adapter, "post_to_team_channel", fake_post_to_team_channel)
@@ -150,7 +150,7 @@ def test_run_followup_sweep_tells_the_gateway_whose_call_it_is(monkeypatch):
     async def fake_mark_followup_done(tenant, followup_id):
         return None
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
 
@@ -178,7 +178,7 @@ def test_run_followup_sweep_records_one_cron_usage_event_per_draft(monkeypatch, 
     async def fake_mark_followup_done(tenant, followup_id):
         return None
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
 
@@ -206,7 +206,7 @@ def test_run_followup_sweep_records_usage_when_tokens_are_reported(monkeypatch, 
     async def fake_mark_followup_done(tenant, followup_id):
         return None
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
     monkeypatch.setattr(sales_store, "due_followups", fake_due_followups)
@@ -240,7 +240,7 @@ def test_run_followup_sweep_records_the_priced_cost_of_each_draft(monkeypatch, u
     async def fake_mark_followup_done(tenant, followup_id):
         return None
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
     monkeypatch.setattr(pricing, "_fetch_model_info", priced_fetch)

@@ -18,8 +18,9 @@ def world(monkeypatch):
         seen["created"].append(kwargs)
         return 7
 
-    async def post(channel, message):
+    async def post(channel, message, *, tenant=None, domain=None):
         seen["posted"].append((channel, message))
+        seen["routing"] = (tenant, domain)
 
     monkeypatch.setattr(store, "create_ticket", create_ticket)
     monkeypatch.setattr(notify, "post_to_team_channel", post)
@@ -32,6 +33,7 @@ async def test_a_reason_escalates_the_new_ticket_and_tells_the_team(world):
     assert world["created"][0]["escalation_reason"] == "needs a refund"
     assert world["created"][0]["tenant"] == "ecorp"
     assert world["posted"] == [("support-escalations", "[ecorp] Ticket #7 escalated by alice: needs a refund")]
+    assert world["routing"] == ("ecorp", "support")
     assert "#7" in result and "escalated" in result
 
 

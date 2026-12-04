@@ -310,7 +310,7 @@ These are not patterns of the graph. Their numbers are kept so references ("patt
 |---|---|
 | 11, 29, 30, 31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123, 124, 127, 129: metrics, logs, tracing, trace scores, ratings, web UI, error envelope, pools, the queue and the workers, recorded turns | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) |
 | 82, 84, 85, 86, 97, 98, 103, 126: the front door, identity, the MCP gateway, production routing, registered platforms | [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) |
-| 42, 89, 91, 92, 93, 94, 131: the CLI, Telegram and the Paperclip adapter | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) |
+| 42, 89, 91, 92, 93, 94, 131, 137: the CLI, Telegram, the Paperclip adapter and connectors | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) |
 | 21, 28, 32, 50, 78, 87, 108, 110: data tools, MCP, scrubbing, crawl and sandbox, web search, metrics, ticket escalation | [TOOL_PATTERNS.md](TOOL_PATTERNS.md) |
 | 18, 20, 24, 33, 38, 67, 68, 73, 74, 128, 132: memory, retrieval, ingestion, embeddings, model choice and routing | [RETRIEVAL_AND_MODEL_PATTERNS.md](RETRIEVAL_AND_MODEL_PATTERNS.md) |
 | 40, 48, 59, 60, 69, 72, 75, 76, 77, 83, 86\*, 87\*, 88, 90, 95, 100-102, 106, 107, 125: tests, evals, builds, measurements | [ENGINEERING_PATTERNS.md](ENGINEERING_PATTERNS.md) |

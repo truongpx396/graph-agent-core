@@ -14,6 +14,11 @@ export type RuntimeCard = Schemas["RuntimeCard"];
 export type RuntimeAgent = Schemas["RuntimeAgent"];
 export type WaitingApproval = Schemas["WaitingApproval"];
 export type UploadResult = Schemas["IngestUploadResult"];
+export type Connector = Schemas["ConnectorView"];
+export type ConnectorList = Schemas["ConnectorsResponse"];
+export type ConnectorDraft = Schemas["ConnectorCreate"];
+export type ConnectorChange = Schemas["ConnectorUpdate"];
+export type ConnectorTest = Schemas["ConnectorTestResult"];
 
 export type ChatEvent =
   | Schemas["StatusEvent"]

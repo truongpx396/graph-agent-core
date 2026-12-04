@@ -11,7 +11,10 @@ import { createQueryClient } from "./queryClient";
 import { wire } from "./wiring";
 
 let unwire = () => {};
-afterEach(() => unwire());
+afterEach(() => {
+  unwire();
+  window.location.hash = "";
+});
 
 const session = { thread_id: "t-old", title: "An older chat", created_at: "2026-01-01T00:00:00Z", last_active_at: "2026-01-01T00:00:00Z" };
 const message = (index: number, role: string, text: string) => ({ index, role, text });
@@ -373,3 +376,34 @@ describe("the page", () => {
     expect(api.sent("GET /chat/sessions")).toHaveLength(1);
   });
 });
+
+describe("the pages", () => {
+  it("opens Connectors from the header, keeps a half-typed message while there, and comes back to it", async () => {
+    const { api, user, element } = start({ "GET /v1/connectors": () => json({ connectors: [], can_edit: true }) });
+    await user.type(element("#input"), "a half-typed question");
+
+    await user.click(screen.getByRole("button", { name: "Connectors" }));
+
+    expect(await screen.findByRole("heading", { name: "Connectors" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/connectors");
+    expect(api.sent("GET /v1/connectors")).toHaveLength(1);
+    expect(element("#domainSidebar").hidden).toBe(true);
+    expect(screen.getByRole("button", { name: "Connectors" }).getAttribute("aria-current")).toBe("page");
+
+    await user.click(screen.getByRole("button", { name: "Chat" }));
+
+    expect(element("#domainSidebar").hidden).toBe(false);
+    expect(element("#input").value).toBe("a half-typed question");
+    expect(screen.queryByRole("heading", { name: "Connectors" })).toBeNull();
+  });
+
+  it("opens on Connectors when the address says so, and reads nothing of it for a signed-out person", async () => {
+    identityMode();
+    window.location.hash = "#/connectors";
+    const { api } = start();
+
+    expect(await screen.findByText(/Sign in to see and change/)).toBeTruthy();
+    expect(api.sent("GET /v1/connectors")).toHaveLength(0);
+  });
+});
+

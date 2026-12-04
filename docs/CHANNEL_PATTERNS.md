@@ -1,4 +1,4 @@
-# Channel patterns: the CLI, Telegram and Paperclip
+# Channel patterns: the CLI, Telegram, Paperclip and connectors
 
 Front doors that are clients of the chat API, signed in as a real person (specs/020, 021). Numbers are shared with the other pattern documents ([index](README.md#pattern-numbers)). How they sign in is [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md).
 
@@ -11,6 +11,7 @@ Front doors that are clients of the chat API, signed in as a real person (specs/
 | 93 | Acknowledge an update when it is durable, not when it is answered |
 | 94 | Linking an account takes the person's own login |
 | 131 | A card in another product is an answer only after it is checked |
+| 137 | A connector carries notices out; it is never a way in, and its credential is write-only |
 
 ### 42. Telegram channel
 `app/adapters/inbound/channels/telegram/` resolves a stable conversation and person per chat, runs each message as a turn through the front door (89) and collects the events into one reply. It reaches the public internet by design; `TELEGRAM_BOT_TOKEN` is empty by default and `run()` refuses to start without one. Approvals are buttons (92), updates are acknowledged when durable (93), accounts link by the person's own login (94).
@@ -67,3 +68,14 @@ One sequential loop meant one slow turn delayed every chat, `/cancel` could not 
 - **Settings that name a tenant or an address are the host operator's,** never the agent's: whoever edits an agent would otherwise choose the tenant.
 - **Gap:** whatever runs as the host server's user can read the key and claim any approval. Never run against a real Paperclip.
 
+### 137. A connector carries notices out; it is never a way in, and its credential is write-only
+The Connectors page (`web/src/features/connectors/`, `/v1/connectors`, specs/029) lets a tenant send the support, sales and ops agents' critical notices (an escalation, a hand-off, an incident: what already goes to the team channel) to its own Slack channels. The agents do not change: `TeamChannel.post` gains the caller's `tenant` and its own `domain`, and the adapter also posts to each enabled connector that names that domain or none.
+- **The server makes the request, so the address is not the caller's to choose.** A webhook URL is accepted only on `https://hooks.slack.com/(services|workflows|triggers)/...`, matched whole (`@`, a port, a query, a look-alike host all fail), and the sender follows no redirect. An allow-listed host is the fix for SSRF here, not a deny-list of private ranges.
+- **A credential never comes back.** The list carries `right(secret, 4)`; an update without a URL keeps the stored one; no log line, metric label, error or response holds it (a failure is a status or an exception class). `DeliveryError` is written to be shown to a person.
+- **Still a pivot send.** It never raises, each connector is its own try (one dead webhook does not keep the next from the notice), and a failure counts in `agent_team_channel_notify_total{sink="connector",outcome="error"}`, which `TeamChannelNotifyFailing` already alerts on. The write the notice follows has committed.
+- **Nothing here approves anything.** A connector sends text out; it has no inbound route, and an approval still waits for a person in the conversation (constitution Principle II). A Slack button is a different change: it needs the Slack user tied to a person (as Telegram's linking does, 94) and a request signature check, and is specs/029's open work.
+- **Tenant first.** Every statement filters on the tenant and the id; another tenant's id is "not found" for update, delete and test. The tenant is the ctx's, never a body field; `domain` is the module's own name, never a tool argument.
+- **Gap: who may change one.** This app has no role model, so by default every signed-in person of a tenant may add, change, remove or test a connector (a tenant-wide setting). `CONNECTORS_ADMINS` limits it to named principals; the others read the list and the page is read-only for them (`can_edit`). Every change is logged with the tenant and person (`connector_created`, `connector_updated`, `connector_deleted`).
+- **Gap: not encrypted at rest.** The webhook URL is a column in the appdata database, with the exposure of every other credential in it. A key-management step would be its own change.
+- **Gap: the two scheduled jobs are not routed.** `ops_digest` and `followup_sweep` still post to the deployment-wide sinks only (they pass no tenant): a digest is the deployment's, and a follow-up draft is not a critical notice. Passing `tenant` is one argument if a tenant wants them.
+- **Gap:** Slack only (a kind is one entry in `KINDS`, a branch in the sink and one in the schema's `Literal`; a generic webhook was left out on purpose, it is the SSRF case). No per-severity filter: what the agents already send is what is sent. The cap of `MAX_CONNECTORS_PER_TENANT` is read-then-insert, so two simultaneous creates can pass by one. Not run against a real Slack workspace or a real Postgres.

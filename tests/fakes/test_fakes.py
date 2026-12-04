@@ -3,6 +3,7 @@ import pytest
 
 from app.ports.outbound import checkpointing as checkpointing_ports
 from app.ports.outbound import classification as classification_ports
+from app.ports.outbound import connectors as connector_ports
 from app.ports.outbound import cost as cost_ports
 from app.ports.outbound import feedback as feedback_ports
 from app.ports.outbound import models as model_ports
@@ -12,6 +13,7 @@ from app.ports.outbound import sessions as session_ports
 from app.ports.outbound import storage as storage_ports
 from app.ports.outbound.cost import Override
 from tests.fakes.conformance import mismatches
+from tests.fakes.connectors import InMemoryConnectorStore, RecordingConnectorSink
 from tests.fakes.cost import (
     InMemoryBudgetHoldStore,
     InMemoryBudgetPolicyStore,
@@ -35,6 +37,8 @@ FAKES = [
     (session_ports.session_store, InMemorySessionStore),
     (feedback_ports.feedback_store, InMemoryFeedbackStore),
     (checkpointing_ports.checkpointing, InMemoryCheckpointing),
+    (connector_ports.connector_store, InMemoryConnectorStore),
+    (connector_ports.connector_sink, RecordingConnectorSink),
 ]
 
 

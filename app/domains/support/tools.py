@@ -99,7 +99,7 @@ class CreateTicketArgs(ToolArgs):
 
 
 async def _notify_escalation(ctx: SecurityCtx, ticket_id: int, reason: str) -> None:
-    await team_channel.get().post("support-escalations", f"[{ctx['tenant']}] Ticket #{ticket_id} escalated by {ctx['principal']}: {reason}")
+    await team_channel.get().post("support-escalations", f"[{ctx['tenant']}] Ticket #{ticket_id} escalated by {ctx['principal']}: {reason}", tenant=ctx["tenant"], domain="support")
 
 
 async def _create_ticket_impl(

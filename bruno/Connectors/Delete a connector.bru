@@ -1,0 +1,19 @@
+meta {
+  name: Delete a connector
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/v1/connectors/{{connectorId}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  Removes the connector and the webhook URL stored with it. Another tenant's id, or one already deleted, is a 404.
+}

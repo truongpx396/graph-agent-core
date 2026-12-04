@@ -174,6 +174,7 @@ APPDATA_TABLES: tuple[tuple[str, str], ...] = (
     ("budget_policies", "18-budget-policies.sql"),
     ("usage_events", "19-usage-events.sql"),
     ("chat_feedback", "26-chat-feedback.sql"),
+    ("notification_connectors", "29-notification-connectors.sql"),
 )
 APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),)
 

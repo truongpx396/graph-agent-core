@@ -66,7 +66,7 @@ def test_run_digest_posts_the_summary_to_the_team_channel(monkeypatch):
 
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         posted.setdefault(channel, message)
 
     monkeypatch.setattr(team_channel_adapter, "post_to_team_channel", fake_post_to_team_channel)
@@ -87,7 +87,7 @@ def test_run_digest_tells_the_gateway_whose_call_it_is(monkeypatch):
     async def fake_fetch_readings():
         return {"turn_error_rate": 0.01}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
 
@@ -112,7 +112,7 @@ def test_run_digest_records_usage_when_tokens_are_reported(monkeypatch, usage_ev
     monkeypatch.setattr(metrics_client, "fetch_readings", fake_fetch_readings)
     monkeypatch.setattr(metric_checks, "detect_anomalies", lambda readings: [])
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
     monkeypatch.setattr(team_channel_adapter, "post_to_team_channel", fake_post_to_team_channel)
@@ -130,7 +130,7 @@ def test_run_digest_records_a_cron_usage_event(monkeypatch, usage_event_sink):
     async def fake_fetch_readings():
         return {}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
 
@@ -154,7 +154,7 @@ def test_run_digest_writes_no_event_when_no_tokens_are_reported(monkeypatch, usa
     monkeypatch.setattr(metrics_client, "fetch_readings", fake_fetch_readings)
     monkeypatch.setattr(metric_checks, "detect_anomalies", lambda readings: [])
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
     monkeypatch.setattr(team_channel_adapter, "post_to_team_channel", fake_post_to_team_channel)
@@ -183,7 +183,7 @@ def test_run_digest_records_the_priced_cost_of_its_own_call(monkeypatch, usage_e
     async def fake_fetch_readings():
         return {}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, **_routing):
         return None
 
     monkeypatch.setattr(pricing, "_fetch_model_info", priced_fetch)

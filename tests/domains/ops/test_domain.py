@@ -342,8 +342,9 @@ async def test_approving_check_vendor_status_page_runs_it_and_finishes(monkeypat
 async def test_approving_post_to_team_channel_runs_it_and_finishes(monkeypatch):
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
         posted.setdefault(channel, message)
+        posted["routing"] = (tenant, domain)  # chosen from the ctx and the module, never from a tool argument
 
     monkeypatch.setattr(notify, "post_to_team_channel", fake_post_to_team_channel)
 
@@ -359,6 +360,7 @@ async def test_approving_post_to_team_channel_runs_it_and_finishes(monkeypatch):
 
     assert not (await g.aget_state(_config())).next  # finished, not paused
     assert posted.get("ops-digest") == "all clear"
+    assert posted["routing"] == (_config()["configurable"]["ctx"]["tenant"], "ops")
     assert result["messages"][-1].content == "Posted the update to the team channel."
 
 

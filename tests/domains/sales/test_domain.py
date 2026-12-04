@@ -282,8 +282,9 @@ async def test_handoff_to_human_notifies_the_team_channel(monkeypatch):
     monkeypatch.setattr(store, "set_lead_status", fake_set_lead_status)
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
         posted.setdefault(channel, message)
+        posted["routing"] = (tenant, domain)  # the connectors a tenant set up are chosen by these two, from the ctx and the module, never from a tool argument
 
     monkeypatch.setattr(notify, "post_to_team_channel", fake_post_to_team_channel)
 
@@ -294,6 +295,7 @@ async def test_handoff_to_human_notifies_the_team_channel(monkeypatch):
     assert "handed off" in result.lower()
     assert "sales-handoffs" in posted
     assert "ready to buy" in posted["sales-handoffs"]
+    assert posted["routing"] == (TEST_CTX["tenant"], "sales")
 
 
 async def test_run_command_in_sandbox_pauses_for_approval_and_runs_once_approved(monkeypatch):

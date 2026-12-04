@@ -7,7 +7,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = resolve(import.meta.dirname, "..");
-const FEATURE_EDGES: Record<string, string[]> = { sessions: ["chat", "workspace"] };
+const FEATURE_EDGES: Record<string, string[]> = { sessions: ["chat", "workspace"], connectors: ["workspace"] };
 /** The files allowed to call `fetch`: the API client, and sign-in's code exchange with another origin. */
 const MAY_FETCH = ["shared/api/http.ts", "features/auth/pkce.ts"];
 

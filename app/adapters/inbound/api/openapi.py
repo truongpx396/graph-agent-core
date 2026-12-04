@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.10.0"
+API_VERSION = "4.11.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -36,6 +36,7 @@ API_VERSION = "4.10.0"
 # 4.8.0: what a conversation takes of the context window, by part (`GET /chat/sessions/{thread_id}/context`).
 # 4.9.0: that route also says what the conversation has used (`conversation_usage`, optional).
 # 4.10.0: how much of a turn's input the provider's prompt cache served (`usage.cached_input_tokens`), and, on that route, the latest call's share and time (`last_model_call`, optional).
+# 4.11.0: a tenant can set up where its critical notices go (`/v1/connectors`: list, create, change, delete and test a Slack connector).
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the
@@ -61,6 +62,7 @@ TAGS: list[dict[str, Any]] = [
     {"name": "sessions", "description": "The caller's own past threads, their transcripts and what is waiting for the person, for the given domain or all."},
     {"name": "runtime", "description": "What this deployment offers, for a client that should not hardcode it."},
     {"name": "usage", "description": "The caller's tenant spend and the limits that apply to it."},
+    {"name": "connectors", "description": "Where the tenant's critical notices go: Slack channels the agents post escalations, handoffs and incidents to. A credential is write-only."},
     {"name": "ingest", "description": "Upload documents into the knowledge base. Each file is a job on its own queue, with a progress stream."},
     {"name": "health", "description": "Liveness and readiness. They need no identity."},
     {"name": "web", "description": "The built-in web UI, a single page. Not part of the API a client calls."},
