@@ -1,11 +1,13 @@
 """What an ingest job writes to the log, as the process writes it (through the production formatter): the ids of the job on every line, and enough on the
 lines to say which file, where the time went and how it ended. The job's results stream expires and the dashboards read these lines, so a 30 s job
-that logged only "started" and "finished" left nobody able to say what it had done (RUNTIME_PATTERNS.md 112)."""
+that logged only "started" and "finished" left nobody able to say what it had done (RUNTIME_PATTERNS.md 112). The job's span carries the same ids (113)."""
 import json
 import time
 
 import pytest
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from app.adapters.inbound.workers import ingest_worker
 from app.adapters.outbound.minio import object_store as minio_object_store
@@ -25,6 +27,16 @@ def _fields(*, filename="report.pdf", **extra):
 @pytest.fixture
 def tracer(monkeypatch):
     monkeypatch.setattr(spans, "_tracer", TracerProvider().get_tracer("test"))
+
+
+@pytest.fixture
+def finished(monkeypatch):
+    """The spans that end during the test, from a tracer of ours (nothing global is touched)."""
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(spans, "_tracer", provider.get_tracer("test"))
+    return exporter.get_finished_spans
 
 
 @pytest.fixture
@@ -80,6 +92,22 @@ async def test_the_job_logs_in_the_trace_of_the_upload_that_queued_it(tracer, pi
         await ingest_worker.process_job(FakeRedis(), "0-1", _fields(**{spans.CARRIER_KEY: carried}))
 
     assert {line["trace_id"] for line in lines() if line["logger"] == ingest_worker.logger.name} == {upload_trace}
+
+
+async def test_the_job_span_carries_the_request_id_of_the_upload_and_its_own_job_id(finished, pipeline):
+    """A search of the trace store by the id the client was given finds the worker's span as well as the API's: before, only the API's span had it."""
+    await ingest_worker.process_job(FakeRedis(), "0-1", _fields(request_id="req-upload"))
+
+    (job,) = [span for span in finished() if span.name == "ingest_job"]
+    assert (job.attributes["agent.request_id"], job.attributes["agent.job_id"], job.attributes["agent.tenant"]) == ("req-upload", "j1", "ecorp")
+
+
+async def test_the_span_of_a_job_queued_before_the_request_id_was_sent_names_its_own_id_as_its_lines_do(finished, pipeline):
+    with json_logs() as lines:
+        await ingest_worker.process_job(FakeRedis(), "0-1", _fields())
+
+    (job,) = [span for span in finished() if span.name == "ingest_job"]
+    assert job.attributes["agent.request_id"] == _named(lines(), "ingest_job_started")["request_id"] == "j1"
 
 
 async def test_the_lines_say_which_file_how_big_and_how_it_ended(pipeline):

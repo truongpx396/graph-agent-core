@@ -129,14 +129,15 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
     observe_queue_wait("ingest", payload)  # how long this job waited for a worker (R17)
     ctx = payload.get("ctx")
     ctx = ctx if isinstance(ctx, dict) else {}
+    # The upload's own request id when the API sent it, so its `X-Request-Id` finds every file's lines; a job queued before the field existed has only its id.
+    request_id = payload.get("request_id") or job_id
     traced = spans.job_span(
         "ingest_job",
         payload,
         retried=bool(payload.get(RECLAIM_ATTEMPTS_FIELD)),
-        attributes={"agent.job_id": str(job_id), "agent.tenant": str(ctx.get("tenant") or "")},
+        # `agent.request_id` is on the span as on the API's, so a Tempo search by the id the client was given finds the worker's spans too, not only the request's.
+        attributes={"agent.request_id": str(request_id), "agent.job_id": str(job_id), "agent.tenant": str(ctx.get("tenant") or "")},
     )
-    # The upload's own request id when the API sent it, so its `X-Request-Id` finds every file's lines; a job queued before the field existed has only its id.
-    request_id = payload.get("request_id") or job_id
     with traced as job, log_context.scope(request_id=request_id, job_id=job_id, tenant=ctx.get("tenant"), principal=ctx.get("principal")):
         started = time.monotonic()
         queued_at = _queued_at(payload)
