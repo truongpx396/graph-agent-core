@@ -12,7 +12,7 @@ import pytest
 
 from app.adapters.outbound.notify import team_channel as notify
 from app.core import metrics
-from app.ports.outbound.connectors import connector_store
+from app.ports.outbound.connectors import connector_sink, connector_store
 from tests.conftest import metric_value as _count
 from tests.fakes.connectors import InMemoryConnectorStore, RecordingConnectorSink
 
@@ -134,8 +134,8 @@ class TestTenantConnectors:
         monkeypatch.setattr(notify, "_LOG_PATH", tmp_path / "team_channel.log")
         monkeypatch.setattr(notify, "SLACK_WEBHOOK_URL", None)
         store, sink = InMemoryConnectorStore(), RecordingConnectorSink()
-        monkeypatch.setattr(notify, "SlackConnectorSink", lambda: sink)
-        with connector_store.overriding(store):
+        # Through the port, as the application reaches it: a fake bound to the slot is what the team channel sends through.
+        with connector_store.overriding(store), connector_sink.overriding(sink):
             yield store, sink
 
     async def _add(self, store, tenant, secret, *, domains=(), enabled=True, name="c"):

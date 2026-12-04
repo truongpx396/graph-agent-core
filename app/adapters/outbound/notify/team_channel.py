@@ -23,10 +23,9 @@ from pathlib import Path
 
 import httpx
 
-from app.adapters.outbound.notify.slack import SlackConnectorSink
 from app.core import metrics
 from app.core.config import SLACK_WEBHOOK_URL
-from app.ports.outbound.connectors import connector_store
+from app.ports.outbound.connectors import connector_sink, connector_store
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +92,7 @@ async def _post_to_connectors(tenant: str, domain: str | None, channel: str, tex
         return
     for target in targets:
         try:
-            await SlackConnectorSink().deliver(target.kind, target.secret, text)
+            await connector_sink.get().deliver(target.kind, target.secret, text)
             metrics.agent_team_channel_notify_total.labels(sink="connector", outcome="ok").inc()
         except Exception as exc:  # noqa: BLE001 - additive sink, never blocks the caller
             logger.warning(
