@@ -96,6 +96,16 @@ class TestSlackSink:
         assert len(fake_client.posted) == 1
         assert _count(metrics.agent_team_channel_notify_total, sink="slack", outcome="ok") == before + 1
 
+    async def test_the_single_webhook_path_escapes_slacks_control_characters_too(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(notify, "_LOG_PATH", tmp_path / "team_channel.log")
+        monkeypatch.setattr(notify, "SLACK_WEBHOOK_URL", "https://hooks.example.com/x")
+        fake_client = _FakeAsyncClient(response=_FakeResponse(200))
+        monkeypatch.setattr(notify.httpx, "AsyncClient", lambda **kw: fake_client)
+
+        await notify.post_to_team_channel("ops-alerts", "escalated by Priya <!channel> & co")
+
+        assert fake_client.posted[0][1]["text"] == "*[ops-alerts]* escalated by Priya &lt;!channel&gt; &amp; co"
+
     async def test_a_failed_post_never_raises_but_records_an_error_outcome(self, monkeypatch, tmp_path):
         """The gap this metric closes: before it existed, this failure was
         a log line only — nothing could ever alert on a human going

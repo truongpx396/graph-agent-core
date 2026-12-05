@@ -70,6 +70,25 @@ def test_a_valid_identity_is_the_whole_ctx(front_door):
     assert valid_ctx(response.json())
 
 
+def test_the_display_name_in_the_identity_reaches_the_ctx_as_a_claim_and_nothing_else_changes(front_door):
+    door, _clock = front_door
+
+    response = _call({"X-Internal-Identity": door.signer.sign(claims(tenant="acme", sub="alice", name="Alice Liddell"))})
+
+    assert response.status_code == 200
+    assert response.json() == {"tenant": "acme", "principal": "alice", "claims": {"name": "Alice Liddell"}}
+    assert valid_ctx(response.json())
+
+
+def test_a_name_the_client_sends_in_a_header_is_not_a_name(front_door):
+    """The name is the front door's word, like the tenant: an `X-Display-Name` (or any header) from the client is not read."""
+    door, _clock = front_door
+
+    response = _call({"X-Internal-Identity": door.signer.sign(claims(sub="alice")), "X-Display-Name": "The CEO", "X-Name": "The CEO"})
+
+    assert response.json()["claims"] == {}
+
+
 def test_the_clients_own_identity_headers_are_ignored_not_merged_not_preferred(front_door):
     """The point of the whole feature: a person cannot become another tenant by saying so."""
     door, _clock = front_door

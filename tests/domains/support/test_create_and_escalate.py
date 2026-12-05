@@ -37,6 +37,25 @@ async def test_a_reason_escalates_the_new_ticket_and_tells_the_team(world):
     assert "#7" in result and "escalated" in result
 
 
+async def test_the_notice_names_the_person_and_not_only_their_id(world):
+    ctx = {"tenant": "ecorp", "principal": "2b34e858-4714-49ce-8cd7-2eb71581332d", "claims": {"name": "Priya Natarajan"}}
+
+    await tools._create_ticket_impl("Dashboard", "It crashes", TicketPriority.high, ctx, "call-1", "keeps crashing")
+
+    assert world["posted"] == [("support-escalations", "[ecorp] Ticket #7 escalated by Priya Natarajan (2b34e858): keeps crashing")]
+    assert world["created"][0]["requester"] == ctx["principal"], "the ticket itself still records the id: a name is for the reader, the id is the key"
+
+
+async def test_a_deployment_that_says_where_its_web_client_is_gets_a_link_back(world, monkeypatch):
+    from app.domains.shared import notice
+
+    monkeypatch.setattr(notice, "PUBLIC_WEB_URL", "https://app.example.com")
+
+    await tools._create_ticket_impl("Refund", "Charged twice", TicketPriority.high, CTX, "call-1", "needs a refund")
+
+    assert world["posted"] == [("support-escalations", "[ecorp] Ticket #7 escalated by alice: needs a refund\nOpen the assistant: https://app.example.com")]
+
+
 async def test_no_reason_opens_an_ordinary_ticket_and_tells_nobody(world):
     result = await tools._create_ticket_impl("Dashboard", "Blank page", TicketPriority.normal, CTX, "call-1")
 

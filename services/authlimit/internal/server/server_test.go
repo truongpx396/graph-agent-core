@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -313,6 +314,65 @@ func TestAValidTokenGetsAnIdentityForThatTenantAndPerson(t *testing.T) {
 	}
 	if b.counted(t, "turn", "allowed", "") != 1 {
 		t.Error("the allowed request was not counted")
+	}
+}
+
+// The vectors' tokens carry no name, so this one signs its own (with a key the bed's verifier is told to trust): the name on the person's
+// token must arrive, cleaned, in the identity the API is handed, and a token without one must still get an identity.
+func TestTheDisplayNameOnTheTokenIsInTheIdentityTheAPIGets(t *testing.T) {
+	b := newBed(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.srv.Verifier = extjwt.NewVerifier(extjwt.Settings{
+		Issuer: b.vf.Config.Issuer, Audience: b.vf.Config.Audience, RequiredScope: b.vf.Config.RequiredScope, TenantClaim: b.vf.Config.TenantClaim,
+		PrincipalClaim: b.vf.Config.PrincipalClaim, MaxLifetime: time.Duration(b.vf.Config.MaxLifetime) * time.Second,
+		Leeway: time.Duration(b.vf.Config.LeewaySeconds) * time.Second,
+	}, extjwt.StaticKeys{"k1": &key.PublicKey}, func() time.Time { return time.Unix(b.vf.Now, 0) })
+	signed := func(extra map[string]any) string {
+		claims := jwt.MapClaims{"iss": b.vf.Config.Issuer, "aud": b.vf.Config.Audience, "sub": "2b34e858-4714-49ce-8cd7-2eb71581332d", "owner": "ecorp",
+			"scope": b.vf.Config.RequiredScope, "iat": b.vf.Now - 60, "nbf": b.vf.Now - 60, "exp": b.vf.Now + 3000}
+		for k, v := range extra {
+			claims[k] = v
+		}
+		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+		tok.Header["kid"] = "k1"
+		out, err := tok.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	var pub ed25519.PublicKey
+	for _, p := range b.ks.Published() {
+		pub = p.Key
+	}
+	identityFor := func(token string) jwt.MapClaims {
+		t.Helper()
+		rec := b.check("POST", "/chat/stream/queued", token)
+		if rec.Code != 200 {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		mc := jwt.MapClaims{}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithTimeFunc(func() time.Time { return time.Unix(b.vf.Now, 0) })).
+			ParseWithClaims(rec.Header().Get(IdentityHeader), mc, func(*jwt.Token) (any, error) { return pub, nil }); err != nil {
+			t.Fatalf("the identity does not verify: %v", err)
+		}
+		return mc
+	}
+	mc := identityFor(signed(map[string]any{"name": "Priya Natarajan", "preferred_username": "priya"}))
+	if mc["name"] != "Priya Natarajan" || mc["sub"] != "2b34e858-4714-49ce-8cd7-2eb71581332d" || mc["tenant"] != "ecorp" {
+		t.Fatalf("claims = %v", mc)
+	}
+	if mc := identityFor(signed(map[string]any{"preferred_username": "priya"})); mc["name"] != "priya" {
+		t.Fatalf("with no display name the user name stands in: %v", mc)
+	}
+	if mc := identityFor(signed(nil)); mc["name"] != nil || mc["sub"] == "" {
+		t.Fatalf("a token without a name still gets an identity, without one: %v", mc)
+	}
+	if mc := identityFor(signed(map[string]any{"name": "Priya\n<!channel>"})); mc["name"] != "Priya <!channel>" {
+		t.Fatalf("one line, with the characters Slack reads left for the API's own escaping: %v", mc["name"])
 	}
 }
 

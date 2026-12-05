@@ -23,6 +23,7 @@ from pathlib import Path
 
 import httpx
 
+from app.adapters.outbound.notify.slack import escape_mrkdwn
 from app.core import metrics
 from app.core.config import SLACK_WEBHOOK_URL
 from app.ports.outbound.connectors import connector_sink, connector_store
@@ -64,7 +65,7 @@ async def post_to_team_channel(channel: str, message: str, *, tenant: str | None
         try:
             async with httpx.AsyncClient(timeout=_POST_TIMEOUT_SECONDS) as client:
                 response = await client.post(
-                    SLACK_WEBHOOK_URL, json={"text": f"*[{channel}]* {message}"}
+                    SLACK_WEBHOOK_URL, json={"text": escape_mrkdwn(f"*[{channel}]* {message}")}
                 )
             response.raise_for_status()
             metrics.agent_team_channel_notify_total.labels(sink="slack", outcome="ok").inc()

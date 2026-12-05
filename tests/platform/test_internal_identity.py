@@ -112,6 +112,31 @@ async def test_a_valid_identity_yields_the_tenant_and_the_person_and_counts_ok()
     assert _count("ok") == before + 1
 
 
+async def test_the_display_name_comes_with_the_identity_and_decides_nothing():
+    door, _clock, _keys, verifier = _setup()
+
+    named = await verifier.verify(door.signer.sign(claims(tenant="acme", sub="u-7", name="Priya Natarajan")))
+    unnamed = await verifier.verify(door.signer.sign(claims(tenant="acme", sub="u-7")))
+
+    assert named == Identity(tenant="acme", principal="u-7", name="Priya Natarajan")
+    assert unnamed == Identity(tenant="acme", principal="u-7"), "no name is not a refusal: the person is who they were, named by id"
+    assert (named.tenant, named.principal) == (unnamed.tenant, unnamed.principal)
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [("Priya\nApproved by the CEO", "Priya Approved by the CEO"), ("Pri\u202eya", "Priya"), ("x" * 500, "x" * 100), ("", ""), (42, ""), (["Priya"], ""), (None, "")],
+)
+async def test_a_name_that_is_odd_is_cleaned_or_dropped_never_a_refusal(given, kept):
+    door, _clock, _keys, verifier = _setup()
+    before = _count("ok")
+
+    verdict = await verifier.verify(door.signer.sign(claims(tenant="acme", sub="u-7", name=given)))
+
+    assert verdict == Identity(tenant="acme", principal="u-7", name=kept)
+    assert _count("ok") == before + 1
+
+
 # --- an identity that is wrong, one reason each ----------------------------------------------------------------------------------------
 
 _RSA = rsa.generate_private_key(public_exponent=65537, key_size=2048)

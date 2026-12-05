@@ -6,6 +6,7 @@ imports (`from app.core.config import QDRANT_URL`) keep working.
 """
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
@@ -408,6 +409,18 @@ class Settings(BillingSettings):
     # time to fall back (pattern 68). Never more than the general bound, nor than half the turn, whatever is set here.
     routed_llm_read_timeout_seconds: float = Field(default=30.0, gt=0)
 
+    @field_validator("public_web_url")
+    @classmethod
+    def _the_public_web_url_is_an_address_and_nothing_more(cls, value: str) -> str:
+        # Messages name the variable, never its value (pattern 59). It is printed into a Slack message, so it must be plain http(s): no credentials, no query, no fragment.
+        value = value.strip()
+        if not value:
+            return ""
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+            raise ValueError("PUBLIC_WEB_URL must be an http(s) address with no credentials, query or fragment (e.g. https://app.example.com)")
+        return value.rstrip("/")
+
     @field_validator("llm_read_timeout_seconds", mode="before")
     @classmethod
     def _a_blank_read_timeout_is_unset(cls, value: object) -> object:
@@ -497,6 +510,9 @@ class Settings(BillingSettings):
     # principals allowed to change them; empty (the default) lets every signed-in person of a tenant do it, because this app has no role model to ask.
     connectors_admins: str = ""
     max_connectors_per_tenant: int = 10
+    # The web client's public address. A notice that reaches people outside the app (the team channel, a connector) ends with a link back to it; empty (the default)
+    # leaves the link out, so a deployment that has not said where its web client is sends the same text as before.
+    public_web_url: str = ""
 
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an
@@ -963,6 +979,7 @@ PROMETHEUS_URL = settings.prometheus_url
 SLACK_WEBHOOK_URL = settings.slack_webhook_url
 CONNECTORS_ADMINS = frozenset(p.strip() for p in settings.connectors_admins.split(",") if p.strip())
 MAX_CONNECTORS_PER_TENANT = settings.max_connectors_per_tenant
+PUBLIC_WEB_URL = settings.public_web_url
 MINIO_ENDPOINT = settings.minio_endpoint
 MINIO_ACCESS_KEY = settings.minio_access_key
 MINIO_SECRET_KEY = settings.minio_secret_key

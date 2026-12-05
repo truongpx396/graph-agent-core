@@ -24,6 +24,7 @@ from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout
 from app.core.tool_schema import ToolArgs
 from app.core.untrusted import frame_untrusted
 from app.domains.shared import sandbox_session
+from app.domains.shared.notice import open_link, person_label
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.domains.shared.web_search import make_web_search_tool
 from app.domains.support.ports import ticket_store
@@ -99,7 +100,8 @@ class CreateTicketArgs(ToolArgs):
 
 
 async def _notify_escalation(ctx: SecurityCtx, ticket_id: int, reason: str) -> None:
-    await team_channel.get().post("support-escalations", f"[{ctx['tenant']}] Ticket #{ticket_id} escalated by {ctx['principal']}: {reason}", tenant=ctx["tenant"], domain="support")
+    text = f"[{ctx['tenant']}] Ticket #{ticket_id} escalated by {person_label(ctx)}: {reason}{open_link()}"
+    await team_channel.get().post("support-escalations", text, tenant=ctx["tenant"], domain="support")
 
 
 async def _create_ticket_impl(

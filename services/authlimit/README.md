@@ -15,7 +15,7 @@ What it does for each request, in this order (`internal/server/server.go`):
 2. **Verifies the Casdoor access token offline** (`internal/extjwt`): RS256 only (taken from an allow-list, never from the token), issuer, audience, expiry, an issue time, a scope, a lifetime cap. It never panics; a refusal is a counted reason, never the token.
 3. **Refuses revoked people** (`internal/revoke`) before touching any bucket.
 4. **Charges the tenant's and the person's token buckets** in Redis in one atomic call (`internal/limiter`).
-5. **Mints a 30-second Ed25519-signed identity** (`internal/identity`) that only the API trusts.
+5. **Mints a 30-second Ed25519-signed identity** (`internal/identity`) that only the API trusts. It carries the tenant and person, and the person's display name when the token has one (`internal/person` cleans it; docs/CHANNEL_PATTERNS.md 138).
 
 On the MCP routes it runs **limit-only**: the MCP gateway verifies the token itself, so this service only identifies the caller to meter and revoke them, and passes everything else through for the gateway to answer.
 
@@ -64,6 +64,7 @@ cmd/echo/            the stub upstream of the smoke check (a test fixture)
 internal/config      environment -> validated Config
 internal/extjwt      the external token verifier and the Casdoor key cache (with the stale grace); the platform registry and verifier
 internal/identity    the key directory, rotation, minting the internal identity
+internal/person      a display name made safe to print (one line, no invisible characters, at most 100)
 internal/limiter     routes.json and the Redis token-bucket script (bucket.lua), for a person's buckets and an address's
 internal/revoke      the revocation list and its local copy
 internal/server      /v1/check, /v1/limit/signin, /v1/limit/webhook, /healthz, /readyz, /internal/jwks.json

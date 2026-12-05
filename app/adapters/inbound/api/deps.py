@@ -66,7 +66,8 @@ async def _verified_ctx(x_tenant_id: str | None, x_principal_id: str | None, x_i
 
     verdict = await identity.verifier().verify(x_internal_identity)
     if isinstance(verdict, Identity):
-        return {"tenant": verdict.tenant, "principal": verdict.principal, "claims": {}}
+        # The display name is for wording a notice another person reads ("escalated by Priya"); nothing is decided on it (app/core/security.py).
+        return {"tenant": verdict.tenant, "principal": verdict.principal, "claims": {"name": verdict.name} if verdict.name else {}}
     raise identity.refusal_for(verdict)
 
 

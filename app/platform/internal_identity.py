@@ -51,6 +51,7 @@ import jwt
 
 from app.core import metrics
 from app.core.config import Settings
+from app.core.security import clean_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -187,10 +188,12 @@ class InternalKeys:
 
 @dataclass(frozen=True)
 class Identity:
-    """Who is calling, as the front door verified it: the only two facts the API builds a `SecurityCtx` from."""
+    """Who is calling, as the front door verified it: the tenant and the person, which are what a `SecurityCtx` is built from, and the person's display name, which is
+    text for a human to read ("" when the token carried none). The name decides nothing: a missing or odd one is dropped, never a reason to refuse."""
 
     tenant: str
     principal: str
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -279,4 +282,4 @@ class InternalIdentityVerifier:
         tenant, principal = claims.get("tenant"), claims.get("sub")
         if not (isinstance(tenant, str) and tenant.strip() and isinstance(principal, str) and principal.strip()):
             return Refusal("claims")
-        return Identity(tenant=tenant, principal=principal)
+        return Identity(tenant=tenant, principal=principal, name=clean_display_name(claims.get("name")))

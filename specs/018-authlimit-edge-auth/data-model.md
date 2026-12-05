@@ -31,10 +31,11 @@ Any other shape (a number where text is required, a missing claim) is a refusal 
 | `sub` | the principal, copied from the verified token |
 | `tenant` | the tenant, copied from the verified token |
 | `scope` | the verified token's scopes |
+| `name` | optional: the person's display name, from the token's `name` (else `preferred_username`), cleaned to one line of at most 100 characters (docs/CHANNEL_PATTERNS.md 138). Absent when the token has none. Text for a reader; never a key, never a reason to refuse |
 | `jti` | random, unique per identity |
 | `iat`, `nbf`, `exp` | `exp − iat` = `AUTHLIMIT_IDENTITY_TTL_SECONDS` (default 30, at most 120) |
 
-The API accepts it only if signed by a currently published internal key, `alg` is `EdDSA`, `typ`, `iss` and `aud` match, it is inside `nbf`/`exp`, and `tenant` and `sub` are non-empty text. Otherwise 401.
+The API accepts it only if signed by a currently published internal key, `alg` is `EdDSA`, `typ`, `iss` and `aud` match, it is inside `nbf`/`exp`, and `tenant` and `sub` are non-empty text. Otherwise 401. `name` is not checked: the API cleans it again and ignores it when it is not text.
 
 ## Internal key (file-backed, in `AUTHLIMIT_KEYS_DIR`)
 

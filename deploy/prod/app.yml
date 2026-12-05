@@ -83,6 +83,11 @@ x-app-env: &app-env
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
   SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+  # The Connectors page and the notices' link (docs/CHANNEL_PATTERNS.md 137, 138). A container does not read `.env`, so before these lines CONNECTORS_ADMINS in `.env` limited nobody.
+  # Empty admins = every signed-in person of a tenant may change a connector; an empty PUBLIC_WEB_URL leaves the link out of a notice.
+  CONNECTORS_ADMINS: ${CONNECTORS_ADMINS:-}
+  MAX_CONNECTORS_PER_TENANT: ${MAX_CONNECTORS_PER_TENANT:-10}
+  PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
   TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
   # The local agent collector (`otel-collector-agent` below), which relays to the observability droplet over OTLP (observability/otel-collector/config.agent.yaml).
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318

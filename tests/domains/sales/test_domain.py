@@ -298,6 +298,34 @@ async def test_handoff_to_human_notifies_the_team_channel(monkeypatch):
     assert posted["routing"] == (TEST_CTX["tenant"], "sales")
 
 
+async def test_handoff_names_the_person_and_links_back_when_the_deployment_says_where_its_web_client_is(monkeypatch):
+    from app.adapters.outbound.notify import team_channel as notify
+    from app.domains.sales.tools import _handoff_to_human_impl
+    from app.domains.shared import notice
+
+    async def fake_set_lead_status(tenant, contact, status):
+        return True
+
+    posted = []
+
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
+        posted.append((channel, message))
+
+    monkeypatch.setattr(store, "set_lead_status", fake_set_lead_status)
+    monkeypatch.setattr(notify, "post_to_team_channel", fake_post_to_team_channel)
+    monkeypatch.setattr(notice, "PUBLIC_WEB_URL", "https://app.example.com")
+    ctx = {"tenant": "ecorp", "principal": "2b34e858-4714-49ce-8cd7-2eb71581332d", "claims": {"name": "Priya Natarajan"}}
+
+    await _handoff_to_human_impl("jordan@example.com", "Asked for pricing", "ready to buy", ctx)
+
+    assert posted == [
+        (
+            "sales-handoffs",
+            "[ecorp] Hot lead jordan@example.com handed off by Priya Natarajan (2b34e858) (ready to buy):\nAsked for pricing\nOpen the assistant: https://app.example.com",
+        )
+    ]
+
+
 async def test_run_command_in_sandbox_pauses_for_approval_and_runs_once_approved(monkeypatch):
     """Same shape as tests/domains/ops/test_domain.py's own version of this
     test — the sandbox trio is always present now, but its impl still

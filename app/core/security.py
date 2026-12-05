@@ -10,10 +10,12 @@ gateway config change, not a rewrite.
 Deliberately narrower than full RBAC: no `agent_role`/`allowed_tools` (no
 such feature exists yet), no `trace_id` (covered by app/agent/graph/core.py's `run_id`).
 `claims` is an opaque escape hatch, carried through but never branched on
-here, for a future policy to use.
+here, for a future policy to use. The one key anything reads is `name`, the person's display name
+(`clean_display_name`), and only to word text another person reads; no decision rests on it.
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol, TypedDict, TypeGuard
@@ -30,7 +32,7 @@ class SecurityCtx(TypedDict):
 
     tenant: str
     principal: str
-    claims: dict[str, Any]  # opaque; no code in this app reads a key out of it (yet)
+    claims: dict[str, Any]  # opaque; the only key read is `name` (the display name, for wording a notice), never to decide anything
 
 
 @dataclass(frozen=True)
@@ -121,3 +123,30 @@ def valid_ctx(ctx: SecurityCtx | None) -> TypeGuard[SecurityCtx]:
     if ctx is None:
         return False
     return bool(ctx.get("tenant")) and bool(ctx.get("principal"))
+
+
+DISPLAY_NAME_MAX_CHARS = 100  # the authorization server's own limit for one
+_ONE_SPACE = frozenset("\t\n\v\f\r\x85")
+
+
+def clean_display_name(raw: object) -> str:
+    """A person's display name as one line of plain text, or "" when there is none to show. The same rule the front door applies where it reads the name,
+    applied again here because this text ends up in front of other people (a Slack channel) and the API does not take the door's word for what it may print: every kind of
+    whitespace (a newline would let a name start a second line of a notice) becomes one space, control and invisible format characters (a right-to-left override, a
+    zero-width joiner) are dropped, and a long name is cut, not refused. Anything that is not text is "". Never raises."""
+    if not isinstance(raw, str):
+        return ""
+    out: list[str] = []
+    pending_space = False
+    for char in raw:
+        category = unicodedata.category(char)
+        if char == " " or char in _ONE_SPACE or category in ("Zs", "Zl", "Zp"):
+            pending_space = bool(out)
+        elif category in ("Cc", "Cf", "Cs", "Co", "Cn"):
+            continue
+        else:
+            if pending_space:
+                out.append(" ")
+                pending_space = False
+            out.append(char)
+    return "".join(out)[:DISPLAY_NAME_MAX_CHARS].strip()

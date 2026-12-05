@@ -30,6 +30,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"authlimit/internal/person"
 	"authlimit/internal/reason"
 )
 
@@ -71,7 +72,10 @@ type Settings struct {
 type Claims struct {
 	Tenant    string
 	Principal string
-	Scopes    []string
+	// Name is the person's display name, cleaned (internal/person), or "": text for a human to read, never a key to anything and never a
+	// reason to refuse a token. It is read from the standard OIDC claims, `name` then `preferred_username`.
+	Name   string
+	Scopes []string
 	// IssuedAt is the token's `iat` in Unix seconds. In the Identify profile a token without one gets 0, which makes any revocation of
 	// the person void it: the safe direction.
 	IssuedAt  int64
@@ -211,7 +215,7 @@ func (v *Verifier) claims(mc jwt.MapClaims, p Profile) (Claims, reason.Reason) {
 		return Claims{}, reason.BadClaims
 	}
 
-	out := Claims{Tenant: tenant, Principal: principal, IssuedAt: iat, ExpiresAt: exp}
+	out := Claims{Tenant: tenant, Principal: principal, Name: displayName(mc), IssuedAt: iat, ExpiresAt: exp}
 	if p == Identify {
 		return out, reason.None
 	}
@@ -229,6 +233,19 @@ func (v *Verifier) claims(mc jwt.MapClaims, p Profile) (Claims, reason.Reason) {
 	}
 	out.Scopes = scopes
 	return out, reason.None
+}
+
+// displayName reads the person's name from the token: `name` (Casdoor puts the user's display name there), else `preferred_username`
+// (its user name). A claim that is not text, or has nothing usable in it, is skipped.
+func displayName(mc jwt.MapClaims) string {
+	for _, claim := range []string{"name", "preferred_username"} {
+		if s, ok := mc[claim].(string); ok {
+			if name := person.Name(s); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // hasAudience: `aud` is a string or a list of strings (RFC 7519); anything else matches nothing.

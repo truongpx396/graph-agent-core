@@ -281,3 +281,53 @@ func TestEveryClaimOfEveryTypeIsHandled(t *testing.T) {
 		}
 	}
 }
+
+// The person's display name rides on the token as a standard OIDC claim and is text for a human to read: it is cleaned, it falls back from
+// `name` to `preferred_username`, and nothing about it can make a valid token invalid (or an invalid one valid).
+func TestTheDisplayNameIsReadCleanedAndNeverDecidesValidity(t *testing.T) {
+	f, _ := loadVectors(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := verifierFor(f, StaticKeys{"k1": &key.PublicKey})
+	with := func(extra map[string]any) Claims {
+		t.Helper()
+		claims := map[string]any{"iss": f.Config.Issuer, "aud": []any{f.Config.Audience}, "sub": "u-1", "owner": "t", "scope": f.Config.RequiredScope,
+			"iat": f.Now - 60, "nbf": f.Now - 60, "exp": f.Now + 3000}
+		for k, val := range extra {
+			claims[k] = val
+		}
+		got, why := v.Verify(context.Background(), signedWith(t, key, claims), Chat)
+		if why != reason.None {
+			t.Fatalf("a token that differs only in its name claims must stay valid, got %s", why)
+		}
+		return got
+	}
+	cases := []struct {
+		name  string
+		extra map[string]any
+		want  string
+	}{
+		{"no name claim at all", nil, ""},
+		{"name", map[string]any{"name": "Priya Natarajan"}, "Priya Natarajan"},
+		{"name wins over the user name", map[string]any{"name": "Priya N.", "preferred_username": "priya"}, "Priya N."},
+		{"the user name when the display name is empty", map[string]any{"name": "", "preferred_username": "priya"}, "priya"},
+		{"the user name when the display name is only invisible characters", map[string]any{"name": "\u200b\u202e", "preferred_username": "priya"}, "priya"},
+		{"a name that is not text is skipped", map[string]any{"name": 12345, "preferred_username": "priya"}, "priya"},
+		{"a name that is a list is skipped", map[string]any{"name": []any{"a"}}, ""},
+		{"a newline cannot start a second line", map[string]any{"name": "Priya\nApproved by the CEO"}, "Priya Approved by the CEO"},
+		{"a bidi override is dropped", map[string]any{"name": "Pri\u202eya"}, "Priya"},
+		{"a long name is cut", map[string]any{"name": strings.Repeat("a", 500)}, strings.Repeat("a", 100)},
+	}
+	for _, c := range cases {
+		if got := with(c.extra); got.Name != c.want {
+			t.Errorf("%s: Name = %q, want %q", c.name, got.Name, c.want)
+		}
+	}
+	// It is read in the limit-only profile too (one parse, one rule), and it never turns into the person's identity.
+	got := with(map[string]any{"name": "Priya"})
+	if got.Principal != "u-1" || got.Tenant != "t" {
+		t.Fatalf("the name must not touch who the caller is: %+v", got)
+	}
+}

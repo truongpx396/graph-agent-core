@@ -52,7 +52,7 @@ func verifyWith(t *testing.T, ks *Keyset, token string, now time.Time) (jwt.MapC
 
 func TestAMintedIdentityMatchesTheContract(t *testing.T) {
 	m, ks, c := mustMinter(t, 30*time.Second)
-	token, err := m.Mint("ecorp", "user-1", []string{"api:chat", "openid"})
+	token, err := m.Mint("ecorp", "user-1", "", []string{"api:chat", "openid"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestAMintedIdentityMatchesTheContract(t *testing.T) {
 
 func TestAnIdentityExpiresAndIsNotValidBeforeItIsMinted(t *testing.T) {
 	m, ks, c := mustMinter(t, 30*time.Second)
-	token, _ := m.Mint("ecorp", "u", nil)
+	token, _ := m.Mint("ecorp", "u", "", nil)
 	if _, _, err := verifyWith(t, ks, token, c.t.Add(29*time.Second)); err != nil {
 		t.Fatalf("inside its lifetime: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestEveryIdentityHasItsOwnJTI(t *testing.T) {
 	m, _, _ := mustMinter(t, 30*time.Second)
 	seen := map[string]bool{}
 	for range 200 {
-		token, err := m.Mint("ecorp", "u", nil)
+		token, err := m.Mint("ecorp", "u", "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,14 +113,14 @@ func TestMintRefusesWhatItWouldHaveToGuessAbout(t *testing.T) {
 	m, _, _ := mustMinter(t, 30*time.Second)
 	bad := []string{"", strings.Repeat("a", MaxIDBytes+1), "a\nb", "a\x00b", "tab\there", "\x7f", string([]byte{0xff, 0xfe})}
 	for _, id := range bad {
-		if _, err := m.Mint(id, "u", nil); err == nil {
+		if _, err := m.Mint(id, "u", "", nil); err == nil {
 			t.Errorf("tenant %q accepted", id)
 		}
-		if _, err := m.Mint("t", id, nil); err == nil {
+		if _, err := m.Mint("t", id, "", nil); err == nil {
 			t.Errorf("principal %q accepted", id)
 		}
 	}
-	if _, err := m.Mint(strings.Repeat("a", MaxIDBytes), "ünï-ユーザー", nil); err != nil {
+	if _, err := m.Mint(strings.Repeat("a", MaxIDBytes), "ünï-ユーザー", "", nil); err != nil {
 		t.Errorf("a maximum-length tenant and a unicode principal are legitimate: %v", err)
 	}
 }
@@ -129,7 +129,7 @@ func TestTheInternalIdentityCanNeverBeAcceptedAsAnExternalToken(t *testing.T) {
 	// Threat T3: the two token kinds differ in algorithm, issuer, audience, `typ` and key set, and the external verifier pins the
 	// algorithm by name. This runs the real external verifier over a real internal identity.
 	m, _, c := mustMinter(t, 30*time.Second)
-	token, _ := m.Mint("ecorp", "user-1", []string{"api:chat"})
+	token, _ := m.Mint("ecorp", "user-1", "", []string{"api:chat"})
 	v := extjwt.NewVerifier(extjwt.Settings{
 		Issuer: "https://auth.localhost:8443", Audience: "https://api.localhost:8443", RequiredScope: "api:chat",
 		TenantClaim: "owner", PrincipalClaim: "sub", MaxLifetime: 168 * time.Hour, Leeway: 10 * time.Second,
@@ -176,7 +176,7 @@ func TestMintFailsWithoutACurrentKey(t *testing.T) {
 	future := time.Now().Add(2 * time.Second)
 	_ = os.Chtimes(filepath.Join(dir, manifestName), future, future)
 	_ = ks.Reload()
-	if _, err := m.Mint("t", "u", nil); err == nil {
+	if _, err := m.Mint("t", "u", "", nil); err == nil {
 		t.Fatal("minting with no current key must fail, not sign with a retired one")
 	}
 }
@@ -208,7 +208,7 @@ func TestGolden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		token, err := NewMinter(ks, 30*time.Second, func() time.Time { return now }).Mint("ecorp", "user-1", []string{"api:chat"})
+		token, err := NewMinter(ks, 30*time.Second, func() time.Time { return now }).Mint("ecorp", "user-1", "", []string{"api:chat"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,5 +253,37 @@ func TestGolden(t *testing.T) {
 	}
 	if mc["tenant"] != "ecorp" || mc["sub"] != "user-1" {
 		t.Fatalf("claims = %v", mc)
+	}
+}
+
+func TestTheDisplayNameIsInTheIdentityOnlyWhenThereIsOne(t *testing.T) {
+	m, ks, c := mustMinter(t, 30*time.Second)
+	claimsOf := func(name string) jwt.MapClaims {
+		t.Helper()
+		token, err := m.Mint("ecorp", "user-1", name, []string{"api:chat"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mc, _, err := verifyWith(t, ks, token, c.t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mc
+	}
+	if mc := claimsOf("Priya Natarajan"); mc["name"] != "Priya Natarajan" || mc["sub"] != "user-1" {
+		t.Fatalf("claims = %v", mc)
+	}
+	// No name is not a refusal and not an empty claim: the API falls back to the id, and the golden identity (no name) is unchanged.
+	if _, present := claimsOf("")["name"]; present {
+		t.Fatal("an empty name must be left out of the identity")
+	}
+	if _, present := claimsOf("\u200b\n")["name"]; present {
+		t.Fatal("a name with nothing usable in it must be left out of the identity")
+	}
+	if got := claimsOf("Pri\u202eya\nApproved")["name"]; got != "Priya Approved" {
+		t.Fatalf("the minter cleans the name again: %q", got)
+	}
+	if got, _ := claimsOf(strings.Repeat("é", 300))["name"].(string); len([]rune(got)) != 100 {
+		t.Fatalf("a long name is cut to 100 characters, got %d", len([]rune(got)))
 	}
 }

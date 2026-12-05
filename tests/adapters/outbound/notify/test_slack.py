@@ -1,4 +1,6 @@
 """The Slack sender (specs/029): the webhook URL is a credential, so no failure may carry it, and a redirect is not followed."""
+import json
+
 import httpx
 import pytest
 
@@ -33,6 +35,31 @@ async def test_a_message_is_posted_as_slack_text_to_the_url(monkeypatch):
 
     assert str(requests[0].url) == URL and requests[0].content == b'{"text":"hello"}'
     assert seen["follow_redirects"] is False
+
+
+@pytest.mark.parametrize(
+    ("text", "sent"),
+    [
+        ("*[support-escalations]* escalated by Priya <!channel>: broken", "*[support-escalations]* escalated by Priya &lt;!channel&gt;: broken"),
+        ("see <https://evil.example|our dashboard>", "see &lt;https://evil.example|our dashboard&gt;"),
+        ("Tom & Jerry", "Tom &amp; Jerry"),
+        ("already &lt;escaped&gt;", "already &amp;lt;escaped&amp;gt;"),  # `&` first, so what a person typed is never read as an entity
+        ("*bold* and _italic_ stay", "*bold* and _italic_ stay"),
+    ],
+)
+async def test_slacks_control_characters_in_a_notice_arrive_as_characters_not_as_a_mention_or_a_link(monkeypatch, text, sent):
+    """A display name and a model's reason are text nobody on the team wrote: `<!channel>` in one must not ping the channel."""
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, text="ok")
+
+    _client_with(monkeypatch, handler)
+
+    await slack.SlackConnectorSink().deliver("slack", URL, text)
+
+    assert json.loads(requests[0].content) == {"text": sent}
 
 
 async def test_a_refusal_names_the_status_and_never_the_url(monkeypatch):

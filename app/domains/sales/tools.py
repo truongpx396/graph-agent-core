@@ -26,6 +26,7 @@ from app.core.untrusted import frame_untrusted
 from app.domains.sales.ports import lead_store
 from app.domains.sales.usecases import bounded_notes
 from app.domains.shared import sandbox_session
+from app.domains.shared.notice import open_link, person_label
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.domains.shared.web_search import make_web_search_tool
 from app.ports.outbound.notify import team_channel
@@ -222,7 +223,7 @@ async def _handoff_to_human_impl(contact: str, brief_summary: str, reason: str, 
         return f"No lead found for contact {contact!r} — nothing to hand off."
     await team_channel.get().post(
         "sales-handoffs",
-        f"[{ctx['tenant']}] Hot lead {contact} handed off by {ctx['principal']} ({reason}):\n{brief_summary}",
+        f"[{ctx['tenant']}] Hot lead {contact} handed off by {person_label(ctx)} ({reason}):\n{brief_summary}{open_link()}",
         tenant=ctx["tenant"],
         domain="sales",
     )

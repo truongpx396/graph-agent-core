@@ -12,6 +12,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"authlimit/internal/api"
+	"authlimit/internal/person"
 )
 
 // The fixed parts of an internal identity (contracts/authlimit.md section B). They differ on purpose from everything about an external
@@ -43,8 +44,9 @@ func NewMinter(keys *Keyset, ttl time.Duration, now func() time.Time) *Minter {
 }
 
 // Mint signs an identity for a tenant and person the caller has ALREADY verified. It refuses an empty or oversized id, and a text with a
-// control character, rather than sign something the API would have to guess about.
-func (m *Minter) Mint(tenant, principal string, scopes []string) (string, error) {
+// control character, rather than sign something the API would have to guess about. `name` is the person's display name for text a human
+// reads: it is cleaned again here (the verifier already did), and one that is empty or unusable is left out of the identity, not refused.
+func (m *Minter) Mint(tenant, principal, name string, scopes []string) (string, error) {
 	if err := checkID(tenant); err != nil {
 		return "", errors.New("identity: bad tenant")
 	}
@@ -70,6 +72,9 @@ func (m *Minter) Mint(tenant, principal string, scopes []string) (string, error)
 		"iat":    now.Unix(),
 		"nbf":    now.Unix(),
 		"exp":    now.Add(m.ttl).Unix(),
+	}
+	if display := person.Name(name); display != "" {
+		claims["name"] = display
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	tok.Header["kid"] = kid
