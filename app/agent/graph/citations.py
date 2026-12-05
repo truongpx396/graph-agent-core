@@ -72,6 +72,18 @@ def count_ungrounded_claims(content: str, citations: list[dict[str, Any]]) -> in
 _UNCITED_OVERLAP_RATIO = 0.6
 
 
+# The assistant speaking of its own limits ("I cannot send messages to team channels.", "Sorry, I don't have access to that."): about the agent, not something a document said, so
+# words shared with a passage say nothing about where it came from. Langfuse `3c4fefd2` (2026-12-05): `[13]`, a passage on another product's messaging tools, was put on exactly this
+# sentence. English only and anchored to the start, like `strip_closing_offer`: another language is judged by overlap as before, and "I found that ..." or a third party's
+# "Agents cannot ..." still is (GRAPH_PATTERNS.md 104).
+_OWN_LIMIT_RE = re.compile(
+    r"^(?:\[\d+\]\s*)*\W*(?:(?:sorry|unfortunately|apologies|regrettably|however|but|so)\b[\s,.:;!-]*)*"
+    r"(?:i\s+(?:cannot|can\s*not|can['’]t|could\s*not|couldn['’]t|will\s*not|won['’]t|do\s*not|don['’]t|did\s*not|didn['’]t|have\s*not|haven['’]t)\b"
+    r"|i(?:\s+am|['’]m|\s+was)\s+(?:not\s+able|unable|not\s+allowed|not\s+permitted)\b)",
+    re.IGNORECASE,
+)
+
+
 def _uncited_citation_matches(
     content: str, citations: list[dict[str, Any]], used: list[dict[str, Any]]
 ) -> list[tuple[dict[str, Any], str]]:
@@ -89,7 +101,7 @@ def _uncited_citation_matches(
     if not content or not citations:
         return []
     used_markers = {c["marker"] for c in used}
-    sentences = split_sentences(content)
+    sentences = [sentence for sentence in split_sentences(content) if not _OWN_LIMIT_RE.match(sentence)]
     matches = []
     for citation in citations:
         if citation.get("marker") in used_markers:
