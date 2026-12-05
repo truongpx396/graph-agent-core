@@ -30,6 +30,9 @@ _ENTRY = """{
 (telegram_proxy) {
 	reverse_proxy localhost:9000
 }
+(slack_proxy) {
+	reverse_proxy localhost:9000
+}
 import /shared/gateway.caddyfile
 :8081 {
 	import api_site
@@ -102,6 +105,10 @@ def test_on_a_checked_route_the_door_starts_the_trace_and_the_check_and_the_api_
         ("api", "GET", "/health"),
         ("api", "POST", "/billing/webhooks/polar"),
         ("api", "POST", "/telegram/webhook"),
+        ("api", "POST", "/slack/commands"),
+        ("api", "POST", "/slack/interactivity"),
+        ("api", "GET", "/slack/link/callback"),
+        ("api", "POST", "/slack/link/confirm"),
         ("api", "OPTIONS", "/chat/stream/queued"),
         ("mcp", "POST", "/ecorp/mcp"),
         ("auth", "POST", "/api/login"),
