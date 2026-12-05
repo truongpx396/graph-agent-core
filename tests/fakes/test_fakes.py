@@ -1,6 +1,7 @@
 """The fakes in `tests/fakes/` are interchangeable with the adapters: they match the Protocol, and they behave as the contract says."""
 import pytest
 
+from app.ports.outbound import approval_hints as approval_hint_ports
 from app.ports.outbound import checkpointing as checkpointing_ports
 from app.ports.outbound import classification as classification_ports
 from app.ports.outbound import connectors as connector_ports
@@ -12,6 +13,7 @@ from app.ports.outbound import screening as screening_ports
 from app.ports.outbound import sessions as session_ports
 from app.ports.outbound import storage as storage_ports
 from app.ports.outbound.cost import Override
+from tests.fakes.approval_hints import RecordingApprovalHints
 from tests.fakes.conformance import mismatches
 from tests.fakes.connectors import InMemoryConnectorStore, RecordingConnectorSink
 from tests.fakes.cost import (
@@ -39,6 +41,7 @@ FAKES = [
     (checkpointing_ports.checkpointing, InMemoryCheckpointing),
     (connector_ports.connector_store, InMemoryConnectorStore),
     (connector_ports.connector_sink, RecordingConnectorSink),
+    (approval_hint_ports.approval_hints, RecordingApprovalHints),
 ]
 
 

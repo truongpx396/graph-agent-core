@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from app.adapters.inbound.channels.slack import link as slack_link
+from app.adapters.inbound.channels.slack import server as slack_server
 from app.adapters.inbound.channels.telegram.link import CALLBACK_PATH, CONFIRM_PATH
 from app.adapters.inbound.channels.telegram.server import WEBHOOK_PATH
 
@@ -20,6 +22,11 @@ GATEWAY_CADDY = (REPO / "deploy" / "shared" / "caddy" / "gateway.caddyfile").rea
 def test_the_telegram_paths_caddy_routes_are_the_ones_the_bot_serves():
     for path in (WEBHOOK_PATH, CALLBACK_PATH, CONFIRM_PATH):
         assert path in GATEWAY_CADDY, f"gateway.caddyfile does not route {path}, which the Telegram bot serves"
+
+
+def test_the_slack_paths_caddy_routes_are_the_ones_the_bot_serves():
+    for path in (slack_server.COMMANDS_PATH, slack_server.INTERACTIVITY_PATH, slack_link.CALLBACK_PATH, slack_link.CONFIRM_PATH):
+        assert path in GATEWAY_CADDY, f"gateway.caddyfile does not route {path}, which the Slack bot serves"
 
 
 def test_every_address_limit_caddy_asks_authlimit_for_is_one_its_route_table_defines():
@@ -40,7 +47,7 @@ def test_every_public_matcher_carries_the_same_path_only_guard():
     guards = GUARD.findall(GATEWAY_CADDY)
 
     assert len(guards) == GATEWAY_CADDY.count("not expression"), "a `not expression` in gateway.caddyfile is not the unclean-URL guard this test holds"
-    assert len(guards) >= 5, "the page, health, webhook and Telegram matchers each carry the guard"
+    assert len(guards) >= 7, "the page, health, webhook, Telegram and Slack matchers each carry the guard"
     assert len(set(guards)) == 1, f"the public matchers disagree about what an unclean URL is: {sorted(set(guards))}"
 
 

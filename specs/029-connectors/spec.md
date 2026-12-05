@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-05
 
-**Status**: Part 1 built (the page, the API, the store, delivery). Part 2 (approving from Slack) is **not built** and needs its own plan and the maintainer's sign-off: it touches constitution Principle II.
+**Status**: Part 1 built (the page, the API, the store, delivery). Part 2 (approving from Slack) was built as its own feature: [specs/030](../030-slack-approvals/spec.md).
 
 **Input**: "create a new tab or page on the UI, so that I can set a kind of mcp or api connector config, to receive critical notifications from the relevant domain agents, as well as make approval for certain actions on the Slack platform"
 
@@ -41,15 +41,15 @@ The support, sales and ops agents already tell a team channel when something nee
 - **V, observable failure:** `agent_team_channel_notify_total{sink="connector",outcome}`, covered by `TeamChannelNotifyFailing`; every change is logged with tenant and person.
 - **VI, untrusted content:** the text sent is what the tool already composed; the model cannot choose the destination (tenant, domain and URL are not tool arguments). The server-side request goes only to `hooks.slack.com` and follows no redirect.
 
-## Part 2 (not built): approving from Slack
+## Part 2 (built as specs/030): approving from Slack
 
-What it would need, and why it is not in this change:
+What it needed, and why it was not in this change (all four are in [specs/030](../030-slack-approvals/spec.md)):
 1. **A Slack user tied to a person.** Principle II: the answer is "the conversation's owner's". Telegram does this with account linking (ACCESS_PATTERNS 94); Slack needs the same (OAuth install, a Slack user id to principal link by the person's own sign-in).
 2. **An inbound endpoint** for Slack's interactivity requests, with the request signature (`X-Slack-Signature`, timestamp window, signing secret) checked before anything is read. It would be a client of the chat API through the front door, like the Telegram bot (`tests/adapters/inbound/channels/test_channels_use_the_door.py`), not a route into the queue.
 3. **The button's rules, as Telegram's** (CHANNEL_PATTERNS 92): a random token in the payload, one decision (first click claims it), expiry never acts, and a click by anyone but the owner does nothing.
 4. **A bot token** (not an incoming webhook, which cannot receive a click) and per-tenant storage for it.
 
-Until then the page says plainly that an approval is answered in the chat, under "Needs you".
+The page says plainly that a channel here carries notices only; an approval is answered in the chat, or in Slack with the linked bot of specs/030.
 
 ## Open
 

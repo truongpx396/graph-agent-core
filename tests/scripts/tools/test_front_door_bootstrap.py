@@ -261,6 +261,17 @@ def test_the_telegram_bots_login_return_is_registered_only_when_asked_and_is_the
     assert uris[-1] == "https://bot.example.com/telegram/link/callback"
 
 
+def test_the_slack_bots_login_return_is_registered_only_when_asked_and_is_the_path_the_bot_serves(casdoor):
+    from app.adapters.inbound.channels.slack import link as slack_link
+
+    assert bootstrap.SLACK_LINK_CALLBACK_PATH == slack_link.CALLBACK_PATH
+    assert not any("/slack/" in uri for uri in by_name(casdoor())["api-ecorp"]["redirect_uris"])
+
+    both = by_name(casdoor(["--telegram-link-url", "https://bot.example.com", "--slack-link-url", "https://slack-bot.example.com/"]))["api-ecorp"]["redirect_uris"]
+
+    assert both[-2:] == ["https://bot.example.com/telegram/link/callback", "https://slack-bot.example.com/slack/link/callback"]
+
+
 class UsersById(RecordingCasdoor):
     """The real `ensure_user`, looking a user up by the id it builds (`<organization>/<name>`)."""
 

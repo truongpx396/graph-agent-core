@@ -56,8 +56,10 @@ from app.adapters.outbound.mlservice import classification as ml_classification
 from app.adapters.outbound.qdrant import qdrant_store as _qdrant_store
 from app.agent.graph import build as graph_build
 from app.core.config import settings
+from app.ports.outbound import approval_hints as approval_hint_ports
 from app.ports.outbound import classification as classification_ports
 from app.ports.outbound import screening as screening_ports
+from tests.fakes.approval_hints import RecordingApprovalHints
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
 
 TEST_CTX = {"tenant": "ecorp", "principal": "test-user", "claims": {}}
@@ -193,6 +195,13 @@ def no_real_qdrant(request, monkeypatch):
 def mock_ml_moderation():
     """The prompt-injection scorer (the `InjectionScorer` port) scores every text 0.0: nothing is malicious unless a test says so."""
     with screening_ports.injection_scorer.overriding(ConstantScorer(0.0)):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def no_real_approval_hints():
+    """A worker that ends a turn at an approval announces it (the `ApprovalHints` port, a Redis list in production). The suite's hints go to a recorder, never to a Redis a developer may have running."""
+    with approval_hint_ports.approval_hints.overriding(RecordingApprovalHints()):
         yield
 
 

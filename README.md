@@ -78,7 +78,7 @@ change, not a code change.
 - 🛡️ **Guardrails**: input moderation (patterns + ML classifier), secret scrubbing, nine independent safety budgets, a golden-set eval gate.
 - 🧭 **Model routing** (off by default): per-turn choice of `chat` / `chat-medium` / `chat-strong`, plus a reusable label-set decision API.
 - 🔐 **Edge authentication**: a Go front door turns a Casdoor login into a signed identity the API trusts; MCP is served over OAuth 2.1.
-- 📱 **Interfaces**: CLI, HTTP API, web UI and Telegram, all reaching one API through the same front door, one queue, one worker pool, one streaming core. The web UI shows each tool call, puts an approval in a card that says what would happen, and reports each turn's tokens and cost ([pattern 121](docs/RUNTIME_PATTERNS.md)).
+- 📱 **Interfaces**: CLI, HTTP API, web UI, Telegram and Slack (approvals), all reaching one API through the same front door, one queue, one worker pool, one streaming core. The web UI shows each tool call, puts an approval in a card that says what would happen, and reports each turn's tokens and cost ([pattern 121](docs/RUNTIME_PATTERNS.md)).
 - 🚦 **Scalable, stateless workers**: a turn keeps no in-process state (it lives in Postgres checkpoints), so any replica can take any job, and a dead worker's turn is reclaimed. Also dependency health checks, cost caps, optional prepaid credit billing, Terraform + automated deploys.
 
 * * *
@@ -101,6 +101,7 @@ flowchart TB
         CLI["CLI (make chat)"]
         WebUI["Web UI (browser)"]
         Telegram["Telegram channel"]
+        Slack["Slack app (approvals)"]
         ExtMCP["External MCP client"]
     end
 
@@ -133,8 +134,10 @@ flowchart TB
     Caddy <-.->|"bearer token"| MCPGateway["MCP gateway<br/>(app/adapters/inbound/mcp/gateway.py)"]
     CLI <-->|"HTTPS, signed in as the person, SSE back"| Caddy
     Telegram <-->|"HTTPS, one person per Telegram user, SSE back"| Caddy
+    Slack <-->|"signed requests in, the bot acts as the linked person"| Caddy
     CLI -.->|"sign in (browser)"| Casdoor
     Telegram -.->|"sign in as the person"| Casdoor
+    Slack -.->|"link by the person's own sign-in"| Casdoor
 
     Queued --> TurnQueue[("Redis Stream: turn requests<br/>one per domain, consumer group,<br/>crash reclaim + dead-letter")]
     TurnQueue --> AgentWorker["agent-worker pool"]
@@ -618,6 +621,16 @@ Spec 021 (patterns 92 to 94). All of it is settings of the bot; `.env.example` h
 - 🔗 **Account linking.** `TELEGRAM_LINKING=true` replaces the `telegram-<id>` people: `/login` (in a private chat) gives a one-time button to the authorization server's own login page, then a confirmation page ("connect Telegram user X to account Y?") and the bot acts as that account; `/unlink` disconnects. The bot keeps only a refresh token, sealed with `TELEGRAM_LINK_KEY`, and the door verifies a fresh access token every turn, so disabling the person ends it. Needs `AUTH_MODE=identity`, `TELEGRAM_LINK_PUBLIC_URL`, and the return address registered: `make front-door-bootstrap ARGS="--telegram-link-url https://bot.example.com"`.
 - ⚠️ **Not verified against the real services:** the Bot API requests follow Telegram's documentation (read on 2026-11-02) and were exercised against fakes, never the real Telegram; linking was exercised with the authorization server's two calls replaced (Casdoor's refresh-token rotation is not measured). Telegram's edit rate limit is undocumented where it could be read, so an edit that fails is ignored and the last text is always sent again.
 
+### Slack: approving from a direct message
+
+Spec 030 (pattern 139). A conversation that waits for approval can find a person in Slack: the bot sends them what the agent wants to do, with **Approve** and **Reject**. It is a client of the chat API through the front door, signed in as the person who linked their Slack user, so it gets the same limits, signed identity and revocation as the web UI.
+
+- 🔗 **Link first.** `/agent login` gives a one-time button to the authorization server's own login page, then a confirmation page naming both sides; nothing is bound until **Connect** is pressed there. `/agent logout` unlinks.
+- 🔔 **Told, or ask.** When a worker ends an attended turn at an approval, the bot is told and sends the owner a direct message; `/agent approvals` shows everything that waits. A turn nobody attends is declined, never approved.
+- ✋ **A click is the only approval.** Only the Slack user it was shown for can decide, once, in time; anyone else's click, a repeat or an expired one never reaches the API (and never cancels the pause). Slack's request signature is checked on the raw body before anything is read.
+- ⚙️ **Setup.** In the Slack app: bot scope `chat:write`, the slash command `/agent` (request URL `<SLACK_PUBLIC_URL>/slack/commands`), Interactivity on (`<SLACK_PUBLIC_URL>/slack/interactivity`), and the Messages tab of App Home. Set `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID`, `SLACK_TENANT`, `SLACK_PUBLIC_URL`, `SLACK_LINK_KEY` (`.env.example` has each), run `make front-door-bootstrap ARGS="--slack-link-url <SLACK_PUBLIC_URL>"`, then `make slack-up` (a container) or `make slack` (on the host). Slack calls the bot over public HTTPS, so in development use a tunnel.
+- ⚠️ **Not verified against a real Slack workspace.** It was exercised against fakes. It serves one workspace and one tenant per process, and the Connectors page above is still notices only. The open items are listed in [specs/030](specs/030-slack-approvals/spec.md).
+
 ### MCP client, crawling, search and the sandbox
 
 - 🔗 **MCP client** (`app/adapters/outbound/mcp/client.py::load_remote_tools`) binds an external server's tools into the graph. A remote tool not named in `capability_overrides` defaults to `outward`; the remote's own annotations are never trusted. What the remote says is input: a catalog can be pinned by a hash of what the model is shown (the sandbox bridge is: 5 of its 19 tools), and replies are scrubbed and cut to `MCP_TOOL_OUTPUT_MAX_CHARS` (head and tail kept). One long-lived connection per server (`app/adapters/outbound/mcp/connection.py`) replaces a process per call, and a call that may have reached the server is never sent twice (pattern 78).
@@ -889,6 +902,7 @@ until configured**.
 | `make web-image-check` | Build the web client's image and check what it serves, under the hardening compose applies (needs Docker, not Node) |
 | `make chat` · `make chat-hitl` | CLI agent · with approval prompts. Both sign you in at the front door (`python -m app.adapters.inbound.channels.cli.chat --sign-out` forgets it) and need that domain's worker: `AGENT_DOMAIN` picks it |
 | `make agent-worker` · `make agent-worker-all` · `make ingest-worker` | Queue consumers: one domain (`AGENT_WORKER_DOMAINS=support,ops` picks others) · every domain · ingestion |
+| `make slack` (host) · `make slack-up` / `slack-down` (container) | The Slack approvals bot: it sends a linked person the actions waiting for their approval as buttons (needs the `SLACK_*` settings, `AUTH_MODE=identity`, a worker, and an address Slack can reach: see "Slack: approving from a direct message") |
 | `make telegram[-support\|-sales]` · `make telegram-person ACTION=add\|disable\|enable TELEGRAM_ID=<id>` | Telegram gateway for a domain (needs `TELEGRAM_BOT_TOKEN`, `TELEGRAM_PERSON_SECRET` or the `TELEGRAM_LINKING` settings, and that domain's worker) · add, disable or re-enable a Telegram person |
 | **📥 Data and models** | |
 | `make pull-models` · `make ingest` · `make index-skills` | Pull Ollama models · seed docs · index skills |
@@ -928,7 +942,7 @@ casually. The compose files live in `deploy/dev/` (the stack's entry, `docker-co
 ```
 app/
   adapters/
-    inbound/   the DRIVING side (something outside calls the app): api/ (FastAPI: routers, deps by AUTH_MODE, identity, health, web UI), channels/ (cli/ and telegram/, clients of the chat API through the front door in door.py; they never touch the queue or the graph), mcp/ (the published servers, the Streamable HTTP + OAuth 2.1 gateway), workers/ (agent and ingest queue consumers, with their own Redis Streams code)
+    inbound/   the DRIVING side (something outside calls the app): api/ (FastAPI: routers, deps by AUTH_MODE, identity, health, web UI), channels/ (cli/, telegram/ and slack/, clients of the chat API through the front door in door.py; they never touch the queue or the graph), mcp/ (the published servers, the Streamable HTTP + OAuth 2.1 gateway), workers/ (agent and ingest queue consumers, with their own Redis Streams code)
     outbound/  the DRIVEN side (the app calls out, through a port), one package per technology: postgres/ qdrant/ redis/ (answer cache, Streams queue) minio/ litellm/ mlservice/ embeddings/ web/ crawl4ai/ notify/ mcp/ (the client and the sandbox bridge)
   agent/       graph/ (LangGraph), runtime/ (turns, streaming, sessions), tools/ (built-ins, catalogs, run_subagent), cost/ (meter, caps)
   billing_integration/  the app's one seam to the billing package (port.py)

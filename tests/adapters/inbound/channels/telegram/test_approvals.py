@@ -4,13 +4,13 @@ import json
 
 import pytest
 
+from app.adapters.inbound.channels.approval_text import render
 from app.adapters.inbound.channels.telegram.approvals import (
     ApprovalStore,
     Pending,
     callback_data,
     keyboard,
     parse_callback,
-    render,
 )
 from tests.adapters.inbound.channels.telegram.fakes import FakeRedis
 

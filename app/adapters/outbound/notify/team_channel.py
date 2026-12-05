@@ -23,9 +23,9 @@ from pathlib import Path
 
 import httpx
 
-from app.adapters.outbound.notify.slack import escape_mrkdwn
 from app.core import metrics
 from app.core.config import SLACK_WEBHOOK_URL
+from app.core.slack_text import escape_mrkdwn
 from app.ports.outbound.connectors import connector_sink, connector_store
 
 logger = logging.getLogger(__name__)

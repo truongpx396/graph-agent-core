@@ -6,6 +6,7 @@
 #   api_proxy       the reverse_proxy to the service behind the API's check (the echo stub or the API itself in development, the API's replicas in production)
 #   web_proxy       the reverse_proxy to the web client's server (the echo stub or `web` in development, `web` in production)
 #   telegram_proxy  the reverse_proxy to the Telegram bot's own listener
+#   slack_proxy     the reverse_proxy to the Slack bot's own listener
 # and the three sites, each `import`ing one of: api_site, auth_site, mcp_site (below), with its own `tls` line.
 
 # How Caddy reaches the authlimit service (specs/018). Measured on this Caddy version (specs/018 research R1): the caller's Authorization
@@ -213,6 +214,26 @@
 	handle @telegram_link {
 		import address_limit signin
 		import telegram_proxy
+	}
+	# The Slack bot's own listener (specs/030). Slack holds no token and a browser coming back from the login page has none yet, so neither can be verified here: Slack's
+	# requests carry a signature the bot checks (and they name its workspace), the login's return carries a one-time `state`; each is charged to the caller's ADDRESS like the other
+	# tokenless routes. The paths are the bot's (app/adapters/inbound/channels/slack/server.py and link.py; tests/core/test_gateway_caddyfile_routes.py holds the two equal).
+	# `slack_proxy` is the entry file's.
+	@slack_requests {
+		path /slack/commands /slack/interactivity
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
+	}
+	handle @slack_requests {
+		import address_limit webhook
+		import slack_proxy
+	}
+	@slack_link {
+		path /slack/link/callback /slack/link/confirm
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
+	}
+	handle @slack_link {
+		import address_limit signin
+		import slack_proxy
 	}
 	# A CORS preflight carries no credentials by design, so it cannot be authenticated; the API's CORS middleware answers it.
 	@preflight method OPTIONS

@@ -455,6 +455,34 @@ groups:
             queued, so this is a probe, not an incident. If TELEGRAM_WEBHOOK_SECRET was rotated
             and setWebhook not re-run, Telegram itself is among them and no message is arriving.
 
+      - alert: SlackRequestsFailing
+        expr: increase(channel_slack_request_total{outcome="error"}[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A Slack command or button press was accepted and then failed"
+          description: >-
+            channel_slack_request_total{outcome="error"} increased — the Slack bot
+            (app/adapters/inbound/channels/slack/server.py) acknowledged a request and the work
+            behind it raised, so a person pressed Approve or ran /agent and may have seen nothing
+            happen. A pause that was not decided is still waiting in the chat and can be answered
+            there. The failure is in the slack_request_failed log line, with the request's kind.
+
+      - alert: SlackRequestsUnsigned
+        expr: increase(channel_slack_request_total{outcome="bad_signature"}[15m]) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Requests are reaching the Slack bot without a valid signature"
+          description: >-
+            channel_slack_request_total{outcome="bad_signature"} increased by more than 20 in 15m
+            — something other than Slack is posting to the bot's public address, or
+            SLACK_SIGNING_SECRET was rotated in Slack and not here, in which case no command or
+            button is reaching the bot at all. Each such request was refused and nothing in it
+            was read, so a probe is not an incident; a rotated secret is.
+
       - alert: SandboxToolsUnavailable
         expr: increase(agent_sandbox_unavailable_total[15m]) > 0
         for: 15m

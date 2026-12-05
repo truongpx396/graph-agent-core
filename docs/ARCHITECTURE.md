@@ -14,7 +14,7 @@ when an import crosses the line the wrong way (`tests/core/test_architecture_lay
 
  app/adapters/inbound/       app/agent    graph,      app/ports/outbound/ app/adapters/outbound/
    api/       HTTP                        runtime,                          postgres/ qdrant/ redis/ minio/
-   channels/  CLI, Telegram                tools, cost                       litellm/ mlservice/ embeddings/
+   channels/  CLI, Telegram, Slack         tools, cost                       litellm/ mlservice/ embeddings/
    mcp/       MCP servers, gateway app/domains tools, policy                web/ crawl4ai/ notify/ mcp/
    workers/   queue consumers      app/core    the kernel                   app/domains/*/store.py  each domain's repository
  scripts/
@@ -73,7 +73,7 @@ the queue worker reads a reclaimed turn's checkpoint through `app/agent/runtime/
 | | `inbound/` : DRIVING (primary) | `outbound/` : DRIVEN (secondary) |
 |---|---|---|
 | Who calls whom | something outside calls the application | the application calls out |
-| What is in it | `api/` the chat, ingest and health HTTP API; `channels/` the CLI (`cli/`) and Telegram (`telegram/`), over the shared `door.py` and `oauth.py`; `mcp/` the published MCP servers and their OAuth gateway; `workers/` the queue consumers | one package per technology: `postgres/`, `qdrant/`, `redis/`, `minio/`, `litellm/`, `mlservice/`, `embeddings/`, `web/`, `crawl4ai/`, `notify/`, `mcp/` (the client and the sandbox bridge) |
+| What is in it | `api/` the chat, ingest and health HTTP API; `channels/` the CLI (`cli/`), Telegram (`telegram/`) and Slack (`slack/`, approvals only), over the shared `door.py` and `oauth.py`; `mcp/` the published MCP servers and their OAuth gateway; `workers/` the queue consumers | one package per technology: `postgres/`, `qdrant/`, `redis/`, `minio/`, `litellm/`, `mlservice/`, `embeddings/`, `web/`, `crawl4ai/`, `notify/`, `mcp/` (the client and the sandbox bridge) |
 | How it meets the application | calls the application's own functions (`app/agent/runtime/`): there is no driving port, because nothing needs to swap the application for a fake | implements a Protocol from `app/ports/outbound/`; `app/bootstrap.py` binds it |
 | Who may import it | nobody in `app/` (a leaf) | `app/bootstrap.py` and nothing else; an inbound adapter reaches it through its port |
 
@@ -132,7 +132,7 @@ Three ports carry a rule the others do not, because a constitution principle res
 
 ## Starting a process
 
-Every entrypoint calls `wire()` before it does anything else; the API also calls `verify_wired()` in its lifespan, and so do the workers and the Telegram channel. `wire()` binds each
+Every entrypoint calls `wire()` before it does anything else; the API also calls `verify_wired()` in its lifespan, and so do the workers, the Telegram channel and the Slack bot. `wire()` binds each
 port that has no adapter yet (`Slot.provide`), opens no connection, and is safe to call twice. `adapters()` is the one table of port to adapter.
 
 `GraphDeps` is unchanged and is still how a test (or a nested subagent run) hands the compiled graph its own LLM, search and cache. Slots are for what a plain function has to

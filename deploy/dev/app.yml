@@ -324,5 +324,49 @@ services:
         # Its own profile (`gateway`): the bot needs the front door, but `docker compose --profile telegram` alone must still parse. `make telegram-up` enables both.
         required: false
 
+  # --- Slack approvals bot (profile `slack`; `make slack-up`; specs/030) ---
+  # The bot `python -m app.adapters.inbound.channels.slack.bot` runs, as a container in the shape production runs it (deploy/prod/app.yml). A client of the chat API through the front door like
+  # the Telegram bot, never the queue or the graph; it reaches the API and Casdoor by their public names (Caddy's aliases) and trusts Caddy's local CA through CHANNEL_CA_FILE.
+  # Slack calls it, so Caddy sends /slack/* to its listener (SLACK_UPSTREAM) and Slack needs a PUBLIC address for it: in development a tunnel to the front door.
+  slack-bot:
+    <<: *hardened
+    build: *app-build
+    profiles: ["slack"]
+    restart: unless-stopped
+    command: ["python", "-m", "app.adapters.inbound.channels.slack.bot"]
+    healthcheck: *worker-healthcheck
+    environment:
+      REDIS_URL: redis://redis:6379
+      AUTH_MODE: identity
+      CHANNEL_API_URL: ${AUTHLIMIT_AUDIENCE:-https://api.localhost:8443}
+      CHANNEL_CA_FILE: /ca/caddy-root.crt
+      WEB_AUTH_ISSUER: ${AUTHLIMIT_ISSUER:-https://auth.localhost:8443}
+      WEB_AUTH_AUDIENCE: ${AUTHLIMIT_AUDIENCE:-https://api.localhost:8443}
+      AGENT_DOMAIN: ${SLACK_AGENT_DOMAIN:-ecorp}
+      # Not `:?`: compose interpolates the whole file for every command, profile or not, so a required variable here would break `make up` for everyone. The bot itself
+      # refuses to start without them (slack/bot.py check_settings).
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      SLACK_TENANT: ${SLACK_TENANT:-}
+      SLACK_PUBLIC_URL: ${SLACK_PUBLIC_URL:-}
+      SLACK_LINK_KEY: ${SLACK_LINK_KEY:-}
+      SLACK_LINK_STATE_TTL_SECONDS: ${SLACK_LINK_STATE_TTL_SECONDS:-600}
+      SLACK_APPROVAL_TTL_SECONDS: ${SLACK_APPROVAL_TTL_SECONDS:-900}
+      # Bound to every interface of its own container, which only Caddy reaches over the compose network (no `ports`).
+      SLACK_LISTEN_HOST: 0.0.0.0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
+    volumes:
+      - ${SLACK_CA_FILE:-/dev/null}:/ca/caddy-root.crt:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # so OTEL_EXPORTER_OTLP_ENDPOINT resolves on native Linux Docker too
+    depends_on:
+      redis:
+        condition: service_healthy
+      caddy-gateway:
+        condition: service_started
+        # Its own profile (`gateway`): the bot needs the front door, but `docker compose --profile slack` alone must still parse. `make slack-up` enables both.
+        required: false
+
 volumes:
   ml-service:

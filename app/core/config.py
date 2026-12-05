@@ -758,6 +758,22 @@ class Settings(BillingSettings):
     telegram_link_key: str = ""
     telegram_link_state_ttl_seconds: int = Field(default=600, ge=60, le=3600)
 
+    # Slack approvals (specs/030): a Slack app that asks a linked person to approve or reject a paused action with buttons. ONE process serves ONE workspace
+    # (`slack_team_id`) and ONE tenant (`slack_tenant`, empty = DEFAULT_TENANT): a request from any other workspace is refused. Slack calls the bot's listener over
+    # HTTPS and signs every request with `slack_signing_secret`; `slack_bot_token` (xoxb-) is what the bot posts with. Linking reuses the authorization server's own
+    # login (as Telegram's): `slack_public_url` is the listener's public HTTPS base (callback `<it>/slack/link/callback`) and `slack_link_key` a Fernet key that seals
+    # the refresh token kept per link. Needs AUTH_MODE=identity.
+    slack_bot_token: str = ""
+    slack_signing_secret: str = ""
+    slack_team_id: str = ""
+    slack_tenant: str = ""
+    slack_public_url: str = ""
+    slack_link_key: str = ""
+    slack_link_state_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    slack_approval_ttl_seconds: int = Field(default=900, ge=60, le=86400)
+    slack_listen_host: str = "127.0.0.1"
+    slack_listen_port: int = Field(default=8082, ge=1024, le=65535)
+
     # POST /ingest/upload's per-file cap, enforced before any MinIO write —
     # an unbounded upload is a memory/storage exhaustion vector.
     max_upload_size_mb: int = 25

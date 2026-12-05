@@ -5,16 +5,10 @@ are not followed (a webhook that answers with one is not Slack's), and the timeo
 """
 import httpx
 
+from app.core.slack_text import escape_mrkdwn
 from app.ports.outbound.connectors import DeliveryError
 
 POST_TIMEOUT_SECONDS = 5
-
-
-def escape_mrkdwn(text: str) -> str:
-    """Slack reads `&`, `<` and `>` in a message as markup: `<!channel>` pings everyone in the channel and `<url|label>` is a link. A notice carries text nobody on the
-    team wrote (a person's display name, the reason a model gave), so its own `<` and `>` must arrive as characters, which is what Slack's documented escaping does. The
-    sender's own `*bold*` is not touched."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 async def send_webhook(url: str, text: str) -> None:

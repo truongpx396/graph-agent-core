@@ -44,6 +44,7 @@ from app.adapters.outbound.qdrant.qdrant_store import (
 from app.adapters.outbound.qdrant.qdrant_store import (
     close_client as close_qdrant_client,
 )
+from app.adapters.outbound.redis.approval_hints import RedisApprovalHints
 from app.adapters.outbound.redis.ingest_queue import RedisIngestQueue
 from app.adapters.outbound.redis.queue import RedisTurnQueue
 from app.adapters.outbound.redis.semantic_cache import RedisAnswerCache
@@ -61,6 +62,7 @@ from app.domains.sales import store as sales_store
 from app.domains.support import ports as support_ports
 from app.domains.support import store as support_store
 from app.ports.outbound import (
+    approval_hints,
     checkpointing,
     classification,
     connectors,
@@ -107,6 +109,7 @@ def adapters() -> dict[Slot[Any], object]:
         web.page_renderer: Crawl4aiPageRenderer(),
         web.page_fetcher: HttpxPageFetcher(),
         notify.team_channel: LocalAndSlackTeamChannel(),
+        approval_hints.approval_hints: RedisApprovalHints(),
         connectors.connector_store: PgConnectorStore(),
         connectors.connector_sink: SlackConnectorSink(),
         storage.object_store: MinioObjectStore(),

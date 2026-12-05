@@ -68,6 +68,14 @@ telegram-up: front-door-ca  ## Run the Telegram bot as a container behind the fr
 telegram-down: front-door-secrets  ## Stop and remove the Telegram bot container
 	$(GATEWAY_COMPOSE) --profile telegram rm -sf telegram-bot
 
+# The Slack approvals bot as a container (profile `slack`; specs/030), the shape production runs it in, behind the front door like the Telegram bot. Slack must reach /slack/* on a PUBLIC address (a tunnel to
+# the front door in development), and the app's request URLs are <SLACK_PUBLIC_URL>/slack/commands and /slack/interactivity.
+slack-up: front-door-ca  ## Run the Slack approvals bot as a container behind the front door (needs `make front-door-up` and the SLACK_* settings, see .env.example)
+	SLACK_UPSTREAM=slack-bot:8082 SLACK_CA_FILE=$(FRONT_DOOR_DIR)/caddy-root.crt $(GATEWAY_COMPOSE) --profile slack up -d --build --no-deps slack-bot caddy-gateway
+
+slack-down: front-door-secrets  ## Stop and remove the Slack approvals bot container
+	$(GATEWAY_COMPOSE) --profile slack rm -sf slack-bot
+
 ##@ Front door: checks (manual)
 
 # govulncheck inside the image the Dockerfile builds with, so it reports on the standard library that ships, not on whatever Go is installed here.

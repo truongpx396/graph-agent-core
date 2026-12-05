@@ -51,6 +51,11 @@
 	reverse_proxy telegram-bot:8081
 }
 
+# The Slack bot's own listener (the `slack-bot` service, profile `slack`). Until it runs, its four routes answer 502 and nothing else changes.
+(slack_proxy) {
+	reverse_proxy slack-bot:8082
+}
+
 # The routing, relative to THIS file: the compose part mounts this directory and deploy/shared/caddy at the paths they have in the repo, so the
 # import resolves in the container exactly as it does on a checkout.
 import ../../shared/caddy/gateway.caddyfile

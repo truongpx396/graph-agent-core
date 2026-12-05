@@ -16,6 +16,7 @@ import logging
 import ssl
 from collections.abc import AsyncGenerator
 from typing import Any, Protocol
+from urllib.parse import quote
 
 import httpx
 
@@ -181,6 +182,43 @@ class Door:
             body["approval_id"] = approval_id
         async for event in self._stream("/chat/resume", body):
             yield event
+
+    async def _get_json(self, path: str, params: dict[str, str] | None = None, *, absent_on_404: bool = False) -> Any:
+        """One GET through the door, parsed. Raises `SignInRefusedError` when there is no sign-in to present and `DoorRefusedError` (its text is words for the person)
+        when the door or the API did not answer or answered with something that is not JSON; a 404 is `None` when the caller says it is an answer (`absent_on_404`)."""
+        for attempt in (0, 1):
+            headers = {**await self._auth.headers(), "X-Domain": self._domain}
+            try:
+                reply = await self._http.get(f"{self._base}{path}", params=params, headers=headers)
+            except httpx.HTTPError as exc:
+                logger.warning("channel_door_unreachable", extra={"error_class": type(exc).__name__})
+                raise DoorRefusedError(self._error("unreachable", "The front door is unreachable. Try again shortly.")["content"]) from None
+            if reply.status_code == 401 and attempt == 0 and await self._auth.reauthenticate():
+                continue  # a token that expired between two requests: one fresh sign-in, one repeat
+            if reply.status_code == 404 and absent_on_404:
+                return None
+            if reply.status_code != 200:
+                reason, words = _refusal(reply.status_code, reply.headers.get("retry-after"))
+                raise DoorRefusedError(self._error(reason, words)["content"])
+            try:
+                return reply.json()
+            except ValueError:
+                raise DoorRefusedError(self._error("other", "The agent's answer could not be read.")["content"]) from None
+        raise DoorRefusedError(self._error("unauthenticated", SIGNIN_MESSAGES["credentials"])["content"])  # pragma: no cover - the loop returns or raises
+
+    async def waiting_approvals(self) -> list[dict[str, Any]]:
+        """The caller's own conversations that wait for a person, in every domain (`GET /chat/approvals?domain=*`): `thread_id`, `domain`, `approval_id`, `items`,
+        `resumable`. A reply that is not the list is a refusal (`DoorRefusedError`)."""
+        body = await self._get_json("/chat/approvals", {"domain": "*"})
+        if not isinstance(body, list):
+            raise DoorRefusedError(self._error("other", "The agent's answer could not be read.")["content"])
+        return [item for item in body if isinstance(item, dict)]
+
+    async def pending_approval(self, thread_id: str) -> dict[str, Any] | None:
+        """What one conversation waits for (`GET /chat/sessions/{thread_id}/pending_approval`, in this door's domain): `tool_calls`, `items`, `approval_id`,
+        `resumable`. None when nothing waits, or the conversation is not this caller's (the API answers both the same)."""
+        body = await self._get_json(f"/chat/sessions/{quote(thread_id, safe='')}/pending_approval", absent_on_404=True)
+        return body if isinstance(body, dict) else None
 
     async def stream_compact(self, thread_id: str) -> AsyncGenerator[dict[str, Any], None]:
         """`/compact`: summarize the conversation's earlier turns. A conversation nothing was ever said in is a 404 there, and is said as such."""

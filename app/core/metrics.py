@@ -476,6 +476,40 @@ channel_telegram_webhook_total = Counter(
     ["outcome"],
 )  # outcome: accepted | forbidden | invalid | unavailable
 
+channel_slack_request_total = Counter(
+    "channel_slack_request_total",
+    "Requests to the Slack bot's listener (app/adapters/inbound/channels/slack/server.py), by kind and outcome. `bad_signature` is a request that did not carry Slack's "
+    "signature for this body and time, `wrong_workspace` one signed for another workspace than SLACK_TEAM_ID: neither was read any further",
+    ["kind", "outcome"],
+)  # kind: command | interaction; outcome: accepted | bad_signature | wrong_workspace | invalid | error
+
+channel_slack_approval_total = Counter(
+    "channel_slack_approval_total",
+    "Approval buttons in the Slack channel (specs/030), by what happened. `not_owner` and `expired` are clicks that did nothing; `resume_failed` is a decision the door "
+    "refused after the click, which the person is told about and can click again; `superseded` is a click on a pause that had been answered or replaced",
+    ["outcome"],
+)  # outcome: shown | approved | rejected | expired | not_owner | duplicate | resume_failed | superseded | not_shown
+
+channel_slack_link_total = Counter(
+    "channel_slack_link_total",
+    "Slack account linking (specs/030), by step and outcome; the same steps as the Telegram channel's",
+    ["step", "outcome"],
+)  # step: start | callback | confirm | refresh | unlink; outcome: ok | refused | unavailable | revoked
+
+channel_slack_hint_total = Counter(
+    "channel_slack_hint_total",
+    "Hints that a conversation is waiting for a person, as the Slack bot handled them. `not_linked` is a person with no Slack link, `nothing_waiting` a pause that was "
+    "answered before the bot looked, `failed` one the bot could not act on (the person can still ask with the command, or answer in the chat)",
+    ["outcome"],
+)  # outcome: shown | not_linked | nothing_waiting | failed
+
+agent_approval_hint_total = Counter(
+    "agent_approval_hint_total",
+    "Hints a worker sent that a conversation is waiting for a person (app/agent/runtime/approval_hints.py), by outcome. A failed hint costs only a notification: "
+    "the pause itself is saved and is shown in the chat",
+    ["outcome"],
+)  # outcome: sent | failed
+
 agent_retrieval_degraded_total = Counter(
     "agent_retrieval_degraded_total",
     "Hybrid retrieval stages that failed and degraded (app/adapters/outbound/qdrant/qdrant_store.py::hybrid_search)",

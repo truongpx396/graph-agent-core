@@ -47,6 +47,9 @@ chat-hitl:  ## Interactive CLI with tool approval (same worker requirement as `m
 telegram:  ## Telegram bot for the Ecorp domain (needs TELEGRAM_BOT_TOKEN and `make agent-worker`); approvals are buttons
 	python -m app.adapters.inbound.channels.telegram.bot
 
+slack:  ## Slack approvals bot on the host (needs the SLACK_* settings, `make agent-worker` and a tunnel Slack can reach); a container is `make slack-up`
+	python -m app.adapters.inbound.channels.slack.bot
+
 telegram-support:  ## Telegram bot as the support copilot; needs a worker serving support (`make agent-worker-all`)
 	AGENT_DOMAIN=support python -m app.adapters.inbound.channels.telegram.bot
 

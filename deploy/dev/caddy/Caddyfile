@@ -37,6 +37,12 @@
 	reverse_proxy {$TELEGRAM_UPSTREAM:host.docker.internal:8081}
 }
 
+# The Slack bot's own listener (SLACK_LISTEN_PORT, default 8082): `make slack-up` runs it as a container and sets SLACK_UPSTREAM=slack-bot:8082; the default is a bot on the host.
+# Resolved by compose's `:-` for the same reason as the Telegram one.
+(slack_proxy) {
+	reverse_proxy {$SLACK_UPSTREAM:host.docker.internal:8082}
+}
+
 # The routing, relative to THIS file: the compose part mounts this directory and deploy/shared/caddy at the paths they have in the repo, so the
 # import resolves in the container exactly as it does on a checkout.
 import ../../shared/caddy/gateway.caddyfile

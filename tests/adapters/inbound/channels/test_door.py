@@ -328,3 +328,106 @@ class TestCompact:
         await http.aclose()
 
         assert events == [{"type": "system_note", "content": "There is nothing to compact yet."}, {"type": "done"}]
+
+
+class TestWhatWaitsForAPerson:
+    """`waiting_approvals` and `pending_approval` (specs/030): reading what waits, as the signed-in person, through the door. Neither answers anything."""
+
+    async def test_the_list_is_asked_across_every_domain_as_the_caller(self):
+        seen = {}
+
+        def handler(request):
+            seen["url"] = str(request.url)
+            seen["auth"] = request.headers["authorization"]
+            seen["domain"] = request.headers["x-domain"]
+            return httpx.Response(200, json=[{"thread_id": "t-1", "domain": "support"}, "junk", 7])
+
+        door, http = make_door(handler, domain="ecorp")
+
+        waiting = await door.waiting_approvals()
+        await http.aclose()
+
+        assert waiting == [{"thread_id": "t-1", "domain": "support"}], "only objects are kept"
+        assert seen == {"url": "https://door.test/chat/approvals?domain=%2A", "auth": "Bearer t1", "domain": "ecorp"}
+
+    async def test_one_conversations_pause_is_read_in_the_domain_of_the_door_and_the_id_is_quoted(self):
+        seen = {}
+
+        def handler(request):
+            seen["path"] = request.url.raw_path.decode()
+            seen["domain"] = request.headers["x-domain"]
+            return httpx.Response(200, json={"tool_calls": [], "items": [], "approval_id": "ap-1", "resumable": True})
+
+        door, http = make_door(handler, domain="support")
+
+        pause = await door.pending_approval("a/b c")
+        await http.aclose()
+
+        assert pause["approval_id"] == "ap-1"
+        assert seen == {"path": "/chat/sessions/a%2Fb%20c/pending_approval", "domain": "support"}
+
+    @pytest.mark.parametrize(("status", "body"), [(404, b'{"detail": "session not found"}'), (200, b"null")], ids=["not the callers or unknown", "nothing waits"])
+    async def test_nothing_waiting_and_not_the_callers_are_the_same_answer(self, status, body):
+        door, http = make_door(lambda request: httpx.Response(status, content=body))
+
+        assert await door.pending_approval("t-1") is None
+        await http.aclose()
+
+    async def test_a_refusal_is_words_for_the_person_and_is_counted(self):
+        door, http = make_door(lambda request: httpx.Response(429, headers={"retry-after": "3"}), channel="slack")
+        before = _count(metrics.channel_door_refusal_total, channel="slack", reason="rate_limited")
+
+        with pytest.raises(DoorRefusedError, match="3 seconds"):
+            await door.waiting_approvals()
+        await http.aclose()
+
+        assert _count(metrics.channel_door_refusal_total, channel="slack", reason="rate_limited") == before + 1
+
+    async def test_an_answer_that_is_not_the_list_is_a_refusal(self):
+        door, http = make_door(lambda request: httpx.Response(200, json={"not": "a list"}))
+
+        with pytest.raises(DoorRefusedError):
+            await door.waiting_approvals()
+        await http.aclose()
+
+    async def test_a_body_that_is_not_json_is_a_refusal(self):
+        door, http = make_door(lambda request: httpx.Response(200, content=b"<html>"))
+
+        with pytest.raises(DoorRefusedError, match="could not be read"):
+            await door.pending_approval("t-1")
+        await http.aclose()
+
+    async def test_a_door_that_cannot_be_reached_is_a_refusal_in_words(self):
+        def handler(request):
+            raise httpx.ConnectError("refused")
+
+        door, http = make_door(handler)
+
+        with pytest.raises(DoorRefusedError, match="unreachable"):
+            await door.waiting_approvals()
+        await http.aclose()
+
+    async def test_a_401_gets_one_fresh_sign_in_and_one_repeat(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request.headers["authorization"])
+            return httpx.Response(401) if len(calls) == 1 else httpx.Response(200, json=[])
+
+        auth = _Auth()
+        door, http = make_door(handler, auth)
+
+        assert await door.waiting_approvals() == []
+        await http.aclose()
+
+        assert calls == ["Bearer t1", "Bearer t2"] and auth.reauths == 1
+
+    async def test_a_sign_in_that_is_refused_stops_the_read_before_it_is_made(self):
+        requested = []
+        door, http = make_door(lambda request: requested.append(1) or httpx.Response(200, json=[]), _Auth(fail=SignInRefusedError("not_linked")))
+
+        with pytest.raises(SignInRefusedError):
+            await door.waiting_approvals()
+        await http.aclose()
+
+        assert requested == []

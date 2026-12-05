@@ -320,5 +320,43 @@ services:
       caddy:
         condition: service_started
 
+  # The Slack approvals bot (specs/030), opt-in: `docker compose --profile slack up -d`. A client of the chat API through the front door like the Telegram bot, never the queue or the
+  # graph, and it reaches the API and Casdoor by their public names (Caddy's aliases below). Slack calls it: Caddy routes /slack/* to its listener (deploy/shared/caddy/gateway.caddyfile),
+  # so the Slack app's request URLs are https://${API_DOMAIN}/slack/commands and /slack/interactivity, and the login returns to https://${API_DOMAIN}/slack/link/callback.
+  slack-bot:
+    <<: *hardened
+    image: ${APP_IMAGE}:${IMAGE_TAG:-latest}
+    profiles: ["slack"]
+    restart: unless-stopped
+    cpus: "0.1"
+    mem_limit: 192m
+    command: ["python", "-m", "app.adapters.inbound.channels.slack.bot"]
+    healthcheck: *no-healthcheck
+    environment:
+      REDIS_URL: redis://redis:6379
+      AUTH_MODE: identity
+      CHANNEL_API_URL: https://${API_DOMAIN}
+      WEB_AUTH_ISSUER: https://${AUTH_DOMAIN}
+      WEB_AUTH_AUDIENCE: https://${API_DOMAIN}
+      AGENT_DOMAIN: ${SLACK_AGENT_DOMAIN:-ecorp}
+      # Not `:?`: compose interpolates the whole file for every command, profile or not, so a required variable here would break `pull` and `up` for everyone who
+      # does not run the bot. The bot itself refuses to start without them (slack/bot.py check_settings).
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      SLACK_TENANT: ${SLACK_TENANT:-}
+      SLACK_PUBLIC_URL: https://${API_DOMAIN}
+      SLACK_LINK_KEY: ${SLACK_LINK_KEY:-}
+      SLACK_LINK_STATE_TTL_SECONDS: ${SLACK_LINK_STATE_TTL_SECONDS:-600}
+      SLACK_APPROVAL_TTL_SECONDS: ${SLACK_APPROVAL_TTL_SECONDS:-900}
+      # Bound to every interface of its own container, which is only reachable from Caddy over the compose network (no `ports`).
+      SLACK_LISTEN_HOST: 0.0.0.0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318
+    depends_on:
+      redis:
+        condition: service_healthy
+      caddy:
+        condition: service_started
+
 volumes:
   ml-service:

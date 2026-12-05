@@ -60,7 +60,7 @@ function Row({ connector, agents, canEdit, onEdit }: { connector: Connector; age
 
 /**
  * Where the tenant's critical notices go. The support, sales and ops agents already tell a team channel about an escalation, a hand-off or an incident; each
- * connector here is a Slack channel that also gets that text. It carries notices out only: answering an approval is still done in the chat.
+ * connector here is a Slack channel that also gets that text. It carries notices out only: answering an approval is the chat's, or the Slack approvals bot's (specs/030), which is a client of the chat API and not a connector.
  */
 export function ConnectorsPage({ ready, signedOut, agents }: { ready: boolean; signedOut: boolean; agents: AgentOption[] }) {
   const { data, isPending, isError, refetch } = useConnectors(ready && !signedOut);
@@ -77,7 +77,10 @@ export function ConnectorsPage({ ready, signedOut, agents }: { ready: boolean; s
         <p className="text-sm text-ink-2">
           Send your agents' critical notices (a support escalation, a sales hand-off, an ops incident) to a Slack channel as they happen. Each connector can carry every agent or only the ones you pick.
         </p>
-        <p className="text-xs text-muted">Approving an action is not done from Slack: a pause that needs you still waits in the chat, under "Needs you".</p>
+        <p className="text-xs text-muted">
+          A channel here only carries notices: it cannot answer an approval. A pause that needs you waits in the chat, under "Needs you", and, where your administrator has set up the Slack approvals bot and you
+          have connected your Slack user with /agent login, in your Slack direct messages with Approve and Reject buttons.
+        </p>
       </div>
       {signedOut && <p className={retryLine}>Sign in to see and change this organization's connectors.</p>}
       {!signedOut && isPending && ready && <div className={cx(skeleton, "h-20")} aria-hidden />}

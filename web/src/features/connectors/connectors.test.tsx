@@ -175,9 +175,11 @@ describe("the Connectors page", () => {
     expect(await screen.findByText("#ops-alerts")).toBeTruthy();
   });
 
-  it("says plainly that an approval is still answered in the chat", async () => {
+  it("says plainly that a channel cannot answer an approval, and where one is answered", async () => {
     show({ "GET /v1/connectors": () => json({ connectors: [], can_edit: true }) });
 
-    expect(await screen.findByText(/Approving an action is not done from Slack/)).toBeTruthy();
+    expect(await screen.findByText(/A channel here only carries notices: it cannot answer an approval/)).toBeTruthy();
+    expect(screen.getByText(/under "Needs you"/)).toBeTruthy();
+    expect(screen.getByText(/\/agent login/)).toBeTruthy();
   });
 });

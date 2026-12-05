@@ -353,7 +353,7 @@ inside the MCP gateway container, where Casdoor is `http://casdoor:8000`, and ne
 cd /opt/graph-agent-core
 export CASDOOR_ADMIN_PASSWORD="$(grep '^CASDOOR_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
 dc exec -T -e CASDOOR_ADMIN_PASSWORD mcp-gateway python -m scripts.tools.front_door_bootstrap --tenant ecorp --token-hours 24 \
-  [--tenant acme ...] [--telegram-link-url https://<API_DOMAIN>]
+  [--tenant acme ...] [--telegram-link-url https://<API_DOMAIN>] [--slack-link-url https://<API_DOMAIN>]
 unset CASDOOR_ADMIN_PASSWORD
 ```
 
@@ -361,6 +361,7 @@ unset CASDOOR_ADMIN_PASSWORD
   real people, and disable the demo ones. A shorter `--token-hours` with a refresh token is the production recommendation (the default is seven
   days; `authlimit revoke` voids a person's tokens at once, see the keys image's `revoke` command).
 - `--telegram-link-url` registers the bot's `/telegram/link/callback` as a redirect URI of every tenant's client; leave it out unless the bot links accounts.
+- `--slack-link-url` does the same for the Slack bot's `/slack/link/callback` (specs/030). The bot is the `slack-bot` service (`docker compose --profile slack`, or `make slack-up` in dev); Caddy routes `/slack/*` to it, and Slack's own signature, not the front door's token, authenticates those requests.
 - **The admin UI shares the sign-in host.** Anyone can reach `https://<AUTH_DOMAIN>/login`, so the admin password (required, generated) is what protects every
   tenant. Narrowing it by source address is not done: Caddy would need Casdoor's admin paths, which this repo does not enumerate. The sign-in routes are
   charged per address by authlimit (`routes.json` `address_limits`), which slows guessing; it does not stop it, and it does not stop an attacker locking

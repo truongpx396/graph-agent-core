@@ -64,6 +64,7 @@ def test_there_are_channels_for_this_test_to_be_about():
     assert {
         "door.py", "oauth.py", "cli/chat.py", "cli/auth.py",
         "telegram/bot.py", "telegram/people.py", "telegram/inbox.py", "telegram/link.py", "telegram/server.py",
+        "slack/bot.py", "slack/link.py", "slack/server.py", "slack/approvals.py", "slack/signature.py", "approval_text.py",
     } <= names
 
 
@@ -74,8 +75,8 @@ def test_a_channel_cannot_reach_the_graph_or_the_queue(channel):
     )
 
 
-@pytest.mark.parametrize("channel", ["cli/chat.py", "telegram/bot.py"])
-def test_the_two_channels_reach_the_agent_through_the_door(channel):
+@pytest.mark.parametrize("channel", ["cli/chat.py", "telegram/bot.py", "slack/bot.py"])
+def test_the_channels_reach_the_agent_through_the_door(channel):
     modules = {module for module, _ in imported((CHANNELS_DIR / channel).read_text(encoding="utf-8"))}
 
     assert "app.adapters.inbound.channels.door" in modules

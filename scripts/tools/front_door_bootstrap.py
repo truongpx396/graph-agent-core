@@ -62,6 +62,8 @@ REFRESH_HOURS = 168
 API_SMOKE_CALLBACK = "http://localhost:33419/callback"
 # Where the Telegram bot's browser returns after a login (app/adapters/inbound/channels/telegram/link.py::CALLBACK_PATH; a test holds the two equal: this script imports nothing from app/).
 TELEGRAM_LINK_CALLBACK_PATH = "/telegram/link/callback"
+# The same for the Slack bot (app/adapters/inbound/channels/slack/link.py::CALLBACK_PATH; a test holds the two equal).
+SLACK_LINK_CALLBACK_PATH = "/slack/link/callback"
 
 
 INIT_FILE = "init_data.json"
@@ -277,6 +279,12 @@ def main(argv: list[str] | None = None) -> None:
         "which the authorization server compares exactly. Leave it out when the bot does not link accounts",
     )
     parser.add_argument(
+        "--slack-link-url",
+        default="",
+        help="the Slack bot's public https address (SLACK_PUBLIC_URL, specs/030): its /slack/link/callback is registered as a redirect URI of every tenant's chat client, exactly as the Telegram "
+        "bot's is. Leave it out when no Slack bot links accounts",
+    )
+    parser.add_argument(
         "--token-hours",
         type=int,
         default=int(os.environ.get("TOKEN_HOURS") or DEFAULT_TOKEN_HOURS),
@@ -306,6 +314,8 @@ def main(argv: list[str] | None = None) -> None:
     cli_callback = f"http://localhost:{args.cli_callback_port}/callback"
     link_url = args.telegram_link_url.strip().rstrip("/")
     link_callbacks = [f"{link_url}{TELEGRAM_LINK_CALLBACK_PATH}"] if link_url else []
+    slack_url = args.slack_link_url.strip().rstrip("/")
+    link_callbacks += [f"{slack_url}{SLACK_LINK_CALLBACK_PATH}"] if slack_url else []
     api_public = os.environ.get("AUTHLIMIT_AUDIENCE", "https://api.localhost:8443").rstrip("/")  # the chat API's resource identifier (the token's audience)
 
     errors: tuple[type[Exception], ...] = (CasdoorError, OSError, httpx.HTTPError) if httpx else (CasdoorError, OSError)
@@ -324,7 +334,7 @@ def main(argv: list[str] | None = None) -> None:
                 tenant,
                 "api:chat",
                 f"chat API for {tenant}",
-                [f"{api_public}/", API_SMOKE_CALLBACK, cli_callback, *link_callbacks],  # the page, the smoke check, `make chat`, and the Telegram bot's login return
+                [f"{api_public}/", API_SMOKE_CALLBACK, cli_callback, *link_callbacks],  # the page, the smoke check, `make chat`, and the bots' login returns
                 args.token_hours,
                 kind="API",
                 client_id=f"api-{tenant}",  # the rule the web page uses to find a tenant's client (app/adapters/inbound/api/web_auth.py::CLIENT_ID_PREFIX)

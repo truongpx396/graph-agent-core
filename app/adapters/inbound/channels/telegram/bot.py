@@ -28,6 +28,7 @@ from typing import Any
 import httpx
 import redis.asyncio as redis
 
+from app.adapters.inbound.channels.approval_text import render
 from app.adapters.inbound.channels.door import (
     SIGNIN_MESSAGES,
     Auth,
@@ -44,7 +45,6 @@ from app.adapters.inbound.channels.telegram.approvals import (
     Pending,
     keyboard,
     parse_callback,
-    render,
 )
 from app.adapters.inbound.channels.telegram.inbox import Dispatcher, Inbox
 from app.adapters.inbound.channels.telegram.link import LinkedAuth, LinkFlow, LinkStore

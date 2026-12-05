@@ -121,7 +121,7 @@ from app.adapters.inbound.workers.streams import (
     take_cancel_flag,
     trim_stale_entries,
 )
-from app.agent.runtime import reclaimed_turn
+from app.agent.runtime import approval_hints, reclaimed_turn
 from app.agent.runtime.compact import astream_events_compact
 from app.agent.runtime.core import (
     AgentGraph,
@@ -154,6 +154,7 @@ from app.core.errors import (
     error_origin,
     internal_error_envelope,
 )
+from app.core.security import SecurityCtx
 from app.platform import sql_store
 from app.platform.logging_config import configure_logging
 from app.platform.profiling import start_profiling
@@ -237,7 +238,14 @@ def _span_ids(ids: dict[str, str | None]) -> dict[str, str]:
     return {f"agent.{name}": str(value) for name, value in ids.items() if value and name != "principal"}
 
 
-async def _publish_events(client: redis.Redis, request_id: str, events: AsyncGenerator[dict[str, Any], None], release_lock: ReleaseLock) -> None:
+async def _publish_events(
+    client: redis.Redis,
+    request_id: str,
+    events: AsyncGenerator[dict[str, Any], None],
+    release_lock: ReleaseLock,
+    *,
+    announce_to: tuple[SecurityCtx, str] | None = None,
+) -> None:
     """Publishes a turn's events to its results stream, releasing the thread lock just before the terminal one.
 
     The stream is closed on EVERY exit, with `aclosing`: a bare `async for` does not close the
@@ -263,6 +271,10 @@ async def _publish_events(client: redis.Redis, request_id: str, events: AsyncGen
                 # for the real failure rate each ordering measured at.
                 await release_lock()
             await publish_result(client, request_id, event)
+            if announce_to is not None and event.get("type") == "approval_required":
+                # After the event the person's own client is waiting for, so a hint never delays it. Only for a turn somebody can answer: an unattended one is declined
+                # before it gets here (and is passed no `announce_to`), and a hint for it would name a pause that no longer exists.
+                await approval_hints.announce(*announce_to)
 
 
 async def _take_job(client: redis.Redis, request_id: str, payload: dict[str, Any]) -> bool:
@@ -320,7 +332,7 @@ async def _process_turn(client: redis.Redis, request_id: str, payload: dict[str,
             images=payload.get("images") or None,
             cancel_check=cancel_check,
         )
-    await _publish_events(client, request_id, events, release_lock)
+    await _publish_events(client, request_id, events, release_lock, announce_to=None if payload.get("unattended") else (payload["ctx"], thread_id))
 
 
 async def _process_turn_continue(client: redis.Redis, request_id: str, payload: dict[str, Any], release_lock: ReleaseLock) -> None:
@@ -347,7 +359,7 @@ async def _process_turn_continue(client: redis.Redis, request_id: str, payload: 
         events = astream_events_continue_turn_unattended(thread_id, payload["ctx"])
     else:
         events = astream_events_continue_turn(thread_id, payload["ctx"], cancel_check=cancel_check)
-    await _publish_events(client, request_id, _discard_what_was_sent(events), release_lock)
+    await _publish_events(client, request_id, _discard_what_was_sent(events), release_lock, announce_to=None if payload.get("unattended") else (payload["ctx"], thread_id))
 
 
 async def _discard_what_was_sent(events: AsyncGenerator[dict[str, Any], None]) -> AsyncGenerator[dict[str, Any], None]:
@@ -381,6 +393,7 @@ async def _process_resume(client: redis.Redis, request_id: str, payload: dict[st
         request_id,
         astream_events_resume(thread_id, approved=payload["approved"], ctx=payload["ctx"], approval_id=approval_id, cancel_check=cancel_check),
         release_lock,
+        announce_to=(payload["ctx"], thread_id),
     )
 
 
