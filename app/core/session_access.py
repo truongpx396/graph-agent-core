@@ -5,8 +5,9 @@ more: the people who work it should see what the agent did, and some of them sho
 
 - ROLE-based: a person holds roles (names on the token the front door verified); the operator says which role names are readers and which are approvers, for every
   shared domain or for one (`inbox=mail-approver`: each team answers for its own domain).
-- ATTRIBUTE-based: whether a role counts depends on the conversation (its tenant, its domain, its owner) and on the deployment (is the domain declared shared,
-  may readers continue). A role never reaches across a tenant, and never into a domain the operator did not declare shared.
+- ATTRIBUTE-based: whether a role counts depends on the conversation (its tenant, its domain, its owner, and whether it was created as the team's by a system run)
+  and on the deployment (is the domain declared shared as a whole, may system runs start in it, may readers continue). A role never reaches across a tenant, never
+  into a domain the operator did not declare shared, and never into a person's own conversation in a domain that is shared only for the team's own.
 - DEFAULT DENY: every path that is not listed below is a refusal, and the refusal reads like "not found" at the API (the caller learns nothing).
 
 PURE: no I/O, no clock, no randomness, so it is tested exhaustively and cannot fail open on a network blip. The caller supplies the facts (who is asking, with
@@ -44,7 +45,8 @@ Basis = Literal["owner", "approver", "reader", "denied"]
 Standing = Literal["approver", "reader", "none"]
 
 
-def _names(raw: str) -> frozenset[str]:
+def split_names(raw: str) -> frozenset[str]:
+    """A comma-separated setting as a set of names: blanks dropped, nothing else interpreted."""
     return frozenset(part.strip() for part in raw.split(",") if part.strip())
 
 
@@ -70,7 +72,8 @@ def _roles_by_domain(raw: str) -> tuple[frozenset[str], dict[str, frozenset[str]
 class AccessRules:
     """What the operator declared. Built from the settings on every request, so a changed setting needs no restart of anything but the process that reads it."""
 
-    domains: frozenset[str] = frozenset()
+    domains: frozenset[str] = frozenset()  # every conversation in these is the team's
+    flagged_domains: frozenset[str] = frozenset()  # in these only the conversations created as the team's (system runs, specs/032); a person's own stay private
     reader_roles: frozenset[str] = frozenset()  # readers in every shared domain
     approver_roles: frozenset[str] = frozenset()  # approvers in every shared domain
     domain_reader_roles: Mapping[str, frozenset[str]] = field(default_factory=dict)  # readers in one domain
@@ -83,14 +86,27 @@ class AccessRules:
     def approvers_of(self, domain: str) -> frozenset[str]:
         return self.approver_roles | self.domain_approver_roles.get(domain, frozenset())
 
+    def has_roles(self, domain: str) -> bool:
+        return bool(self.readers_of(domain) or self.approvers_of(domain))
+
     @property
     def enabled(self) -> bool:
-        """Off unless a domain AND at least one role are named: a half-written setting shares nothing."""
-        return bool(self.domains) and any((self.reader_roles, self.approver_roles, *self.domain_reader_roles.values(), *self.domain_approver_roles.values()))
+        """Off unless a domain (shared as a whole, or one system runs start in) AND at least one role are named: a half-written setting shares nothing."""
+        named = any((self.reader_roles, self.approver_roles, *self.domain_reader_roles.values(), *self.domain_approver_roles.values()))
+        return named and bool(self.domains or self.flagged_domains)
 
     def shares(self, domain: str) -> bool:
-        """A domain is shared only when it is listed AND some role is named for it: a listed domain nobody may open is not shared (and marks nobody's row)."""
-        return self.enabled and domain in self.domains and bool(self.readers_of(domain) or self.approvers_of(domain))
+        """The domain is shared AS A WHOLE: listed AND some role is named for it. A listed domain nobody may open is not shared."""
+        return self.enabled and domain in self.domains and self.has_roles(domain)
+
+    def may_share(self, domain: str) -> bool:
+        """Some conversation in this domain may be the team's: it is shared as a whole, or system runs start in it, and a role is named for it. What a turn there
+        writes (whose row it marks, who wrote a message) follows this, not the conversation: a person's own turn reaches only a conversation they were let into."""
+        return self.enabled and (domain in self.domains or domain in self.flagged_domains) and self.has_roles(domain)
+
+    def opens(self, domain: str, *, conversation_shared: bool) -> bool:
+        """May a role open THIS conversation: its domain is shared as a whole, or it was created as the team's in a domain system runs start in."""
+        return self.shares(domain) or (conversation_shared and self.may_share(domain))
 
     def standing(self, domain: str, roles: frozenset[str]) -> Standing:
         """What `roles` make a person in `domain`: an approver (also when they hold both kinds), a reader, or nothing."""
@@ -105,7 +121,8 @@ class AccessRules:
         readers, readers_by_domain = _roles_by_domain(s.shared_session_reader_roles)
         approvers, approvers_by_domain = _roles_by_domain(s.shared_session_approver_roles)
         return cls(
-            domains=_names(s.shared_session_domains),
+            domains=split_names(s.shared_session_domains),
+            flagged_domains=split_names(s.system_run_domains),
             reader_roles=readers,
             approver_roles=approvers,
             domain_reader_roles=readers_by_domain,
@@ -142,15 +159,17 @@ def decide(
     owner_principal: str,
     domain: str,
     rules: AccessRules,
+    conversation_shared: bool = False,
 ) -> Decision:
-    """May `caller` do `action` to the conversation `owner_principal` started in `domain`? Malformed input (an empty id) is a refusal."""
+    """May `caller` do `action` to the conversation `owner_principal` started in `domain`? `conversation_shared` is true for one created as the team's. Malformed
+    input (an empty id) is a refusal."""
     if not (caller_tenant and caller_principal and owner_tenant and owner_principal):
         return deny("malformed")
     if caller_tenant != owner_tenant:
         return deny("tenant")
     if caller_principal == owner_principal:
         return allow("owner", "owner")
-    if not rules.shares(domain):
+    if not rules.opens(domain, conversation_shared=conversation_shared):
         return deny("not_shared")
     if action is Action.DELETE:
         return deny("owner_only")

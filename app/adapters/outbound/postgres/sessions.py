@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from app.platform.sql_store import fetch_dicts, get_connection
+from app.ports.outbound.sessions import SessionRef
 
 
 class PgSessionStore:
@@ -23,16 +24,24 @@ class PgSessionStore:
                 (thread_id, tenant, principal, title, domain),
             )
 
-    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str) -> bool:
+    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False) -> bool:
         # `ON CONFLICT DO NOTHING` makes the claim atomic: of two racers for a new id the loser blocks on the unique index until the
-        # winner commits, then sees its row.
+        # winner commits, then sees its row. `shared` is part of the creating insert only: a row that exists keeps what it was made with.
         async with get_connection() as conn:
-            await conn.execute(
-                "INSERT INTO chat_sessions (thread_id, tenant, principal, title, domain) "
-                "VALUES (%s, %s, %s, %s, %s) "
-                "ON CONFLICT (thread_id) DO NOTHING",
-                (thread_id, tenant, principal, title, domain),
-            )
+            if shared:
+                await conn.execute(
+                    "INSERT INTO chat_sessions (thread_id, tenant, principal, title, domain, shared) "
+                    "VALUES (%s, %s, %s, %s, %s, TRUE) "
+                    "ON CONFLICT (thread_id) DO NOTHING",
+                    (thread_id, tenant, principal, title, domain),
+                )
+            else:
+                await conn.execute(
+                    "INSERT INTO chat_sessions (thread_id, tenant, principal, title, domain) "
+                    "VALUES (%s, %s, %s, %s, %s) "
+                    "ON CONFLICT (thread_id) DO NOTHING",
+                    (thread_id, tenant, principal, title, domain),
+                )
             cur = await conn.execute(
                 "SELECT 1 FROM chat_sessions WHERE thread_id = %s AND tenant = %s "
                 "AND principal = %s AND domain = %s",
@@ -65,32 +74,56 @@ class PgSessionStore:
                 )
             return await fetch_dicts(cur)
 
-    async def find(self, tenant: str, thread_id: str, domain: str) -> str | None:
+    async def find(self, tenant: str, thread_id: str, domain: str) -> SessionRef | None:
         async with get_connection() as conn:
             cur = await conn.execute(
-                "SELECT principal FROM chat_sessions WHERE thread_id = %s AND tenant = %s AND domain = %s",
+                "SELECT principal, shared, title FROM chat_sessions WHERE thread_id = %s AND tenant = %s AND domain = %s",
                 (thread_id, tenant, domain),
             )
             row = await cur.fetchone()
-            return None if row is None else str(row[0])
+            return None if row is None else SessionRef(principal=str(row[0]), shared=bool(row[1]), title=str(row[2]))
 
-    async def list_shared(self, tenant: str, domain: str, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+    async def list_shared(self, tenant: str, domain: str, limit: int, *, flagged_only: bool = False) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        sql = "SELECT thread_id, title, created_at, last_active_at, principal FROM chat_sessions WHERE tenant = %s AND domain = %s"
+        if flagged_only:
+            sql += " AND shared"
         async with get_connection() as conn:
-            cur = await conn.execute(
-                "SELECT thread_id, title, created_at, last_active_at, principal FROM chat_sessions "
-                "WHERE tenant = %s AND domain = %s ORDER BY last_active_at DESC LIMIT %s",
-                (tenant, domain, limit),
-            )
+            cur = await conn.execute(sql + " ORDER BY last_active_at DESC LIMIT %s", (tenant, domain, limit))
             return await fetch_dicts(cur)
 
-    async def list_waiting_shared(self, tenant: str, domains: Sequence[str], limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
-        # The same predicate and order as `list_waiting` (its partial index, postgres-init/27), over the tenant's threads in these domains whoever owns them.
+    async def list_waiting_shared(
+        self, tenant: str, domains: Sequence[str], limit: int, *, flagged_domains: Sequence[str] = ()
+    ) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        # The same predicate and order as `list_waiting` (its partial index, postgres-init/27), over the tenant's threads in these domains whoever owns them, and in
+        # `flagged_domains` only the ones created as the team's.
         async with get_connection() as conn:
             cur = await conn.execute(
                 "SELECT thread_id, title, domain, last_active_at, principal, approval_waiting IS NOT NULL AS checked FROM chat_sessions "
-                "WHERE tenant = %s AND domain = ANY(%s) AND approval_waiting IS NOT FALSE "
+                "WHERE tenant = %s AND (domain = ANY(%s) OR (shared AND domain = ANY(%s))) AND approval_waiting IS NOT FALSE "
                 "ORDER BY approval_waiting DESC NULLS LAST, last_active_at DESC LIMIT %s",
-                (tenant, list(domains), limit),
+                (tenant, list(domains), list(flagged_domains), limit),
+            )
+            return await fetch_dicts(cur)
+
+    async def count_team_runs(self, tenant: str, *, since: datetime | None = None, waiting_only: bool = False) -> int:
+        sql = "SELECT count(*) FROM chat_sessions WHERE tenant = %s AND shared"
+        params: tuple[Any, ...] = (tenant,)
+        if since is not None:
+            sql += " AND created_at >= %s"
+            params += (since,)
+        if waiting_only:
+            sql += " AND approval_waiting IS TRUE"
+        async with get_connection() as conn:
+            cur = await conn.execute(sql, params)
+            row = await cur.fetchone()
+            return 0 if row is None else int(row[0])
+
+    async def list_expired_waiting(self, before: datetime, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT thread_id, tenant, principal, domain, title FROM chat_sessions "
+                "WHERE shared AND approval_waiting IS TRUE AND last_active_at < %s ORDER BY last_active_at, thread_id LIMIT %s",
+                (before, limit),
             )
             return await fetch_dicts(cur)
 

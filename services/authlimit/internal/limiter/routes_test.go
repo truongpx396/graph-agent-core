@@ -33,6 +33,7 @@ func TestEveryRouteTheAPIServesIsInTheDefaultTable(t *testing.T) {
 		{"OPTIONS", "/chat/stream/queued", Public}, // a CORS preflight carries no credentials
 		{"POST", "/chat/stream/queued", Turn},
 		{"POST", "/chat/resume", Turn},
+		{"POST", "/v1/system-runs", Turn},
 		{"POST", "/ingest/upload", Upload},
 		{"DELETE", "/ingest/documents", Upload},
 		{"POST", "/chat/feedback", Upload},

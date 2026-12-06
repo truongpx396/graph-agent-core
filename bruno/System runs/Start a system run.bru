@@ -1,0 +1,33 @@
+meta {
+  name: Start a system run
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/v1/system-runs
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "playbook": "support-tier1-triage",
+    "ref": "18c2f0a9b3d4e5f6",
+    "labels": ["needs_reply"],
+    "autonomous": false
+  }
+}
+
+assert {
+  res.status: eq 202
+  res.body.started: isBoolean
+}
+
+docs {
+  A deployment's own pipeline (the mail watcher) starts an agent turn for one event, with no person asking. Only a service account whose verified token carries a role in
+  `SYSTEM_RUN_ROLES`, in a domain named in `SYSTEM_RUN_DOMAINS`, may: with the `local` environment (header mode) or an ordinary person's token the answer is 403. The turn runs on
+  the playbook (a skill of the domain) for the reference (the source's own id), and its first message is built by the server from those and the labels alone.
+  The writes it proposes pause for an approver of the domain; the team channel is told. Send the same event again and the answer is `started: false`: nothing runs twice.
+  Over the tenant's caps the answer is 429.
+}

@@ -32,6 +32,7 @@ EXPECTED_CLASS = {
     ("POST", "/chat/stream/queued"): "turn",
     ("POST", "/chat/resume"): "turn",
     ("POST", "/chat/compact"): "turn",  # it spends a model call
+    ("POST", "/v1/system-runs"): "turn",  # it starts a turn: a pipeline's event worked by the agent (specs/032), so it is charged like one
     ("POST", "/ingest/upload"): "upload",
     ("DELETE", "/ingest/documents"): "upload",  # it lists a tenant's stored files: charged like the upload it undoes
     ("POST", "/chat/feedback"): "upload",  # a small write per rating: charged in the upload bucket, so it cannot be hammered
@@ -119,7 +120,7 @@ def test_fastapis_own_pages_are_listed_as_read_not_left_to_burn_a_persons_turn_b
 
 
 def test_only_the_routes_that_start_work_are_limited():
-    """The routes the front door charges to a bucket: the two that start a turn, the compaction (a model call), the upload, and the delete of an uploaded document (it lists a tenant's stored
+    """The routes the front door charges to a bucket: the two that start a turn, the one a pipeline starts a run with (`/v1/system-runs`, specs/032), the compaction (a model call), the upload, and the delete of an uploaded document (it lists a tenant's stored
     files and writes to two stores, so it is charged like the upload it undoes; PRODUCTION_REVIEW.md R18), the rating, and the four writes of the Connectors page (the test one
     makes this server call Slack). Every other route is verified and never charged."""
     limited = {r for r in _documented_routes() if classify(*r)[0] in TABLE["limits"] and classify(*r)[0] != "mcp"}
@@ -128,6 +129,7 @@ def test_only_the_routes_that_start_work_are_limited():
         ("POST", "/chat/stream/queued"),
         ("POST", "/chat/resume"),
         ("POST", "/chat/compact"),
+        ("POST", "/v1/system-runs"),
         ("POST", "/ingest/upload"),
         ("DELETE", "/ingest/documents"),
         ("POST", "/chat/feedback"),

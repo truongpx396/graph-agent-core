@@ -19,9 +19,10 @@ CONTINUE = AccessRules(domains=RULES.domains, reader_roles=RULES.reader_roles, a
 
 
 def ask(action: Action, *, roles: tuple[str, ...] = (), caller: str = "bob", owner: str = "alice", tenant: str = "acme", owner_tenant: str = "acme",
-        domain: str = "inbox", rules: AccessRules = RULES):
+        domain: str = "inbox", rules: AccessRules = RULES, conversation_shared: bool = False):
     return decide(
         action, caller_tenant=tenant, caller_principal=caller, caller_roles=frozenset(roles), owner_tenant=owner_tenant, owner_principal=owner, domain=domain, rules=rules,
+        conversation_shared=conversation_shared,
     )
 
 
@@ -198,3 +199,80 @@ def test_the_per_domain_setting_is_read_without_surprises(raw, everywhere, per_d
     rules = AccessRules.from_settings(Settings(shared_session_domains="inbox,ops", shared_session_approver_roles=raw))
     assert rules.approver_roles == everywhere
     assert {domain: set(named) for domain, named in rules.domain_approver_roles.items()} == per_domain
+
+
+# --- a domain shared only for system runs (specs/032) --------------------------------------------------------------------------------------------------
+
+FLAGGED = AccessRules(flagged_domains=frozenset({"support"}), reader_roles=frozenset({"mail-reader"}), approver_roles=frozenset({"mail-approver"}))
+
+
+@pytest.mark.parametrize(
+    ("roles", "action", "allowed"),
+    [
+        (("mail-approver",), Action.READ, True),
+        (("mail-approver",), Action.SEND, True),
+        (("mail-approver",), Action.RESUME, True),
+        (("mail-approver",), Action.CANCEL, True),
+        (("mail-approver",), Action.DELETE, False),
+        (("mail-reader",), Action.READ, True),
+        (("mail-reader",), Action.SEND, False),
+        (("mail-reader",), Action.RESUME, False),
+        ((), Action.READ, False),
+        (("other",), Action.READ, False),
+    ],
+)
+def test_a_conversation_created_as_the_teams_is_opened_by_role_in_a_domain_shared_only_for_runs(roles, action, allowed):
+    assert ask(action, roles=roles, rules=FLAGGED, domain="support", conversation_shared=True).allowed is allowed
+
+
+@pytest.mark.parametrize("action", list(Action))
+def test_a_persons_own_conversation_in_the_same_domain_stays_private_whatever_role_the_caller_has(action):
+    """`support` is a domain system runs start in, and its people still chat privately there: the flag, set at creation, is what opens a conversation, not the domain."""
+    decision = ask(action, roles=("mail-approver",), rules=FLAGGED, domain="support", conversation_shared=False)
+
+    assert not decision.allowed and decision.reason == "not_shared"
+
+
+@pytest.mark.parametrize("domain", ["sales", "ecorp"])
+def test_the_flag_alone_opens_nothing_in_a_domain_the_operator_did_not_name_for_runs(domain):
+    """A forged or stale flag on a row in some other domain is worth nothing: the domain has to be named too."""
+    assert not ask(Action.READ, roles=("mail-approver",), rules=FLAGGED, domain=domain, conversation_shared=True).allowed
+
+
+def test_a_role_named_for_another_domain_does_not_open_a_flagged_conversation_here():
+    per_domain = AccessRules(flagged_domains=frozenset({"support", "ops"}), domain_approver_roles={"ops": frozenset({"oncall"})})
+
+    assert ask(Action.READ, roles=("oncall",), rules=per_domain, domain="ops", conversation_shared=True).allowed
+    assert not ask(Action.READ, roles=("oncall",), rules=per_domain, domain="support", conversation_shared=True).allowed
+
+
+def test_the_owner_of_a_team_conversation_is_still_its_owner_and_a_tenant_still_fences_it():
+    assert ask(Action.DELETE, caller="svc-mail", owner="svc-mail", rules=FLAGGED, domain="support", conversation_shared=True).allowed
+    assert not ask(Action.READ, roles=("mail-approver",), tenant="evil-co", rules=FLAGGED, domain="support", conversation_shared=True).allowed
+
+
+def test_a_domain_shared_as_a_whole_still_opens_every_conversation_in_it():
+    assert ask(Action.READ, roles=("mail-reader",), rules=RULES, domain="inbox", conversation_shared=False).allowed
+
+
+def test_the_rules_say_which_kind_of_sharing_a_domain_has():
+    both = AccessRules(
+        domains=frozenset({"inbox"}), flagged_domains=frozenset({"support"}), reader_roles=frozenset({"r"}),
+    )
+
+    assert (both.shares("inbox"), both.may_share("inbox")) == (True, True)
+    assert (both.shares("support"), both.may_share("support")) == (False, True), "the domain is not shared as a whole, only for the team's own conversations"
+    assert (both.shares("sales"), both.may_share("sales")) == (False, False)
+    assert both.opens("support", conversation_shared=True) and not both.opens("support", conversation_shared=False)
+
+
+def test_roles_with_no_domain_of_either_kind_share_nothing():
+    assert not AccessRules(reader_roles=frozenset({"r"}), approver_roles=frozenset({"a"})).enabled
+    assert not AccessRules(flagged_domains=frozenset({"support"})).enabled, "a domain with no role named is not shared either"
+    assert AccessRules(flagged_domains=frozenset({"support"}), reader_roles=frozenset({"r"})).enabled
+
+
+def test_the_operators_system_run_domains_become_the_flagged_ones():
+    rules = AccessRules.from_settings(Settings(_env_file=None, system_run_domains="support, ops", shared_session_approver_roles="lead"))
+
+    assert rules.flagged_domains == {"support", "ops"} and rules.domains == frozenset()

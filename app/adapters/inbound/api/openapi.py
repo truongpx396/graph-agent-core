@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.12.0"
+API_VERSION = "4.13.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -39,6 +39,8 @@ API_VERSION = "4.12.0"
 # 4.11.0: a tenant can set up where its critical notices go (`/v1/connectors`: list, create, change, delete and test a Slack connector).
 # 4.12.0: a team can share a conversation by role (specs/031): `GET /chat/sessions` and `GET /chat/approvals` take `shared=true`; a session says `shared`, `can_send`
 #         and `can_approve`, a waiting approval says `shared`, and a message says who wrote it (`author`). All optional, and nothing changes until an operator names a domain.
+# 4.13.0: a deployment's own pipeline can start an agent turn with no person asking (`POST /v1/system-runs`, specs/032): a service account names a skill, a reference and labels, and
+#         the team answers what the run pauses on. A new route; nothing changes until an operator names the roles and domains.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the
@@ -64,6 +66,7 @@ TAGS: list[dict[str, Any]] = [
     {"name": "sessions", "description": "The caller's own past threads, their transcripts and what is waiting for the person, for the given domain or all."},
     {"name": "runtime", "description": "What this deployment offers, for a client that should not hardcode it."},
     {"name": "usage", "description": "The caller's tenant spend and the limits that apply to it."},
+    {"name": "system-runs", "description": "A service account a deployment's own pipeline uses (the mail watcher) starts a turn for one event; the team's approvers answer what it pauses on."},
     {"name": "connectors", "description": "Where the tenant's critical notices go: Slack channels the agents post escalations, handoffs and incidents to. A credential is write-only."},
     {"name": "ingest", "description": "Upload documents into the knowledge base. Each file is a job on its own queue, with a progress stream."},
     {"name": "health", "description": "Liveness and readiness. They need no identity."},

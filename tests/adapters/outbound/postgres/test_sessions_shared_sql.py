@@ -1,4 +1,5 @@
-"""The statements `PgSessionStore` runs for shared conversations (specs/031): who owns a thread, the team's list, the team's waiting pauses, and the mark a teammate's turn leaves.
+"""The statements `PgSessionStore` runs for shared conversations (specs/031, specs/032): who owns a thread and whether it is the team's, the team's list, the team's waiting pauses, the
+caps on system runs, the expiry sweep, and the mark a teammate's turn leaves.
 
 These pin the SQL text and parameters (a fake connection cannot prove a real constraint or index: `tests/integration/test_approval_mark_real_postgres.py` runs the mark against
 Postgres). What matters here is that every statement is scoped to the TENANT inside the query, as a pre-filter, and that a person's own mark never loses its owner."""
@@ -6,6 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from app.adapters.outbound.postgres import sessions as pg_sessions
+from app.ports.outbound.sessions import SessionRef
 
 LAST = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -41,15 +43,23 @@ def _bind(monkeypatch, connection):
 
 
 async def test_the_owner_is_looked_up_inside_the_callers_tenant_and_domain(monkeypatch):
-    connection = _Connection(rows=[("alice",)])
+    connection = _Connection(rows=[("alice", True, "support-tier1-triage · 18c2")])
     _bind(monkeypatch, connection)
 
-    owner = await pg_sessions.PgSessionStore().find("acme", "team-1", "inbox")
+    ref = await pg_sessions.PgSessionStore().find("acme", "team-1", "inbox")
 
     ((sql, params),) = connection.calls
-    assert sql == "SELECT principal FROM chat_sessions WHERE thread_id = %s AND tenant = %s AND domain = %s"
+    assert sql == "SELECT principal, shared, title FROM chat_sessions WHERE thread_id = %s AND tenant = %s AND domain = %s"
     assert params == ("team-1", "acme", "inbox")
-    assert owner == "alice"
+    assert ref == SessionRef(principal="alice", shared=True, title="support-tier1-triage · 18c2")
+
+
+async def test_a_persons_own_thread_is_not_flagged_as_the_teams(monkeypatch):
+    _bind(monkeypatch, _Connection(rows=[("alice", False, "hello")]))
+
+    ref = await pg_sessions.PgSessionStore().find("acme", "mine", "support")
+
+    assert ref == SessionRef(principal="alice", shared=False, title="hello")
 
 
 async def test_no_such_thread_in_this_tenant_is_none_not_an_error(monkeypatch):
@@ -79,9 +89,77 @@ async def test_the_teams_waiting_list_keeps_the_predicate_and_order_of_a_persons
     await pg_sessions.PgSessionStore().list_waiting_shared("acme", ["inbox", "ops-mail"], 50)
 
     ((sql, params),) = connection.calls
-    assert "WHERE tenant = %s AND domain = ANY(%s) AND approval_waiting IS NOT FALSE" in sql, "the partial index's predicate (postgres-init/27)"
+    assert "WHERE tenant = %s AND (domain = ANY(%s) OR (shared AND domain = ANY(%s))) AND approval_waiting IS NOT FALSE" in sql, "the partial index's predicate (postgres-init/27)"
     assert sql.endswith("ORDER BY approval_waiting DESC NULLS LAST, last_active_at DESC LIMIT %s")
-    assert params == ("acme", ["inbox", "ops-mail"], 50)
+    assert params == ("acme", ["inbox", "ops-mail"], [], 50)
+
+
+async def test_a_domain_shared_only_for_system_runs_lists_only_the_conversations_they_created(monkeypatch):
+    """A person's own conversation in `support` must never be in the team's list because the domain is one runs start in (the flag, not the domain, opens it)."""
+    columns = ("thread_id", "title", "created_at", "last_active_at", "principal")
+    connection = _Connection(rows=[], columns=columns)
+    _bind(monkeypatch, connection)
+
+    await pg_sessions.PgSessionStore().list_shared("acme", "support", 100, flagged_only=True)
+    await pg_sessions.PgSessionStore().list_waiting_shared("acme", [], 50, flagged_domains=["support"])
+
+    (listed, _), (waiting, waiting_params) = connection.calls
+    assert listed.endswith("WHERE tenant = %s AND domain = %s AND shared ORDER BY last_active_at DESC LIMIT %s")
+    assert "(shared AND domain = ANY(%s))" in waiting
+    assert waiting_params == ("acme", [], ["support"], 50)
+
+
+async def test_the_teams_conversations_are_created_flagged_only_when_the_caller_says_so(monkeypatch):
+    connection = _Connection(rows=[(1,)])
+    _bind(monkeypatch, connection)
+
+    await pg_sessions.PgSessionStore().claim("acme", "svc-mail", "run-1", "Mail triage", "support", shared=True)
+    await pg_sessions.PgSessionStore().claim("acme", "alice", "mine", "hello", "support")
+
+    flagged, _check, plain, _check2 = connection.calls
+    assert "(thread_id, tenant, principal, title, domain, shared)" in flagged[0] and "TRUE" in flagged[0]
+    assert "shared" not in plain[0], "a person's own conversation is created exactly as before"
+
+
+async def test_a_conversation_never_changes_from_the_persons_own_to_the_teams(monkeypatch):
+    """The flag is written on the creating insert only: a second claim of an existing id does nothing to the row, so nothing a later request sends can turn a person's own
+    conversation into one the team may open."""
+    connection = _Connection(rows=[(1,)])
+    _bind(monkeypatch, connection)
+
+    await pg_sessions.PgSessionStore().claim("acme", "alice", "mine", "hello", "support", shared=True)
+
+    insert = connection.calls[0][0]
+    assert insert.endswith("ON CONFLICT (thread_id) DO NOTHING")
+
+
+async def test_the_caps_count_the_tenants_team_conversations(monkeypatch):
+    connection = _Connection(rows=[(3,)])
+    _bind(monkeypatch, connection)
+
+    hourly = await pg_sessions.PgSessionStore().count_team_runs("acme", since=LAST)
+    open_runs = await pg_sessions.PgSessionStore().count_team_runs("acme", waiting_only=True)
+
+    (since_sql, since_params), (open_sql, open_params) = connection.calls
+    assert since_sql == "SELECT count(*) FROM chat_sessions WHERE tenant = %s AND shared AND created_at >= %s"
+    assert since_params == ("acme", LAST)
+    assert open_sql == "SELECT count(*) FROM chat_sessions WHERE tenant = %s AND shared AND approval_waiting IS TRUE"
+    assert open_params == ("acme",)
+    assert hourly == open_runs == 3
+
+
+async def test_the_expiry_sweep_reads_only_the_teams_unanswered_pauses_oldest_first(monkeypatch):
+    columns = ("thread_id", "tenant", "principal", "domain", "title")
+    connection = _Connection(rows=[("run-1", "acme", "svc-mail", "support", "support-tier1-triage · 18c2")], columns=columns)
+    _bind(monkeypatch, connection)
+
+    rows = await pg_sessions.PgSessionStore().list_expired_waiting(LAST, 50)
+
+    ((sql, params),) = connection.calls
+    assert "WHERE shared AND approval_waiting IS TRUE AND last_active_at < %s" in sql
+    assert sql.endswith("ORDER BY last_active_at, thread_id LIMIT %s")
+    assert params == (LAST, 50)
+    assert rows[0]["thread_id"] == "run-1"
 
 
 async def test_a_persons_own_mark_still_names_its_owner(monkeypatch):

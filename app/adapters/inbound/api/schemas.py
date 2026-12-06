@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.adapters.inbound.api.events import ApprovalItem, Tier
 from app.core.config import (
@@ -13,6 +13,7 @@ from app.core.config import (
     CHAT_MESSAGE_MAX_CHARS,
 )
 from app.core.errors import ErrorCode
+from app.core.system_runs import LABELS, PLAYBOOK_PATTERN, REF_PATTERN, Label
 
 # A conversation id becomes part of several Redis keys and a checkpoint's primary key. No character pattern: a Telegram conversation id embeds a principal
 # (`telegram:<principal>:<chat>`), so only the length is bounded (PRODUCTION_REVIEW.md R14).
@@ -449,3 +450,35 @@ class UsageResponse(BaseModel):
             "no wallet (it is then never charged or gated). Tenant-wide, like the cost figures above."
         ),
     )
+
+
+class SystemRunRequest(BaseModel):
+    """One event for a deployment's own pipeline (a mail watcher) to have the agent work, with no person asking (specs/032). The server builds the turn's first message from
+    these fields and nothing else: the event's own text (a mail's subject or body) is not accepted and never reaches the model as an instruction."""
+
+    model_config = ConfigDict(extra="forbid")  # the event's own text has nowhere to go: a field this does not name is a 422, not silently dropped
+
+    playbook: str = Field(..., pattern=PLAYBOOK_PATTERN, description="The name of one of the domain's own skills (`GET /v1/runtime` lists a domain's), which the agent follows for this event.")
+    ref: str = Field(
+        ...,
+        pattern=REF_PATTERN,
+        description="The source's own id for the event (a mail's id): letters, digits and `._-`, at most 64. The same playbook and reference in the same domain is one run, however often it is sent.",
+    )
+    labels: list[Label] = Field(
+        default_factory=list,
+        max_length=len(LABELS),
+        description="What the pipeline's checks decided, from a closed list; nothing else is accepted. The agent is told them as the words they are.",
+    )
+    autonomous: bool = Field(
+        default=False,
+        description=(
+            "Ask for autonomous mode (constitution Principle II): only honoured in a domain the operator named for it (`SYSTEM_RUN_AUTONOMOUS_DOMAINS`), and then only for the "
+            "writes `AUTO_APPROVE_TOOLS` lists. It can only LOWER what the operator allowed: a pipeline that suspects an attack leaves it false."
+        ),
+    )
+
+
+class SystemRunResponse(BaseModel):
+    thread_id: str = Field(description="The team's conversation for this event: derived from the playbook and reference, and open to the people of the domain who hold a role there.")
+    request_id: str | None = Field(default=None, description="The turn's job id; absent when an earlier request already started this event's run and this one cannot name it.")
+    started: bool = Field(description="False when this event had already started a run: nothing ran now.")

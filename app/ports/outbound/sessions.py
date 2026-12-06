@@ -11,10 +11,21 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
 from app.ports.slot import Slot
+
+
+@dataclass(frozen=True)
+class SessionRef:
+    """What `find` says about a thread: who owns it, whether it was created as the team's (a system run, specs/032) and its title. The title is the opening message's
+    words for a person's thread, so only a team thread's (built by the server from two checked tokens) is ever shown to anyone but its owner."""
+
+    principal: str
+    shared: bool = False
+    title: str = ""
 
 
 class SessionStore(Protocol):
@@ -22,8 +33,9 @@ class SessionStore(Protocol):
         """Records the thread, or refreshes its `last_active_at` when it exists. `title` and `domain` are written on first insert only."""
         ...
 
-    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str) -> bool:
-        """Atomically creates the thread if nobody has it, then reports whether this tenant, person and domain own it."""
+    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False) -> bool:
+        """Atomically creates the thread if nobody has it, then reports whether this tenant, person and domain own it. `shared` is written on the creating insert only
+        and never changed after: only a system run's route passes it (specs/032)."""
         ...
 
     async def owns(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
@@ -35,18 +47,34 @@ class SessionStore(Protocol):
         all of theirs in every domain, each row also saying its `domain`."""
         ...
 
-    async def find(self, tenant: str, thread_id: str, domain: str) -> str | None:
-        """The principal that owns the thread, or None when this tenant has no such thread in this domain. It says WHO owns it and nothing else: whether another person may
-        do anything to it is `app/core/session_access.py`'s decision, made by the caller. Only a domain the operator declared shared is ever asked (specs/031)."""
+    async def find(self, tenant: str, thread_id: str, domain: str) -> SessionRef | None:
+        """Who owns the thread and whether it was created as the team's, or None when this tenant has no such thread in this domain. It says what is true of the
+        thread and nothing else: whether another person may do anything to it is `app/core/session_access.py`'s decision, made by the caller. Only a domain the
+        operator declared shared, or one system runs start in, is ever asked (specs/031, specs/032)."""
         ...
 
-    async def list_shared(self, tenant: str, domain: str, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
-        """Every thread of the tenant in this domain, whoever owns it, most recently active first, at most `limit`: `thread_id`, `title`, `created_at`, `last_active_at`
-        and `principal` (the owner, for the caller to leave out its own). Only a domain the operator declared shared is ever asked (specs/031)."""
+    async def list_shared(self, tenant: str, domain: str, limit: int, *, flagged_only: bool = False) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        """Threads of the tenant in this domain, whoever owns them, most recently active first, at most `limit`: `thread_id`, `title`, `created_at`, `last_active_at` and
+        `principal` (the owner, for the caller to leave out its own). With `flagged_only`, only the ones created as the team's (a domain that is not declared shared
+        as a whole, where a person's own conversations stay private). Only such a domain is ever asked (specs/031, specs/032)."""
         ...
 
-    async def list_waiting_shared(self, tenant: str, domains: Sequence[str], limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
-        """`list_waiting` over the threads of the tenant in these domains, whoever owns them; each row also has its `principal`."""
+    async def list_waiting_shared(
+        self, tenant: str, domains: Sequence[str], limit: int, *, flagged_domains: Sequence[str] = ()
+    ) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        """`list_waiting` over the threads of the tenant in these domains, whoever owns them, and, in `flagged_domains`, only the ones created as the team's; each row
+        also has its `principal`."""
+        ...
+
+    async def count_team_runs(self, tenant: str, *, since: datetime | None = None, waiting_only: bool = False) -> int:
+        """How many team conversations (created as the team's) the tenant has: created at or after `since`, or only those marked as a run in progress or paused
+        (`approval_waiting IS TRUE`). The caps on system runs read it (specs/032); a soft cap, as two starts can read the same count at once."""
+        ...
+
+    async def list_expired_waiting(self, before: datetime, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        """Team conversations marked as paused or running (`approval_waiting IS TRUE`) whose `last_active_at` is before `before`, oldest first, at most `limit`: `thread_id`, `tenant`, `principal`,
+        `domain`, `title`. Spans tenants, ON PURPOSE, like `list_inactive`: an operator's job cancels what nobody answered (`scripts/jobs/expire_system_runs.py`); no request may
+        reach it."""
         ...
 
     async def set_approval_waiting(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:

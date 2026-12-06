@@ -48,6 +48,7 @@ from app.core.config import (
 from app.core.errors import ErrorCode, ErrorEnvelope
 from app.core.security import SecurityCtx
 from app.core.session_access import Action, Decision, allow
+from app.core.system_runs import THREAD_PREFIX
 from app.ports.outbound.jobs import RESULTS_STREAM_TTL_SECONDS, turn_queue
 
 router = APIRouter()
@@ -158,7 +159,9 @@ async def _require_access(
     """
     log_context.add(thread_id=thread_id)  # every send, resume, cancel and re-read comes through here, refused or not
     prefix = sessions.TELEGRAM_THREAD_PREFIX
-    claimable = not thread_id.startswith(prefix) or thread_id.startswith(f"{prefix}{ctx['principal']}:")
+    # A system run's thread id is derived from its event (`app/core/system_runs.py`), so anyone who knows the event could name it first: no caller claims one here, only
+    # `POST /v1/system-runs` creates it (specs/032).
+    claimable = (not thread_id.startswith(prefix) or thread_id.startswith(f"{prefix}{ctx['principal']}:")) and not thread_id.startswith(THREAD_PREFIX)
     if claim_with is not None and claimable and await sessions.claim_session(ctx, thread_id, claim_with, domain):
         return allow("owner", "owner")
     decision = await sessions.authorize(ctx, thread_id, domain, action)

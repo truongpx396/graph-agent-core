@@ -839,6 +839,19 @@ groups:
             more than a few people would. The `auto_approved` log lines name the tool and the call. To turn the mode off, empty
             AUTO_APPROVE_TOOLS and restart the API and the workers.
 
+      - alert: SystemRunsCapped
+        expr: sum(increase(agent_system_run_total{outcome=~"too_many_recent|too_many_open"}[30m])) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A pipeline's runs are being refused: the team is behind on approvals"
+          description: >-
+            agent_system_run_total{outcome="too_many_open"} or "too_many_recent" grew for 30 minutes: runs the deployment's own pipeline (the mail watcher,
+            specs/032) tries to start are refused at the per-tenant cap, so items are waiting unprocessed. Usually paused runs nobody has answered: open the
+            approvals list as an approver and answer or stop them, or raise SYSTEM_RUN_MAX_OPEN. Unanswered pauses are cancelled after
+            SYSTEM_RUN_PAUSE_EXPIRY_HOURS (`make expire-system-runs`), never approved.
+
       - alert: IngestUploadFailing
         expr: increase(agent_upload_failed_total[15m]) > 0
         for: 15m

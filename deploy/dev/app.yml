@@ -50,6 +50,13 @@ x-app-env: &app-env
   SHARED_SESSION_READER_ROLES: ${SHARED_SESSION_READER_ROLES:-}
   SHARED_SESSION_APPROVER_ROLES: ${SHARED_SESSION_APPROVER_ROLES:-}
   SHARED_SESSION_READERS_CAN_CONTINUE: ${SHARED_SESSION_READERS_CAN_CONTINUE:-false}
+  # System runs (specs/032): off until both the roles and the domains are named.
+  SYSTEM_RUN_ROLES: ${SYSTEM_RUN_ROLES:-}
+  SYSTEM_RUN_DOMAINS: ${SYSTEM_RUN_DOMAINS:-}
+  SYSTEM_RUN_AUTONOMOUS_DOMAINS: ${SYSTEM_RUN_AUTONOMOUS_DOMAINS:-}
+  SYSTEM_RUN_MAX_PER_HOUR: ${SYSTEM_RUN_MAX_PER_HOUR:-30}
+  SYSTEM_RUN_MAX_OPEN: ${SYSTEM_RUN_MAX_OPEN:-20}
+  SYSTEM_RUN_PAUSE_EXPIRY_HOURS: ${SYSTEM_RUN_PAUSE_EXPIRY_HOURS:-24}
   # An answer saying the pre-fetched documents lack it is asked again without them (GRAPH_PATTERNS.md pattern 105). "false" turns that off.
   CONTEXT_GAP_REASK_ENABLED: ${CONTEXT_GAP_REASK_ENABLED:-true}
   # Autonomous mode (docs/GRAPH_PATTERNS.md pattern 134): the tools a person's autonomous turn may run without asking. Empty turns it off.

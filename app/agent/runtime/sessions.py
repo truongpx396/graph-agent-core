@@ -19,6 +19,7 @@ from app.core import metrics
 from app.core.config import settings
 from app.core.security import SecurityCtx, roles_of, valid_ctx
 from app.core.session_access import AccessRules, Action, Decision, allow, decide, deny
+from app.core.system_runs import StartRules
 from app.ports.outbound.checkpointing import checkpointing
 from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.jobs import turn_queue
@@ -74,7 +75,7 @@ async def upsert_session(
 
 
 async def claim_session(
-    ctx: SecurityCtx | None, thread_id: str, title: str | None = None, domain: str = "ecorp"
+    ctx: SecurityCtx | None, thread_id: str, title: str | None = None, domain: str = "ecorp", *, shared: bool = False
 ) -> bool:
     """The ownership gate for sending a message: claim `thread_id` for `ctx` if nobody has it, then report
     whether `ctx` owns it: `True` for the first claimant and the owner on every later call, `False` for anyone
@@ -88,10 +89,15 @@ async def claim_session(
     Unlike `upsert_session` this does NOT swallow a store failure: that one is best-effort and must never fail
     a turn, but this is an authorization decision, and when it can't be made the answer is "no" (the caller
     sees the exception, a 500, not a default-allow).
+
+    `shared` marks a conversation the team may open by role; only a system run's start passes it (`system_runs.start`), and the store writes it on the creating insert only.
     """
     if not valid_ctx(ctx) or not thread_id:
         return False
-    return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, _display_title(title), domain)
+    title_text = _display_title(title)
+    if shared:  # named only for a system run's start: every other claim is the call it always was
+        return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, title_text, domain, shared=True)
+    return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, title_text, domain)
 
 
 async def list_sessions(ctx: SecurityCtx | None, domain: str | None = "ecorp") -> list[dict[str, Any]]:
@@ -112,8 +118,9 @@ async def mark_approval_waiting(ctx: SecurityCtx | None, thread_id: str, *, wait
     and a row never marked is looked at anyway, so hiding one takes both writes failing."""
     if not valid_ctx(ctx) or not thread_id:
         return
-    # In a shared domain the turn may be a teammate's on the owner's thread, so the mark goes to whoever owns the row; elsewhere only the caller's own row is touched.
-    principal = None if access_rules().shares(domain) else ctx["principal"]
+    # In a domain the team may open (shared as a whole, or one system runs start in) the turn may be a teammate's on the owner's thread, so the mark goes to whoever owns
+    # the row (the caller was let in before the turn ran); elsewhere only the caller's own row is touched.
+    principal = None if access_rules().may_share(domain) else ctx["principal"]
     try:
         await asyncio.wait_for(
             session_store.get().set_approval_waiting(ctx["tenant"], principal, thread_id, domain, waiting=waiting, only_unchecked=only_unchecked),
@@ -154,20 +161,25 @@ def access_rules() -> AccessRules:
 
 async def authorize(ctx: SecurityCtx | None, thread_id: str, domain: str, action: Action) -> Decision:
     """May `ctx` do `action` to this conversation? The owner always may (one lookup, as `session_belongs_to`, so a deployment that shares nothing pays nothing more).
-    Anyone else may only in a domain the operator declared shared and only as `app/core/session_access.py` decides from their verified roles. The answer for a
-    conversation that does not exist is the same refusal as for one that is not theirs: the API turns both into one 404.
+    Anyone else may only in a domain the operator declared shared (or one system runs start in, and then only a conversation created as the team's) and only as
+    `app/core/session_access.py` decides from their verified roles. The answer for a conversation that does not exist is the same refusal as for one that is not
+    theirs: the API turns both into one 404.
 
     Every request by a non-owner in a shared domain is counted (`agent_session_access_total`) and logged with the action, what let them in or why they were refused,
     and the thread; the person and tenant are on every log line already (`log_context`). Never raises for a missing role, a missing row or a bad ctx: those are refusals."""
     if not valid_ctx(ctx) or not thread_id:
         return deny("malformed")
+    if action is Action.RESUME and StartRules.from_settings(settings).is_runner(roles_of(ctx)):
+        # Before the owner's right: a service account that starts runs owns them all, and must never be the one who answers their pauses (specs/032, Principle II).
+        logger.warning("session_access", extra={"thread_id": thread_id, "action": action.value, "basis": "denied", "outcome": "denied", "reason": "runner_cannot_answer"})
+        return deny("runner_cannot_answer")
     if await session_belongs_to(ctx, thread_id, domain):
         return allow("owner", "owner")
     rules = access_rules()
-    if not rules.shares(domain):
+    if not rules.may_share(domain):
         return deny("not_shared")
-    owner = await session_store.get().find(ctx["tenant"], thread_id, domain)
-    if owner is None:
+    ref = await session_store.get().find(ctx["tenant"], thread_id, domain)
+    if ref is None:
         decision = deny("not_found")
     else:
         decision = decide(
@@ -176,9 +188,10 @@ async def authorize(ctx: SecurityCtx | None, thread_id: str, domain: str, action
             caller_principal=ctx["principal"],
             caller_roles=roles_of(ctx),
             owner_tenant=ctx["tenant"],  # `find` is scoped to the caller's tenant, so another tenant's thread is "not found" before it gets here
-            owner_principal=owner,
+            owner_principal=ref.principal,
             domain=domain,
             rules=rules,
+            conversation_shared=ref.shared,
         )
     outcome = "allowed" if decision.allowed else "denied"
     metrics.agent_session_access_total.labels(action=action.value, basis=decision.basis, outcome=outcome).inc()
@@ -194,14 +207,15 @@ async def shared_sessions(ctx: SecurityCtx | None, domain: str | None) -> list[d
         return []
     rules, roles = access_rules(), roles_of(ctx)
     out: list[dict[str, Any]] = []
-    for shared_domain in sorted(rules.domains):
-        if not rules.shares(shared_domain) or domain not in (None, shared_domain):
+    for shared_domain in sorted(rules.domains | rules.flagged_domains):
+        if not rules.may_share(shared_domain) or domain not in (None, shared_domain):
             continue
         standing = rules.standing(shared_domain, roles)  # a role of one team opens nothing in another team's domain
         if standing == "none":
             continue
         is_approver = standing == "approver"
-        for row in await session_store.get().list_shared(ctx["tenant"], shared_domain, SHARED_LIST_LIMIT):
+        flagged_only = not rules.shares(shared_domain)  # a domain shared only for system runs lists only the conversations they created
+        for row in await session_store.get().list_shared(ctx["tenant"], shared_domain, SHARED_LIST_LIMIT, flagged_only=flagged_only):
             if row["principal"] == ctx["principal"]:
                 continue
             out.append({
@@ -218,10 +232,12 @@ async def waiting_shared_sessions(ctx: SecurityCtx | None, domain: str | None, l
     if not valid_ctx(ctx):
         return []
     rules, roles = access_rules(), roles_of(ctx)
-    domains = [d for d in sorted(rules.domains) if rules.shares(d) and domain in (None, d) and rules.standing(d, roles) == "approver"]
-    if not domains:
+    approver_in = [d for d in sorted(rules.domains | rules.flagged_domains) if rules.may_share(d) and domain in (None, d) and rules.standing(d, roles) == "approver"]
+    if not approver_in:
         return []
-    rows = await session_store.get().list_waiting_shared(ctx["tenant"], domains, limit)
+    whole = [d for d in approver_in if rules.shares(d)]
+    flagged = [d for d in approver_in if not rules.shares(d)]
+    rows = await session_store.get().list_waiting_shared(ctx["tenant"], whole, limit, flagged_domains=flagged)
     return [{**row, "shared": True} for row in rows if row["principal"] != ctx["principal"]]
 
 

@@ -530,6 +530,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/system-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start System Run
+         * @description Start the run for one event, or say it already started. The agent follows the named skill for the referenced item; its writes pause for an approver of the domain
+         *     (never the caller, who must not hold an approver role), and the pause is posted to the tenant's team channel. A pause nobody answers in `SYSTEM_RUN_PAUSE_EXPIRY_HOURS` is
+         *     cancelled, never approved. Sending the same event again returns `started: false` and runs nothing.
+         */
+        post: operations["start_system_run_v1_system_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingest/upload": {
         parameters: {
             query?: never;
@@ -1606,6 +1628,52 @@ export interface components {
             type: "system_note";
             /** Content */
             content: string;
+        };
+        /**
+         * SystemRunRequest
+         * @description One event for a deployment's own pipeline (a mail watcher) to have the agent work, with no person asking (specs/032). The server builds the turn's first message from
+         *     these fields and nothing else: the event's own text (a mail's subject or body) is not accepted and never reaches the model as an instruction.
+         */
+        SystemRunRequest: {
+            /**
+             * Playbook
+             * @description The name of one of the domain's own skills (`GET /v1/runtime` lists a domain's), which the agent follows for this event.
+             */
+            playbook: string;
+            /**
+             * Ref
+             * @description The source's own id for the event (a mail's id): letters, digits and `._-`, at most 64. The same playbook and reference in the same domain is one run, however often it is sent.
+             */
+            ref: string;
+            /**
+             * Labels
+             * @description What the pipeline's checks decided, from a closed list; nothing else is accepted. The agent is told them as the words they are.
+             */
+            labels?: ("urgent" | "needs_reply" | "suspected_attack" | "has_attachment" | "unknown_sender" | "routine")[];
+            /**
+             * Autonomous
+             * @description Ask for autonomous mode (constitution Principle II): only honoured in a domain the operator named for it (`SYSTEM_RUN_AUTONOMOUS_DOMAINS`), and then only for the writes `AUTO_APPROVE_TOOLS` lists. It can only LOWER what the operator allowed: a pipeline that suspects an attack leaves it false.
+             * @default false
+             */
+            autonomous: boolean;
+        };
+        /** SystemRunResponse */
+        SystemRunResponse: {
+            /**
+             * Thread Id
+             * @description The team's conversation for this event: derived from the playbook and reference, and open to the people of the domain who hold a role there.
+             */
+            thread_id: string;
+            /**
+             * Request Id
+             * @description The turn's job id; absent when an earlier request already started this event's run and this one cannot name it.
+             */
+            request_id?: string | null;
+            /**
+             * Started
+             * @description False when this event had already started a run: nothing ran now.
+             */
+            started: boolean;
         };
         /**
          * TokenEvent
@@ -2763,6 +2831,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    start_system_run_v1_system_runs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemRunResponse"];
+                };
+            };
+            /** @description Not a service account the operator named for system runs in this domain (every reason reads the same). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A playbook that is not one of the domain's skills, a reference with characters outside the allowed set, or a label outside the list. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The tenant is at its cap: too many runs started in the last hour, or too many in progress or waiting for an answer. Try again when the team has caught up. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

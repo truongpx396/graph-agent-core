@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.12.0"
+    "version": "4.13.0"
   },
   "servers": [
     {
@@ -2540,6 +2540,115 @@
         }
       }
     },
+    "/v1/system-runs": {
+      "post": {
+        "tags": [
+          "system-runs"
+        ],
+        "summary": "Start System Run",
+        "description": "Start the run for one event, or say it already started. The agent follows the named skill for the referenced item; its writes pause for an approver of the domain\n(never the caller, who must not hold an approver role), and the pause is posted to the tenant's team channel. A pause nobody answers in `SYSTEM_RUN_PAUSE_EXPIRY_HOURS` is\ncancelled, never approved. Sending the same event again returns `started: false` and runs nothing.",
+        "operationId": "start_system_run_v1_system_runs_post",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRunResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a service account the operator named for system runs in this domain (every reason reads the same)."
+          },
+          "422": {
+            "description": "A playbook that is not one of the domain's skills, a reference with characters outside the allowed set, or a label outside the list."
+          },
+          "429": {
+            "description": "The tenant is at its cap: too many runs started in the last hour, or too many in progress or waiting for an answer. Try again when the team has caught up."
+          }
+        }
+      }
+    },
     "/ingest/upload": {
       "post": {
         "tags": [
@@ -4592,6 +4701,85 @@
         "title": "SystemNoteEvent",
         "description": "Not terminal. Something about the conversation rather than this answer: for example, an earlier approval pause that an app update made unresumable."
       },
+      "SystemRunRequest": {
+        "properties": {
+          "playbook": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+            "title": "Playbook",
+            "description": "The name of one of the domain's own skills (`GET /v1/runtime` lists a domain's), which the agent follows for this event."
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "title": "Ref",
+            "description": "The source's own id for the event (a mail's id): letters, digits and `._-`, at most 64. The same playbook and reference in the same domain is one run, however often it is sent."
+          },
+          "labels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "urgent",
+                "needs_reply",
+                "suspected_attack",
+                "has_attachment",
+                "unknown_sender",
+                "routine"
+              ]
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Labels",
+            "description": "What the pipeline's checks decided, from a closed list; nothing else is accepted. The agent is told them as the words they are."
+          },
+          "autonomous": {
+            "type": "boolean",
+            "title": "Autonomous",
+            "description": "Ask for autonomous mode (constitution Principle II): only honoured in a domain the operator named for it (`SYSTEM_RUN_AUTONOMOUS_DOMAINS`), and then only for the writes `AUTO_APPROVE_TOOLS` lists. It can only LOWER what the operator allowed: a pipeline that suspects an attack leaves it false.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "playbook",
+          "ref"
+        ],
+        "title": "SystemRunRequest",
+        "description": "One event for a deployment's own pipeline (a mail watcher) to have the agent work, with no person asking (specs/032). The server builds the turn's first message from\nthese fields and nothing else: the event's own text (a mail's subject or body) is not accepted and never reaches the model as an instruction."
+      },
+      "SystemRunResponse": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id",
+            "description": "The team's conversation for this event: derived from the playbook and reference, and open to the people of the domain who hold a role there."
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "The turn's job id; absent when an earlier request already started this event's run and this one cannot name it."
+          },
+          "started": {
+            "type": "boolean",
+            "title": "Started",
+            "description": "False when this event had already started a run: nothing ran now."
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "started"
+        ],
+        "title": "SystemRunResponse"
+      },
       "TokenEvent": {
         "properties": {
           "type": {
@@ -5152,6 +5340,10 @@
     {
       "name": "usage",
       "description": "The caller's tenant spend and the limits that apply to it."
+    },
+    {
+      "name": "system-runs",
+      "description": "A service account a deployment's own pipeline uses (the mail watcher) starts a turn for one event; the team's approvers answer what it pauses on."
     },
     {
       "name": "connectors",

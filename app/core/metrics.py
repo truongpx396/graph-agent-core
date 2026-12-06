@@ -518,6 +518,15 @@ agent_session_access_total = Counter(
     ["action", "basis", "outcome"],
 )  # action: read | send | resume | cancel | delete; basis: approver | reader | denied; outcome: allowed | denied
 
+agent_system_run_total = Counter(
+    "agent_system_run_total",
+    "Requests to start a system run, a turn a deployment's own pipeline starts with no person asking (specs/032, app/agent/runtime/system_runs.py), by outcome. `started` ran, "
+    "`duplicate` was an event already started (nothing ran twice), `not_allowed` was a caller without the operator's role or a domain not named for runs, `unknown_playbook` "
+    "named no skill of the domain, `too_many_recent` and `too_many_open` hit the per-tenant caps (the pipeline is ahead of the people who answer), `expired` is a pause "
+    "nobody answered in the window, cancelled by the sweep",
+    ["outcome"],
+)  # outcome: started | duplicate | not_allowed | unknown_playbook | too_many_recent | too_many_open | expired
+
 agent_retrieval_degraded_total = Counter(
     "agent_retrieval_degraded_total",
     "Hybrid retrieval stages that failed and degraded (app/adapters/outbound/qdrant/qdrant_store.py::hybrid_search)",

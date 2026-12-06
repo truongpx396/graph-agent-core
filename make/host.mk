@@ -36,6 +36,10 @@ credit-reconcile-worker:  ## credit-reconcile as a loop (a pass every CREDIT_REC
 usage-reconcile-worker:  ## usage-reconcile as a loop (a pass every USAGE_RECONCILE_INTERVAL_SECONDS)
 	python -m scripts.jobs.usage_reconcile --loop $(ARGS)
 
+# Cancels the team runs (a pipeline's events, specs/032) whose pause nobody answered within SYSTEM_RUN_PAUSE_EXPIRY_HOURS; never approves one. Wire it to cron.
+expire-system-runs:  ## Cancel unanswered team runs older than SYSTEM_RUN_PAUSE_EXPIRY_HOURS (never approves): ARGS=--dry-run first
+	python -m scripts.jobs.expire_system_runs $(ARGS)
+
 ##@ Channels
 
 chat:  ## Interactive agent CLI; needs `make up` and a worker; AGENT_DOMAIN=support|ops|sales picks another domain

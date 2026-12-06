@@ -524,6 +524,17 @@ class Settings(BillingSettings):
     shared_session_approver_roles: str = ""
     shared_session_readers_can_continue: bool = False
 
+    # System runs (specs/032, docs/ACCESS_PATTERNS.md 143 to 145): a deployment's own pipeline (a mail watcher) starts an agent turn through the API with no person
+    # asking. Off until BOTH are named: the roles a service account's verified token must carry, and the domains it may start runs in. A run PAUSES at a write for
+    # the approver roles of its domain (SHARED_SESSION_APPROVER_ROLES); it never declines and never approves by itself.
+    system_run_roles: str = ""
+    system_run_domains: str = ""
+    # Autonomous mode for a run (constitution Principle II): only in these domains, only when the event asks, and only for what AUTO_APPROVE_TOOLS already names.
+    system_run_autonomous_domains: str = ""
+    system_run_max_per_hour: int = Field(default=30, ge=1)  # per tenant: runs started in the last hour; over it a start is a 429
+    system_run_max_open: int = Field(default=20, ge=1)  # per tenant: runs in progress or paused; over it a start is a 429, so a pile of unanswered pauses is bounded
+    system_run_pause_expiry_hours: int = Field(default=24, ge=1)  # a pause nobody answered in this long is cancelled, never approved
+
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an
     # identical (thread_id, text, images, require_approval, read_only) resubmission within this window

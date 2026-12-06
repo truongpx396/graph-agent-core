@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Built, **awaiting the maintainer's sign-off**: it amends constitution Principle II (3.0.0 to 4.0.0), and merging the pull request is that sign-off (the same rule as [specs/028](../028-autonomous-mode/spec.md)). The role claim was **never read from a real Casdoor token** and the Postgres statements never ran against a real Postgres here (see "Not verified"). It is part 1 of 2: specs/032 (not yet written) is the team mailbox that uses it.
+**Status**: Built, **awaiting the maintainer's sign-off**: it amends constitution Principle II (3.0.0 to 4.0.0), and merging the pull request is that sign-off (the same rule as [specs/028](../028-autonomous-mode/spec.md)). The role claim was **never read from a real Casdoor token** and the Postgres statements never ran against a real Postgres here (see "Not verified"). It is part 1 of 3: [specs/032](../032-system-runs/spec.md) lets a pipeline start a conversation the team answers (and moves the sharing flag to the conversation), and specs/033 (not yet written) is the team mailbox that uses both.
 
 **Input**: "how about the sessions can be kind of share or open for relevant teammates as it's act on teammails, but the approval can only be doned by just some admin or designated users?", then "2 PR for all pls (including proper spec, and good lessons learned for claude co-work and other source ...etc..too, and on/off config that we control whether non-approval, readers can continue the turn or just read-only for them, and for this version all approvers can continue the turn, and that should be properly checked against kind of role claim or rolebase or attribute based permission access control style)".
 
@@ -22,7 +22,7 @@ The access rule is the point, not the sharing. It is written as role-based acces
 
 | | |
 |---|---|
-| **Unit of sharing** | A **domain**, named by the operator (`SHARED_SESSION_DOMAINS`). Every conversation in it is the team's. Not a single conversation: there is no per-conversation access list. |
+| **Unit of sharing** | A **domain**, named by the operator (`SHARED_SESSION_DOMAINS`). Every conversation in it is the team's. Not a single conversation: there is no per-conversation access list. (Specs/032 adds one flag, set only when a system run creates a conversation, for a domain where people also chat privately.) |
 | **Who** | People of the **same tenant** with a role the operator named, **for every shared domain or for one** (`inbox=mail-lead,ops=oncall`: each team answers for its own domain). A tenant boundary is never crossed (Principle I). |
 | **Where the role comes from** | The verified sign-in token's `roles` claim, read by authlimit (`AUTHLIMIT_ROLES_CLAIM`, default `roles`) and signed into the 30-second internal identity. Never a header, a body field, a tool argument or a message. |
 | **Not shared** | A registered platform's users (specs/026), header mode (a development setting that carries no roles), the Slack and Telegram bots (they carry an approval to its owner and to nobody else), and any domain the operator did not name. |
@@ -69,11 +69,11 @@ A refusal is the **same 404** as an unknown conversation: it does not say that t
 
 ## Two real-world scenarios
 
-The agent that works a team's mailbox is specs/032 (not yet written); what this feature gives it is the **who**. These are the two cases the design was checked against. The roles `team-approver` and `team-reader` are examples; the operator names her own.
+The agent that works a team's mailbox is specs/033 (not yet written); what this feature gives it is the **who**, and [specs/032](../032-system-runs/spec.md) the way a pipeline starts a run (the scenarios say an `inbox` conversation as an example: in the built design the conversation lives in the domain that owns the work, support, ops or sales, not in a domain of its own). These are the two cases the design was checked against. The roles `team-approver` and `team-reader` are examples; the operator names her own.
 
 ### Scenario A: the 9 a.m. checkout report (an approver acts, a reader follows)
 
-A customer writes that checkout has failed since nine. The mailbox watcher (032) stores the mail and its classification, and posts to the team channel. Maya (approver) opens the team's `inbox` conversation and asks the agent to handle it. The agent follows one ordered skill:
+A customer writes that checkout has failed since nine. The mailbox watcher (033) stores the mail and its classification, and posts to the team channel. Maya (approver) opens the team's `inbox` conversation and asks the agent to handle it. The agent follows one ordered skill:
 
 1. read the mail; 2. count similar reports in the last 24 hours from the triage table; 3. search the knowledge base (read-only specialist); 4. search the web for the payment provider's status page (outward: it asks); 5. weigh the evidence; 6. propose a team post and a drafted acknowledgement as **one batch** (outward: it asks); 7. summarize.
 
@@ -81,7 +81,7 @@ A customer writes that checkout has failed since nine. The mailbox watcher (032)
 - **Given** Tom (reader) opens the same conversation during the incident, **Then** he reads every step and sees the pause card's text, cannot approve, reject or stop it, and sees "A request in it is waiting for an approver" instead of a message box (switch off).
 - **Given** Sam holds no role, **Then** the conversation does not exist for him.
 - **Acceptance already held by this PR's tests:** the three callers' answers on every route, the log line's basis, the 404 for everyone else, and that nothing is queued for a refused call (`tests/adapters/inbound/api/test_shared_session_routes.py`).
-- **Built in 032, not here:** the skill's ordered steps and the trace check that the agent followed all seven.
+- **Built in 033, not here:** the skill's ordered steps and the trace check that the agent followed all seven.
 
 ### Scenario B: the weekly mailbox review (long-running, delegation, one pause at the end)
 
@@ -89,7 +89,7 @@ Every Monday an approver asks for the review. The agent follows a longer skill (
 
 - **Given** the turn runs for several minutes, **When** a reader opens the conversation, **Then** they read the transcript as it stands and nothing they do disturbs the turn (a reader's `send` is refused while the switch is off; with it on, a message sent to a thread whose turn is still running is handled as before this feature, which was not changed and was not tested for two different people).
 - **Given** the turn pauses once at the end, **Then** any approver can answer it, so the review does not wait for the one person who started it.
-- **Built in 032, not here:** the skill, the specialists and the trace check for step order and completeness.
+- **Built in 033, not here:** the skill, the specialists and the trace check for step order and completeness.
 
 ## Edge cases
 - A teammate's turn marks the **owner's** row (`approval_waiting`), not their own, in a shared domain; otherwise the pause would be missing from every list.
@@ -147,5 +147,5 @@ Every Monday an approver asks for the review. The agent follows a longer skill (
 - **Domain-level sharing only.** A team that wants one private conversation and one shared one in the same domain cannot have it; a per-conversation list is a bigger change (research.md, finding 8).
 - **Feedback (thumbs) and delete stay owner-only.** A rating is the owner's signal about their own answer.
 - **A role change waits for the next token**, and retention (`retention.py`) still deletes an inactive conversation by its inactivity window, shared or not: a team conversation idle past the window disappears for everyone.
-- **Compaction and a very long shared conversation** have no team-level cap; 032 chooses a conversation per run to keep each one short (research.md, finding 4).
+- **Compaction and a very long shared conversation** have no team-level cap; 032 chooses a conversation per event to keep each one short (research.md, finding 4).
 - **The author label is a name plus eight characters of the id**, which can be read by every teammate; a tenant that treats a teammate's id as private should not enable sharing.

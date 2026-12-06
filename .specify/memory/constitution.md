@@ -26,6 +26,7 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
 - **Autonomous mode** (specs/028). `human_approval` MAY approve a batch of calls itself only when
   ALL of the following hold. Anything unknown or missing MUST mean it asks.
   - A person asked for it on the message that opened the turn. It never carries to a later one.
+    (A system run, below, has its own condition in place of this one, and no other.)
   - Every non-`read_only` call in the batch is `mutating`, is listed `auto_approvable` by its
     domain in code, and is named by the operator in `AUTO_APPROVE_TOOLS` (empty by default, which
     turns the mode off).
@@ -44,7 +45,8 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
   to the knowledge base, and anything that notifies or schedules, never qualifies.
 - A tool missing from the capability mapping MUST be treated as `outward` (fail closed).
 - Unattended callers (Telegram long-poll, fire-and-forget queue jobs) MUST auto-decline a pause
-  via `astream_events_turn_unattended`; they MUST NOT auto-approve.
+  via `astream_events_turn_unattended`; they MUST NOT auto-approve. A system run (below) is not an
+  unattended caller: it does not decline, and it does not approve either.
 - The answer to a pause MUST be a person's. It comes from the conversation's owner, from a person
   who holds an approver role on a shared conversation (below), or from a platform an operator has
   registered at the front door to sign for its own users (specs/026), delivering the answer of the
@@ -79,10 +81,39 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
     (`agent_session_access_total`).
   - The Slack and Telegram channels stay the owner's own: they carry an approval to its owner and
     to nobody else.
+- **System runs** (specs/032). A deployment's own pipeline (a mail watcher) MAY start an agent turn
+  with no person asking, only as follows. Anything unknown or missing MUST mean it does not start.
+  - It goes through the API and the front door like any caller, so the API stays the only queue
+    producer: as a service account of one tenant whose verified token carries a role the operator
+    named for system runs (`SYSTEM_RUN_ROLES`), in a domain the operator named
+    (`SYSTEM_RUN_DOMAINS`). Both are empty by default, which turns it off. A registered platform's
+    user and header mode never can.
+  - The turn's first message is built by the server from a closed form: a playbook that exists
+    among the domain's own skills, a reference (a cleaned id), and labels from a closed
+    vocabulary. Nothing the event's source wrote (a mail's subject or body) is in it: the agent
+    reads that through a read-only tool, framed as untrusted data.
+  - It is a run, not a decline. A non-`read_only` call PAUSES the run exactly as an attended turn
+    does, and the pause is answered only by a person who holds an approver role in that domain
+    (shared conversations, above). The service account never answers and never holds an approver
+    role. It owns the conversation, which is marked shared when it is created, so the people of
+    that domain who hold a role may read it and nobody else.
+  - It is bounded: one run per event reference (a redelivered event starts nothing twice), a cap
+    on runs per hour and on runs waiting for an answer per tenant, and a pause nobody answers
+    within the operator's window is cancelled, never approved.
+  - A pause MUST be made known to people: posted to the tenant's team channel, and listed to
+    approvers.
+  - Autonomous mode applies to a system run only when the operator enabled it for the domain and
+    the event asks, and every rule of autonomous mode above still holds (the operator's
+    `AUTO_APPROVE_TOOLS`, additive in-house tools, never an `outward` call, none after one). An
+    event can only lower autonomy relative to what the operator allowed: nothing it carries can
+    raise it. This replaces, for a system run alone, the condition that a person asked for it.
+  - Every start MUST be logged with the tenant, service account, domain, playbook, reference and
+    thread, and counted.
 - Subagents MUST be restricted to `read_only` tools, enforced at catalog-build time, and MUST
   NOT be able to spawn subagents.
 - Cron or other unattended jobs that need a write MUST call the domain's `_impl` functions
-  directly as a fixed pipeline. They MUST NOT enter the tool-calling agent loop.
+  directly as a fixed pipeline. They MUST NOT enter the tool-calling agent loop in their own
+  process. The one other thing such a job MAY do is start a system run through the API.
 
 Rationale: a RAG agent is exposed to untrusted content on nearly every turn; write capability
 plus untrusted content is one gamble away from a document steering a real write.
@@ -366,4 +397,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 4.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-06
+**Version**: 5.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-06

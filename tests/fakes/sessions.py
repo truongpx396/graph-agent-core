@@ -10,6 +10,8 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 
+from app.ports.outbound.sessions import SessionRef
+
 
 class InMemorySessionStore:
     """`rows` by thread id; a test sets `last_active_at` directly to age a thread. `log` is shared with `InMemoryCheckpointing` to see the order of calls."""
@@ -19,11 +21,15 @@ class InMemorySessionStore:
         self.log = log if log is not None else []
         self.fail_delete: Exception | None = None
 
-    def add(self, thread_id: str, *, tenant: str = "acme", principal: str = "alice", domain: str = "ecorp", last_active_at: datetime | None = None) -> None:
+    def add(
+        self, thread_id: str, *, tenant: str = "acme", principal: str = "alice", domain: str = "ecorp", last_active_at: datetime | None = None, shared: bool = False,
+        created_at: datetime | None = None,
+        title: str = "t",
+    ) -> None:
         now = datetime.now(UTC)
         self.rows[thread_id] = {
-            "thread_id": thread_id, "tenant": tenant, "principal": principal, "domain": domain, "title": "t",
-            "created_at": now, "last_active_at": last_active_at or now,
+            "thread_id": thread_id, "tenant": tenant, "principal": principal, "domain": domain, "title": title, "shared": shared,
+            "created_at": created_at or now, "last_active_at": last_active_at or now,
             "approval_waiting": None,  # as a new row: nothing recorded
         }
 
@@ -37,9 +43,9 @@ class InMemorySessionStore:
         else:
             self.add(thread_id, tenant=tenant, principal=principal, domain=domain)
 
-    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str) -> bool:
+    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False) -> bool:
         if thread_id not in self.rows:
-            self.add(thread_id, tenant=tenant, principal=principal, domain=domain)
+            self.add(thread_id, tenant=tenant, principal=principal, domain=domain, shared=shared, title=title)
         return self._owned(tenant, principal, thread_id, domain)
 
     async def owns(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
@@ -49,19 +55,37 @@ class InMemorySessionStore:
         mine = [r for r in self.rows.values() if (r["tenant"], r["principal"]) == (tenant, principal) and domain in (None, r["domain"])]
         return sorted(mine, key=lambda r: r["last_active_at"], reverse=True)
 
-    async def find(self, tenant: str, thread_id: str, domain: str) -> str | None:
+    async def find(self, tenant: str, thread_id: str, domain: str) -> SessionRef | None:
         row = self.rows.get(thread_id)
-        return row["principal"] if row is not None and (row["tenant"], row["domain"]) == (tenant, domain) else None
+        if row is None or (row["tenant"], row["domain"]) != (tenant, domain):
+            return None
+        return SessionRef(principal=row["principal"], shared=row["shared"], title=row["title"])
 
-    async def list_shared(self, tenant: str, domain: str, limit: int) -> builtins.list[dict[str, Any]]:
-        rows = [r for r in self.rows.values() if (r["tenant"], r["domain"]) == (tenant, domain)]
+    async def list_shared(self, tenant: str, domain: str, limit: int, *, flagged_only: bool = False) -> builtins.list[dict[str, Any]]:
+        rows = [r for r in self.rows.values() if (r["tenant"], r["domain"]) == (tenant, domain) and (r["shared"] or not flagged_only)]
         return [dict(r) for r in sorted(rows, key=lambda r: r["last_active_at"], reverse=True)[:limit]]
 
-    async def list_waiting_shared(self, tenant: str, domains: Sequence[str], limit: int) -> builtins.list[dict[str, Any]]:
-        rows = [r for r in self.rows.values() if r["tenant"] == tenant and r["domain"] in domains and r["approval_waiting"] is not False]
+    async def list_waiting_shared(
+        self, tenant: str, domains: Sequence[str], limit: int, *, flagged_domains: Sequence[str] = ()
+    ) -> builtins.list[dict[str, Any]]:
+        rows = [
+            r for r in self.rows.values()
+            if r["tenant"] == tenant and (r["domain"] in domains or (r["shared"] and r["domain"] in flagged_domains)) and r["approval_waiting"] is not False
+        ]
         rows.sort(key=lambda r: r["last_active_at"], reverse=True)
         rows.sort(key=lambda r: r["approval_waiting"] is None)  # stable: marked first, each still most recently active first
         return [{**r, "checked": r["approval_waiting"] is not None} for r in rows[:limit]]
+
+    async def count_team_runs(self, tenant: str, *, since: datetime | None = None, waiting_only: bool = False) -> int:
+        return sum(
+            1 for r in self.rows.values()
+            if r["tenant"] == tenant and r["shared"]
+            and (since is None or r["created_at"] >= since) and (not waiting_only or r["approval_waiting"] is True)
+        )
+
+    async def list_expired_waiting(self, before: datetime, limit: int) -> builtins.list[dict[str, Any]]:
+        old = sorted((r for r in self.rows.values() if r["shared"] and r["approval_waiting"] is True and r["last_active_at"] < before), key=lambda r: (r["last_active_at"], r["thread_id"]))
+        return [{k: r[k] for k in ("thread_id", "tenant", "principal", "domain", "title")} for r in old[:limit]]
 
     async def set_approval_waiting(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
         row = self.rows.get(thread_id)

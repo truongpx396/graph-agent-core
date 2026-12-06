@@ -18,7 +18,7 @@ Each finding ends with **What we took**, because a lesson that changes no decisi
 
 The runs are listed in one place, not mixed into the person's other sessions.
 
-**What we took.** An unattended run is a conversation of its own, found on a list of runs. Spec 032 creates one **only when the agent stage actually runs**, not on every poll (finding 4 weighs the alternative).
+**What we took.** An unattended run is a conversation of its own, found on a list of runs. Specs/032 and 033 create one **only when the agent stage actually runs**, not on every poll (finding 4 weighs the alternative).
 
 ## 2. A tool that needs approval, on a run nobody is watching
 
@@ -56,7 +56,7 @@ What would break with **one conversation for the whole mailbox**, checked agains
 
 What would break with **a session per run**, and what the user asked for: the list grows ("I don't want to be flooded by a lot of sessions"). A quiet day must create none.
 
-**What we took (a decision, not yet confirmed with the person who asked).** Per-run conversations created only when the agent stage runs, all in **one shared domain**, so the team has one place to look and the volume is the number of runs that needed the agent, not the number of polls. Continuity comes from **our own tables** (the triage rows), not from a conversation's memory. This is the one place where the evidence argues against what was first asked for (one session); spec 032 must put it to the user before building it, and this feature does not depend on it: shared access works the same for one conversation or a hundred.
+**What we took (confirmed since by the person who asked: "multiple on-demand sessions", and no domain of its own, see specs/032 research.md, finding 4).** Per-run conversations created only when the agent stage runs, in **the domain that owns the work**, so the team looks in the domain it already works in and the volume is the number of runs that needed the agent, not the number of polls. Continuity comes from **our own tables** (the triage rows), not from a conversation's memory. This is the one place where the evidence argues against what was first asked for (one session); it was put to the user before 032 was built, and this feature does not depend on it: shared access works the same for one conversation or a hundred.
 
 ## 5. Web search is not under the network controls
 

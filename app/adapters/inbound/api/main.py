@@ -58,6 +58,7 @@ from app.adapters.inbound.api.routers import (
     discovery,
     ingest,
     system,
+    system_runs,
     usage,
 )
 from app.agent.runtime.core import close_checkpointer_pool, init_graph_async
@@ -158,6 +159,7 @@ app.include_router(chat.router)
 app.include_router(discovery.router)
 app.include_router(usage.router)
 app.include_router(connectors.router)
+app.include_router(system_runs.router)
 app.include_router(billing_http.router)
 app.include_router(ingest.router)
 # The page's bundle (app/adapters/inbound/api/web_auth.py). A mount, so it is in no OpenAPI document: it is part of the page, not of the API.
