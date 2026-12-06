@@ -45,7 +45,7 @@ async def test_a_runner_is_told_the_thread_and_that_the_run_started(world):
 
     answer = await route.start_system_run(SystemRunRequest(playbook=PLAYBOOK, ref="18c2f0a9", labels=["urgent"]), ctx=RUNNER, domain="support")
 
-    assert answer.started and answer.thread_id == thread_id_for("support", PLAYBOOK, "18c2f0a9") and answer.request_id
+    assert answer.started and answer.thread_id == thread_id_for("acme", "support", PLAYBOOK, "18c2f0a9") and answer.request_id
     assert json.loads(published(redis)[0][1]["payload"])["request_id"] == answer.request_id
 
 
@@ -128,7 +128,7 @@ def test_the_route_is_documented_with_its_refusals_and_a_closed_body():
 async def test_a_person_cannot_claim_a_system_runs_conversation_before_the_pipeline_does(world, monkeypatch):
     """The thread id is derived from the event, so anyone who knows a mail's id could compute it and claim it first; the chat route reserves the prefix, as it does Telegram's."""
     store, redis = world
-    thread = thread_id_for("support", PLAYBOOK, "18c2f0a9")
+    thread = thread_id_for("acme", "support", PLAYBOOK, "18c2f0a9")
 
     with pytest.raises(HTTPException) as refused:
         await chat_router.chat_stream_queued(ChatRequest(message="hello", thread_id=thread), ctx=PERSON, domain="support")

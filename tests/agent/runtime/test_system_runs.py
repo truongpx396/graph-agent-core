@@ -76,7 +76,7 @@ async def test_an_event_starts_one_turn_built_from_the_closed_form_in_a_conversa
 
     run = await start()
 
-    assert run.started and run.thread_id == thread_id_for("support", PLAYBOOK, "18c2f0a9")
+    assert run.started and run.thread_id == thread_id_for("acme", "support", PLAYBOOK, "18c2f0a9")
     (job,) = jobs_on(redis)
     assert job["text"] == first_message(PLAYBOOK, "18c2f0a9", ("needs_reply",)), "the server's own words, from the three checked fields"
     assert job["ctx"] == RUNNER and job["thread_id"] == run.thread_id
@@ -96,6 +96,21 @@ async def test_a_redelivered_event_starts_nothing_twice(world):
     assert not again.started and again.thread_id == first.thread_id
     assert len(jobs_on(redis)) == 1 and len([r for r in store.rows.values() if r["shared"]]) == 1
     assert counted("duplicate") == before + 1
+
+
+async def test_another_tenants_event_with_the_same_reference_is_its_own_run_and_learns_nothing_of_the_first(world):
+    """Regression (found driving the real stack): the derived id and the queue's dedupe claim were keyed without the tenant, so tenant B's event with tenant A's reference
+    was answered `started: false` and handed A's job id, and never ran."""
+    store, redis, _, _ = world
+    other_tenant = person("svc-mail", "system-runner", tenant="globex")
+    first = await start(ref="INC-1042")
+
+    second = await start(other_tenant, ref="INC-1042")
+
+    assert first.started and second.started, "not a redelivery: another tenant's event"
+    assert second.thread_id != first.thread_id and second.request_id != first.request_id
+    assert len(jobs_on(redis)) == 2
+    assert {row["tenant"] for row in store.rows.values() if row["shared"]} == {"acme", "globex"}
 
 
 async def test_two_deliveries_at_the_same_moment_start_one_run(world):

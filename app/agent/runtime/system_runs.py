@@ -6,7 +6,7 @@ an approver of the domain instead of being declined. What this module decides, i
 
 1. May this caller start one: the operator's roles and domains, never a platform's user, never a runner that could also answer (`StartRules.refusal`).
 2. Is the event well formed: a playbook that is one of the domain's own skills, a reference of plain characters, labels from the closed vocabulary.
-3. Has this event started a run already: the thread id is derived from (domain, playbook, reference), so a redelivered event finds its run and starts nothing.
+3. Has this event started a run already: the thread id is derived from (tenant, domain, playbook, reference), so a redelivered event finds its run and starts nothing.
 4. Is the tenant under its caps: runs started in the last hour, runs in progress or paused.
 5. Then, and only then: claim the conversation FLAGGED as the team's (so people with a role in the domain may open it and nobody else), and publish a turn whose first
    message the server built from the closed form (`app/core/system_runs.py`). Nothing the event's source wrote is in it.
@@ -83,10 +83,10 @@ async def start(
         _count("unknown_playbook")
         raise SystemRunRefusedError(422, "unknown_playbook")
 
-    thread_id = thread_id_for(domain, playbook, ref)
+    tenant = ctx["tenant"]
+    thread_id = thread_id_for(tenant, domain, playbook, ref)
     log_context.add(thread_id=thread_id)
     store = session_store.get()
-    tenant = ctx["tenant"]
     if await store.find(tenant, thread_id, domain) is not None:
         return _duplicate(ctx, thread_id, playbook, ref, request_id=None)
 

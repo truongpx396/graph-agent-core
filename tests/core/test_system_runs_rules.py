@@ -114,17 +114,23 @@ def test_labels_are_a_closed_vocabulary_in_one_order_and_a_stray_word_voids_the_
 
 
 def test_the_same_event_is_the_same_thread_and_a_different_one_is_not():
-    base = thread_id_for("support", "support-tier1-triage", "18c2")
+    base = thread_id_for("acme", "support", "support-tier1-triage", "18c2")
 
-    assert base == thread_id_for("support", "support-tier1-triage", "18c2")
-    assert base != thread_id_for("ops", "support-tier1-triage", "18c2")
-    assert base != thread_id_for("support", "support-log-triage", "18c2")
-    assert base != thread_id_for("support", "support-tier1-triage", "18c3")
+    assert base == thread_id_for("acme", "support", "support-tier1-triage", "18c2")
+    assert base != thread_id_for("acme", "ops", "support-tier1-triage", "18c2")
+    assert base != thread_id_for("acme", "support", "support-log-triage", "18c2")
+    assert base != thread_id_for("acme", "support", "support-tier1-triage", "18c3")
     assert base.startswith("sysrun:") and len(base) < 60
 
 
+def test_another_tenants_event_with_the_same_reference_is_another_thread():
+    """Regression, found driving the real stack: the id had no tenant, and a thread id is global, so tenant B's event `INC-1042` was taken for tenant A's redelivery."""
+    assert thread_id_for("acme", "support", "support-tier1-triage", "INC-1042") != thread_id_for("globex", "support", "support-tier1-triage", "INC-1042")
+
+
 def test_the_derived_id_cannot_collide_by_moving_a_character_between_fields():
-    assert thread_id_for("support", "ab", "c") != thread_id_for("support", "a", "bc")
+    assert thread_id_for("acme", "support", "ab", "c") != thread_id_for("acme", "support", "a", "bc")
+    assert thread_id_for("acme", "support", "p", "r") != thread_id_for("acm", "esupport", "p", "r")
 
 
 def test_the_first_message_is_the_closed_form_and_nothing_else():

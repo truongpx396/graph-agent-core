@@ -24,6 +24,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -161,6 +162,13 @@ class Stack:
 
 @pytest.fixture(scope="module")
 def stack() -> Iterator[Stack]:
+    with running_stack() as running:
+        yield running
+
+
+@contextmanager
+def running_stack() -> Iterator[Stack]:
+    """The processes and containers above, started and stopped; a context manager so a manual check (a browser against this stack) can use it without pytest."""
     postgres, redis, qdrant, ml_service = ensure_postgres(), ensure_redis(), ensure_qdrant(), ensure_ml_service()
     import asyncio
 

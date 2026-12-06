@@ -50,10 +50,13 @@ def clean_labels(labels: Iterable[str]) -> tuple[str, ...] | None:
     return tuple(sorted(seen))
 
 
-def thread_id_for(domain: str, playbook: str, ref: str) -> str:
-    """The conversation an event always lands in: the same playbook for the same reference in the same domain is the same thread, so a redelivered event finds the run
-    it already started instead of starting a second one. Derived, never chosen by the caller, so it cannot name someone else's conversation."""
-    digest = hashlib.sha256(f"{domain}\x00{playbook}\x00{ref}".encode()).hexdigest()[:32]
+def thread_id_for(tenant: str, domain: str, playbook: str, ref: str) -> str:
+    """The conversation an event always lands in: the same playbook for the same reference in the same domain of the same TENANT is the same thread, so a redelivered event
+    finds the run it already started instead of starting a second one. Derived, never chosen by the caller, so it cannot name someone else's conversation.
+
+    The tenant is in it because a thread id is global (the queue's dedupe claim and the conversation row are keyed by it alone): without it, a second tenant's event with
+    the same reference (a ticket number, a counter) would be taken for the first tenant's redelivery and never start, and would be handed that tenant's job id."""
+    digest = hashlib.sha256(f"{tenant}\x00{domain}\x00{playbook}\x00{ref}".encode()).hexdigest()[:32]
     return f"{THREAD_PREFIX}{digest}"
 
 

@@ -27,7 +27,7 @@ A **system run** is the narrow exception. The pipeline is a **client of the API*
 | **What the turn is** | An **attended** turn: a write **pauses**, never declines (`unattended` false). The run's owner is the service account; the conversation is **flagged as the team's at creation**. |
 | **Who may open it** | People of the tenant who hold a role in that domain (`SHARED_SESSION_*_ROLES`, per domain as in 031); a reader reads, an approver also continues and answers. A person's **own** conversations in the same domain stay private. |
 | **Who answers a pause** | An approver of the domain. **Never the runner**, even though it owns the conversation. |
-| **Once per event** | The thread id is derived from (domain, playbook, reference): sending the same event again returns `started: false` and runs nothing. |
+| **Once per event** | The thread id is derived from (tenant, domain, playbook, reference): sending the same event again returns `started: false` and runs nothing, and another tenant's event with the same reference is its own run. |
 | **Bounded** | Per tenant: runs started in the last hour (`SYSTEM_RUN_MAX_PER_HOUR`, 30) and runs in progress or paused (`SYSTEM_RUN_MAX_OPEN`, 20); over either the start is a 429. A pause nobody answers for `SYSTEM_RUN_PAUSE_EXPIRY_HOURS` (24) is **cancelled**, never approved (`make expire-system-runs`). |
 | **Told to people** | A pause is posted to the tenant's team channel (title and domain only); approvers also see it in their approvals list. |
 | **Autonomy** | Only where the operator named the domain (`SYSTEM_RUN_AUTONOMOUS_DOMAINS`), only when the event asks, and then only the writes `AUTO_APPROVE_TOOLS` already lists. **An event can only lower what the operator allowed.** |
@@ -85,7 +85,7 @@ A **system run** is the narrow exception. The pipeline is a **client of the API*
 - **FR-002** The first message is built by the server from a playbook that exists in the domain, a reference matching the pattern and labels from the closed list, and carries nothing the event's source wrote. A request body with any other field is refused.
 - **FR-003** A run is attended: a write pauses; no code path of a system run declines or approves by itself except autonomous mode as 028 defines it.
 - **FR-004** The runner never answers an approval, whether or not it owns the conversation, and a runner that holds an approver role is refused at the start.
-- **FR-005** One run per (domain, playbook, reference), exactly once across redelivery and concurrency, with a compensation when the publish fails.
+- **FR-005** One run per (tenant, domain, playbook, reference), exactly once across redelivery and concurrency, with a compensation when the publish fails.
 - **FR-006** Per-tenant caps on runs started per hour and runs in progress or paused; a pause unanswered for the window is cancelled, never approved.
 - **FR-007** A conversation is open to a role only if created as the team's AND in a domain runs start in; a person's own conversations in that domain stay private.
 - **FR-008** Autonomy for a run needs the operator's domain and the event's ask; nothing an event carries raises it.
@@ -128,7 +128,7 @@ So the runner is an **ordinary Casdoor user** of the tenant's organization (no p
 
 - **A system run was never started through the real door with the real route.** The token path above was measured up to authlimit's `/v1/check` for `POST /v1/system-runs` (200); the API process on this branch was not behind the door in that run.
 - **End to end (added after the first draft):** `tests/integration/test_system_run_real_stack.py` runs a system run in real processes: real Postgres and Redis, the API in identity mode, an agent worker, the real graph and tool, and `loadtest/fake_llm_server.py` as the model (it decides on `create_ticket`, a `mutating` tool). Seven tests, all passing locally: the write pauses and is listed to an approver; a reader reads and cannot answer, and the runner cannot answer its own run (a mutation of that rule makes the test fail with a 200); a person with no role finds nothing; a redelivered event starts nothing; the approval writes the ticket once, **as the approver** (a resumed tool runs under whoever answered, so that is the name on the row); an unanswered pause is cancelled by the sweep with no write. **What it does not prove:** a real model choosing the write (the model is scripted), the real door (the test signs identities itself: the door's side was measured separately), the web client, and the team-channel notice on a real Slack.
-- **The `cancel_run` call from the sweep's own process** was not run against a real checkpointer; its own tests are the worker's.
+- **The `cancel_run` call from the sweep's own process** now runs against a real checkpointer in `tests/integration/test_system_run_real_stack.py` (the pause is gone and nothing is written).
 - **The web client** was not changed and not driven: a team run appears in the existing "Team" list for a role holder, and its pause in the approvals list, through the 031 code.
 - **The caps are soft** and the window is from the last message (both above); no load was applied.
 - **A system run's cost** is charged to the service account's tenant like any turn; a budget refusal ends the run with the usual error event and is not retried.
