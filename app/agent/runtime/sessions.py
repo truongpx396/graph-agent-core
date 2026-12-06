@@ -193,12 +193,14 @@ async def shared_sessions(ctx: SecurityCtx | None, domain: str | None) -> list[d
     if not valid_ctx(ctx):
         return []
     rules, roles = access_rules(), roles_of(ctx)
-    is_approver, is_reader = bool(roles & rules.approver_roles), bool(roles & rules.reader_roles)
-    if not (is_approver or is_reader):
-        return []
-    domains = [d for d in sorted(rules.domains) if rules.shares(d) and domain in (None, d)]
     out: list[dict[str, Any]] = []
-    for shared_domain in domains:
+    for shared_domain in sorted(rules.domains):
+        if not rules.shares(shared_domain) or domain not in (None, shared_domain):
+            continue
+        standing = rules.standing(shared_domain, roles)  # a role of one team opens nothing in another team's domain
+        if standing == "none":
+            continue
+        is_approver = standing == "approver"
         for row in await session_store.get().list_shared(ctx["tenant"], shared_domain, SHARED_LIST_LIMIT):
             if row["principal"] == ctx["principal"]:
                 continue
@@ -215,10 +217,8 @@ async def waiting_shared_sessions(ctx: SecurityCtx | None, domain: str | None, l
     same rows `waiting_sessions` returns, from the tenant's shared domains, minus the caller's own."""
     if not valid_ctx(ctx):
         return []
-    rules = access_rules()
-    if not roles_of(ctx) & rules.approver_roles:
-        return []
-    domains = [d for d in sorted(rules.domains) if rules.shares(d) and domain in (None, d)]
+    rules, roles = access_rules(), roles_of(ctx)
+    domains = [d for d in sorted(rules.domains) if rules.shares(d) and domain in (None, d) and rules.standing(d, roles) == "approver"]
     if not domains:
         return []
     rows = await session_store.get().list_waiting_shared(ctx["tenant"], domains, limit)

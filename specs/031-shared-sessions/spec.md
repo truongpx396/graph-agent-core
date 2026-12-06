@@ -23,7 +23,7 @@ The access rule is the point, not the sharing. It is written as role-based acces
 | | |
 |---|---|
 | **Unit of sharing** | A **domain**, named by the operator (`SHARED_SESSION_DOMAINS`). Every conversation in it is the team's. Not a single conversation: there is no per-conversation access list. |
-| **Who** | People of the **same tenant** with a role the operator named. A tenant boundary is never crossed (Principle I). |
+| **Who** | People of the **same tenant** with a role the operator named, **for every shared domain or for one** (`inbox=mail-lead,ops=oncall`: each team answers for its own domain). A tenant boundary is never crossed (Principle I). |
 | **Where the role comes from** | The verified sign-in token's `roles` claim, read by authlimit (`AUTHLIMIT_ROLES_CLAIM`, default `roles`) and signed into the 30-second internal identity. Never a header, a body field, a tool argument or a message. |
 | **Not shared** | A registered platform's users (specs/026), header mode (a development setting that carries no roles), the Slack and Telegram bots (they carry an approval to its owner and to nobody else), and any domain the operator did not name. |
 
@@ -49,6 +49,7 @@ A refusal is the **same 404** as an unknown conversation: it does not say that t
 1. **Given** no settings, **Then** nothing is shared: every route behaves exactly as before and every existing test passes unchanged.
 2. **Given** `SHARED_SESSION_DOMAINS=inbox` and no role, or a role and no domain, **Then** nothing is shared either (a half-written setting fails closed).
 3. **Given** a domain and a role, **Then** people of that tenant who hold the role see the domain's conversations when they ask for them (`?shared=true`), and conversations in any other domain stay private.
+4. **Given** `inbox=mail-lead,ops=oncall`, **Then** the mail lead answers in `inbox` and opens nothing in `ops`, and the reverse. A role listed bare counts in every shared domain, and one named for a domain adds to it. A domain that is listed but has no role named for it is not shared.
 
 ### User Story 2 - A reader reads (P1)
 1. **Given** a reader, **When** they open a team conversation, **Then** they see the transcript, the pending approval's card and the context, each message marked with who wrote it.

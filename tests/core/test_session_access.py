@@ -139,4 +139,62 @@ def test_the_rule_stays_pure():
     imported = {n.module for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ImportFrom) and n.module} | {
         a.name for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Import) for a in n.names
     }
-    assert imported <= {"__future__", "dataclasses", "enum", "typing", "app.core.config"}, imported
+    assert imported <= {"__future__", "collections.abc", "dataclasses", "enum", "typing", "app.core.config"}, imported
+
+
+# --- roles for one domain (each team answers for its own) -----------------------------------------------------------------------------------------------
+
+TEAMS = AccessRules(
+    domains=frozenset({"inbox", "ops"}),
+    domain_reader_roles={"inbox": frozenset({"mail-reader"})},
+    domain_approver_roles={"inbox": frozenset({"mail-approver"}), "ops": frozenset({"oncall"})},
+)
+
+
+def test_a_role_named_for_one_domain_counts_only_there():
+    assert ask(Action.RESUME, roles=("mail-approver",), domain="inbox", rules=TEAMS).allowed
+    assert not ask(Action.READ, roles=("mail-approver",), domain="ops", rules=TEAMS).allowed, "the mail team's approver opens nothing in the on-call team's domain"
+    assert ask(Action.RESUME, roles=("oncall",), domain="ops", rules=TEAMS).allowed
+    assert not ask(Action.READ, roles=("oncall",), domain="inbox", rules=TEAMS).allowed
+
+
+def test_a_reader_of_one_domain_is_not_a_reader_of_another():
+    assert ask(Action.READ, roles=("mail-reader",), domain="inbox", rules=TEAMS).basis == "reader"
+    assert not ask(Action.READ, roles=("mail-reader",), domain="ops", rules=TEAMS).allowed
+
+
+def test_a_bare_role_still_counts_in_every_shared_domain_and_adds_to_a_domains_own():
+    both = AccessRules(domains=frozenset({"inbox", "ops"}), approver_roles=frozenset({"admin"}), domain_approver_roles={"ops": frozenset({"oncall"})})
+    assert ask(Action.RESUME, roles=("admin",), domain="inbox", rules=both).allowed and ask(Action.RESUME, roles=("admin",), domain="ops", rules=both).allowed
+    assert ask(Action.RESUME, roles=("oncall",), domain="ops", rules=both).allowed and not ask(Action.READ, roles=("oncall",), domain="inbox", rules=both).allowed
+
+
+def test_a_domain_that_is_listed_but_has_no_role_is_not_shared():
+    """`ops` is listed and a role is named for `inbox` only: nothing opens `ops`, and it does not count as shared (so a turn there marks nobody else's row)."""
+    only_inbox = AccessRules(domains=frozenset({"inbox", "ops"}), domain_approver_roles={"inbox": frozenset({"mail-approver"})})
+    assert only_inbox.shares("inbox") and not only_inbox.shares("ops")
+    assert not ask(Action.READ, roles=("mail-approver",), domain="ops", rules=only_inbox).allowed
+
+
+def test_a_role_for_a_domain_that_is_not_listed_shares_nothing():
+    """The per-domain entry names who; `SHARED_SESSION_DOMAINS` still says what. Both are needed, as before."""
+    unlisted = AccessRules(domains=frozenset({"inbox"}), domain_approver_roles={"ops": frozenset({"oncall"})})
+    assert not unlisted.shares("ops") and not ask(Action.READ, roles=("oncall",), domain="ops", rules=unlisted).allowed
+
+
+@pytest.mark.parametrize(
+    ("raw", "everywhere", "per_domain"),
+    [
+        ("a,b", {"a", "b"}, {}),
+        ("inbox=a|b,ops=c", set(), {"inbox": {"a", "b"}, "ops": {"c"}}),
+        (" admin , inbox = a | b ", {"admin"}, {"inbox": {"a", "b"}}),
+        ("inbox=a,inbox=b", set(), {"inbox": {"a", "b"}}),
+        ("inbox=,=a,=,inbox=|", set(), {}),
+        ("", set(), {}),
+    ],
+    ids=["bare", "per domain", "spaces", "a domain twice", "half-written entries grant nothing", "empty"],
+)
+def test_the_per_domain_setting_is_read_without_surprises(raw, everywhere, per_domain):
+    rules = AccessRules.from_settings(Settings(shared_session_domains="inbox,ops", shared_session_approver_roles=raw))
+    assert rules.approver_roles == everywhere
+    assert {domain: set(named) for domain, named in rules.domain_approver_roles.items()} == per_domain

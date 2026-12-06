@@ -3,7 +3,8 @@
 A conversation belongs to the person who started it, and until this module existed that was the whole rule. A team that works one mailbox together needs
 more: the people who work it should see what the agent did, and some of them should be the ones who answer its approvals. This is that rule, and only that:
 
-- ROLE-based: a person holds roles (names on the token the front door verified); the operator says which role names are readers and which are approvers.
+- ROLE-based: a person holds roles (names on the token the front door verified); the operator says which role names are readers and which are approvers, for every
+  shared domain or for one (`inbox=mail-approver`: each team answers for its own domain).
 - ATTRIBUTE-based: whether a role counts depends on the conversation (its tenant, its domain, its owner) and on the deployment (is the domain declared shared,
   may readers continue). A role never reaches across a tenant, and never into a domain the operator did not declare shared.
 - DEFAULT DENY: every path that is not listed below is a refusal, and the refusal reads like "not found" at the API (the caller learns nothing).
@@ -23,7 +24,8 @@ a conversation that is paused at an approval discards what it asked for: it is a
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
@@ -39,6 +41,29 @@ class Action(StrEnum):
 
 
 Basis = Literal["owner", "approver", "reader", "denied"]
+Standing = Literal["approver", "reader", "none"]
+
+
+def _names(raw: str) -> frozenset[str]:
+    return frozenset(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _roles_by_domain(raw: str) -> tuple[frozenset[str], dict[str, frozenset[str]]]:
+    """`a,b` names roles for every shared domain; `inbox=a|b` names them for one. Comma between entries, `|` between the roles of one domain (a role name never holds
+    either, or an `=`). An entry that names a domain and no role, or a role and no domain, grants nothing: a half-written setting fails closed."""
+    everywhere: set[str] = set()
+    per_domain: dict[str, set[str]] = {}
+    for entry in (part.strip() for part in raw.split(",")):
+        if not entry:
+            continue
+        if "=" not in entry:
+            everywhere.add(entry)
+            continue
+        domain, _, roles = entry.partition("=")
+        named = {role.strip() for role in roles.split("|") if role.strip()}
+        if domain.strip() and named:
+            per_domain.setdefault(domain.strip(), set()).update(named)
+    return frozenset(everywhere), {domain: frozenset(named) for domain, named in per_domain.items()}
 
 
 @dataclass(frozen=True)
@@ -46,27 +71,45 @@ class AccessRules:
     """What the operator declared. Built from the settings on every request, so a changed setting needs no restart of anything but the process that reads it."""
 
     domains: frozenset[str] = frozenset()
-    reader_roles: frozenset[str] = frozenset()
-    approver_roles: frozenset[str] = frozenset()
+    reader_roles: frozenset[str] = frozenset()  # readers in every shared domain
+    approver_roles: frozenset[str] = frozenset()  # approvers in every shared domain
+    domain_reader_roles: Mapping[str, frozenset[str]] = field(default_factory=dict)  # readers in one domain
+    domain_approver_roles: Mapping[str, frozenset[str]] = field(default_factory=dict)  # approvers in one domain
     readers_can_continue: bool = False
+
+    def readers_of(self, domain: str) -> frozenset[str]:
+        return self.reader_roles | self.domain_reader_roles.get(domain, frozenset())
+
+    def approvers_of(self, domain: str) -> frozenset[str]:
+        return self.approver_roles | self.domain_approver_roles.get(domain, frozenset())
 
     @property
     def enabled(self) -> bool:
         """Off unless a domain AND at least one role are named: a half-written setting shares nothing."""
-        return bool(self.domains) and bool(self.reader_roles or self.approver_roles)
+        return bool(self.domains) and any((self.reader_roles, self.approver_roles, *self.domain_reader_roles.values(), *self.domain_approver_roles.values()))
 
     def shares(self, domain: str) -> bool:
-        return self.enabled and domain in self.domains
+        """A domain is shared only when it is listed AND some role is named for it: a listed domain nobody may open is not shared (and marks nobody's row)."""
+        return self.enabled and domain in self.domains and bool(self.readers_of(domain) or self.approvers_of(domain))
+
+    def standing(self, domain: str, roles: frozenset[str]) -> Standing:
+        """What `roles` make a person in `domain`: an approver (also when they hold both kinds), a reader, or nothing."""
+        if roles & self.approvers_of(domain):
+            return "approver"
+        if roles & self.readers_of(domain):
+            return "reader"
+        return "none"
 
     @classmethod
     def from_settings(cls, s: Settings) -> AccessRules:
-        def names(raw: str) -> frozenset[str]:
-            return frozenset(part.strip() for part in raw.split(",") if part.strip())
-
+        readers, readers_by_domain = _roles_by_domain(s.shared_session_reader_roles)
+        approvers, approvers_by_domain = _roles_by_domain(s.shared_session_approver_roles)
         return cls(
-            domains=names(s.shared_session_domains),
-            reader_roles=names(s.shared_session_reader_roles),
-            approver_roles=names(s.shared_session_approver_roles),
+            domains=_names(s.shared_session_domains),
+            reader_roles=readers,
+            approver_roles=approvers,
+            domain_reader_roles=readers_by_domain,
+            domain_approver_roles=approvers_by_domain,
             readers_can_continue=s.shared_session_readers_can_continue,
         )
 
@@ -111,9 +154,10 @@ def decide(
         return deny("not_shared")
     if action is Action.DELETE:
         return deny("owner_only")
-    if caller_roles & rules.approver_roles:
+    standing = rules.standing(domain, caller_roles)
+    if standing == "approver":
         return allow("approver", "role") if action in _APPROVER_MAY else deny("owner_only")
-    if caller_roles & rules.reader_roles:
+    if standing == "reader":
         if action is Action.READ or (action is Action.SEND and rules.readers_can_continue):
             return allow("reader", "role")
         return deny("reader_cannot")

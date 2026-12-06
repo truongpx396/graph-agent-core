@@ -190,3 +190,22 @@ async def test_the_approvals_inbox_adds_a_teams_pauses_only_when_asked_and_says_
     assert [(p["thread_id"], p["shared"]) for p in default] == [("mine", False)], "every existing client sees what it always saw"
     assert sorted((p["thread_id"], p["shared"]) for p in with_team) == [("mine", False), ("team-1", True)]
     assert await inbox.pending_approvals(READER, "inbox", include_shared=True) == []
+
+
+async def test_each_teams_approver_sees_and_answers_for_their_own_domain_only(store, monkeypatch):
+    """The mail team and the on-call team share two domains, and neither team's role opens the other's conversations."""
+    store.add("oncall-1", principal="alice", domain="ops")
+    monkeypatch.setattr(settings, "shared_session_domains", "inbox,ops")
+    monkeypatch.setattr(settings, "shared_session_reader_roles", "")
+    monkeypatch.setattr(settings, "shared_session_approver_roles", "inbox=mail-approver,ops=oncall")
+    mail, oncall = person("bob", "mail-approver"), person("carol", "oncall")
+    store.rows["team-1"]["approval_waiting"] = True
+    store.rows["oncall-1"]["approval_waiting"] = True
+
+    assert [r["thread_id"] for r in await sessions.shared_sessions(mail, None)] == ["team-1"]
+    assert [r["thread_id"] for r in await sessions.shared_sessions(oncall, None)] == ["oncall-1"]
+    assert [r["thread_id"] for r in await sessions.waiting_shared_sessions(mail, None, 10)] == ["team-1"]
+    assert [r["thread_id"] for r in await sessions.waiting_shared_sessions(oncall, None, 10)] == ["oncall-1"]
+    assert (await sessions.authorize(mail, "team-1", "inbox", Action.RESUME)).allowed
+    assert not (await sessions.authorize(mail, "oncall-1", "ops", Action.READ)).allowed
+    assert not (await sessions.authorize(oncall, "team-1", "inbox", Action.READ)).allowed

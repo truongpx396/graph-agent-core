@@ -57,8 +57,9 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
   Anything unknown or missing MUST mean they may not. This is the only exception to a
   conversation being its owner's, and it never crosses a tenant (Principle I).
   - The operator named the conversation's domain (`SHARED_SESSION_DOMAINS`) and the role
-    (`SHARED_SESSION_READER_ROLES`, `SHARED_SESSION_APPROVER_ROLES`). Both are empty by default,
-    which shares nothing, and a domain not named stays private to whoever started each conversation.
+    (`SHARED_SESSION_READER_ROLES`, `SHARED_SESSION_APPROVER_ROLES`), for every shared domain or
+    for that one alone. Both are empty by default, which shares nothing, and a domain not named
+    stays private to whoever started each conversation.
   - The role comes only from the verified sign-in token: the `roles` claim the front door checks and
     signs into the internal identity. It MUST NOT come from a request header or body, a tool
     argument, a message or model output. A registered platform's user (specs/026), an unattended
