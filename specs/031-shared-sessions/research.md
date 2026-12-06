@@ -99,7 +99,17 @@ The rule is **role-based access control** (what each role may do: the matrix in 
 
 Read from Casdoor's source at v4.24.0, `object/token_jwt.go`: <https://raw.githubusercontent.com/casdoor/casdoor/v4.24.0/object/token_jwt.go>. In the default JWT format `roles` is a **list of role objects** (an `owner` and a `name`, and I believe an enabled flag and members: the `Role` struct itself was not read). The JWT-Empty format omits roles; JWT-Custom includes them only if selected.
 
-**What we took.** authlimit accepts either shape (a list of names, or a list of role objects), keeps a role object only if its `owner` is the **token's own tenant** and it is not disabled, and bounds the names (plain ASCII, 64 characters, 32 of them). That is defensive against a shape I could not confirm. **Not verified against a real token**: the first check on a real stack is that the signed identity carries `roles`, and the sign-in application may need its token format set to the default JWT.
+**What we took.** authlimit accepts either shape (a list of names, or a list of role objects), keeps a role object only if its `owner` is the **token's own tenant** and it is not disabled, and bounds the names (plain ASCII, 64 characters, 32 of them).
+
+**Measured on a real token, 2026-12-07 (the pinned Casdoor, a throwaway user in the `ecorp` organization holding a role, a throwaway copy of the chat API's application):**
+
+| Token format | `roles` in the access token | in authlimit's signed identity |
+|---|---|---|
+| `JWT-Standard` (what the bootstrap made) | **absent** | absent |
+| `JWT-Custom`, fields `Owner Name DisplayName Email Roles` | a list of objects `{owner, name, isEnabled, …}` | `roles=['<name>']` |
+| `JWT` (the default) | present, with ~85 claims including `password`, `passwordSalt`, `totpSecret` | not used |
+
+The refresh grant returns the same claims in the same format, with the audience the sign-in asked for. In `JWT-Custom` the claim `name` is the **login name** and the person's name is `displayName`, so authlimit and the link pages read `displayName` first. What was not tried: the Casdoor admin UI path to set the fields by hand in a production Casdoor, and a role granted through a group or a permission instead of the role's own user list.
 
 ## 10. What this repository's own history decided
 

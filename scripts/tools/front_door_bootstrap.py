@@ -10,6 +10,8 @@ shouldn't.
 - one APPLICATION per organization and server: `mcp-<tenant>` (scope `ecorp:read`) and `mcp-ops` (scope
   `ops:read`). Category `Agent` / type `MCP` turns custom scopes on. Tokens are `JWT-Standard` (17 claims,
   none of the profile; the default format carries ~85 including `lastSigninIp`).
+- the chat API's applications are the exception: their tokens are `JWT-Custom` with `API_TOKEN_FIELDS`, because `JWT-Standard` carries NO `roles`, and the roles are
+  what let a team open and answer a shared conversation (specs/031) or a pipeline start a run (specs/032). Read from a real Casdoor token, 2026-12-07.
 - (specs/018) one APPLICATION per tenant for the chat API: `api-<tenant>` (scope `api:chat`), a public client
   whose redirect URIs are the web page's root and the smoke check's callback, verified at the front door by
   authlimit.
@@ -96,8 +98,15 @@ def user_record(organization: str, name: str, password: str) -> dict[str, Any]:
     }
 
 
+# The user fields a chat API token carries, as Casdoor's `JWT-Custom` names them: `Owner` is the tenant, `Name` the user name, `DisplayName` the person's name (claim `displayName`),
+# `Roles` a list of the user's role objects (`owner`, `name`, `isEnabled`), which authlimit reads (`internal/roles`). Nothing else of the profile: the default format
+# carries ~85 claims, among them password fields. Measured against the pinned Casdoor, specs/031 research.
+API_TOKEN_FIELDS = ["Owner", "Name", "DisplayName", "Email", "Roles"]
+
+
 def application_record(name: str, organization: str, scope: str, description: str, redirect_uris: list[str], token_hours: int, kind: str) -> dict[str, Any]:
     """Everything but the client id and secret, which each delivery decides."""
+    api = kind == "API"
     return {
         "owner": "admin",
         "name": name,
@@ -110,7 +119,8 @@ def application_record(name: str, organization: str, scope: str, description: st
         "enableSignUp": False,
         "grantTypes": ["authorization_code", "refresh_token"],
         "redirectUris": redirect_uris,
-        "tokenFormat": "JWT-Standard",
+        "tokenFormat": "JWT-Custom" if api else "JWT-Standard",
+        "tokenFields": API_TOKEN_FIELDS if api else [],
         "expireInHours": token_hours,
         "refreshExpireInHours": REFRESH_HOURS,
         "scopes": [{"name": scope, "displayName": scope, "description": description}],

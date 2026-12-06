@@ -115,6 +115,16 @@ class TestSigningIn:
         assert "client_id=api-acme" in url and "code_challenge=" in url
         assert "redirect_uri=https%3A%2F%2Fslack-bot.example.com%2Fslack%2Flink%2Fcallback" in url
 
+    async def test_the_account_is_named_by_the_display_name_of_a_custom_format_token_not_the_login_name(self, monkeypatch):
+        # The chat API's applications issue Casdoor `JWT-Custom` tokens so they carry `roles`: there `name` is the LOGIN name and `displayName` the person's.
+        flow, _, _ = make_flow()
+        patch_exchange(monkeypatch, Tokens(jwt(sub="u-1", owner="acme", name="ann", displayName="Ann Lee"), "r-1", time.time() + 3600))
+        state = parse_state(await flow.login("U1", "ann"))
+
+        ask = await flow.callback("code-1", state)
+
+        assert ask.account == "Ann Lee"
+
     async def test_the_confirmation_names_both_sides_and_nothing_is_bound_until_it_is_pressed(self, monkeypatch):
         flow, api, redis = make_flow()
         patch_exchange(monkeypatch, tokens())

@@ -217,13 +217,23 @@ def test_the_real_application_record_carries_the_token_lifetime_the_format_and_t
     assert path == "/api/add-application"
     assert body["expireInHours"] == 168
     assert body["refreshExpireInHours"] == bootstrap.REFRESH_HOURS
-    assert body["tokenFormat"] == "JWT-Standard", "the default format carries ~85 claims, among them password-related fields"
+    assert body["tokenFormat"] == "JWT-Custom", "JWT-Standard carries no `roles`, which is what a team's reader and approver roles are read from (specs/031)"
+    assert body["tokenFields"] == bootstrap.API_TOKEN_FIELDS and "Roles" in body["tokenFields"], "and only the named profile fields: the default format carries ~85, among them password fields"
     assert (body["category"], body["type"]) == ("Agent", "MCP"), "this is what turns custom scopes on (spec 017 research)"
     assert body["redirectUris"] == ["https://api.localhost:8443/"]
     assert body["scopes"][0]["name"] == "api:chat"
     assert body["displayName"] == "API: chat API for ecorp"
     assert body["clientId"] == client_id
     assert "authorization_code" in body["grantTypes"]
+
+
+def test_an_mcp_application_keeps_the_standard_format_because_the_gateway_reads_no_roles():
+    casdoor = RecordingCasdoor()
+
+    casdoor.ensure_application("mcp-ecorp", "ecorp", "ecorp:read", "MCP for ecorp", ["http://localhost:33418/callback"], 168, kind="MCP")
+
+    _, body = casdoor.writes[0]
+    assert (body["tokenFormat"], body["tokenFields"]) == ("JWT-Standard", [])
 
 
 def test_a_rerun_keeps_the_client_id_and_the_secret_and_applies_the_new_lifetime():

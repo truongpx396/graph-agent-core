@@ -149,6 +149,16 @@ class TestTheReturnFromTheLoginPage:
         await flow.login(1, 42, {"id": 42, "first_name": "Ann"})
         return flow._api.of("send")[-1][3]["inline_keyboard"][0][0]["url"].split("state=")[1].split("&")[0]
 
+    async def test_the_account_is_named_by_the_display_name_of_a_custom_format_token_not_the_login_name(self, monkeypatch):
+        # The chat API's applications issue Casdoor `JWT-Custom` tokens so they carry `roles`: there `name` is the LOGIN name and `displayName` the person's.
+        flow, _, _ = make_flow()
+        state = await self.begin(flow)
+        patch_exchange(monkeypatch, Tokens(jwt(sub="u-1", owner="acme", name="ann", displayName="Ann Lee"), "r-1", time.time() + 3600))
+
+        ask = await flow.callback("the-code", state)
+
+        assert isinstance(ask, ToConfirm) and ask.account == "Ann Lee"
+
     async def test_a_good_login_asks_for_confirmation_and_binds_nothing_yet(self, monkeypatch):
         flow, _, redis = make_flow()
         state = await self.begin(flow)

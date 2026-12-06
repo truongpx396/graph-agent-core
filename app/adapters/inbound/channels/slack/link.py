@@ -249,7 +249,7 @@ class LinkFlow:
             # No subject names nobody; no refresh token cannot be kept alive; another tenant's account is not this bot's to link.
             metrics.channel_slack_link_total.labels(step="callback", outcome="refused").inc()
             return None
-        account = str(claims.get("name") or claims.get("preferred_username") or sub)
+        account = str(claims.get("displayName") or claims.get("name") or claims.get("preferred_username") or sub)  # displayName: the chat API's JWT-Custom token (it carries roles)
         token = await self._store.hold_for_confirmation({**record, "refresh_token": tokens.refresh_token, "sub": sub, "account": account})
         metrics.channel_slack_link_total.labels(step="callback", outcome="ok").inc()
         return ToConfirm(token, str(record["name"]), account)

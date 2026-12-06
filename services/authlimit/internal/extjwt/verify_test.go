@@ -313,6 +313,8 @@ func TestTheDisplayNameIsReadCleanedAndNeverDecidesValidity(t *testing.T) {
 		{"no name claim at all", nil, ""},
 		{"name", map[string]any{"name": "Priya Natarajan"}, "Priya Natarajan"},
 		{"name wins over the user name", map[string]any{"name": "Priya N.", "preferred_username": "priya"}, "Priya N."},
+		{"displayName (a JWT-Custom token) wins over the user name in `name`", map[string]any{"displayName": "Priya Natarajan", "name": "priya"}, "Priya Natarajan"},
+		{"the user name when a JWT-Custom token has no display name", map[string]any{"displayName": "", "name": "priya"}, "priya"},
 		{"the user name when the display name is empty", map[string]any{"name": "", "preferred_username": "priya"}, "priya"},
 		{"the user name when the display name is only invisible characters", map[string]any{"name": "\u200b\u202e", "preferred_username": "priya"}, "priya"},
 		{"a name that is not text is skipped", map[string]any{"name": 12345, "preferred_username": "priya"}, "priya"},

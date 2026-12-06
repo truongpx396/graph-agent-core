@@ -244,10 +244,11 @@ func (v *Verifier) claims(mc jwt.MapClaims, p Profile) (Claims, reason.Reason) {
 	return out, reason.None
 }
 
-// displayName reads the person's name from the token: `name` (Casdoor puts the user's display name there), else `preferred_username`
+// displayName reads the person's name from the token: `displayName` (what Casdoor's `JWT-Custom` format calls the profile's display name, which the chat API's
+// applications use so the token can carry `roles`), else `name` (the display name under `JWT-Standard`, the user name under `JWT-Custom`), else `preferred_username`
 // (its user name). A claim that is not text, or has nothing usable in it, is skipped.
 func displayName(mc jwt.MapClaims) string {
-	for _, claim := range []string{"name", "preferred_username"} {
+	for _, claim := range []string{"displayName", "name", "preferred_username"} {
 		if s, ok := mc[claim].(string); ok {
 			if name := person.Name(s); name != "" {
 				return name
