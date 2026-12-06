@@ -28,7 +28,7 @@ for script in \
   27-chat-sessions-approval-waiting.sql \
   28-usage-events-thread-index.sql \
   29-notification-connectors.sql \
-  30-chat-sessions-shared-index.sql
+  30-chat-sessions-shared-index.sql \
   31-chat-sessions-shared-flag.sql
 do
   echo "appdata-migrate: $script"
