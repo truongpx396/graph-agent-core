@@ -187,7 +187,7 @@ func (s *Server) checkVerified(ctx context.Context, w http.ResponseWriter, r *ht
 			return
 		}
 	}
-	id, err := s.Minter.Mint(claims.Tenant, claims.Principal, claims.Name, claims.Scopes)
+	id, err := s.Minter.MintRoles(claims.Tenant, claims.Principal, claims.Name, claims.Scopes, claims.Roles)
 	if err != nil {
 		s.Log.Error("identity_mint_failed", "route_class", string(class)) // the error text is the signer's; not logged with request data
 		s.refuse(w, class, reason.SigningUnavailable, start)

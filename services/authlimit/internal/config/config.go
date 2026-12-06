@@ -31,6 +31,7 @@ type Config struct {
 	RequiredScope  string
 	TenantClaim    string
 	PrincipalClaim string
+	RolesClaim     string // the claim that lists the person's roles; the API decides what a role may do
 
 	MaxTokenLifetime time.Duration
 	ClockLeeway      time.Duration
@@ -78,6 +79,7 @@ func Load(get Getenv) (Config, error) {
 		RequiredScope:  l.token("AUTHLIMIT_REQUIRED_SCOPE", "api:chat"),
 		TenantClaim:    l.token("AUTHLIMIT_TENANT_CLAIM", "owner"),
 		PrincipalClaim: l.token("AUTHLIMIT_PRINCIPAL_CLAIM", "sub"),
+		RolesClaim:     l.token("AUTHLIMIT_ROLES_CLAIM", "roles"),
 
 		MaxTokenLifetime: l.duration("AUTHLIMIT_MAX_TOKEN_LIFETIME", 168*time.Hour, time.Minute, 8760*time.Hour),
 		ClockLeeway:      l.duration("AUTHLIMIT_CLOCK_LEEWAY", 10*time.Second, 0, 2*time.Minute),

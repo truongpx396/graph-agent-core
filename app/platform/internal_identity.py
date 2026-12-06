@@ -51,7 +51,7 @@ import jwt
 
 from app.core import metrics
 from app.core.config import Settings
-from app.core.security import clean_display_name
+from app.core.security import clean_display_name, clean_role_names
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +194,7 @@ class Identity:
     tenant: str
     principal: str
     name: str = ""
+    roles: tuple[str, ...] = ()  # the front door's verified role names for this person (specs/031); they decide shared-session access and nothing else
 
 
 @dataclass(frozen=True)
@@ -282,4 +283,4 @@ class InternalIdentityVerifier:
         tenant, principal = claims.get("tenant"), claims.get("sub")
         if not (isinstance(tenant, str) and tenant.strip() and isinstance(principal, str) and principal.strip()):
             return Refusal("claims")
-        return Identity(tenant=tenant, principal=principal, name=clean_display_name(claims.get("name")))
+        return Identity(tenant=tenant, principal=principal, name=clean_display_name(claims.get("name")), roles=clean_role_names(claims.get("roles")))

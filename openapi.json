@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.11.0"
+    "version": "4.12.0"
   },
   "servers": [
     {
@@ -271,7 +271,7 @@
           "chat"
         ],
         "summary": "Chat Stream Reread",
-        "description": "Read a turn's events again, from where a dropped connection stopped (PRODUCTION_REVIEW.md R13). `request_id` is the `X-Request-Id` of the response that\ndropped; `Last-Event-ID` is the `id:` of the last frame it delivered. The events stay for `RESULTS_STREAM_TTL_SECONDS` after the last one.\n\nThe results stream carries no owner, so the publisher stored the conversation each request id belongs to, and the caller must own THAT conversation\n(`session_belongs_to`, the same boundary as every other route here). An unknown, expired or someone else's id are one 404.",
+        "description": "Read a turn's events again, from where a dropped connection stopped (PRODUCTION_REVIEW.md R13). `request_id` is the `X-Request-Id` of the response that\ndropped; `Last-Event-ID` is the `id:` of the last frame it delivered. The events stay for `RESULTS_STREAM_TTL_SECONDS` after the last one.\n\nThe results stream carries no owner, so the publisher stored the conversation each request id belongs to, and the caller must own THAT conversation\n(`sessions.authorize`, the same boundary as every other route here). An unknown, expired or someone else's id are one 404.",
         "operationId": "chat_stream_reread_chat_stream__request_id__get",
         "parameters": [
           {
@@ -472,7 +472,7 @@
           "chat"
         ],
         "summary": "Chat Resume",
-        "description": "Continue a turn paused at human_approval — the HTTP counterpart to\n`astream_events_resume`. Always routed through the same Redis queue as a\nnew turn (pattern 43), not run in-process: a resume can execute a real\ntool call and run more LLM turns, so handling it in the SSE-serving tier\nwould reintroduce the work `POST /chat/stream/queued` exists to move\noff. Any worker in `domain`'s own pool can pick this up — the shared\ncheckpoint lives in Postgres, not a worker's process memory. `domain`\nmust match the original turn's (the caller is expected to keep sending\nthe same `X-Domain` for a given thread_id).\n\n`approval_id` names the pause being answered (`approval_required`'s, or `pending_approval`'s). If another pause is waiting by the time a worker\ntakes the job, nothing runs and the stream says `approval_superseded`.\n\n`ctx` is re-supplied here, not reused from the original pause — see\n`astream_events_resume`'s own docstring for why. It must belong to the\nconversation's owner: `_require_conversation_owner` is checked first, so\napproving, rejecting or running another caller's paused action is a 404.",
+        "description": "Continue a turn paused at human_approval — the HTTP counterpart to\n`astream_events_resume`. Always routed through the same Redis queue as a\nnew turn (pattern 43), not run in-process: a resume can execute a real\ntool call and run more LLM turns, so handling it in the SSE-serving tier\nwould reintroduce the work `POST /chat/stream/queued` exists to move\noff. Any worker in `domain`'s own pool can pick this up — the shared\ncheckpoint lives in Postgres, not a worker's process memory. `domain`\nmust match the original turn's (the caller is expected to keep sending\nthe same `X-Domain` for a given thread_id).\n\n`approval_id` names the pause being answered (`approval_required`'s, or `pending_approval`'s). If another pause is waiting by the time a worker\ntakes the job, nothing runs and the stream says `approval_superseded`.\n\n`ctx` is re-supplied here, not reused from the original pause — see\n`astream_events_resume`'s own docstring for why. It must belong to the\nconversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so\napproving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.",
         "operationId": "chat_resume_chat_resume_post",
         "parameters": [
           {
@@ -1012,7 +1012,7 @@
           "sessions"
         ],
         "summary": "Chat Sessions",
-        "description": "This caller's own past conversation threads, most recently active\nfirst — the session switcher's list. Scoped to tenant+principal+domain,\nnever tenant alone: a session belongs to whoever started it, same axis\nas Policy.lower's memory scoping (pattern 49 added the domain part), so\nswitching domains in the web UI also switches which sessions list.",
+        "description": "This caller's own past conversation threads, most recently active\nfirst — the session switcher's list. Scoped to tenant+principal+domain,\nnever tenant alone: a session belongs to whoever started it, same axis\nas Policy.lower's memory scoping (pattern 49 added the domain part), so\nswitching domains in the web UI also switches which sessions list. With `?shared=true`, also the team's conversations the caller's roles let them\nopen in a domain the operator declared shared, each saying what the caller may do (`can_send`, `can_approve`).",
         "operationId": "chat_sessions_chat_sessions_get",
         "parameters": [
           {
@@ -1033,6 +1033,18 @@
               "title": "Domain"
             },
             "description": "`*` for every domain; otherwise the `X-Domain` one."
+          },
+          {
+            "name": "shared",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer).",
+              "default": false,
+              "title": "Shared"
+            },
+            "description": "Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer)."
           },
           {
             "name": "x-tenant-id",
@@ -1135,7 +1147,7 @@
           "sessions"
         ],
         "summary": "Chat Approvals",
-        "description": "The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session\nlist. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting.",
+        "description": "The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session\nlist. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting. With `?shared=true`, also the pauses of other people's\nconversations in a shared domain, when the caller holds an approver role: those are the ones they may answer (each says `shared`).",
         "operationId": "chat_approvals_chat_approvals_get",
         "parameters": [
           {
@@ -1156,6 +1168,18 @@
               "title": "Domain"
             },
             "description": "`*` for every domain; otherwise the `X-Domain` one."
+          },
+          {
+            "name": "shared",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer).",
+              "default": false,
+              "title": "Shared"
+            },
+            "description": "Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer)."
           },
           {
             "name": "x-tenant-id",
@@ -1479,7 +1503,7 @@
           "sessions"
         ],
         "summary": "Chat Session Messages",
-        "description": "One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `session_belongs_to`\nis checked FIRST and is the entire authorization boundary — the shared\nPostgres checkpointer `get_session_messages` reads has no tenant/\nprincipal/domain of its own to scope by, so skipping this would let any\ncaller read any thread_id's transcript by guessing ids. `domain` must\nmatch too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one.",
+        "description": "One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `sessions.authorize` (read)\nis checked FIRST and is the entire authorization boundary — the shared\nPostgres checkpointer `get_session_messages` reads has no tenant/\nprincipal/domain of its own to scope by, so skipping this would let any\ncaller read any thread_id's transcript by guessing ids. `domain` must\nmatch too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one.",
         "operationId": "chat_session_messages_chat_sessions__thread_id__messages_get",
         "parameters": [
           {
@@ -1631,7 +1655,7 @@
           "sessions"
         ],
         "summary": "Chat Session Context",
-        "description": "What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.\nSame `session_belongs_to` authorization boundary as `.../messages`, for the same reason.",
+        "description": "What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.\nSame `sessions.authorize` (read) boundary as `.../messages`, for the same reason.",
         "operationId": "chat_session_context_chat_sessions__thread_id__context_get",
         "parameters": [
           {
@@ -1740,7 +1764,7 @@
           "sessions"
         ],
         "summary": "Chat Session Pending Approval",
-        "description": "Lets the session switcher re-show the approve/reject UI for a thread\nthat's still paused at human_approval, instead of it looking idle —\nthe web client calls this alongside .../messages on every switch\n(web/src/features/sessions/openSession.ts). Same `session_belongs_to` authorization boundary as\nthat endpoint, and for the same reason (get_pending_approval itself\nhas no tenant/principal/domain of its own to check).",
+        "description": "Lets the session switcher re-show the approve/reject UI for a thread\nthat's still paused at human_approval, instead of it looking idle —\nthe web client calls this alongside .../messages on every switch\n(web/src/features/sessions/openSession.ts). Same `sessions.authorize` (read) boundary as\nthat endpoint, and for the same reason (get_pending_approval itself\nhas no tenant/principal/domain of its own to check).",
         "operationId": "chat_session_pending_approval_chat_sessions__thread_id__pending_approval_get",
         "parameters": [
           {
@@ -4419,6 +4443,18 @@
             ],
             "title": "Rating",
             "description": "This person's rating of the answer, when they gave one."
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author",
+            "description": "Who wrote a user message in a shared conversation: their display name, or a short form of their id. Absent elsewhere (specs/031)."
           }
         },
         "type": "object",
@@ -4464,6 +4500,24 @@
             ],
             "title": "Domain",
             "description": "Set when the list was asked for every domain (`?domain=*`)."
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared",
+            "description": "True for a conversation another person of the tenant owns, listed because `?shared=true` was asked and the caller's roles allow it (specs/031).",
+            "default": false
+          },
+          "can_send": {
+            "type": "boolean",
+            "title": "Can Send",
+            "description": "Whether the caller may continue this conversation. Always true for their own; for a shared one it follows their role and `SHARED_SESSION_READERS_CAN_CONTINUE`.",
+            "default": true
+          },
+          "can_approve": {
+            "type": "boolean",
+            "title": "Can Approve",
+            "description": "Whether the caller may answer this conversation's approvals. Always true for their own; for a shared one, only an approver.",
+            "default": true
           }
         },
         "type": "object",
@@ -5054,6 +5108,12 @@
               }
             ],
             "title": "Requested At"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared",
+            "description": "True when the conversation is another person's, listed because `?shared=true` was asked and the caller holds an approver role (specs/031).",
+            "default": false
           }
         },
         "type": "object",

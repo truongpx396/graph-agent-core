@@ -11,6 +11,10 @@ The edge service (`services/authlimit/`, specs/018), the API's identity, the MCP
 | 97 | A request with no token is charged to the network address Caddy resolved |
 | 98 | Production runs the same front door as development, from one routing file |
 | 103 | Casdoor is configured by its own init file, in merge mode, from a mounted directory |
+| 126 | A system with its own users is registered, not believed |
+| 140 | A role comes from the verified token and nowhere else, and is cleaned in both services |
+| 141 | One pure default-deny function decides who may do what to someone else's conversation, and a refusal is the same 404 |
+| 142 | A teammate's turn runs as the teammate and leaves its marks where every list reads them; sharing is asked for, never default |
 
 ### 82. The same two MCP servers over HTTP take the identity from a verified token on every request, and neither the audience nor the scope is the boundary alone
 `app/adapters/inbound/mcp/gateway.py` (specs/017) serves `query_employees` and the ops tools over Streamable HTTP. Same rule as TOOL_PATTERNS.md 78 with a new source: the identity is the token's `owner` (tenant) and `sub` (principal), never an argument or the launcher's environment.
@@ -76,3 +80,28 @@ Every caller needed an account on this deployment's sign-in server, so a platfor
 - **A tenant without a credit wallet is never gated**, so a platform's new tenant is bounded by the app's spend caps only. The design assumed the opposite; reading `admission.py` showed it.
 - **Gaps:** the approval switch covers `POST /chat/resume` by its path (a new route that answers an approval must be added to the door); a token can be replayed until it expires; the key is a file read at start (no key URL, and removing a platform needs a restart).
 
+### 140. A role comes from the verified token and nowhere else, and is cleaned in both services
+Shared conversations (specs/031) need to know whether a caller is a reader or an approver. The one place this app trusts for who somebody is, is the identity the front door signs (pattern 86), so the role is one more claim in it, never a header the client may send.
+- **authlimit reads it, the API re-checks it:** `internal/roles` accepts a list of names or a list of Casdoor role objects (the default JWT format; found in Casdoor v4.24.0's `token_jwt.go`, not in a run), keeps an object only when its `owner` is the token's own tenant and it is not disabled, and keeps plain ASCII names (64 characters, at most 32). The API cleans the same way again (`clean_role_names`) because it does not take the door's word for what it may compare.
+- **Matched exactly,** so `Mail-Approver` and `mail-approver ` are different roles; nothing is lower-cased or trimmed into a match.
+- **The identity does not change for a person without roles:** `roles` is minted only when there are some, so the golden identity and every existing token are byte-identical.
+- **Where it stops:** header mode (a development setting) and a registered platform's user never carry one, and a client's own `X-Roles` is ignored in both services (a test in each).
+- **Gaps:** **no real Casdoor token was read**; a JWT-Empty format carries no roles at all and a JWT-Custom one only the selected ones, so the first check on a real stack is that the signed identity carries `roles`. A role change waits for the person's next token; revocation is the only faster cut.
+
+### 141. One pure default-deny function decides who may do what to someone else's conversation, and a refusal is the same 404
+Before specs/031 a conversation was the owner's: every route asked "is this yours?" and answered an unknown id and someone else's id the same way. Opening it to a team could have meant five routes each learning a new rule.
+- **`app/core/session_access.py` `decide`** takes the action (read, send, resume, cancel, delete), the caller's tenant, person and roles, the conversation's tenant, owner and domain, and the operator's rules, and returns allowed or not with a basis (owner, approver, reader, denied). It imports nothing but the language and the settings type (a test holds that), so it cannot fail open on a blip.
+- **Default-deny.** A domain the operator did not name, a rule with a domain and no role (or the reverse), an empty id, a tenant mismatch, a role matched inexactly: each is a refusal. The matrix is a test over every action and every kind of caller.
+- **A reader reads; an approver also sends, answers and stops; only the owner deletes.** `SHARED_SESSION_READERS_CAN_CONTINUE` gives a reader `send` and nothing else: a test holds that no value of it lets a reader answer, stop or delete.
+- **A refusal is a 404** that says nothing about whether the conversation exists, and nothing is read, queued, marked or logged as an answer for the refused call (the route tests assert each).
+- **Counted and logged:** `agent_session_access_total{action,basis,outcome}` and a `session_access` line for what a role allowed or refused (the owner's own requests are not counted), and `approval_answered` carries the `basis`.
+- **Gaps:** domain-level sharing only (no per-conversation list); feedback and delete stay owner-only; nothing was raced with two approvers answering at once (the existing `approval_id` check is what stops the second).
+
+### 142. A teammate's turn runs as the teammate and leaves its marks where every list reads them; sharing is asked for, never the default
+Opening a conversation to another person touches more than the gate: who the turn runs as, whose row says "waiting", what the lists show and who is credited with a message.
+- **The turn runs as the person who sent it** (their tenant, person and roles), and the conversation's owner never changes: the first sender claims a new id, a teammate's message to an existing one does not.
+- **Bug found while building:** a teammate's turn that paused marked only the teammate's own `approval_waiting` row, which does not exist, so the pause was missing from the owner's list and every approver's. In a shared domain the mark now goes to the conversation's row whoever sent the turn (`set_approval_waiting` without a principal); outside one, only the caller's own row, exactly the SQL as before.
+- **The lists are opt-in** (`?shared=true` on `/chat/sessions` and `/chat/approvals`), so the CLI, Telegram and Slack see what they always saw, and the web client asks for them. A reader's list carries the team's conversations but not its pauses: a reader may look at one and is not the person asked to answer it.
+- **Who wrote it is stored with the message** (`author`: the cleaned display name and eight characters of the id), only in a shared domain, and shown as text.
+- **Where it stops:** the `telegram:` thread-id namespace stays the caller's own, the Slack and Telegram bots carry an approval to its owner only, and a shared domain's conversations are indexed by `(tenant, domain, last_active_at)` and bounded at 100 a list.
+- **Gaps:** an approver learns of a pause by looking at the web list (it polls each minute); no push to the role. Retention deletes an inactive conversation by its window, shared or not. The SQL never ran against a real Postgres here (the tests pin its shape), and the web client was driven only in jsdom.

@@ -3,7 +3,7 @@
 `tests/adapters/outbound/postgres/test_sessions_sweep_sql.py` pins the SQL the real store runs, and `tests/integration/test_checkpoint_retention_real_postgres.py`
 the real tables; these say what the methods MEAN, for the tests of what is built on them."""
 import builtins
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -49,9 +49,26 @@ class InMemorySessionStore:
         mine = [r for r in self.rows.values() if (r["tenant"], r["principal"]) == (tenant, principal) and domain in (None, r["domain"])]
         return sorted(mine, key=lambda r: r["last_active_at"], reverse=True)
 
-    async def set_approval_waiting(self, tenant: str, principal: str, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
-        if self._owned(tenant, principal, thread_id, domain) and not (only_unchecked and self.rows[thread_id]["approval_waiting"] is not None):
-            self.rows[thread_id]["approval_waiting"] = waiting
+    async def find(self, tenant: str, thread_id: str, domain: str) -> str | None:
+        row = self.rows.get(thread_id)
+        return row["principal"] if row is not None and (row["tenant"], row["domain"]) == (tenant, domain) else None
+
+    async def list_shared(self, tenant: str, domain: str, limit: int) -> builtins.list[dict[str, Any]]:
+        rows = [r for r in self.rows.values() if (r["tenant"], r["domain"]) == (tenant, domain)]
+        return [dict(r) for r in sorted(rows, key=lambda r: r["last_active_at"], reverse=True)[:limit]]
+
+    async def list_waiting_shared(self, tenant: str, domains: Sequence[str], limit: int) -> builtins.list[dict[str, Any]]:
+        rows = [r for r in self.rows.values() if r["tenant"] == tenant and r["domain"] in domains and r["approval_waiting"] is not False]
+        rows.sort(key=lambda r: r["last_active_at"], reverse=True)
+        rows.sort(key=lambda r: r["approval_waiting"] is None)  # stable: marked first, each still most recently active first
+        return [{**r, "checked": r["approval_waiting"] is not None} for r in rows[:limit]]
+
+    async def set_approval_waiting(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
+        row = self.rows.get(thread_id)
+        if row is None or (row["tenant"], row["domain"]) != (tenant, domain) or (principal is not None and row["principal"] != principal):
+            return
+        if not (only_unchecked and row["approval_waiting"] is not None):
+            row["approval_waiting"] = waiting
 
     async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:
         rows = [r for r in await self.list(tenant, principal, domain) if r["approval_waiting"] is not False]

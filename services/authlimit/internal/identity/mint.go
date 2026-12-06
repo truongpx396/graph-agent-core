@@ -47,6 +47,12 @@ func NewMinter(keys *Keyset, ttl time.Duration, now func() time.Time) *Minter {
 // control character, rather than sign something the API would have to guess about. `name` is the person's display name for text a human
 // reads: it is cleaned again here (the verifier already did), and one that is empty or unusable is left out of the identity, not refused.
 func (m *Minter) Mint(tenant, principal, name string, scopes []string) (string, error) {
+	return m.MintRoles(tenant, principal, name, scopes, nil)
+}
+
+// MintRoles is Mint with the person's role names. The roles were already cleaned by the verifier (internal/roles); they are left out of the
+// identity when there are none, so an identity for a person without roles is byte-for-byte what it was before roles existed.
+func (m *Minter) MintRoles(tenant, principal, name string, scopes, roleNames []string) (string, error) {
 	if err := checkID(tenant); err != nil {
 		return "", errors.New("identity: bad tenant")
 	}
@@ -75,6 +81,9 @@ func (m *Minter) Mint(tenant, principal, name string, scopes []string) (string, 
 	}
 	if display := person.Name(name); display != "" {
 		claims["name"] = display
+	}
+	if len(roleNames) > 0 {
+		claims["roles"] = roleNames
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	tok.Header["kid"] = kid

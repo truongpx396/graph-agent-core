@@ -6,6 +6,7 @@ vanish from the switcher) and not the checkpointer's `checkpoints` table (no ten
 its blob format would be fragile). Statements only: whether a write may fail a turn is the application's call.
 """
 import builtins
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -64,12 +65,47 @@ class PgSessionStore:
                 )
             return await fetch_dicts(cur)
 
-    async def set_approval_waiting(self, tenant: str, principal: str, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
-        sql = "UPDATE chat_sessions SET approval_waiting = %s WHERE thread_id = %s AND tenant = %s AND principal = %s AND domain = %s"
+    async def find(self, tenant: str, thread_id: str, domain: str) -> str | None:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT principal FROM chat_sessions WHERE thread_id = %s AND tenant = %s AND domain = %s",
+                (thread_id, tenant, domain),
+            )
+            row = await cur.fetchone()
+            return None if row is None else str(row[0])
+
+    async def list_shared(self, tenant: str, domain: str, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT thread_id, title, created_at, last_active_at, principal FROM chat_sessions "
+                "WHERE tenant = %s AND domain = %s ORDER BY last_active_at DESC LIMIT %s",
+                (tenant, domain, limit),
+            )
+            return await fetch_dicts(cur)
+
+    async def list_waiting_shared(self, tenant: str, domains: Sequence[str], limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        # The same predicate and order as `list_waiting` (its partial index, postgres-init/27), over the tenant's threads in these domains whoever owns them.
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT thread_id, title, domain, last_active_at, principal, approval_waiting IS NOT NULL AS checked FROM chat_sessions "
+                "WHERE tenant = %s AND domain = ANY(%s) AND approval_waiting IS NOT FALSE "
+                "ORDER BY approval_waiting DESC NULLS LAST, last_active_at DESC LIMIT %s",
+                (tenant, list(domains), limit),
+            )
+            return await fetch_dicts(cur)
+
+    async def set_approval_waiting(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
+        # A person's own row, as ever; or (`principal` None, a shared domain only) the row of whoever owns the thread, so a teammate's turn marks the owner's.
+        if principal is None:
+            sql = "UPDATE chat_sessions SET approval_waiting = %s WHERE thread_id = %s AND tenant = %s AND domain = %s"
+            params: tuple[Any, ...] = (waiting, thread_id, tenant, domain)
+        else:
+            sql = "UPDATE chat_sessions SET approval_waiting = %s WHERE thread_id = %s AND tenant = %s AND principal = %s AND domain = %s"
+            params = (waiting, thread_id, tenant, principal, domain)
         if only_unchecked:
             sql += " AND approval_waiting IS NULL"
         async with get_connection() as conn:
-            await conn.execute(sql, (waiting, thread_id, tenant, principal, domain))
+            await conn.execute(sql, params)
 
     async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
         # `IS NOT FALSE` is the partial index's predicate (postgres-init/27): marked or never recorded. TRUE sorts first, so never-recorded rows cannot

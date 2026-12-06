@@ -67,7 +67,10 @@ async def _verified_ctx(x_tenant_id: str | None, x_principal_id: str | None, x_i
     verdict = await identity.verifier().verify(x_internal_identity)
     if isinstance(verdict, Identity):
         # The display name is for wording a notice another person reads ("escalated by Priya"); nothing is decided on it (app/core/security.py).
-        return {"tenant": verdict.tenant, "principal": verdict.principal, "claims": {"name": verdict.name} if verdict.name else {}}
+        claims: dict[str, Any] = {"name": verdict.name} if verdict.name else {}
+        if verdict.roles:
+            claims["roles"] = list(verdict.roles)  # from the signed identity only: header mode and a client's own headers never carry a role (specs/031)
+        return {"tenant": verdict.tenant, "principal": verdict.principal, "claims": claims}
     raise identity.refusal_for(verdict)
 
 

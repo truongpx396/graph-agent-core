@@ -4,7 +4,7 @@ import { useWorkspace } from "@/features/workspace";
 import type { SessionSummary } from "@/shared/api";
 import { button, cx, label, retryLine, skeleton } from "@/shared/lib/classes";
 import { groupByAge } from "./group";
-import { openIn } from "./openSession";
+import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
 
 const item =
@@ -25,9 +25,11 @@ function Rows({ sessions, domain }: { sessions: SessionSummary[]; domain: string
               title={session.title}
               aria-current={current ? "page" : undefined}
               disabled={streaming}
-              onClick={() => void openIn(domain, session.thread_id)}
+              onClick={() => void openIn(domain, session.thread_id, accessOf(session))}
             >
               {session.title}
+              {/* Another person's, open to this one by role: the tag says it is not theirs alone (specs/031). */}
+              {session.shared && <span className="session-team ml-1.5 rounded-full border border-line px-1.5 text-[0.62rem] text-muted">Team</span>}
             </button>
           </li>
         );

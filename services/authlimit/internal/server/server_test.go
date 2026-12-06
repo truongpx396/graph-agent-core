@@ -814,3 +814,70 @@ func TestReadinessLoopFollowsTheState(t *testing.T) {
 	defer cancel()
 	b.srv.Watch(ctx) // returns when the context ends; must not panic with a nil logger-free setup
 }
+
+// The roles on the person's token must arrive, cleaned, in the identity the API is handed; a token without any must still get an identity, and a
+// person's roles are never taken from anything but the verified token.
+func TestTheRolesOnTheTokenAreInTheIdentityTheAPIGets(t *testing.T) {
+	b := newBed(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.srv.Verifier = extjwt.NewVerifier(extjwt.Settings{
+		Issuer: b.vf.Config.Issuer, Audience: b.vf.Config.Audience, RequiredScope: b.vf.Config.RequiredScope, TenantClaim: b.vf.Config.TenantClaim,
+		PrincipalClaim: b.vf.Config.PrincipalClaim, RolesClaim: "roles", MaxLifetime: time.Duration(b.vf.Config.MaxLifetime) * time.Second,
+		Leeway: time.Duration(b.vf.Config.LeewaySeconds) * time.Second,
+	}, extjwt.StaticKeys{"k1": &key.PublicKey}, func() time.Time { return time.Unix(b.vf.Now, 0) })
+	signed := func(extra map[string]any) string {
+		claims := jwt.MapClaims{"iss": b.vf.Config.Issuer, "aud": b.vf.Config.Audience, "sub": "2b34e858-4714-49ce-8cd7-2eb71581332d", "owner": "ecorp",
+			"scope": b.vf.Config.RequiredScope, "iat": b.vf.Now - 60, "nbf": b.vf.Now - 60, "exp": b.vf.Now + 3000}
+		for k, v := range extra {
+			claims[k] = v
+		}
+		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+		tok.Header["kid"] = "k1"
+		out, err := tok.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	var pub ed25519.PublicKey
+	for _, p := range b.ks.Published() {
+		pub = p.Key
+	}
+	identityFor := func(token string) jwt.MapClaims {
+		t.Helper()
+		rec := b.check("POST", "/chat/stream/queued", token)
+		if rec.Code != 200 {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		mc := jwt.MapClaims{}
+		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithTimeFunc(func() time.Time { return time.Unix(b.vf.Now, 0) })).
+			ParseWithClaims(rec.Header().Get(IdentityHeader), mc, func(*jwt.Token) (any, error) { return pub, nil }); err != nil {
+			t.Fatalf("the identity does not verify: %v", err)
+		}
+		return mc
+	}
+	role := func(owner, name string, enabled bool) map[string]any {
+		return map[string]any{"owner": owner, "name": name, "isEnabled": enabled}
+	}
+	mc := identityFor(signed(map[string]any{"roles": []any{role("ecorp", "mail-approver", true), role("ecorp", "off", false), role("other", "mail-reader", true)}}))
+	got, _ := mc["roles"].([]any)
+	if len(got) != 1 || got[0] != "mail-approver" || mc["sub"] != "2b34e858-4714-49ce-8cd7-2eb71581332d" || mc["tenant"] != "ecorp" {
+		t.Fatalf("only an enabled role of this tenant arrives: %v", mc)
+	}
+	if mc := identityFor(signed(nil)); mc["roles"] != nil || mc["sub"] == "" {
+		t.Fatalf("a token without roles still gets an identity, without a roles claim: %v", mc)
+	}
+	// A header the client sends cannot add a role: the identity is built from the verified token alone.
+	rec := b.check("POST", "/chat/stream/queued", signed(nil), func(r *http.Request) { r.Header.Set("X-Roles", "mail-approver") })
+	parts := strings.Split(rec.Header().Get(IdentityHeader), ".")
+	if rec.Code != 200 || len(parts) != 3 {
+		t.Fatalf("status %d", rec.Code)
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || strings.Contains(string(payload), "mail-approver") || strings.Contains(string(payload), `"roles"`) {
+		t.Fatalf("a client's header must not become a role: %s (%v)", payload, err)
+	}
+}

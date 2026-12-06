@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -329,5 +330,66 @@ func TestTheDisplayNameIsReadCleanedAndNeverDecidesValidity(t *testing.T) {
 	got := with(map[string]any{"name": "Priya"})
 	if got.Principal != "u-1" || got.Tenant != "t" {
 		t.Fatalf("the name must not touch who the caller is: %+v", got)
+	}
+}
+
+// The roles ride on the token under the claim the operator named. Casdoor writes role objects, others write strings; either way only plain,
+// enabled, this-tenant names survive, and no roles claim (or a shape this does not know) is a valid token with no roles, never a refusal.
+func TestTheRolesOnATokenAreReadAndNeverDecideValidity(t *testing.T) {
+	f, _ := loadVectors(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := settingsFor(f)
+	s.RolesClaim = "roles"
+	v := NewVerifier(s, StaticKeys{"k1": &key.PublicKey}, func() time.Time { return time.Unix(f.Now, 0) })
+	with := func(profile Profile, extra map[string]any) Claims {
+		t.Helper()
+		claims := map[string]any{"iss": f.Config.Issuer, "aud": []any{f.Config.Audience}, "sub": "u-1", "owner": "t", "scope": f.Config.RequiredScope,
+			"iat": f.Now - 60, "nbf": f.Now - 60, "exp": f.Now + 3000}
+		for k, val := range extra {
+			claims[k] = val
+		}
+		got, why := v.Verify(context.Background(), signedWith(t, key, claims), profile)
+		if why != reason.None {
+			t.Fatalf("a token that differs only in its roles must stay valid, got %s", why)
+		}
+		return got
+	}
+	obj := func(owner, name string, enabled bool) map[string]any {
+		return map[string]any{"owner": owner, "name": name, "isEnabled": enabled, "users": []any{"t/a", "t/b"}}
+	}
+	cases := []struct {
+		name  string
+		extra map[string]any
+		want  []string
+	}{
+		{"no roles claim", nil, nil},
+		{"casdoor's objects", map[string]any{"roles": []any{obj("t", "approver", true), obj("t", "reader", true)}}, []string{"approver", "reader"}},
+		{"a list of strings", map[string]any{"roles": []any{"approver"}}, []string{"approver"}},
+		{"another organization's role", map[string]any{"roles": []any{obj("other", "approver", true)}}, nil},
+		{"a disabled role", map[string]any{"roles": []any{obj("t", "approver", false)}}, nil},
+		{"a claim that is not a list", map[string]any{"roles": "approver"}, nil},
+		{"a claim of another name is not the roles claim", map[string]any{"groups": []any{"approver"}}, nil},
+		{"a name that is not a plain word", map[string]any{"roles": []any{"app rover", "a,b"}}, nil},
+	}
+	for _, c := range cases {
+		for _, profile := range []Profile{Chat, Identify} { // read in the limit-only profile too: one parse, one rule
+			if got := with(profile, c.extra); !reflect.DeepEqual(got.Roles, c.want) {
+				t.Errorf("%s [%v]: Roles = %#v, want %#v", c.name, profile, got.Roles, c.want)
+			}
+		}
+	}
+	// With no claim named, nothing is read, whatever the token carries.
+	off := NewVerifier(settingsFor(f), StaticKeys{"k1": &key.PublicKey}, func() time.Time { return time.Unix(f.Now, 0) })
+	claims := map[string]any{"iss": f.Config.Issuer, "aud": []any{f.Config.Audience}, "sub": "u-1", "owner": "t", "scope": f.Config.RequiredScope,
+		"iat": f.Now - 60, "nbf": f.Now - 60, "exp": f.Now + 3000, "roles": []any{"approver"}}
+	if got, why := off.Verify(context.Background(), signedWith(t, key, claims), Chat); why != reason.None || got.Roles != nil {
+		t.Fatalf("with no roles claim configured the roles must not be read: %+v (%s)", got, why)
+	}
+	// And they never touch who the caller is.
+	if got := with(Chat, map[string]any{"roles": []any{"approver"}}); got.Principal != "u-1" || got.Tenant != "t" {
+		t.Fatalf("a role must not touch who the caller is: %+v", got)
 	}
 }

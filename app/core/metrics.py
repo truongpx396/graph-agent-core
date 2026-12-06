@@ -510,6 +510,14 @@ agent_approval_hint_total = Counter(
     ["outcome"],
 )  # outcome: sent | failed
 
+agent_session_access_total = Counter(
+    "agent_session_access_total",
+    "A person who is NOT a conversation's owner asked to read, continue, answer or delete it in a domain the operator declared shared (specs/031, app/core/session_access.py), "
+    "by what they asked, what let them (or the refusal) and the outcome. The owner's own requests are not counted here. A burst of `denied` is someone looking for "
+    "conversations that are not theirs",
+    ["action", "basis", "outcome"],
+)  # action: read | send | resume | cancel | delete; basis: approver | reader | denied; outcome: allowed | denied
+
 agent_retrieval_degraded_total = Counter(
     "agent_retrieval_degraded_total",
     "Hybrid retrieval stages that failed and degraded (app/adapters/outbound/qdrant/qdrant_store.py::hybrid_search)",

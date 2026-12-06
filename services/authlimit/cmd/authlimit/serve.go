@@ -122,7 +122,7 @@ func run(ctx context.Context, cfg config.Config) int {
 		Cfg: cfg, Table: table, Platforms: platforms,
 		Verifier: extjwt.NewVerifier(extjwt.Settings{
 			Issuer: cfg.Issuer, Audience: cfg.Audience, RequiredScope: cfg.RequiredScope, TenantClaim: cfg.TenantClaim,
-			PrincipalClaim: cfg.PrincipalClaim, MaxLifetime: cfg.MaxTokenLifetime, Leeway: cfg.ClockLeeway,
+			PrincipalClaim: cfg.PrincipalClaim, RolesClaim: cfg.RolesClaim, MaxLifetime: cfg.MaxTokenLifetime, Leeway: cfg.ClockLeeway,
 		}, keys, nil),
 		Keys: keys, Keyset: keyset, Minter: identity.NewMinter(keyset, cfg.IdentityTTL, nil),
 		Limiter: limiter.NewRedis(rdb, cfg.KeyPrefix, cfg.RedisTimeout, nil), Revoked: revocations,

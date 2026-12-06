@@ -19,6 +19,7 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
   const autonomous = useChat((state) => state.autonomous);
   const setAutonomous = useChat((state) => state.setAutonomous);
   const stop = useChat((state) => state.stop);
+  const access = useChat((state) => state.access);
   const [text, setText] = useState("");
   const [dragging, setDragging] = useState(false);
   const image = useAttachment();
@@ -52,6 +53,17 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
     image.pickFile(event.dataTransfer.files[0]);
   };
 
+  // The team's conversation, and this person may only read it. The server refuses a message all the same: this is the words, not the lock.
+  if (access && !access.canSend) {
+    return (
+      <output id="readOnly" className="mt-1 block border-t border-line pt-3.5 text-sm text-ink-2">
+        You can read this conversation. {asking ? "A request in it is waiting for an approver." : "Only the team's approvers can continue it."}
+      </output>
+    );
+  }
+  // Answering, and stopping what is waiting for an answer, are an approver's: a person who may only write is not told to answer a card they cannot see.
+  const mayAnswer = access?.canApprove !== false;
+
   return (
     <form id="form" className="mt-1 flex flex-wrap gap-2 border-t border-line pt-3.5" onSubmit={submit}>
       {reconnecting && (
@@ -59,7 +71,8 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
           Reconnecting… picks up where it left off
         </output>
       )}
-      {asking && <div className="basis-full text-xs text-muted">Answer the request above to send another message.</div>}
+      {asking && mayAnswer && <div className="basis-full text-xs text-muted">Answer the request above to send another message.</div>}
+      {asking && !mayAnswer && <div className="basis-full text-xs text-muted">A request in this conversation is waiting for an approver.</div>}
       {text.startsWith("/") && (
         <div id="commandHint" className="basis-full text-xs text-muted">
           {COMPACT_COMMAND} summarizes the earlier messages and keeps the latest exchange.
@@ -96,7 +109,7 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
         </svg>
         <span className="sr-only">Send</span>
       </button>
-      {busy && (
+      {busy && mayAnswer && (
         <button type="button" id="stop" className={cx(round, "border border-line-strong bg-elevated text-ink hover:bg-surface-hover")} title="Stop" onClick={() => void stop()}>
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-3.5">
             <rect x="5" y="5" width="14" height="14" rx="2" />

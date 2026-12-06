@@ -513,6 +513,15 @@ class Settings(BillingSettings):
     # The web client's public address. A notice that reaches people outside the app (the team channel, a connector) ends with a link back to it; empty (the default)
     # leaves the link out, so a deployment that has not said where its web client is sends the same text as before.
     public_web_url: str = ""
+    # Shared sessions (specs/031, docs/ACCESS_PATTERNS.md 140 to 142). A conversation is its owner's alone EXCEPT in a domain listed here: there, other people of the
+    # same tenant may read it, continue it or answer its approvals according to the roles on their sign-in token. Empty (the default) is the feature off. Every list is
+    # comma-separated; a role name is compared character for character with the `roles` claim the front door verified (AUTHLIMIT_ROLES_CLAIM), never with anything a
+    # request carries. An approver can read, continue and answer; a reader can read, and continue only while `shared_session_readers_can_continue` is on. Nobody but
+    # the owner deletes one.
+    shared_session_domains: str = ""
+    shared_session_reader_roles: str = ""
+    shared_session_approver_roles: str = ""
+    shared_session_readers_can_continue: bool = False
 
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an

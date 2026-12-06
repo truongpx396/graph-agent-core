@@ -260,3 +260,28 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
     covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("c1", "{connector_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"
+
+
+def test_the_roles_in_the_identity_reach_the_ctx_as_a_claim(front_door):
+    """Roles decide who may read, continue or answer a shared conversation (specs/031), so they are the front door's word like the tenant."""
+    door, _clock = front_door
+
+    response = _call({"X-Internal-Identity": door.signer.sign(claims(tenant="acme", sub="alice", roles=["mail-approver", "mail-reader"]))})
+
+    assert response.json() == {"tenant": "acme", "principal": "alice", "claims": {"roles": ["mail-approver", "mail-reader"]}}
+
+
+def test_a_role_the_client_sends_is_not_a_role(front_door):
+    """Not as a header, and not in a token's `roles` that is not the signed identity's: nothing a client sends can add one."""
+    door, _clock = front_door
+
+    response = _call({"X-Internal-Identity": door.signer.sign(claims(sub="alice")), "X-Roles": "mail-approver", "X-Role": "mail-approver", "X-Principal-Roles": "mail-approver"})
+
+    assert response.json()["claims"] == {}
+
+
+def test_header_mode_has_no_roles():
+    """Header mode (the suite's default) trusts a client's tenant and person already and is for development; it gives no role, so a shared conversation is never opened by one."""
+    response = _call({"X-Tenant-Id": "acme", "X-Principal-Id": "alice", "X-Roles": "mail-approver"})
+
+    assert response.json() == {"tenant": "acme", "principal": "alice", "claims": {}}

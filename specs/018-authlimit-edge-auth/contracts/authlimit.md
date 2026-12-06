@@ -110,7 +110,7 @@ https://mcp.localhost:8443 {              # the MCP routes live on the MCP host,
 
 Header `X-Internal-Identity: <compact JWS>`. Format and validation rules: [data-model.md](../data-model.md#internal-identity-output-short-lived). The API:
 
-- in identity mode requires it on every non-public route and builds `SecurityCtx` from `tenant` and `sub` only, plus the optional `name` (a display name, kept in `claims` and used only to word text a person reads); a missing or invalid one is `401` with the envelope code `unauthenticated`; every other identity header is ignored;
+- in identity mode requires it on every non-public route and builds `SecurityCtx` from `tenant` and `sub` only, plus two optional claims kept in `claims`: `name` (a display name, used only to word text a person reads) and `roles` (the role names the verified token carried, at most 32 plain names; read only by the shared-conversation rule, specs/031, and never from a header the client sends); a missing or invalid one is `401` with the envelope code `unauthenticated`; every other identity header is ignored;
 - fetches public keys from `AUTHLIMIT_KEYS_URL` (`/internal/jwks.json` on the service), caches them for `AUTHLIMIT_KEYS_CACHE_SECONDS` (60 s), refreshes on an unknown `kid` at most once per 10 s, and refuses to start without the URL (the message names the variable, never its value);
 - if a refresh fails keeps trusting the last keys for `AUTHLIMIT_KEYS_STALE_GRACE_SECONDS` more (600 s; counted in `agent_api_identity_key_refresh_total{result="error"}`), then **fails closed**: every request is answered `503` with code `auth_unavailable` and `Retry-After: 30`, not `401`, because the caller did nothing wrong (`agent_api_identity_total{outcome="keys_unavailable"}`). The grace exists so one dead `authlimit` replica behind a round-robin name does not turn one failed fetch into an outage; its cost is that a key withdrawn for compromise stays trusted that long when the service cannot be reached;
 - in header mode (explicit opt-in) reads `X-Tenant-Id` and `X-Principal-Id` as today and announces it (log line at start, gauge `agent_api_auth_mode`).
@@ -151,6 +151,7 @@ Service (environment; invalid or missing required values stop the start):
 | `AUTHLIMIT_AUDIENCE` | required | the API's resource identifier |
 | `AUTHLIMIT_REQUIRED_SCOPE` | `api:chat` | scope the chat API needs |
 | `AUTHLIMIT_TENANT_CLAIM` / `_PRINCIPAL_CLAIM` | `owner` / `sub` | claims naming them |
+| `AUTHLIMIT_ROLES_CLAIM` | `roles` | the token claim that lists a person's roles (a list of names, or of Casdoor role objects whose `owner` is the token's tenant and that are enabled); a token without it carries no roles (specs/031) |
 | `AUTHLIMIT_MAX_TOKEN_LIFETIME` | `168h` | longest `exp − iat` accepted |
 | `AUTHLIMIT_CLOCK_LEEWAY` | `10s` | skew allowed |
 | `AUTHLIMIT_JWKS_CACHE_SECONDS` / `_MIN_REFRESH_SECONDS` / `_FETCH_TIMEOUT_SECONDS` | `300` / `30` / `5` | key cache |

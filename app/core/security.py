@@ -10,11 +10,13 @@ gateway config change, not a rewrite.
 Deliberately narrower than full RBAC: no `agent_role`/`allowed_tools` (no
 such feature exists yet), no `trace_id` (covered by app/agent/graph/core.py's `run_id`).
 `claims` is an opaque escape hatch, carried through but never branched on
-here, for a future policy to use. The one key anything reads is `name`, the person's display name
-(`clean_display_name`), and only to word text another person reads; no decision rests on it.
+here, for a future policy to use. Two keys are read. `name`, the person's display name (`clean_display_name`), only to word text another person reads; no
+decision rests on it. `roles`, the role names the front door verified on the person's token (`clean_role_names`), which decide ONE thing: who may read,
+continue or answer a conversation that is not their own, in a domain the operator declared shared (`app/core/session_access.py`, specs/031).
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -32,7 +34,7 @@ class SecurityCtx(TypedDict):
 
     tenant: str
     principal: str
-    claims: dict[str, Any]  # opaque; the only key read is `name` (the display name, for wording a notice), never to decide anything
+    claims: dict[str, Any]  # opaque; two keys are read: `name` (for wording a notice, decides nothing) and `roles` (verified at the front door; decides shared-session access only)
 
 
 @dataclass(frozen=True)
@@ -150,3 +152,47 @@ def clean_display_name(raw: object) -> str:
                 pending_space = False
             out.append(char)
     return "".join(out)[:DISPLAY_NAME_MAX_CHARS].strip()
+
+
+# How many roles an identity carries and how long a name may be. The front door applies the same limits (authlimit's `internal/roles`); they are applied again here
+# because the API does not take the door's word for what it will compare against an operator's list.
+MAX_ROLES = 32
+ROLE_NAME_MAX_CHARS = 64
+# A letter or digit, then letters, digits and . _ : - ; plain ASCII on purpose: a role is compared character for character with the operator's list, so a look-alike
+# letter must never match. `fullmatch`, because `$` would let a trailing newline through.
+_ROLE_NAME = re.compile(rf"[A-Za-z0-9][A-Za-z0-9._:-]{{0,{ROLE_NAME_MAX_CHARS - 1}}}")
+
+
+def clean_role_names(raw: object) -> tuple[str, ...]:
+    """The role names of an identity's `roles` claim: only text that is a plain word, once each, in order, at most `MAX_ROLES`. Anything else (not a list, a
+    name that is not text or not a plain word) is dropped, never repaired, and never raises: a person with no roles may do nothing extra (fail closed)."""
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and _ROLE_NAME.fullmatch(item) and item not in out:
+            out.append(item)
+            if len(out) == MAX_ROLES:
+                break
+    return tuple(out)
+
+
+def roles_of(ctx: SecurityCtx | None) -> frozenset[str]:
+    """The roles the front door verified for this caller (empty for header mode, a registered platform's user, or a token that names none)."""
+    if ctx is None:
+        return frozenset()
+    claims = ctx.get("claims")
+    return frozenset(clean_role_names(claims.get("roles"))) if isinstance(claims, dict) else frozenset()
+
+
+AUTHOR_ID_CHARS = 8
+
+
+def author_label(ctx: SecurityCtx) -> str:
+    """How a user message is attributed in a conversation several people write in: the display name and the first characters of the id (`Priya Natarajan (2b34e858)`), or the
+    id's start alone when the token carried no name. A name is text a person typed into their profile, so it is cleaned (`clean_display_name`); the id keeps two people who
+    share a name apart."""
+    claims = ctx.get("claims")
+    name = clean_display_name(claims.get("name")) if isinstance(claims, dict) else ""
+    short = ctx["principal"][:AUTHOR_ID_CHARS]
+    return f"{name} ({short})" if name else short

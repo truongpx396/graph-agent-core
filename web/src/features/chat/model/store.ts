@@ -31,8 +31,16 @@ export interface Turn {
   unconfirmed: { declined: string[] } | null;
 }
 
+/** What the person may do in a conversation that another person of the team started (specs/031). Null is their own: everything. The server decides; this only words the page. */
+export interface Access {
+  canSend: boolean;
+  canApprove: boolean;
+}
+
 interface ChatState {
   threadId: string;
+  /** Set when the open conversation is the team's and not the person's own. */
+  access: Access | null;
   /** Set when this conversation was opened from the list, so its history is read. */
   historyThreadId: string | null;
   entries: Entry[];
@@ -49,7 +57,7 @@ interface ChatState {
   stop: () => Promise<void>;
   note: (text: string) => void;
   startFresh: () => void;
-  open: (threadId: string) => void;
+  open: (threadId: string, access?: Access | null) => void;
   restorePendingApproval: (threadId: string, pending: PendingApproval) => void;
 }
 
@@ -142,14 +150,15 @@ export const useChat = create<ChatState>((set, get) => {
     }
   }
 
-  function leave(next: { threadId: string; historyThreadId: string | null }): void {
+  function leave(next: { threadId: string; historyThreadId: string | null; access?: Access | null }): void {
     // Stops reading, not the turn: the worker finishes it and it appears in the history.
     get().turn?.abort.abort();
-    set({ ...next, entries: [], turn: null, reconnecting: false, autonomous: false });
+    set({ ...next, access: next.access ?? null, entries: [], turn: null, reconnecting: false, autonomous: false });
   }
 
   return {
     threadId: randomId(),
+    access: null,
     historyThreadId: null,
     entries: [],
     turn: null,
@@ -238,7 +247,7 @@ export const useChat = create<ChatState>((set, get) => {
     },
 
     startFresh: () => leave({ threadId: randomId(), historyThreadId: null }),
-    open: (threadId) => leave({ threadId, historyThreadId: threadId }),
+    open: (threadId, access) => leave({ threadId, historyThreadId: threadId, access }),
 
     restorePendingApproval(threadId, pending) {
       if (get().threadId !== threadId || get().turn) return;

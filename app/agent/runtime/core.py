@@ -56,7 +56,7 @@ from app.core.config import (
     MAX_COST_USD_PER_TURN,
 )
 from app.core.errors import ErrorCode, ErrorEnvelope
-from app.core.security import SecurityCtx
+from app.core.security import SecurityCtx, author_label
 from app.ports.outbound.checkpointing import checkpointing
 from app.ports.outbound.domains import domain_catalog
 
@@ -157,6 +157,14 @@ async def release_turn_budget(ctx: SecurityCtx | None, hold_id: str | None) -> N
     running, not to track whether it actually succeeded (the usage events,
     written as each call returned, are the real accounting for a turn)."""
     await budget_holds.release_budget_reservation(ctx, hold_id)
+
+
+def author_of_message(ctx: SecurityCtx | None) -> str | None:
+    """Who wrote a user message, when it is worth saying: in a domain the operator declared shared (specs/031) a conversation has several writers, so each user message is
+    stamped with its writer (`author_label`) and the transcript shows it. Elsewhere None, so a personal conversation's messages are exactly what they were."""
+    if ctx is None or not sessions.access_rules().shares(current_domain()):
+        return None
+    return author_label(ctx)
 
 
 async def upsert_session(ctx: SecurityCtx | None, thread_id: str, text: str) -> None:

@@ -100,6 +100,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
                 : "msg system my-2 text-center text-sm italic text-muted wrap-anywhere"
             }
           >
+            {entry.kind === "user" && entry.author && <span className="msg-author mb-0.5 block text-right text-[0.7rem] opacity-80">{entry.author}</span>}
             {entry.text}
             {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-[0.7rem] opacity-80">Autonomous</span>}
           </div>

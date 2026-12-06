@@ -6,8 +6,9 @@ which `_queued_sse_response` relays as SSE — so the SSE-serving tier and the e
 independently. Every endpoint here is queue-backed except the session reads, and all of them take
 the caller from `get_ctx` and the domain from `get_domain` (app/adapters/inbound/api/deps.py).
 
-Authorization for send, resume and cancel is `_require_conversation_owner`, checked BEFORE anything
-is enqueued or any Redis key is written; the worker does not repeat it.
+Authorization for send, resume and cancel is `_require_access`, checked BEFORE anything
+is enqueued or any Redis key is written; the worker does not repeat it. A conversation is its owner's, except in a domain the operator declared shared, where
+the roles on the caller's verified identity may also let them read it, continue it or answer its approvals (specs/031, `app/core/session_access.py`).
 """
 import asyncio
 import hashlib
@@ -46,6 +47,7 @@ from app.core.config import (
 )
 from app.core.errors import ErrorCode, ErrorEnvelope
 from app.core.security import SecurityCtx
+from app.core.session_access import Action, Decision, allow
 from app.ports.outbound.jobs import RESULTS_STREAM_TTL_SECONDS, turn_queue
 
 router = APIRouter()
@@ -130,12 +132,12 @@ def _queued_sse_response(
     )
 
 
-async def _require_conversation_owner(
-    ctx: SecurityCtx, thread_id: str, domain: str, *, claim_with: str | None = None
-) -> None:
-    """404 unless `ctx` owns `thread_id` under `domain` — the same refusal the
-    two GET endpoints give, so a caller can't tell "someone else's" from
-    "doesn't exist".
+async def _require_access(
+    ctx: SecurityCtx, thread_id: str, domain: str, action: Action, *, claim_with: str | None = None
+) -> Decision:
+    """404 unless `ctx` may do `action` to `thread_id` under `domain`: it owns it, or the operator declared the domain shared and the caller's verified roles allow
+    the action (`sessions.authorize`). The refusal is the same one the GET endpoints give, so a caller can't tell "someone else's" from "doesn't exist" from "not
+    allowed to".
 
     A conversation's state (checkpoint, cancel flag, thread lock, submission-
     dedup key) is keyed by `thread_id` alone and the id is client-supplied, so
@@ -151,17 +153,18 @@ async def _require_conversation_owner(
     verify without claiming. A `telegram:`-prefixed id is claimable only by the
     caller it names (`telegram:<principal>:<chat>`, what the Telegram channel
     sends): another caller can never squat a Telegram chat's conversation before
-    its owner writes — see `sessions.TELEGRAM_THREAD_PREFIX`.
+    its owner writes — see `sessions.TELEGRAM_THREAD_PREFIX`. A send that finds the id
+    already owned by someone else is not refused yet: in a shared domain a teammate's role may allow it.
     """
     log_context.add(thread_id=thread_id)  # every send, resume, cancel and re-read comes through here, refused or not
     prefix = sessions.TELEGRAM_THREAD_PREFIX
     claimable = not thread_id.startswith(prefix) or thread_id.startswith(f"{prefix}{ctx['principal']}:")
-    if claim_with is not None and claimable:
-        allowed = await sessions.claim_session(ctx, thread_id, claim_with, domain)
-    else:
-        allowed = await sessions.session_belongs_to(ctx, thread_id, domain)
-    if not allowed:
+    if claim_with is not None and claimable and await sessions.claim_session(ctx, thread_id, claim_with, domain):
+        return allow("owner", "owner")
+    decision = await sessions.authorize(ctx, thread_id, domain, action)
+    if not decision.allowed:
         raise HTTPException(status_code=404, detail="session not found")
+    return decision
 
 
 @router.post("/chat/stream/queued", tags=["chat"], **_EVENT_STREAM)
@@ -198,7 +201,7 @@ async def chat_stream_queued(
     turn. See that function's own docstring for why the thread lock alone
     doesn't already cover this.
     """
-    await _require_conversation_owner(ctx, req.thread_id, domain, claim_with=req.message)
+    await _require_access(ctx, req.thread_id, domain, Action.SEND, claim_with=req.message)
     # A replay key names the attempt (a channel that is redelivered its input: GRAPH_PATTERNS.md 89). Its claim lasts as long from the first request
     # as an unread results stream does, so a hit never finds a stream that expired under a live claim. Without one, identical content
     # AND identical strictness in a short window is the same attempt: a repeat that asks for read-only or for approvals must not be handed the
@@ -264,9 +267,9 @@ async def chat_stream_reread(
     dropped; `Last-Event-ID` is the `id:` of the last frame it delivered. The events stay for `RESULTS_STREAM_TTL_SECONDS` after the last one.
 
     The results stream carries no owner, so the publisher stored the conversation each request id belongs to, and the caller must own THAT conversation
-    (`session_belongs_to`, the same boundary as every other route here). An unknown, expired or someone else's id are one 404."""
+    (`sessions.authorize`, the same boundary as every other route here). An unknown, expired or someone else's id are one 404."""
     thread_id = await turn_queue.get().thread_of_request(request_id)
-    if thread_id is None or not await sessions.session_belongs_to(ctx, thread_id, domain):
+    if thread_id is None or not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="stream not found")
     return _queued_sse_response(request_id, after=last_event_id or "0")
 
@@ -290,14 +293,15 @@ async def chat_resume(
 
     `ctx` is re-supplied here, not reused from the original pause — see
     `astream_events_resume`'s own docstring for why. It must belong to the
-    conversation's owner: `_require_conversation_owner` is checked first, so
-    approving, rejecting or running another caller's paused action is a 404.
+    conversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so
+    approving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.
     """
-    await _require_conversation_owner(ctx, req.thread_id, domain)
+    decision = await _require_access(ctx, req.thread_id, domain, Action.RESUME)
     request_id = uuid.uuid4().hex
     log_context.add(request_id=request_id)
-    # The one record of who answered a pause (specs/026 FR-008): the line carries the tenant and person, which name the platform when one answered.
-    logger.info("approval_answered", extra={"approved": req.approved, "approval_id": req.approval_id})
+    # The one record of who answered a pause (specs/026 FR-008): the line carries the tenant and person, which name the platform when one answered, and `basis` says
+    # whether they own the conversation or an approver role let them answer it (specs/031).
+    logger.info("approval_answered", extra={"approved": req.approved, "approval_id": req.approval_id, "basis": decision.basis})
     await turn_queue.get().publish_resume_request(
         request_id=request_id,
         thread_id=req.thread_id,
@@ -322,7 +326,7 @@ async def chat_compact(
 
     Queued like a turn, never run here: it writes the thread, so it needs the conversation's lock, which only a worker takes.
     """
-    await _require_conversation_owner(ctx, req.thread_id, domain)
+    await _require_access(ctx, req.thread_id, domain, Action.SEND)
     request_id = uuid.uuid4().hex
     log_context.add(request_id=request_id)
     await turn_queue.get().publish_compact_request(request_id=request_id, thread_id=req.thread_id, ctx=ctx, domain=domain)
@@ -353,7 +357,7 @@ async def chat_cancel(
     """
     # BEFORE the flag: this endpoint writes the flag straight to Redis, keyed by
     # thread id alone, so without the check anyone could stop anyone's turn.
-    await _require_conversation_owner(ctx, req.thread_id, domain)
+    await _require_access(ctx, req.thread_id, domain, Action.CANCEL)
     await turn_queue.get().set_cancel_flag(req.thread_id)
     request_id = uuid.uuid4().hex
     log_context.add(request_id=request_id)
@@ -365,27 +369,37 @@ async def chat_cancel(
 
 # `?domain=*` asks across domains; without it, `X-Domain` picks the one, as on every route about a conversation.
 EveryDomain = Annotated[Literal["*"] | None, Query(alias="domain", description="`*` for every domain; otherwise the `X-Domain` one.")]
+# `?shared=true` adds what other people of the tenant own in a domain the operator declared shared and the caller's roles allow (specs/031). Off by default, so every
+# existing client (the CLI, the Telegram and Slack bots) sees exactly what it saw before.
+IncludeShared = Annotated[bool, Query(alias="shared", description="Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer).")]
 
 
 @router.get("/chat/sessions", response_model=list[SessionSummary], tags=["sessions"])
 async def chat_sessions(
-    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None
+    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None, *, include_shared: IncludeShared = False
 ) -> list[SessionSummary]:
     """This caller's own past conversation threads, most recently active
     first — the session switcher's list. Scoped to tenant+principal+domain,
     never tenant alone: a session belongs to whoever started it, same axis
     as Policy.lower's memory scoping (pattern 49 added the domain part), so
-    switching domains in the web UI also switches which sessions list."""
-    return await sessions.list_sessions(ctx, None if every_domain else domain)  # type: ignore[return-value]  # response_model coerces dict -> SessionSummary at the HTTP boundary; a direct Python call (see tests/adapters/inbound/api/test_api.py) intentionally gets the raw dicts back
+    switching domains in the web UI also switches which sessions list. With `?shared=true`, also the team's conversations the caller's roles let them
+    open in a domain the operator declared shared, each saying what the caller may do (`can_send`, `can_approve`)."""
+    scope = None if every_domain else domain
+    own = await sessions.list_sessions(ctx, scope)
+    if include_shared:
+        shared = [{k: v for k, v in row.items() if scope is None or k != "domain"} for row in await sessions.shared_sessions(ctx, scope)]  # `domain` only when asked across domains, as for the rest
+        own = sorted([*own, *shared], key=lambda row: row["last_active_at"], reverse=True)
+    return own  # type: ignore[return-value]  # response_model coerces dict -> SessionSummary at the HTTP boundary; a direct Python call (see tests/adapters/inbound/api/test_api.py) intentionally gets the raw dicts back
 
 
 @router.get("/chat/approvals", response_model=list[WaitingApproval], tags=["sessions"])
 async def chat_approvals(
-    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None
+    ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain), every_domain: EveryDomain = None, *, include_shared: IncludeShared = False
 ) -> list[WaitingApproval]:
     """The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
-    list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting."""
-    return await inbox.pending_approvals(ctx, None if every_domain else domain)  # type: ignore[return-value]  # response_model coercion, as above
+    list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting. With `?shared=true`, also the pauses of other people's
+    conversations in a shared domain, when the caller holds an approver role: those are the ones they may answer (each says `shared`)."""
+    return await inbox.pending_approvals(ctx, None if every_domain else domain, include_shared=include_shared)  # type: ignore[return-value]  # response_model coercion, as above
 
 
 @router.post(
@@ -452,13 +466,13 @@ async def chat_session_messages(
     ctx: SecurityCtx = Depends(get_ctx),
     domain: str = Depends(get_domain),
 ) -> list[SessionMessage]:
-    """One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `session_belongs_to`
+    """One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `sessions.authorize` (read)
     is checked FIRST and is the entire authorization boundary — the shared
     Postgres checkpointer `get_session_messages` reads has no tenant/
     principal/domain of its own to scope by, so skipping this would let any
     caller read any thread_id's transcript by guessing ids. `domain` must
     match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one."""
-    if not await sessions.session_belongs_to(ctx, thread_id, domain):
+    if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="session not found")
     messages = await get_session_messages(thread_id, limit=limit, before=before)
     ratings = await feedback.ratings_by_message(ctx, thread_id)
@@ -471,8 +485,8 @@ async def chat_session_messages(
 @router.get("/chat/sessions/{thread_id}/context", response_model=ContextUsage, tags=["sessions"])
 async def chat_session_context(thread_id: str, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> ContextUsage:
     """What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.
-    Same `session_belongs_to` authorization boundary as `.../messages`, for the same reason."""
-    if not await sessions.session_belongs_to(ctx, thread_id, domain):
+    Same `sessions.authorize` (read) boundary as `.../messages`, for the same reason."""
+    if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="session not found")
     return await get_context_usage(thread_id, ctx)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
 
@@ -484,9 +498,9 @@ async def chat_session_pending_approval(
     """Lets the session switcher re-show the approve/reject UI for a thread
     that's still paused at human_approval, instead of it looking idle —
     the web client calls this alongside .../messages on every switch
-    (web/src/features/sessions/openSession.ts). Same `session_belongs_to` authorization boundary as
+    (web/src/features/sessions/openSession.ts). Same `sessions.authorize` (read) boundary as
     that endpoint, and for the same reason (get_pending_approval itself
     has no tenant/principal/domain of its own to check)."""
-    if not await sessions.session_belongs_to(ctx, thread_id, domain):
+    if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="session not found")
     return await get_pending_approval(thread_id)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above

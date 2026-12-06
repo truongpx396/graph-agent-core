@@ -105,7 +105,7 @@ The runtime uses `AsyncPostgresSaver` (`MemorySaver` in tests), so a paused appr
 
 ### 17. Multi-tenant isolation
 A `SecurityCtx` (`tenant`, `principal`, `claims`) is stamped once by `validate_input` from `config["configurable"]["ctx"]`, never from message content. `Policy.lower(ctx, target)` becomes a Qdrant filter applied **inside the query**, never a Python post-filter. Every ctx-aware tool re-checks the ctx (fail closed). The API builds the ctx from the signed identity (ACCESS_PATTERNS.md 86).
-- **Bug:** thread state was keyed by `thread_id` alone and only `GET` checked ownership, so anyone naming an id could read it, approve its pending action or cancel it. `_require_conversation_owner` runs first on send, resume and cancel; every refusal is the 404 an unknown id gets.
+- **Bug:** thread state was keyed by `thread_id` alone and only `GET` checked ownership, so anyone naming an id could read it, approve its pending action or cancel it. `_require_access` (once `_require_conversation_owner`) runs first on send, resume and cancel; every refusal is the 404 an unknown id gets. In a domain the operator declared shared, a teammate's role may allow it (docs/ACCESS_PATTERNS.md 141).
 - **Gap:** the check is at the API, so anything publishing to Redis directly bypasses it (CHANNEL_PATTERNS.md 89 closes it for the channels).
 
 ### 19. Prompt-cache stability

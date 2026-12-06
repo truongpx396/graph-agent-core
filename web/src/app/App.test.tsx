@@ -167,7 +167,23 @@ describe("the page", () => {
     expect(element("#domainSelect").value).toBe("support");
     // Read and answered as that domain's: the server knows the conversation under no other.
     expect(api.sent("GET /chat/sessions/t-wait/messages")[0]?.headers["X-Domain"]).toBe("support");
-    expect(api.sent("GET /chat/approvals")[0]?.url).toBe("/chat/approvals?domain=*");
+    expect(api.sent("GET /chat/approvals")[0]?.url).toBe("/chat/approvals?domain=*&shared=true");
+  });
+
+  it("opens a conversation of the team's that this person may only read, and says so instead of offering a message box", async () => {
+    const team = { ...session, thread_id: "t-team", title: "Mail review", shared: true, can_send: false, can_approve: false };
+    const { api, user, element, container } = start({
+      "GET /chat/sessions": () => json([team]),
+      "GET /chat/sessions/t-team/messages": () => json([{ ...message(0, "user", "any news?"), author: "Bob (bob)" }]),
+      "GET /chat/sessions/t-team/pending_approval": () => json(null),
+    });
+    await user.click(await screen.findByRole("button", { name: /Mail review/ }));
+    expect(await screen.findByText("any news?")).toBeTruthy();
+    expect(element("#sessionList .session-team").textContent).toBe("Team");
+    expect(element("#messages .msg-author").textContent).toBe("Bob (bob)");
+    expect(element("#readOnly").textContent).toContain("You can read this conversation");
+    expect(container.querySelector("#input")).toBeNull();
+    expect(api.sent("GET /chat/sessions")[0]?.url).toBe("/chat/sessions?domain=*&shared=true");
   });
 
   // jsdom lays nothing out, so this holds the classes that do it: the list is the part that scrolls, and a narrow screen has its own limit.

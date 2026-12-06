@@ -5,7 +5,7 @@ import { groupByAge } from "./group";
 const now = new Date(2026, 5, 15, 9, 0);
 const at = (title: string, ...parts: [number, number, number, number?]) => {
   const stamp = new Date(parts[0], parts[1], parts[2], parts[3] ?? 12).toISOString();
-  return { thread_id: title, title, created_at: stamp, last_active_at: stamp };
+  return { thread_id: title, title, created_at: stamp, last_active_at: stamp, shared: false, can_send: true, can_approve: true };
 };
 const titles = (sessions: Parameters<typeof groupByAge>[0]) =>
   groupByAge(sessions, now).map((group) => [group.label, group.sessions.map((session) => session.title)]);
@@ -34,6 +34,6 @@ describe("the conversation list's headings", () => {
   });
 
   it("never lose a conversation whose date cannot be read", () => {
-    expect(titles([{ thread_id: "x", title: "odd", created_at: "", last_active_at: "" }])).toEqual([["Older", ["odd"]]]);
+    expect(titles([{ thread_id: "x", title: "odd", created_at: "", last_active_at: "", shared: false, can_send: true, can_approve: true }])).toEqual([["Older", ["odd"]]]);
   });
 });

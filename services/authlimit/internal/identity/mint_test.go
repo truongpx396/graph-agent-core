@@ -287,3 +287,39 @@ func TestTheDisplayNameIsInTheIdentityOnlyWhenThereIsOne(t *testing.T) {
 		t.Fatalf("a long name is cut to 100 characters, got %d", len([]rune(got)))
 	}
 }
+
+func TestRolesAreInTheIdentityOnlyWhenThereAreSome(t *testing.T) {
+	m, ks, c := mustMinter(t, 30*time.Second)
+	claimsOf := func(roleNames []string) jwt.MapClaims {
+		t.Helper()
+		token, err := m.MintRoles("ecorp", "user-1", "", []string{"api:chat"}, roleNames)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mc, _, err := verifyWith(t, ks, token, c.t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mc
+	}
+	got, _ := claimsOf([]string{"approver", "reader"})["roles"].([]any)
+	if len(got) != 2 || got[0] != "approver" || got[1] != "reader" {
+		t.Fatalf("roles = %v", got)
+	}
+	// None is no claim at all, so the identity of a person without roles is what it was before roles existed (the golden identity is unchanged).
+	if _, present := claimsOf(nil)["roles"]; present {
+		t.Fatal("an identity without roles must not carry an empty roles claim")
+	}
+	if _, present := claimsOf([]string{})["roles"]; present {
+		t.Fatal("an empty list must be left out too")
+	}
+	// Mint, the old call, is MintRoles with none.
+	token, _ := m.Mint("ecorp", "user-1", "", []string{"api:chat"})
+	mc, _, err := verifyWith(t, ks, token, c.t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, present := mc["roles"]; present {
+		t.Fatal("Mint must not add roles")
+	}
+}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useChat } from "@/features/chat";
 import { label, retryLine } from "@/shared/lib/classes";
 import { useNotifications } from "./notify";
-import { openIn } from "./openSession";
+import { accessOf, openIn } from "./openSession";
 import { useApprovals } from "./queries";
 
 const item =
@@ -47,7 +47,7 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
               className={item}
               aria-current={approval.thread_id === threadId ? "page" : undefined}
               disabled={streaming}
-              onClick={() => void openIn(approval.domain, approval.thread_id)}
+              onClick={() => void openIn(approval.domain, approval.thread_id, accessOf(approval.shared ? { shared: true, can_send: true, can_approve: true } : {}))}
             >
               <span className="block truncate font-medium">
                 {items[0]?.title ?? "Run an action"}
@@ -55,6 +55,7 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
               </span>
               <span className="block truncate text-xs text-muted">
                 {names[approval.domain] ?? approval.domain} · {approval.session_title}
+                {approval.shared && " · Team"}
               </span>
             </button>
           </li>

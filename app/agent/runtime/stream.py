@@ -736,7 +736,8 @@ async def astream_events_turn(
         await runtime_module.upsert_session(ctx, thread_id, text)
         def build_input() -> dict[str, Any]:  # called inside the trace: a failure here (a bad image) must still finish it as an error
             # All three are written by every new turn, so none carries into the next. Autonomy is tied to this one question's id (pattern 134).
-            question = HumanMessage(content=_build_human_content(text, images), id=str(uuid.uuid4()))
+            author = runtime_module.author_of_message(ctx)  # set only in a shared domain: the message says who wrote it, for the teammates who read it (specs/031)
+            question = HumanMessage(content=_build_human_content(text, images), id=str(uuid.uuid4()), additional_kwargs={"author": author} if author else {})
             asked = autonomous and may_ask_for_autonomy(ctx, require_approval=require_approval, read_only=read_only)
             return {"messages": [question], "require_approval": require_approval, "read_only": read_only, "autonomous_message_id": question.id if asked else None}
 
@@ -1115,7 +1116,8 @@ async def get_session_messages(thread_id: str, *, limit: int | None = None, befo
     messages: list[dict[str, Any]] = []
     for role, text, message in visible_messages(state.values.get("messages", [])):
         rateable = answer_id(message)
-        messages.append({"index": len(messages), "role": role, "text": text, **({"message_id": rateable} if rateable else {})})
+        author = message.additional_kwargs.get("author") if role == "user" else None
+        messages.append({"index": len(messages), "role": role, "text": text, **({"message_id": rateable} if rateable else {}), **({"author": author} if isinstance(author, str) and author else {})})
     page = messages if before is None else messages[:before]
     return page if limit is None else page[-limit:]
 

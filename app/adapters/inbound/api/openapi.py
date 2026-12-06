@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.11.0"
+API_VERSION = "4.12.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -37,6 +37,8 @@ API_VERSION = "4.11.0"
 # 4.9.0: that route also says what the conversation has used (`conversation_usage`, optional).
 # 4.10.0: how much of a turn's input the provider's prompt cache served (`usage.cached_input_tokens`), and, on that route, the latest call's share and time (`last_model_call`, optional).
 # 4.11.0: a tenant can set up where its critical notices go (`/v1/connectors`: list, create, change, delete and test a Slack connector).
+# 4.12.0: a team can share a conversation by role (specs/031): `GET /chat/sessions` and `GET /chat/approvals` take `shared=true`; a session says `shared`, `can_send`
+#         and `can_approve`, a waiting approval says `shared`, and a message says who wrote it (`author`). All optional, and nothing changes until an operator names a domain.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

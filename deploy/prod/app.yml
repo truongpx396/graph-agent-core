@@ -88,6 +88,12 @@ x-app-env: &app-env
   CONNECTORS_ADMINS: ${CONNECTORS_ADMINS:-}
   MAX_CONNECTORS_PER_TENANT: ${MAX_CONNECTORS_PER_TENANT:-10}
   PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
+  # Shared team conversations (specs/031, docs/ACCESS_PATTERNS.md 140 to 142). A container does not read `.env`: without these lines the setting there shares nothing.
+  # Empty = off. The roles come from the verified sign-in token (authlimit's AUTHLIMIT_ROLES_CLAIM).
+  SHARED_SESSION_DOMAINS: ${SHARED_SESSION_DOMAINS:-}
+  SHARED_SESSION_READER_ROLES: ${SHARED_SESSION_READER_ROLES:-}
+  SHARED_SESSION_APPROVER_ROLES: ${SHARED_SESSION_APPROVER_ROLES:-}
+  SHARED_SESSION_READERS_CAN_CONTINUE: ${SHARED_SESSION_READERS_CAN_CONTINUE:-false}
   TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
   # The local agent collector (`otel-collector-agent` below), which relays to the observability droplet over OTLP (observability/otel-collector/config.agent.yaml).
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318

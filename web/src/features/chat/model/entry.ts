@@ -82,8 +82,8 @@ export interface AssistantEntry {
   followups: string[];
 }
 
-/** `autonomous`: the person sent this message in autonomous mode, and it says so. */
-export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean };
+/** `autonomous`: the person sent this message in autonomous mode, and it says so. `author`: who wrote it, in a conversation the team shares (specs/031). */
+export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean; author?: string };
 
 export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): AssistantEntry {
   return {
@@ -114,7 +114,7 @@ export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): 
 /** A message replayed from `GET /chat/sessions/{id}/messages`: text only, no record of which tools ran. */
 export function replayedEntry(message: SessionMessage): Entry {
   const id = `history-${message.index}`;
-  if (message.role === "user" || message.role === "system") return { kind: message.role, id, text: message.text };
+  if (message.role === "user" || message.role === "system") return { kind: message.role, id, text: message.text, ...(message.author ? { author: message.author } : {}) };
   const answer = { answer: message.text, messageId: message.message_id ?? null, rating: message.rating ?? null };
   return assistantEntry(id, { status: null, started: true, done: true, ...answer });
 }

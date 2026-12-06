@@ -10,6 +10,7 @@ domain reads as not found. Methods raise when the store cannot be reached; the a
 from __future__ import annotations
 
 import builtins
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -34,9 +35,24 @@ class SessionStore(Protocol):
         all of theirs in every domain, each row also saying its `domain`."""
         ...
 
-    async def set_approval_waiting(self, tenant: str, principal: str, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
+    async def find(self, tenant: str, thread_id: str, domain: str) -> str | None:
+        """The principal that owns the thread, or None when this tenant has no such thread in this domain. It says WHO owns it and nothing else: whether another person may
+        do anything to it is `app/core/session_access.py`'s decision, made by the caller. Only a domain the operator declared shared is ever asked (specs/031)."""
+        ...
+
+    async def list_shared(self, tenant: str, domain: str, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        """Every thread of the tenant in this domain, whoever owns it, most recently active first, at most `limit`: `thread_id`, `title`, `created_at`, `last_active_at`
+        and `principal` (the owner, for the caller to leave out its own). Only a domain the operator declared shared is ever asked (specs/031)."""
+        ...
+
+    async def list_waiting_shared(self, tenant: str, domains: Sequence[str], limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
+        """`list_waiting` over the threads of the tenant in these domains, whoever owns them; each row also has its `principal`."""
+        ...
+
+    async def set_approval_waiting(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, only_unchecked: bool = False) -> None:
         """Records whether the thread may be paused for a person. With `only_unchecked`, only while nothing has been recorded: a reader settling an old
-        thread must not overwrite what a run wrote in the meantime."""
+        thread must not overwrite what a run wrote in the meantime. `principal` None is "whoever owns it": a turn a teammate runs on a shared thread marks the
+        OWNER'S row, or the mark would never land and the pause would be missing from every list (only a domain the operator declared shared passes None)."""
         ...
 
     async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name

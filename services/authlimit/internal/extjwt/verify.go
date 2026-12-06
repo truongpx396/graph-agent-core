@@ -32,6 +32,7 @@ import (
 
 	"authlimit/internal/person"
 	"authlimit/internal/reason"
+	"authlimit/internal/roles"
 )
 
 // Profile selects how much of the token is checked.
@@ -64,8 +65,10 @@ type Settings struct {
 	RequiredScope  string
 	TenantClaim    string
 	PrincipalClaim string
-	MaxLifetime    time.Duration
-	Leeway         time.Duration
+	// RolesClaim names the claim that lists the person's roles (AUTHLIMIT_ROLES_CLAIM). Empty reads none.
+	RolesClaim  string
+	MaxLifetime time.Duration
+	Leeway      time.Duration
 }
 
 // Claims is what a valid token yields. Nothing else of the token is kept.
@@ -74,7 +77,10 @@ type Claims struct {
 	Principal string
 	// Name is the person's display name, cleaned (internal/person), or "": text for a human to read, never a key to anything and never a
 	// reason to refuse a token. It is read from the standard OIDC claims, `name` then `preferred_username`.
-	Name   string
+	Name string
+	// Roles are the role names the token lists for this person (internal/roles keeps only plain words, of this tenant, enabled), or none. The API
+	// decides what a role may do; a token without any is still a valid token. A registered platform's user never has any.
+	Roles  []string
 	Scopes []string
 	// IssuedAt is the token's `iat` in Unix seconds. In the Identify profile a token without one gets 0, which makes any revocation of
 	// the person void it: the safe direction.
@@ -216,6 +222,9 @@ func (v *Verifier) claims(mc jwt.MapClaims, p Profile) (Claims, reason.Reason) {
 	}
 
 	out := Claims{Tenant: tenant, Principal: principal, Name: displayName(mc), IssuedAt: iat, ExpiresAt: exp}
+	if v.s.RolesClaim != "" {
+		out.Roles = roles.From(mc[v.s.RolesClaim], tenant)
+	}
 	if p == Identify {
 		return out, reason.None
 	}

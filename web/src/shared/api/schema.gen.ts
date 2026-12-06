@@ -134,7 +134,7 @@ export interface paths {
          *     dropped; `Last-Event-ID` is the `id:` of the last frame it delivered. The events stay for `RESULTS_STREAM_TTL_SECONDS` after the last one.
          *
          *     The results stream carries no owner, so the publisher stored the conversation each request id belongs to, and the caller must own THAT conversation
-         *     (`session_belongs_to`, the same boundary as every other route here). An unknown, expired or someone else's id are one 404.
+         *     (`sessions.authorize`, the same boundary as every other route here). An unknown, expired or someone else's id are one 404.
          */
         get: operations["chat_stream_reread_chat_stream__request_id__get"];
         put?: never;
@@ -171,8 +171,8 @@ export interface paths {
          *
          *     `ctx` is re-supplied here, not reused from the original pause — see
          *     `astream_events_resume`'s own docstring for why. It must belong to the
-         *     conversation's owner: `_require_conversation_owner` is checked first, so
-         *     approving, rejecting or running another caller's paused action is a 404.
+         *     conversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so
+         *     approving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.
          */
         post: operations["chat_resume_chat_resume_post"];
         delete?: never;
@@ -257,7 +257,8 @@ export interface paths {
          *     first — the session switcher's list. Scoped to tenant+principal+domain,
          *     never tenant alone: a session belongs to whoever started it, same axis
          *     as Policy.lower's memory scoping (pattern 49 added the domain part), so
-         *     switching domains in the web UI also switches which sessions list.
+         *     switching domains in the web UI also switches which sessions list. With `?shared=true`, also the team's conversations the caller's roles let them
+         *     open in a domain the operator declared shared, each saying what the caller may do (`can_send`, `can_approve`).
          */
         get: operations["chat_sessions_chat_sessions_get"];
         put?: never;
@@ -278,7 +279,8 @@ export interface paths {
         /**
          * Chat Approvals
          * @description The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
-         *     list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting.
+         *     list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting. With `?shared=true`, also the pauses of other people's
+         *     conversations in a shared domain, when the caller holds an approver role: those are the ones they may answer (each says `shared`).
          */
         get: operations["chat_approvals_chat_approvals_get"];
         put?: never;
@@ -348,7 +350,7 @@ export interface paths {
         };
         /**
          * Chat Session Messages
-         * @description One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `session_belongs_to`
+         * @description One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `sessions.authorize` (read)
          *     is checked FIRST and is the entire authorization boundary — the shared
          *     Postgres checkpointer `get_session_messages` reads has no tenant/
          *     principal/domain of its own to scope by, so skipping this would let any
@@ -374,7 +376,7 @@ export interface paths {
         /**
          * Chat Session Context
          * @description What one session takes of the context window, by part (GRAPH_PATTERNS.md pattern 13), and what it has used. Counts only, no content.
-         *     Same `session_belongs_to` authorization boundary as `.../messages`, for the same reason.
+         *     Same `sessions.authorize` (read) boundary as `.../messages`, for the same reason.
          */
         get: operations["chat_session_context_chat_sessions__thread_id__context_get"];
         put?: never;
@@ -397,7 +399,7 @@ export interface paths {
          * @description Lets the session switcher re-show the approve/reject UI for a thread
          *     that's still paused at human_approval, instead of it looking idle —
          *     the web client calls this alongside .../messages on every switch
-         *     (web/src/features/sessions/openSession.ts). Same `session_belongs_to` authorization boundary as
+         *     (web/src/features/sessions/openSession.ts). Same `sessions.authorize` (read) boundary as
          *     that endpoint, and for the same reason (get_pending_approval itself
          *     has no tenant/principal/domain of its own to check).
          */
@@ -1511,6 +1513,11 @@ export interface components {
              * @description This person's rating of the answer, when they gave one.
              */
             rating?: ("up" | "down") | null;
+            /**
+             * Author
+             * @description Who wrote a user message in a shared conversation: their display name, or a short form of their id. Absent elsewhere (specs/031).
+             */
+            author?: string | null;
         };
         /** SessionSummary */
         SessionSummary: {
@@ -1541,6 +1548,24 @@ export interface components {
              * @description Set when the list was asked for every domain (`?domain=*`).
              */
             domain?: string | null;
+            /**
+             * Shared
+             * @description True for a conversation another person of the tenant owns, listed because `?shared=true` was asked and the caller's roles allow it (specs/031).
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Can Send
+             * @description Whether the caller may continue this conversation. Always true for their own; for a shared one it follows their role and `SHARED_SESSION_READERS_CAN_CONTINUE`.
+             * @default true
+             */
+            can_send: boolean;
+            /**
+             * Can Approve
+             * @description Whether the caller may answer this conversation's approvals. Always true for their own; for a shared one, only an approver.
+             * @default true
+             */
+            can_approve: boolean;
         };
         /**
          * StatusEvent
@@ -1813,6 +1838,12 @@ export interface components {
             resumable: boolean;
             /** Requested At */
             requested_at?: string | null;
+            /**
+             * Shared
+             * @description True when the conversation is another person's, listed because `?shared=true` was asked and the caller holds an approver role (specs/031).
+             * @default false
+             */
+            shared: boolean;
         };
     };
     responses: never;
@@ -2105,6 +2136,8 @@ export interface operations {
             query?: {
                 /** @description `*` for every domain; otherwise the `X-Domain` one. */
                 domain?: "*" | null;
+                /** @description Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer). */
+                shared?: boolean;
             };
             header?: {
                 /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
@@ -2146,6 +2179,8 @@ export interface operations {
             query?: {
                 /** @description `*` for every domain; otherwise the `X-Domain` one. */
                 domain?: "*" | null;
+                /** @description Also list other people's conversations in a shared domain that the caller's roles allow them to open (or answer). */
+                shared?: boolean;
             };
             header?: {
                 /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */

@@ -45,13 +45,39 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
 - A tool missing from the capability mapping MUST be treated as `outward` (fail closed).
 - Unattended callers (Telegram long-poll, fire-and-forget queue jobs) MUST auto-decline a pause
   via `astream_events_turn_unattended`; they MUST NOT auto-approve.
-- The answer to a pause MUST be a person's. It comes from the conversation's owner, or from a
-  platform an operator has registered at the front door to sign for its own users (specs/026),
-  delivering the answer of the user it signed for. Such a platform MUST send an answer only when a
-  person made it and MUST NOT answer on its own; where nobody can be asked it is an unattended
-  caller, and the rule above applies. No code can check that promise, so: only an operator registers
-  a platform, a registration MAY switch approval off, and every answer MUST be logged with the
-  tenant and person.
+- The answer to a pause MUST be a person's. It comes from the conversation's owner, from a person
+  who holds an approver role on a shared conversation (below), or from a platform an operator has
+  registered at the front door to sign for its own users (specs/026), delivering the answer of the
+  user it signed for. Such a platform MUST send an answer only when a person made it and MUST NOT
+  answer on its own; where nobody can be asked it is an unattended caller, and the rule above
+  applies. No code can check that promise, so: only an operator registers a platform, a
+  registration MAY switch approval off, and every answer MUST be logged with the tenant and person.
+- **Shared conversations** (specs/031). A conversation is its owner's. Another person of the SAME
+  tenant MAY read it, continue it or answer its pauses only when ALL of the following hold.
+  Anything unknown or missing MUST mean they may not. This is the only exception to a
+  conversation being its owner's, and it never crosses a tenant (Principle I).
+  - The operator named the conversation's domain (`SHARED_SESSION_DOMAINS`) and the role
+    (`SHARED_SESSION_READER_ROLES`, `SHARED_SESSION_APPROVER_ROLES`). Both are empty by default,
+    which shares nothing, and a domain not named stays private to whoever started each conversation.
+  - The role comes only from the verified sign-in token: the `roles` claim the front door checks and
+    signs into the internal identity. It MUST NOT come from a request header or body, a tool
+    argument, a message or model output. A registered platform's user (specs/026), an unattended
+    caller and a client in header mode never hold one.
+  - The decision is one pure, default-deny function (`app/core/session_access.py`, `decide`) of the
+    caller's tenant, person and roles, the conversation's owner and domain, and the operator's
+    rules. A person it refuses is answered as for an unknown conversation (the same 404), and
+    nothing is read, queued or marked for them.
+  - Only an approver answers a pause or cancels a turn. A reader reads.
+    `SHARED_SESSION_READERS_CAN_CONTINUE` lets a reader send a message and nothing else: no
+    setting lets a reader answer, cancel or delete. Only the owner deletes.
+  - What a teammate sends runs as that teammate (their tenant, person and roles), and never changes
+    who owns the conversation. An answer by a teammate is no autonomous approval: autonomous mode
+    keeps its own rules above.
+  - Every answer MUST be logged with the tenant, person, conversation, approval id and its basis
+    (owner or approver), and every access a role allowed or refused MUST be counted
+    (`agent_session_access_total`).
+  - The Slack and Telegram channels stay the owner's own: they carry an approval to its owner and
+    to nobody else.
 - Subagents MUST be restricted to `read_only` tools, enforced at catalog-build time, and MUST
   NOT be able to spawn subagents.
 - Cron or other unattended jobs that need a write MUST call the domain's `_impl` functions
@@ -339,4 +365,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 3.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-01
+**Version**: 4.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-06

@@ -5,7 +5,7 @@ import type { WaitingApproval } from "@/shared/api";
 import { useNotifications } from "./notify";
 
 const waiting = (id: string): WaitingApproval => ({
-  thread_id: `t-${id}`, session_title: "VPN down", domain: "support", approval_id: id, resumable: true,
+  thread_id: `t-${id}`, session_title: "VPN down", domain: "support", approval_id: id, resumable: true, shared: false,
   items: [{ call_id: "c", tier: "mutating", title: `Do ${id}`, effect: "Writes a secret word", reversible: false }],
 });
 

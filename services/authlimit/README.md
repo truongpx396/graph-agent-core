@@ -15,7 +15,7 @@ What it does for each request, in this order (`internal/server/server.go`):
 2. **Verifies the Casdoor access token offline** (`internal/extjwt`): RS256 only (taken from an allow-list, never from the token), issuer, audience, expiry, an issue time, a scope, a lifetime cap. It never panics; a refusal is a counted reason, never the token.
 3. **Refuses revoked people** (`internal/revoke`) before touching any bucket.
 4. **Charges the tenant's and the person's token buckets** in Redis in one atomic call (`internal/limiter`).
-5. **Mints a 30-second Ed25519-signed identity** (`internal/identity`) that only the API trusts. It carries the tenant and person, and the person's display name when the token has one (`internal/person` cleans it; docs/CHANNEL_PATTERNS.md 138).
+5. **Mints a 30-second Ed25519-signed identity** (`internal/identity`) that only the API trusts. It carries the tenant and person, and the person's display name when the token has one (`internal/person` cleans it; docs/CHANNEL_PATTERNS.md 138) and the person's roles when the token lists them in `AUTHLIMIT_ROLES_CLAIM` (`internal/roles` keeps plain names of this tenant's enabled roles, at most 32; docs/ACCESS_PATTERNS.md 140). A client's own `X-Roles` header is never read.
 
 On the MCP routes it runs **limit-only**: the MCP gateway verifies the token itself, so this service only identifies the caller to meter and revoke them, and passes everything else through for the gateway to answer.
 

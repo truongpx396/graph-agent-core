@@ -394,3 +394,38 @@ async def test_closing_closes_a_client_the_keys_made_but_not_one_they_were_given
     made = InternalKeys(URL, ttl_seconds=TTL, stale_grace_seconds=GRACE)
     await made.aclose()
     assert made._client.is_closed
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        (["mail-approver", "mail-reader"], ("mail-approver", "mail-reader")),
+        (["a", "a", "b"], ("a", "b")),
+        (["ok", "has space", "tab\t", "new\nline", "-leading", "approvér", "a/b", "", 7, None, ["x"]], ("ok",)),
+        ("mail-approver", ()),
+        ({"name": "mail-approver"}, ()),
+        (42, ()),
+        (None, ()),
+        (["x" * 64], ("x" * 64,)),
+        (["x" * 65], ()),
+        ([f"r{i}" for i in range(40)], tuple(f"r{i}" for i in range(32))),
+    ],
+)
+async def test_roles_are_plain_words_once_each_and_a_bad_one_is_dropped_never_a_refusal(given, kept):
+    door, _clock, _keys, verifier = _setup()
+    before = _count("ok")
+
+    verdict = await verifier.verify(door.signer.sign(claims(tenant="acme", sub="u-7", roles=given)))
+
+    assert verdict == Identity(tenant="acme", principal="u-7", roles=kept)
+    assert _count("ok") == before + 1, "a role that is odd must not make a valid identity invalid"
+
+
+async def test_no_roles_claim_is_no_roles_and_the_person_is_who_they_were():
+    door, _clock, _keys, verifier = _setup()
+
+    with_roles = await verifier.verify(door.signer.sign(claims(tenant="acme", sub="u-7", roles=["mail-approver"])))
+    without = await verifier.verify(door.signer.sign(claims(tenant="acme", sub="u-7")))
+
+    assert without == Identity(tenant="acme", principal="u-7")
+    assert (with_roles.tenant, with_roles.principal) == (without.tenant, without.principal), "a role never changes who the caller is"

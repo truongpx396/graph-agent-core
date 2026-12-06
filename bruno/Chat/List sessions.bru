@@ -10,6 +10,10 @@ get {
   auth: inherit
 }
 
+params:query {
+  ~shared: true
+}
+
 assert {
   res.status: eq 200
 }
@@ -22,4 +26,8 @@ tests {
 
 docs {
   This caller's own threads for the `X-Domain`, never another person's.
+
+  `shared=true` (switched off here) adds the team's conversations in a domain the operator declared shared (specs/031), when the caller's verified roles allow them
+  to open one. Each row says `shared`, `can_send` and `can_approve`, so a client knows whether to offer a composer or only the transcript. Nothing is added until
+  an operator sets `SHARED_SESSION_DOMAINS` and a role.
 }

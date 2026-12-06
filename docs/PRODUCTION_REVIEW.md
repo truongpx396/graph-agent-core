@@ -769,7 +769,7 @@ worker (up to 30 s) the response sends no bytes at all, which some proxies and l
 
 2. `GET /chat/stream/{request_id}`: reads the same results stream from the `Last-Event-ID` header (or from the start).
    Authorisation: when a job is published, store `agent:request_thread:{request_id}` = the thread id with the results
-   stream's lifetime; the route looks it up, then applies `_require_conversation_owner` to that thread. An unknown or
+   stream's lifetime; the route looks it up, then applies the conversation check (`_require_access`, once `_require_conversation_owner`) to that thread. An unknown or
    expired id is a 404.
 3. `app/adapters/inbound/api/events.py` says a frame has no `id:` field; correct it. Bruno, `make openapi`, version,
    `routes.json`.

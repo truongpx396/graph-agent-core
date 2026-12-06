@@ -18,9 +18,13 @@ logger = logging.getLogger(__name__)
 _CONCURRENT_READS = 5  # each read takes a checkpointer connection: not all of them at once
 
 
-async def pending_approvals(ctx: SecurityCtx | None, domain: str | None) -> list[dict[str, Any]]:
-    """The caller's own pauses in `domain`, or in every domain when it is None; the most recently active conversation first."""
+async def pending_approvals(ctx: SecurityCtx | None, domain: str | None, *, include_shared: bool = False) -> list[dict[str, Any]]:
+    """The caller's own pauses in `domain`, or in every domain when it is None; the most recently active conversation first. With `include_shared`, also the pauses of
+    other people's conversations in a domain the operator declared shared, when the caller holds an approver role (specs/031): the caller's own, as ever, are not
+    repeated."""
     rows = await sessions.waiting_sessions(ctx, domain, CHAT_APPROVALS_SCAN_LIMIT)
+    if include_shared:
+        rows += await sessions.waiting_shared_sessions(ctx, domain, CHAT_APPROVALS_SCAN_LIMIT)
     rows.sort(key=lambda row: row["last_active_at"], reverse=True)  # the store puts the marked ones first
     gate = asyncio.Semaphore(_CONCURRENT_READS)
 
@@ -43,6 +47,7 @@ async def pending_approvals(ctx: SecurityCtx | None, domain: str | None) -> list
             "items": pause.get("items", []),
             "resumable": pause["resumable"],
             "requested_at": pause.get("requested_at"),
+            "shared": bool(row.get("shared")),
         }
 
     found = await asyncio.gather(*(waiting(row) for row in rows))

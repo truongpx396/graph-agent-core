@@ -231,6 +231,9 @@ class SessionSummary(BaseModel):
     created_at: datetime = Field(..., description="When this thread_id was first seen.")
     last_active_at: datetime = Field(..., description="Most recent turn on this thread_id.")
     domain: str | None = Field(default=None, description="Set when the list was asked for every domain (`?domain=*`).")
+    shared: bool = Field(default=False, description="True for a conversation another person of the tenant owns, listed because `?shared=true` was asked and the caller's roles allow it (specs/031).")
+    can_send: bool = Field(default=True, description="Whether the caller may continue this conversation. Always true for their own; for a shared one it follows their role and `SHARED_SESSION_READERS_CAN_CONTINUE`.")
+    can_approve: bool = Field(default=True, description="Whether the caller may answer this conversation's approvals. Always true for their own; for a shared one, only an approver.")
 
 
 class SessionMessage(BaseModel):
@@ -248,6 +251,7 @@ class SessionMessage(BaseModel):
     text: str = Field(..., description="The message's text content.")
     message_id: str | None = Field(default=None, description="Present on an answer, and only there: what `POST /chat/feedback` names it by.")
     rating: Literal["up", "down"] | None = Field(default=None, description="This person's rating of the answer, when they gave one.")
+    author: str | None = Field(default=None, description="Who wrote a user message in a shared conversation: their display name, or a short form of their id. Absent elsewhere (specs/031).")
 
 
 class ConversationUsage(BaseModel):
@@ -308,6 +312,7 @@ class WaitingApproval(BaseModel):
     items: list[ApprovalItem] = Field(default_factory=list, description="The same as the `approval_required` event's.")
     resumable: bool = Field(..., description="False when this build cannot resume it: show it as unanswerable.")
     requested_at: datetime | None = None
+    shared: bool = Field(default=False, description="True when the conversation is another person's, listed because `?shared=true` was asked and the caller holds an approver role (specs/031).")
 
 
 class RuntimeTool(BaseModel):
