@@ -186,6 +186,23 @@ describe("the page", () => {
     expect(api.sent("GET /chat/sessions")[0]?.url).toBe("/chat/sessions?domain=*&shared=true");
   });
 
+  it("shows a team's paused action to a reader without the buttons that would answer it", async () => {
+    const item = { call_id: "c1", tier: "mutating", title: "Create a support ticket", effect: "Opens a ticket", reversible: false };
+    const team = { ...session, thread_id: "t-team", title: "Mail review", shared: true, can_send: false, can_approve: false };
+    const { user, element, container } = start({
+      "GET /chat/sessions": () => json([team]),
+      "GET /chat/sessions/t-team/messages": () => json([message(0, "user", "System run: triage")]),
+      "GET /chat/sessions/t-team/pending_approval": () => json({ tool_calls: [{ name: "create_ticket", args: {} }], resumable: true, approval_id: "apr_9", items: [item] }),
+    });
+    await user.click(await screen.findByRole("button", { name: /Mail review/ }));
+    expect(await screen.findByText("This action is waiting for an approver")).toBeTruthy();
+    expect(element(".approval-item").textContent).toContain("Create a support ticket");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    expect(element("#readOnly").textContent).toContain("waiting for an approver");
+    expect(container.querySelector("#input")).toBeNull();
+  });
+
   // jsdom lays nothing out, so this holds the classes that do it: the list is the part that scrolls, and a narrow screen has its own limit.
   it("scrolls the list of what needs the person under a heading that stays, at any width", async () => {
     const { element } = start({ "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [], resumable: true }]) });

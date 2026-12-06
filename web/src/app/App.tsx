@@ -19,6 +19,8 @@ export function App() {
   const send = useChat((state) => state.send);
   const decide = useChat((state) => state.decide);
   const approval = useChat(pendingApproval);
+  // The team's conversation, and this person may read it only: the card is shown without the two answers.
+  const canDecide = useChat((state) => state.access?.canApprove !== false);
   const history = useHistory();
   const domain = useWorkspace((state) => state.domain);
   const runtime = useRuntime(ready && !signedOut);
@@ -79,7 +81,7 @@ export function App() {
         <div hidden={!chatting} className="flex min-h-0 flex-1 flex-col">
           <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
           {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
-          {approval && !history.loading && <ApprovalCard approval={approval} onDecide={(approved) => void decide(approved)} />}
+          {approval && !history.loading && <ApprovalCard approval={approval} canDecide={canDecide} onDecide={(approved) => void decide(approved)} />}
           <Composer domainName={agent?.display_name ?? domain} automatic={agent?.tools.filter((tool) => tool.auto_approve).map((tool) => tool.label)} />
         </div>
         {!chatting && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}

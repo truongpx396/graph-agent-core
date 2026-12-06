@@ -3,6 +3,9 @@
 //
 // The shortcuts work only while the card itself has the focus, and the card never takes the focus: a person typing who presses Enter as a
 // request appears must not have approved it.
+//
+// A person who may only read the team's conversation (`canDecide` false) is shown what is waiting, in the same words, and no way to answer it: the
+// server refuses their answer (404), so the buttons were a promise the page could not keep.
 import type { KeyboardEvent } from "react";
 import { button, cx } from "@/shared/lib/classes";
 import type { Approval } from "../model/entry";
@@ -54,8 +57,9 @@ function Item({ item }: { item: ItemView }) {
   );
 }
 
-export function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (approved: boolean) => void }) {
+export function ApprovalCard({ approval, onDecide, canDecide = true }: { approval: Approval; onDecide: (approved: boolean) => void; canDecide?: boolean }) {
   const onKeyDown = (event: KeyboardEvent) => {
+    if (!canDecide) return;
     if (event.key === "Escape") {
       event.preventDefault();
       onDecide(false);
@@ -76,7 +80,13 @@ export function ApprovalCard({ approval, onDecide }: { approval: Approval; onDec
       onKeyDown={onKeyDown}
     >
       <h2 id="approvalQuestion" className="approval-question text-xs font-semibold text-muted">
-        {items.length === 1 ? "Approve this action?" : `Approve these ${items.length} actions?`}
+        {canDecide
+          ? items.length === 1
+            ? "Approve this action?"
+            : `Approve these ${items.length} actions?`
+          : items.length === 1
+            ? "This action is waiting for an approver"
+            : `These ${items.length} actions are waiting for an approver`}
       </h2>
       <ul className="divide-y divide-line">
         {items.map((item) => (
@@ -93,15 +103,19 @@ export function ApprovalCard({ approval, onDecide }: { approval: Approval; onDec
           </pre>
         ))}
       </details>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="cursor-pointer rounded-lg bg-accent px-3.5 py-1.5 text-sm font-semibold text-accent-contrast hover:bg-accent-hover" onClick={() => onDecide(true)}>
-          Approve
-        </button>
-        <button type="button" className={cx(button, "px-3.5")} onClick={() => onDecide(false)}>
-          Decline
-        </button>
-        <span className="ml-auto hidden text-[0.7rem] text-muted group-focus:inline">⏎ approve · esc decline</span>
-      </div>
+      {canDecide ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="cursor-pointer rounded-lg bg-accent px-3.5 py-1.5 text-sm font-semibold text-accent-contrast hover:bg-accent-hover" onClick={() => onDecide(true)}>
+            Approve
+          </button>
+          <button type="button" className={cx(button, "px-3.5")} onClick={() => onDecide(false)}>
+            Decline
+          </button>
+          <span className="ml-auto hidden text-[0.7rem] text-muted group-focus:inline">⏎ approve · esc decline</span>
+        </div>
+      ) : (
+        <p className="approval-read-only text-xs text-muted">Only the team's approvers can answer it.</p>
+      )}
     </section>
   );
 }

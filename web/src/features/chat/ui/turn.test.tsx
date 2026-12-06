@@ -107,9 +107,9 @@ const approval: Approval = {
   items: [{ call_id: "c1", tier: "mutating", title: "Create a support ticket", effect: 'Opens ticket "VPN down"', target: "Support queue", visible_to: "Support team", reversible: false }],
 };
 
-function card() {
+function card(canDecide = true) {
   const onDecide = vi.fn<(approved: boolean) => void>();
-  return { onDecide, user: userEvent.setup(), ...render(<ApprovalCard approval={approval} onDecide={onDecide} />) };
+  return { onDecide, user: userEvent.setup(), ...render(<ApprovalCard approval={approval} onDecide={onDecide} canDecide={canDecide} />) };
 }
 
 describe("the approval card", () => {
@@ -142,5 +142,18 @@ describe("the approval card", () => {
     details?.remove();
     expect(container.textContent).not.toContain("create_ticket");
     expect(container.textContent).toContain("Changes data");
+  });
+
+  it("shows a person who may only read what is waiting, with no way to answer it", async () => {
+    const { user, onDecide, container } = card(false);
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    expect(container.querySelector(".approval-question")?.textContent).toBe("This action is waiting for an approver");
+    expect(container.querySelector(".approval-item")?.textContent).toContain("Create a support ticket");
+    expect(container.querySelector(".approval-read-only")?.textContent).toContain("Only the team's approvers can answer it");
+    // The shortcuts are the same answer by another road.
+    container.querySelector<HTMLElement>(".approval")?.focus();
+    await user.keyboard("{Enter}{Escape}");
+    expect(onDecide).not.toHaveBeenCalled();
   });
 });
