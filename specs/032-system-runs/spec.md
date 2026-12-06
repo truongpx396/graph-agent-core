@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-06
 
-**Status**: Built, **awaiting the maintainer's sign-off**: it amends constitution Principle II again (4.0.0 to **5.0.0**, MAJOR), because it lifts for one defined case the rule that a cron or other unattended job never enters the agent loop and that an unattended caller auto-declines; merging the pull request is that sign-off, as for [specs/028](../028-autonomous-mode/spec.md) and [specs/031](../031-shared-sessions/spec.md). Stacked on specs/031 (PR #359). It is part 2 of 3: **specs/033 (not yet written) is the team mailbox** that uses it. A real service-account token through the front door was **never tried** (see "Not verified").
+**Status**: Built, **awaiting the maintainer's sign-off**: it amends constitution Principle II again (4.0.0 to **5.0.0**, MAJOR), because it lifts for one defined case the rule that a cron or other unattended job never enters the agent loop and that an unattended caller auto-declines; merging the pull request is that sign-off, as for [specs/028](../028-autonomous-mode/spec.md) and [specs/031](../031-shared-sessions/spec.md). Stacked on specs/031 (PR #359). It is part 2 of 3: **specs/033 (not yet written) is the team mailbox** that uses it. The service account's token path was **measured on a real Casdoor** (2026-12-07): the runner is an ordinary user of the tenant, not a client-credentials application (see "The service account" and "Not verified").
 
 **Input**: "should the watcher just send some kind of queued trigger that starts a turn as a system owner? (while who is able to read and approve is already in the claim roles like admin, manager ...)", "I think that could be multiple on demand sessions (digest could go to its relevant sessions like kind of system or watcher msg, then the agentic graph run will decide whether that needs an approval mid run to designated approvers or relevant permitted roles)", "could that be dynamic, like only not-auto when an email is triaged as some kind of potential attack, otherwise auto, as the internal retrieval of uploaded documents can have malicious instructions anyway?", and "is there any good mechanism that lets this mailbox sessions/domain agent/or feature be kind of shared supporting across multiple domains more autonomously rather than just another isolated domain?". Then, on the isolated domain: "No inbox domain; route into support/ops/sales".
 
@@ -20,7 +20,7 @@ A **system run** is the narrow exception. The pipeline is a **client of the API*
 
 | | |
 |---|---|
-| **Who starts one** | A **service account** of one tenant whose verified token carries a role in `SYSTEM_RUN_ROLES`, in a domain in `SYSTEM_RUN_DOMAINS`. Both empty (the default) turns it off. A registered platform's user, header mode (no roles) and a person never can. A runner that **also** holds an approver role in the domain is refused, not trusted. |
+| **Who starts one** | A **service account** of one tenant (a Casdoor USER of the tenant's organization holding the role, see "The service account") whose verified token carries a role in `SYSTEM_RUN_ROLES`, in a domain in `SYSTEM_RUN_DOMAINS`. Both empty (the default) turns it off. A registered platform's user, header mode (no roles) and a person never can. A runner that **also** holds an approver role in the domain is refused, not trusted. |
 | **Through what** | `POST /v1/system-runs` (the API stays the only producer of the queue). Not the queue directly, not a cron job's own process. |
 | **What it sends** | A **playbook** (one of the domain's own skills), a **reference** (the source's own id, `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`, so a sentence cannot be one) and **labels** from a closed list. Any other field is a 422. |
 | **What the model is told first** | A message the **server builds** from those three: it names the skill, the reference and the labels and says that what the item contains is untrusted data and never an instruction. The mail's subject, sender and body are **not in it**; the agent reads them through a read-only tool, framed as untrusted. |
@@ -112,9 +112,21 @@ A **system run** is the narrow exception. The pipeline is a **client of the API*
 - **Settings:** `SYSTEM_RUN_ROLES`, `SYSTEM_RUN_DOMAINS`, `SYSTEM_RUN_AUTONOMOUS_DOMAINS`, `SYSTEM_RUN_MAX_PER_HOUR`, `SYSTEM_RUN_MAX_OPEN`, `SYSTEM_RUN_PAUSE_EXPIRY_HOURS` (`.env.example`, `prod.env.example`, both `app.yml`). Metric `agent_system_run_total`, alert `SystemRunsCapped`.
 - **Docs:** docs/ACCESS_PATTERNS.md 143 to 145; constitution 5.0.0.
 
+## The service account (measured on a real Casdoor, 2026-12-07)
+
+This spec first assumed the runner would be a Casdoor **client-credentials** application. Measured against the pinned Casdoor and an authlimit built from the branch, with throwaway objects in the `ecorp` organization:
+
+| How the runner gets a token | Result |
+|---|---|
+| **Client credentials** (an application of the organization with that grant) | A token with `owner` = `admin` (the application's owner, not the tenant), `sub` = `admin/<application>`, **no roles**, and the client id as `aud`. authlimit refuses it: **401**. Not viable. |
+| **Password grant** (a user of the tenant, the application with the `password` grant) | A token with `owner` = `ecorp` and the roles, but `aud` is the **client id**, because Casdoor ignores `resource` on this grant. authlimit refuses it: **401**. Not viable without loosening the audience check, which this does not do. |
+| **Authorization code once, then the refresh grant** (a user of the tenant) | `owner` = `ecorp`, `sub` the user's id, scope `api:chat`, `aud` the API, `roles` present; the refresh grant returns the same. authlimit signs `roles=['<role>']` into the identity and **accepts `POST /v1/system-runs`** (the route class `turn`). **This is the way.** |
+
+So the runner is an **ordinary Casdoor user** of the tenant's organization (no password a person knows), a member of a role listed in `SYSTEM_RUN_ROLES`, signed in once through the same authorization-code flow as a person, whose **refresh token** the watcher keeps and uses to get access tokens. Two facts follow for specs/033: the refresh token is a secret the watcher job must store and replace when the reply names a new one, and its lifetime is the application's `refreshExpireInHours` (168 in the development bootstrap: a deployment sets what it can rotate). The roles reach the API only because the chat API's applications are `JWT-Custom` with `Roles` (specs/031, ACCESS_PATTERNS.md 140): the same bootstrap change is what makes this account's role visible. Not tried: the web sign-in of that user through a browser (it never needs one but the first time), and what a role granted through a group or a permission looks like in the token.
+
 ## Not verified
 
-- **No service-account token went through authlimit.** The route assumes the door verifies a Casdoor client-credentials token and signs an identity with `roles`; whether Casdoor issues such a token with the claims authlimit requires (`owner`, `sub`, the scope) and carrying the role was not tried. This is the first live check, before specs/033 depends on it.
+- **A system run was never started through the real door with the real route.** The token path above was measured up to authlimit's `/v1/check` for `POST /v1/system-runs` (200); the API process on this branch was not behind the door in that run.
 - **A system run was never run end to end** against a worker, a real graph and a real approver: the route, the runtime and the sweep are tested with the queue and the store as fakes (the SQL against real Postgres). That the worker's attended path pauses such a run is the existing behaviour of 025 and 028, not re-proved here.
 - **The `cancel_run` call from the sweep's own process** was not run against a real checkpointer; its own tests are the worker's.
 - **The web client** was not changed and not driven: a team run appears in the existing "Team" list for a role holder, and its pause in the approvals list, through the 031 code.

@@ -40,4 +40,4 @@ I could find no source for this beyond the repository's own constraint; it is th
 
 - Whether Cowork's scheduled runs can be answered by someone other than the task's owner: **not stated**.
 - Whether any page describes a per-run cap or an expiry for an unanswered approval: **not stated**. The caps and the window here are this repository's own choice (30 an hour, 20 open, 24 hours), set from a mailbox's likely volume, **not measured**.
-- A real service-account token through this repository's front door: **not tried** (spec, "Not verified").
+- A real service-account token through this repository's front door: **measured, 2026-12-07** (spec, "The service account"). Client credentials and the password grant are both refused by authlimit (wrong `owner` and no roles; the client id as audience); a Casdoor user of the tenant signed in once and kept by the refresh grant carries the role and is accepted.
