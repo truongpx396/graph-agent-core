@@ -136,7 +136,7 @@ Every Monday an approver asks for the review. The agent follows a longer skill (
 ## Not verified
 
 - **No real Casdoor token was read.** The role shapes come from Casdoor's source at v4.24.0 (research.md, finding 9); the Role struct itself was not read, so which fields exist beyond `owner` and `name` is an assumption, handled defensively (an object with an `owner` of another tenant or a false `isEnabled` is dropped). A **JWT-Empty** token format carries no roles at all and a **JWT-Custom** one only if they are selected: the first check on a real stack is that the signed identity carries `roles`.
-- **The new SQL never ran against a real Postgres** (Docker was not running here). The tests assert statement shape (`tests/adapters/outbound/postgres/test_sessions_shared_sql.py`), which proves the predicates and parameters and not that the planner uses the new index. CI's integration job is the proof.
+- **Whether the planner uses the new index** was not measured. The SQL itself ran against a real Postgres (`tests/integration/test_shared_sessions_real_postgres.py`: the tenant and domain boundaries, the order and limit, that a teammate's mark lands on the owner's row, that the index script applies twice and the index exists); the statement text is also pinned (`tests/adapters/outbound/postgres/test_sessions_shared_sql.py`). No `EXPLAIN` on a large table was run.
 - **The web client was not driven in a real browser.** Its tests render the components in jsdom.
 - **Two people answering at once** was reasoned about (the existing `approval_id` check: the second answer is `approval_superseded` and runs nothing), not raced. **Two people sending to one running thread** is unchanged and untested.
 
