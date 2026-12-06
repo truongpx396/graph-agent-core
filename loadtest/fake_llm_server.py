@@ -172,6 +172,19 @@ def _query_employees(last_user_text: str, requested_tool_names: set[str]) -> Too
     return ToolCall(name="query_employees", arguments={})
 
 
+@tool_simulator
+def _system_run_ticket(last_user_text: str, requested_tool_names: set[str]) -> ToolCall | None:
+    """Matches the server-built opening message of a system run ("System run: follow the ... skill", app/core/system_runs.py::first_message) in the support
+    domain, and answers it the way a model that decided the item needs a ticket would: with `create_ticket`, which is `mutating`, so the real graph PAUSES it for an
+    approver of the domain. tests/integration/test_system_run_real_stack.py drives that pause end to end with no real model in the way (specs/032)."""
+    if "create_ticket" not in requested_tool_names or not last_user_text.startswith("System run:"):
+        return None
+    return ToolCall(
+        name="create_ticket",
+        arguments={"subject": "Mail needs a reply", "description": "Opened by a system run for a team mailbox item.", "priority": "normal", "escalation_reason": None},
+    )
+
+
 # add more @tool_simulator functions here to simulate more tools
 
 
