@@ -535,6 +535,26 @@ class Settings(BillingSettings):
     system_run_max_open: int = Field(default=20, ge=1)  # per tenant: runs in progress or paused; over it a start is a 429, so a pile of unanswered pauses is bounded
     system_run_pause_expiry_hours: int = Field(default=24, ge=1)  # a pause nobody answered in this long is cancelled, never approved
 
+    # The team mailbox (specs/033): a watcher (`make mail-watch`) that triages a shared inbox and starts a system run, through the API, for each message the team must decide.
+    # Off until MAIL_WATCH_TENANT is set. It reads one mailbox for one tenant, and acts as a service account: a Casdoor user of that tenant holding a SYSTEM_RUN_ROLES role.
+    mail_watch_tenant: str = ""
+    mail_watch_mailbox: str = ""  # the mailbox's address: the label its rows carry, and whose own mail is skipped
+    mail_watch_username: str = ""  # the service account's login at the authorization server; it signs in headlessly each run, no token is stored
+    mail_watch_password: str = ""
+    mail_watch_max_per_run: int = Field(default=50, ge=1, le=500)  # messages fetched, decided and started per pass; the rest wait for the next (a flood is bounded)
+    mail_watch_backfill_hours: int = Field(default=24, ge=1)  # how far back the first pass, and a pass that lost its cursor, looks
+    mail_watch_autonomous: bool = False  # ask for autonomous mode for a `clean` message; the API still honours it only in SYSTEM_RUN_AUTONOMOUS_DOMAINS (constitution Principle II)
+    # category=domain:playbook, comma separated. A category with no entry, or a domain not in SYSTEM_RUN_DOMAINS, is "unplaced": a digest line, no run.
+    mail_routes: str = "complaint=support:mail-customer-complaint,outage=ops:mail-incident-report,lead=sales:mail-inbound-lead"
+    mail_known_domains: str = ""  # domains the team deals with (customers, vendors, the company's own): a sender that is ALMOST one of them is a lookalike
+    mail_body_max_chars: int = Field(default=20_000, ge=1_000, le=200_000)  # what is stored of a message's text; the rest is cut and the row says so
+    mail_retention_days: int = Field(default=30, ge=1)  # a stored message, body included, is deleted this long after it was received
+    mail_spike_threshold: int = Field(default=10, ge=2)  # messages from one sender domain within an hour that count as a spike
+    # Gmail, read-only (scope gmail.readonly): an OAuth client and the mailbox owner's refresh token, in the watcher's environment ONLY. A worker and the API never hold them.
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    gmail_refresh_token: str = ""
+
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an
     # identical (thread_id, text, images, require_approval, read_only) resubmission within this window
@@ -1055,6 +1075,9 @@ SANDBOX_TTL_SECONDS = settings.sandbox_ttl_seconds
 CRAWL4AI_SERVER_URL = settings.crawl4ai_server_url
 CRAWL4AI_API_TOKEN = settings.crawl4ai_api_token
 SERPER_API_KEY = settings.serper_api_key
+GMAIL_CLIENT_SECRET = settings.gmail_client_secret
+GMAIL_REFRESH_TOKEN = settings.gmail_refresh_token
+MAIL_WATCH_PASSWORD = settings.mail_watch_password
 WEB_SEARCH_MAX_RESULTS = settings.web_search_max_results
 OTEL_EXPORTER_OTLP_ENDPOINT = settings.otel_exporter_otlp_endpoint
 OTEL_TRACES_SAMPLE_RATIO = settings.otel_traces_sample_ratio

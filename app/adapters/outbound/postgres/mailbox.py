@@ -1,0 +1,230 @@
+"""The `MailStore` adapter (`app/ports/outbound/mail.py`) over the appdata Postgres: `mail_items` and `mail_cursors` (postgres-init/32-mail-items.sql).
+
+Statements only. Every one filters on the tenant. A status changes by compare-and-set (`WHERE status = <the one the caller read>`), so a second pass that reaches the same
+row finds it moved and changes nothing. A single `get_connection()` block is one transaction (`app/platform/sql_store.py`): `add_ids` writes the rows and the cursor in one.
+"""
+import json
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from app.platform.sql_store import get_connection
+from app.ports.outbound.mail import (
+    Attachment,
+    Category,
+    MailItem,
+    MailMessage,
+    Risk,
+    SenderHistory,
+    Status,
+)
+
+_SUBJECT_MAX = 300  # the watcher cuts it too; the column does not trust the caller
+_DECIDED_TO = ("ready", "alerted", "unplaced", "skipped")
+_SETTLED_TO = ("routed", "unplaced")
+
+_ITEM_COLUMNS = (
+    "message_id, mailbox, status, received_at, sender, sender_domain, reply_to, subject, body, body_truncated, attachments, risk, flags, category, labels, fetched_at"
+)
+
+
+def _domain_of(address: str) -> str:
+    return address.rsplit("@", 1)[1] if "@" in address else ""
+
+
+def _item(row: tuple[Any, ...]) -> MailItem:
+    attachments = row[10] if isinstance(row[10], list) else json.loads(row[10] or "[]")
+    return MailItem(
+        message_id=row[0],
+        mailbox=row[1],
+        status=row[2],
+        received_at=row[3],
+        sender=row[4],
+        sender_domain=row[5],
+        reply_to=row[6],
+        subject=row[7],
+        body=row[8],
+        body_truncated=row[9],
+        attachments=tuple(Attachment(name=a["name"], content_type=a["content_type"], size=int(a["size"])) for a in attachments),
+        risk=row[11],
+        flags=tuple(row[12] or ()),
+        category=row[13],
+        labels=tuple(row[14] or ()),
+        fetched=row[15] is not None,
+    )
+
+
+class PgMailStore:
+    async def cursor(self, tenant: str, mailbox: str) -> str | None:
+        async with get_connection() as conn:
+            cur = await conn.execute("SELECT history_cursor FROM mail_cursors WHERE tenant = %s AND mailbox = %s", (tenant, mailbox))
+            row = await cur.fetchone()
+            return None if row is None else row[0]
+
+    async def last_received_at(self, tenant: str, mailbox: str) -> datetime | None:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT max(received_at) FROM mail_items WHERE tenant = %s AND mailbox = %s AND fetched_at IS NOT NULL", (tenant, mailbox)
+            )
+            row = await cur.fetchone()
+            return None if row is None else row[0]
+
+    async def add_ids(self, tenant: str, mailbox: str, ids: Sequence[str], cursor: str) -> int:
+        # One block: the rows and the cursor commit together, so a crash leaves either both or neither, and a rerun re-lists what the old cursor still names.
+        added = 0
+        async with get_connection() as conn:
+            for message_id in ids:  # in the source's order: `seq` is what "oldest first" reads
+                cur = await conn.execute(
+                    "INSERT INTO mail_items (tenant, mailbox, message_id) VALUES (%s, %s, %s) ON CONFLICT (tenant, mailbox, message_id) DO NOTHING",
+                    (tenant, mailbox, message_id),
+                )
+                added += max(cur.rowcount, 0)
+            await conn.execute(
+                "INSERT INTO mail_cursors (tenant, mailbox, history_cursor) VALUES (%s, %s, %s) "
+                "ON CONFLICT (tenant, mailbox) DO UPDATE SET history_cursor = EXCLUDED.history_cursor, updated_at = now()",
+                (tenant, mailbox, cursor),
+            )
+        return added
+
+    async def to_fetch(self, tenant: str, mailbox: str, limit: int) -> list[str]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT message_id FROM mail_items WHERE tenant = %s AND mailbox = %s AND status = 'new' AND fetched_at IS NULL ORDER BY seq LIMIT %s",
+                (tenant, mailbox, limit),
+            )
+            return [row[0] for row in await cur.fetchall()]
+
+    async def save_message(self, tenant: str, mailbox: str, message: MailMessage, *, body: str, body_truncated: bool, flags: Sequence[str]) -> None:
+        attachments = [{"name": a.name, "content_type": a.content_type, "size": a.size} for a in message.attachments]
+        async with get_connection() as conn:
+            await conn.execute(
+                "UPDATE mail_items SET fetched_at = now(), received_at = %s, sender = %s, sender_domain = %s, reply_to = %s, subject = left(%s, %s), "
+                "body = %s, body_truncated = %s, attachments = %s::jsonb, flags = %s "
+                "WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'new'",
+                (
+                    message.received_at, message.sender, _domain_of(message.sender), message.reply_to, message.subject, _SUBJECT_MAX,
+                    body, body_truncated, json.dumps(attachments), list(flags), tenant, mailbox, message.message_id,
+                ),
+            )
+
+    async def gone(self, tenant: str, mailbox: str, message_id: str) -> None:
+        async with get_connection() as conn:
+            await conn.execute(
+                "UPDATE mail_items SET status = 'skipped', reason = 'gone', decided_at = now() "
+                "WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'new'",
+                (tenant, mailbox, message_id),
+            )
+
+    async def to_decide(self, tenant: str, mailbox: str, limit: int) -> list[MailItem]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                f"SELECT {_ITEM_COLUMNS} FROM mail_items WHERE tenant = %s AND mailbox = %s AND status = 'new' AND fetched_at IS NOT NULL "
+                "ORDER BY received_at, seq LIMIT %s",
+                (tenant, mailbox, limit),
+            )
+            return [_item(row) for row in await cur.fetchall()]
+
+    async def to_start(self, tenant: str, mailbox: str, limit: int) -> list[MailItem]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                f"SELECT {_ITEM_COLUMNS} FROM mail_items WHERE tenant = %s AND mailbox = %s AND status = 'ready' ORDER BY received_at, seq LIMIT %s",
+                (tenant, mailbox, limit),
+            )
+            return [_item(row) for row in await cur.fetchall()]
+
+    async def sender_history(self, tenant: str, item: MailItem) -> SenderHistory:
+        # "Before" is by the time it was RECEIVED: a burst fetched together still has a first message from a new sender.
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT "
+                "(SELECT count(*) FROM mail_items WHERE tenant = %s AND sender = %s AND sender <> '' AND message_id <> %s AND fetched_at IS NOT NULL AND received_at < %s), "
+                "(SELECT count(*) FROM mail_items WHERE tenant = %s AND sender_domain = %s AND sender_domain <> '' AND message_id <> %s AND fetched_at IS NOT NULL "
+                "AND received_at <= %s AND received_at > %s - interval '1 hour')",
+                (
+                    tenant, item.sender, item.message_id, item.received_at,
+                    tenant, item.sender_domain, item.message_id, item.received_at, item.received_at,
+                ),
+            )
+            row = await cur.fetchone()
+            return SenderHistory(from_sender_before=int(row[0]), from_domain_recent=int(row[1])) if row else SenderHistory(0, 0)
+
+    async def decide(
+        self,
+        tenant: str,
+        mailbox: str,
+        message_id: str,
+        *,
+        to: Status,
+        risk: Risk,
+        flags: Sequence[str],
+        category: Category | None,
+        labels: Sequence[str],
+        route: tuple[str, str] | None,
+        reason: str | None,
+    ) -> bool:
+        if to not in _DECIDED_TO:
+            raise ValueError(f"a pass decides to one of {_DECIDED_TO}, not {to!r}")
+        domain, playbook = route if route else (None, None)
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "UPDATE mail_items SET status = %s, risk = %s, flags = %s, category = %s, labels = %s, route_domain = %s, route_playbook = %s, reason = %s, decided_at = now() "
+                "WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'new'",
+                (to, risk, list(flags), category, list(labels), domain, playbook, reason, tenant, mailbox, message_id),
+            )
+            return cur.rowcount > 0
+
+    async def failed_attempt(self, tenant: str, mailbox: str, message_id: str) -> int:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "UPDATE mail_items SET attempts = attempts + 1 WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'new' RETURNING attempts",
+                (tenant, mailbox, message_id),
+            )
+            row = await cur.fetchone()
+            return 0 if row is None else int(row[0])
+
+    async def settle(self, tenant: str, mailbox: str, message_id: str, *, to: Status, reason: str | None = None) -> bool:
+        if to not in _SETTLED_TO:
+            raise ValueError(f"a started message settles to one of {_SETTLED_TO}, not {to!r}")
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "UPDATE mail_items SET status = %s, reason = COALESCE(%s, reason), decided_at = now() "
+                "WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'ready'",
+                (to, reason, tenant, mailbox, message_id),
+            )
+            return cur.rowcount > 0
+
+    async def route_of(self, tenant: str, mailbox: str, message_id: str) -> tuple[str, str] | None:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT route_domain, route_playbook FROM mail_items WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'ready'",
+                (tenant, mailbox, message_id),
+            )
+            row = await cur.fetchone()
+            return None if row is None or row[0] is None or row[1] is None else (row[0], row[1])
+
+    async def item(self, tenant: str, message_id: str) -> MailItem | None:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                f"SELECT {_ITEM_COLUMNS} FROM mail_items WHERE tenant = %s AND message_id = %s ORDER BY received_at DESC NULLS LAST LIMIT 1", (tenant, message_id)
+            )
+            row = await cur.fetchone()
+            return None if row is None else _item(row)
+
+    async def count_similar(self, tenant: str, category: str, *, since: datetime, exclude: str) -> int:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT count(*) FROM mail_items WHERE tenant = %s AND category = %s AND fetched_at IS NOT NULL AND received_at >= %s AND message_id <> %s",
+                (tenant, category, since, exclude),
+            )
+            row = await cur.fetchone()
+            return 0 if row is None else int(row[0])
+
+    async def forget_before(self, tenant: str, mailbox: str, cutoff: datetime, limit: int) -> int:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "DELETE FROM mail_items WHERE ctid IN ("
+                "SELECT ctid FROM mail_items WHERE tenant = %s AND mailbox = %s AND coalesce(received_at, created_at) < %s "
+                "ORDER BY coalesce(received_at, created_at) LIMIT %s)",
+                (tenant, mailbox, cutoff, limit),
+            )
+            return max(cur.rowcount, 0)

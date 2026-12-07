@@ -1,0 +1,173 @@
+"""The statements `PgMailStore` runs (specs/033). Fake cursors, so this proves statement SHAPE: that every one names the tenant in its WHERE and passes it as a parameter, that a
+status changes only from the one the caller named (compare-and-set), that the page of ids and the cursor are written in ONE connection block (one transaction), and that the
+store refuses a status a pass may not set. It does not prove what a real Postgres does with them: `tests/integration/test_mailbox_real_postgres.py` does."""
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+
+import pytest
+
+from app.adapters.outbound.postgres import mailbox as pg
+from app.ports.outbound.mail import Attachment, MailItem, MailMessage
+
+NOW = datetime(2026, 12, 7, 10, tzinfo=UTC)
+
+
+class _Cursor:
+    def __init__(self, rows, rowcount):
+        self._rows, self.rowcount = rows, rowcount
+
+    async def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    async def fetchall(self):
+        return self._rows
+
+
+class _Connection:
+    def __init__(self, rows, rowcount):
+        self.calls = []
+        self._rows, self._rowcount = rows, rowcount
+
+    async def execute(self, sql, params=()):
+        self.calls.append((" ".join(sql.split()), tuple(params)))
+        return _Cursor(self._rows, self._rowcount)
+
+
+@pytest.fixture
+def connection(monkeypatch):
+    holder = {"blocks": 0}
+
+    def use(rows=(), rowcount=1):
+        holder["c"] = _Connection(list(rows), rowcount)
+        return holder["c"]
+
+    @asynccontextmanager
+    async def get_connection():
+        holder["blocks"] += 1
+        yield holder["c"]
+
+    monkeypatch.setattr(pg, "get_connection", get_connection)
+    use.blocks = lambda: holder["blocks"]
+    return use
+
+
+ROW = ("m1", "team@example.com", "new", NOW, "ann@example.com", "example.com", None, "Hi", "body", False, [{"name": "a.zip", "content_type": "application/zip", "size": 5}], None, [], None, [], NOW)
+
+
+def message() -> MailMessage:
+    return MailMessage("m1", "t1", NOW, "ann@example.com", None, "Hi", "text", (), (Attachment("a.zip", "application/zip", 5),), {})
+
+
+def every_statement_names_the_tenant(conn) -> None:
+    for sql, params in conn.calls:
+        assert "tenant" in sql and "acme" in params, sql
+
+
+async def test_a_page_of_ids_and_the_cursor_are_written_in_one_block_and_each_id_is_insert_or_ignore(connection):
+    conn = connection(rowcount=1)
+    added = await pg.PgMailStore().add_ids("acme", "team@example.com", ["m1", "m2"], "150")
+    assert added == 2 and connection.blocks() == 1, "the rows and the cursor commit together or not at all"
+    inserts = [c for c in conn.calls if c[0].startswith("INSERT INTO mail_items")]
+    assert [p[2] for _, p in inserts] == ["m1", "m2"], "in the source's order"
+    assert all("ON CONFLICT (tenant, mailbox, message_id) DO NOTHING" in sql for sql, _ in inserts)
+    assert "INSERT INTO mail_cursors" in conn.calls[-1][0] and conn.calls[-1][1] == ("acme", "team@example.com", "150")
+    every_statement_names_the_tenant(conn)
+
+
+async def test_an_id_already_stored_is_not_counted_as_added(connection):
+    connection(rowcount=0)
+    assert await pg.PgMailStore().add_ids("acme", "m", ["m1"], "1") == 0
+
+
+async def test_reads_name_the_tenant_and_the_mailbox(connection):
+    conn = connection([ROW])
+    store = pg.PgMailStore()
+    await store.to_decide("acme", "team@example.com", 5)
+    await store.to_start("acme", "team@example.com", 5)
+    await store.to_fetch("acme", "team@example.com", 5)
+    await store.cursor("acme", "team@example.com")
+    await store.last_received_at("acme", "team@example.com")
+    every_statement_names_the_tenant(conn)
+    assert all("mailbox = %s" in sql for sql, _ in conn.calls)
+
+
+async def test_a_pass_decides_only_a_row_that_is_still_new_and_says_so_when_another_pass_got_there_first(connection):
+    conn = connection(rowcount=1)
+    decided = await pg.PgMailStore().decide("acme", "m", "m1", to="ready", risk="clean", flags=[], category="complaint", labels=["routine"], route=("support", "mail-customer-complaint"), reason=None)
+    sql, params = conn.calls[0]
+    assert decided is True and sql.endswith("AND status = 'new'") and params[-3:] == ("acme", "m", "m1")
+    assert ("support", "mail-customer-complaint") == params[5:7]
+    connection(rowcount=0)
+    assert await pg.PgMailStore().decide("acme", "m", "m1", to="alerted", risk="hostile", flags=["x"], category=None, labels=[], route=None, reason="r") is False
+
+
+async def test_settling_a_started_message_moves_only_a_ready_row(connection):
+    conn = connection(rowcount=1)
+    assert await pg.PgMailStore().settle("acme", "m", "m1", to="routed") is True
+    assert conn.calls[0][0].endswith("AND status = 'ready'")
+    connection(rowcount=0)
+    assert await pg.PgMailStore().settle("acme", "m", "m1", to="routed") is False
+
+
+@pytest.mark.parametrize("to", ["new", "routed", "banana"])
+async def test_a_pass_cannot_decide_to_a_status_that_is_not_a_decision(connection, to):
+    connection()
+    with pytest.raises(ValueError):
+        await pg.PgMailStore().decide("acme", "m", "m1", to=to, risk="clean", flags=[], category=None, labels=[], route=None, reason=None)
+
+
+@pytest.mark.parametrize("to", ["new", "ready", "alerted", "banana"])
+async def test_a_started_message_settles_only_to_routed_or_unplaced(connection, to):
+    connection()
+    with pytest.raises(ValueError):
+        await pg.PgMailStore().settle("acme", "m", "m1", to=to)
+
+
+async def test_saving_a_fetched_message_touches_only_a_new_row_and_derives_the_sender_domain_and_cuts_the_subject(connection):
+    conn = connection()
+    await pg.PgMailStore().save_message("acme", "m", message(), body="text", body_truncated=True, flags=["link_mismatch"])
+    sql, params = conn.calls[0]
+    assert "status = 'new'" in sql and "left(%s, %s)" in sql
+    assert "example.com" in params and 300 in params and True in params
+    assert any(isinstance(p, str) and '"name": "a.zip"' in p for p in params), "the attachments go in as JSON: names, never content"
+    assert ["link_mismatch"] in params, "the checks that needed the whole message are kept with the row"
+
+
+async def test_an_item_read_is_by_the_callers_tenant_so_another_tenants_id_reads_as_absent(connection):
+    conn = connection([])
+    assert await pg.PgMailStore().item("acme", "m1") is None
+    sql, params = conn.calls[0]
+    assert "WHERE tenant = %s AND message_id = %s" in sql and params == ("acme", "m1")
+
+
+async def test_a_stored_row_becomes_an_item_with_its_attachments_and_whether_it_was_fetched(connection):
+    connection([ROW])
+    item = await pg.PgMailStore().item("acme", "m1")
+    assert isinstance(item, MailItem) and item.attachments == (Attachment("a.zip", "application/zip", 5),) and item.fetched is True
+    unfetched = list(ROW)
+    unfetched[-1] = None
+    connection([tuple(unfetched)])
+    assert (await pg.PgMailStore().item("acme", "m1")).fetched is False
+
+
+async def test_the_sender_history_is_by_time_received_and_names_the_tenant_in_both_counts(connection):
+    conn = connection([(2, 7)])
+    item = MailItem("m1", "m", "new", NOW, "ann@example.com", "example.com", None, "s", "b", False, (), None, (), None, (), True)
+    history = await pg.PgMailStore().sender_history("acme", item)
+    sql, params = conn.calls[0]
+    assert (history.from_sender_before, history.from_domain_recent) == (2, 7)
+    assert sql.count("tenant = %s") == 2 and params.count("acme") == 2 and "received_at < %s" in sql and "interval '1 hour'" in sql
+
+
+async def test_the_count_of_similar_names_the_tenant_and_leaves_out_the_message_itself(connection):
+    conn = connection([(3,)])
+    assert await pg.PgMailStore().count_similar("acme", "outage", since=NOW, exclude="m1") == 3
+    sql, params = conn.calls[0]
+    assert "tenant = %s" in sql and "message_id <> %s" in sql and params == ("acme", "outage", NOW, "m1")
+
+
+async def test_retention_deletes_a_bounded_batch_of_the_tenants_old_rows(connection):
+    conn = connection(rowcount=4)
+    assert await pg.PgMailStore().forget_before("acme", "m", NOW, 100) == 4
+    sql, params = conn.calls[0]
+    assert sql.startswith("DELETE FROM mail_items") and "tenant = %s" in sql and "LIMIT %s" in sql and params == ("acme", "m", NOW, 100)

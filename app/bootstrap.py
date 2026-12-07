@@ -18,6 +18,7 @@ import psycopg
 
 from app.adapters.outbound.crawl4ai.web_crawler import Crawl4aiPageRenderer
 from app.adapters.outbound.embeddings.embeddings import HybridEmbedder
+from app.adapters.outbound.gmail.source import GmailMailSource
 from app.adapters.outbound.litellm.chat_model import OpenAiChatModels
 from app.adapters.outbound.litellm.failures import OpenAiFailures
 from app.adapters.outbound.litellm.model_catalog import LiteLLMModelCatalog
@@ -34,6 +35,7 @@ from app.adapters.outbound.postgres.budget_policies import PgBudgetPolicyStore
 from app.adapters.outbound.postgres.checkpointing import PgCheckpointing
 from app.adapters.outbound.postgres.connectors import PgConnectorStore
 from app.adapters.outbound.postgres.feedback import PgFeedbackStore
+from app.adapters.outbound.postgres.mailbox import PgMailStore
 from app.adapters.outbound.postgres.sessions import PgSessionStore
 from app.adapters.outbound.postgres.tool_idempotency import PgToolCallLedger
 from app.adapters.outbound.postgres.usage_events import PgUsageEventStore
@@ -72,6 +74,7 @@ from app.ports.outbound import (
     idempotency,
     jobs,
     llm,
+    mail,
     models,
     notify,
     retrieval,
@@ -112,6 +115,8 @@ def adapters() -> dict[Slot[Any], object]:
         approval_hints.approval_hints: RedisApprovalHints(),
         connectors.connector_store: PgConnectorStore(),
         connectors.connector_sink: SlackConnectorSink(),
+        mail.mail_source: GmailMailSource(),
+        mail.mail_store: PgMailStore(),
         storage.object_store: MinioObjectStore(),
         jobs.turn_queue: RedisTurnQueue(),
         jobs.ingest_queue: RedisIngestQueue(),

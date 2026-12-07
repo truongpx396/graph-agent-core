@@ -1,0 +1,209 @@
+"""Fakes for `MailSource` and `MailStore` (`app/ports/outbound/mail.py`), with the store's rules that matter: nothing is read or changed across tenants, a status moves
+forward only (compare-and-set), and an id seen twice is one row."""
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from app.ports.outbound.mail import (
+    Attachment,
+    Category,
+    MailIds,
+    MailItem,
+    MailMessage,
+    MailSourceError,
+    Risk,
+    SenderHistory,
+    Status,
+)
+
+
+class ScriptedMailSource:
+    """A mailbox that is a list. The cursor is how many messages the caller has been told about; `lose_cursor` makes the next listing a time-window scan, as Gmail's 404 does."""
+
+    def __init__(self, messages: Sequence[MailMessage] = ()) -> None:
+        self.inbox: list[MailMessage] = list(messages)
+        self.fail: Exception | None = None
+        self.lose_cursor = False
+        self.gone: set[str] = set()
+        self.listed: list[tuple[str | None, datetime]] = []
+        self.fetched: list[str] = []
+
+    def deliver(self, *messages: MailMessage) -> None:
+        self.inbox.extend(messages)
+
+    async def list_new(self, cursor: str | None, *, since: datetime) -> MailIds:
+        self.listed.append((cursor, since))
+        if self.fail is not None:
+            raise self.fail
+        if cursor is None or self.lose_cursor:
+            self.lose_cursor = False
+            window = [m for m in self.inbox if m.received_at >= since]
+            return MailIds(ids=tuple(m.message_id for m in window), cursor=str(len(self.inbox)), resynced=cursor is not None)
+        return MailIds(ids=tuple(m.message_id for m in self.inbox[int(cursor):]), cursor=str(len(self.inbox)))
+
+    async def get(self, message_id: str) -> MailMessage | None:
+        self.fetched.append(message_id)
+        if self.fail is not None and not isinstance(self.fail, MailSourceError):
+            raise self.fail
+        if message_id in self.gone:
+            return None
+        return next((m for m in self.inbox if m.message_id == message_id), None)
+
+
+class InMemoryMailStore:
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self.cursors: dict[tuple[str, str], str] = {}
+        self._seq = 0
+        self.fail: Exception | None = None
+
+    # -- helpers -------------------------------------------------------------------------------------------------------------------------------------------
+    def _check(self) -> None:
+        if self.fail is not None:
+            raise self.fail
+
+    @staticmethod
+    def _item(row: dict[str, Any]) -> MailItem:
+        return MailItem(
+            message_id=row["message_id"], mailbox=row["mailbox"], status=row["status"], received_at=row["received_at"], sender=row["sender"], sender_domain=row["sender_domain"],
+            reply_to=row["reply_to"], subject=row["subject"], body=row["body"], body_truncated=row["body_truncated"], attachments=tuple(row["attachments"]), risk=row["risk"],
+            flags=tuple(row["flags"]), category=row["category"], labels=tuple(row["labels"]), fetched=row["fetched"],
+        )
+
+    def _mine(self, tenant: str, mailbox: str) -> list[dict[str, Any]]:
+        return sorted((r for (t, m, _), r in self.rows.items() if t == tenant and m == mailbox), key=lambda r: r["seq"])
+
+    def seed(
+        self, tenant: str, message_id: str, *, mailbox: str = "team@example.com", sender: str = "ann@customer.com", subject: str = "", body: str = "", category: Category | None = "complaint",
+        status: Status = "routed", risk: Risk = "clean", flags: Sequence[str] = (), labels: Sequence[str] = (), received_at: datetime | None = None,
+    ) -> None:
+        """A row as a finished pass leaves it, for a test that is about what reads the table and not about how it got filled."""
+        self._seq += 1
+        self.rows[(tenant, mailbox, message_id)] = {
+            "message_id": message_id, "mailbox": mailbox, "seq": self._seq, "status": status, "fetched": True, "received_at": received_at or datetime.now(UTC), "sender": sender,
+            "sender_domain": sender.rsplit("@", 1)[1] if "@" in sender else "", "reply_to": None, "subject": subject, "body": body, "body_truncated": False, "attachments": [],
+            "risk": risk, "flags": list(flags), "category": category, "labels": list(labels), "route": None, "reason": None, "attempts": 0, "created_at": datetime.now(UTC),
+        }
+
+    # -- the port ------------------------------------------------------------------------------------------------------------------------------------------
+    async def cursor(self, tenant: str, mailbox: str) -> str | None:
+        self._check()
+        return self.cursors.get((tenant, mailbox))
+
+    async def last_received_at(self, tenant: str, mailbox: str) -> datetime | None:
+        self._check()
+        times = [r["received_at"] for r in self._mine(tenant, mailbox) if r["fetched"]]
+        return max(times) if times else None
+
+    async def add_ids(self, tenant: str, mailbox: str, ids: Sequence[str], cursor: str) -> int:
+        self._check()
+        added = 0
+        for message_id in ids:
+            if (tenant, mailbox, message_id) not in self.rows:
+                self._seq += 1
+                self.rows[(tenant, mailbox, message_id)] = {
+                    "message_id": message_id, "mailbox": mailbox, "seq": self._seq, "status": "new", "fetched": False, "received_at": None, "sender": "", "sender_domain": "",
+                    "reply_to": None, "subject": "", "body": "", "body_truncated": False, "attachments": [], "risk": None, "flags": [], "category": None, "labels": [],
+                    "route": None, "reason": None, "attempts": 0, "created_at": datetime.now(UTC),
+                }
+                added += 1
+        self.cursors[(tenant, mailbox)] = cursor
+        return added
+
+    async def to_fetch(self, tenant: str, mailbox: str, limit: int) -> list[str]:
+        self._check()
+        return [r["message_id"] for r in self._mine(tenant, mailbox) if r["status"] == "new" and not r["fetched"]][:limit]
+
+    async def save_message(self, tenant: str, mailbox: str, message: MailMessage, *, body: str, body_truncated: bool, flags: Sequence[str]) -> None:
+        self._check()
+        row = self.rows.get((tenant, mailbox, message.message_id))
+        if row is None or row["status"] != "new":
+            return
+        row.update(
+            fetched=True, received_at=message.received_at, sender=message.sender, sender_domain=message.sender.rsplit("@", 1)[1] if "@" in message.sender else "",
+            reply_to=message.reply_to, subject=message.subject[:300], body=body, body_truncated=body_truncated,
+            attachments=[Attachment(a.name, a.content_type, a.size) for a in message.attachments], flags=list(flags),
+        )
+
+    async def gone(self, tenant: str, mailbox: str, message_id: str) -> None:
+        self._check()
+        row = self.rows.get((tenant, mailbox, message_id))
+        if row is not None and row["status"] == "new":
+            row.update(status="skipped", reason="gone")
+
+    async def to_decide(self, tenant: str, mailbox: str, limit: int) -> list[MailItem]:
+        self._check()
+        rows = [r for r in self._mine(tenant, mailbox) if r["status"] == "new" and r["fetched"]]
+        return [self._item(r) for r in sorted(rows, key=lambda r: (r["received_at"], r["seq"]))][:limit]
+
+    async def to_start(self, tenant: str, mailbox: str, limit: int) -> list[MailItem]:
+        self._check()
+        rows = [r for r in self._mine(tenant, mailbox) if r["status"] == "ready"]
+        return [self._item(r) for r in sorted(rows, key=lambda r: (r["received_at"], r["seq"]))][:limit]
+
+    async def sender_history(self, tenant: str, item: MailItem) -> SenderHistory:
+        self._check()
+        before = domain_recent = 0
+        for (t, _, message_id), row in self.rows.items():
+            if t != tenant or message_id == item.message_id or not row["fetched"] or item.received_at is None:
+                continue
+            if item.sender and row["sender"] == item.sender and row["received_at"] < item.received_at:
+                before += 1
+            if item.sender_domain and row["sender_domain"] == item.sender_domain and item.received_at - timedelta(hours=1) < row["received_at"] <= item.received_at:
+                domain_recent += 1
+        return SenderHistory(from_sender_before=before, from_domain_recent=domain_recent)
+
+    async def decide(
+        self, tenant: str, mailbox: str, message_id: str, *, to: Status, risk: Risk, flags: Sequence[str], category: Category | None, labels: Sequence[str],
+        route: tuple[str, str] | None, reason: str | None,
+    ) -> bool:
+        self._check()
+        if to not in ("ready", "alerted", "unplaced", "skipped"):
+            raise ValueError(to)
+        row = self.rows.get((tenant, mailbox, message_id))
+        if row is None or row["status"] != "new":
+            return False
+        row.update(status=to, risk=risk, flags=list(flags), category=category, labels=list(labels), route=route, reason=reason)
+        return True
+
+    async def failed_attempt(self, tenant: str, mailbox: str, message_id: str) -> int:
+        self._check()
+        row = self.rows.get((tenant, mailbox, message_id))
+        if row is None or row["status"] != "new":
+            return 0
+        row["attempts"] += 1
+        return int(row["attempts"])
+
+    async def settle(self, tenant: str, mailbox: str, message_id: str, *, to: Status, reason: str | None = None) -> bool:
+        self._check()
+        if to not in ("routed", "unplaced"):
+            raise ValueError(to)
+        row = self.rows.get((tenant, mailbox, message_id))
+        if row is None or row["status"] != "ready":
+            return False
+        row.update(status=to, reason=reason or row["reason"])
+        return True
+
+    async def route_of(self, tenant: str, mailbox: str, message_id: str) -> tuple[str, str] | None:
+        self._check()
+        row = self.rows.get((tenant, mailbox, message_id))
+        return None if row is None or row["status"] != "ready" else row["route"]
+
+    async def item(self, tenant: str, message_id: str) -> MailItem | None:
+        self._check()
+        found = [r for (t, _, m), r in self.rows.items() if t == tenant and m == message_id]
+        return self._item(found[0]) if found else None
+
+    async def count_similar(self, tenant: str, category: str, *, since: datetime, exclude: str) -> int:
+        self._check()
+        return sum(
+            1 for (t, _, m), r in self.rows.items()
+            if t == tenant and r["fetched"] and r["category"] == category and m != exclude and r["received_at"] is not None and r["received_at"] >= since
+        )
+
+    async def forget_before(self, tenant: str, mailbox: str, cutoff: datetime, limit: int) -> int:
+        self._check()
+        old = [k for k, r in sorted(self.rows.items(), key=lambda kv: kv[1]["seq"]) if k[0] == tenant and k[1] == mailbox and (r["received_at"] or r["created_at"]) < cutoff]
+        for key in old[:limit]:
+            del self.rows[key]
+        return len(old[:limit])

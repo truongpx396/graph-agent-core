@@ -527,6 +527,30 @@ agent_system_run_total = Counter(
     ["outcome"],
 )  # outcome: started | duplicate | not_allowed | unknown_playbook | too_many_recent | too_many_open | expired
 
+agent_mail_items_total = Counter(
+    "agent_mail_items_total",
+    "Messages the team-mailbox watcher (scripts/jobs/mail_watch.py, specs/033) dealt with, by outcome. `routed` started (or found already started) a system run, `alerted` was held "
+    "back as hostile and started nothing, `unplaced` had no route the operator enabled (or the classifier failed three times) and is a digest line, `skipped` was the mailbox's own "
+    "mail or gone from the source, `waiting` could not start a run yet (the per-tenant cap, or an API that did not answer) and is retried next pass, `start_failed` was refused "
+    "for a reason that is not the cap",
+    ["outcome"],
+)  # outcome: routed | alerted | unplaced | skipped | waiting | start_failed
+
+agent_mail_watch_runs_total = Counter(
+    "agent_mail_watch_runs_total",
+    "Passes of the team-mailbox watcher by outcome. `ok` read, decided and started what it could; `source_failed` could not read the mailbox; `signin_refused` could not sign "
+    "in as the service account (never retried within a pass: five wrong passwords lock the account); `start_refused` was refused by the API for a reason that needs an operator "
+    "(not a role, an unknown playbook); `not_configured` has no MAIL_WATCH_TENANT or no Gmail credentials",
+    ["outcome"],
+)  # outcome: ok | source_failed | signin_refused | start_refused | not_configured
+
+agent_mail_classify_total = Counter(
+    "agent_mail_classify_total",
+    "The mail classifier's answers (specs/033), by outcome. `ok` was a category from the closed list, `unparsed` answered with something that is not (the message is treated as "
+    "`other`), `failed` could not be asked (the model or the budget): the message is retried next pass",
+    ["outcome"],
+)  # outcome: ok | unparsed | failed
+
 agent_retrieval_degraded_total = Counter(
     "agent_retrieval_degraded_total",
     "Hybrid retrieval stages that failed and degraded (app/adapters/outbound/qdrant/qdrant_store.py::hybrid_search)",
