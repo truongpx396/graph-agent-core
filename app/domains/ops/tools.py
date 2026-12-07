@@ -275,7 +275,7 @@ async def check_vendor_status_page(
 web_search = make_web_search_tool(OPS_POLICY, then_read_with="check_vendor_status_page")
 
 # The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-incident-report` uses them.
-_MAIL_TOOLS = make_mail_tools(OPS_POLICY)
+_MAIL_TOOLS = make_mail_tools(OPS_POLICY, "ops")
 
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:

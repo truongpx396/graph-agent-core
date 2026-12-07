@@ -33,6 +33,7 @@ NEEDS_NO_QUESTION = frozenset(
         "ask_clarification",  # the model's own choice when a request is ambiguous
         "run_command_in_sandbox", "read_sandbox_file", "write_sandbox_file",  # the shell and file side of the sandbox `run_python_in_sandbox` shows
         "read_mail", "count_similar_mail",  # a system run reads a mail item by a reference only the watcher has (specs/033): a person has no way to ask for one
+        "list_team_tickets",  # the team's view across requesters, refused to anyone but the runner and the domain's approvers: a button would be refused for everyone it is shown to
     }
 )
 # The skills only a system run follows: the server names one in the run's first message, and a person is never offered them as a question (specs/033).

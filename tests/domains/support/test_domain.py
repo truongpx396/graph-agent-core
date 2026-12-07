@@ -39,6 +39,7 @@ _CORE_SUPPORT_TOOLS = {
     "check_ticket_status",
     "escalate_to_human",
     "list_my_tickets",
+    "list_team_tickets",
     "add_ticket_comment",
     "fetch_external_reference",
     "run_subagent",

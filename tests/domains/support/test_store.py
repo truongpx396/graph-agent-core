@@ -241,3 +241,15 @@ async def test_add_comment_a_repeated_tool_call_id_is_a_no_op_not_a_duplicate(mo
 
     assert result is True  # still reports success — the comment IS recorded, just not twice
     assert len(fake.captured_sqls) == 3  # exists-check, insert (no-ops), updated_at bump — never a second insert
+
+
+async def test_list_team_tickets_scopes_to_the_tenant_only_and_is_newest_first_and_bounded(monkeypatch):
+    fake = _FakeConnection(rows=[(2, "Checkout fails", "high", "open", "t")], columns=("id", "subject", "priority", "status", "created_at"))
+    monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
+
+    tickets = await store.list_team_tickets("ecorp", limit=7)
+
+    assert tickets[0]["subject"] == "Checkout fails"
+    assert fake.captured["params"] == ["ecorp", 7]  # no requester: that is the point of the team's view
+    sql = fake.captured.get("sql", "")
+    assert "tenant = %s" in sql and "ORDER BY created_at DESC" in sql

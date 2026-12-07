@@ -24,7 +24,7 @@ from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout
 from app.core.tool_schema import ToolArgs
 from app.core.untrusted import frame_untrusted
 from app.domains.shared import sandbox_session
-from app.domains.shared.mail_tools import make_mail_tools
+from app.domains.shared.mail_tools import TEAM_ONLY, make_mail_tools, team_may_work_mail
 from app.domains.shared.notice import open_link, person_label
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.domains.shared.web_search import make_web_search_tool
@@ -39,6 +39,7 @@ SUPPORT_POLICY = ActionAllowlistPolicy(
             "check_ticket_status",
             "escalate_to_human",
             "list_my_tickets",
+            "list_team_tickets",
             "add_ticket_comment",
             "fetch_external_reference",
             "web_search",
@@ -250,6 +251,30 @@ async def list_my_tickets(config: RunnableConfig) -> str:
     return await arun_with_timeout(_list_my_tickets_impl, ctx)
 
 
+class ListTeamTicketsArgs(BaseModel):
+    pass
+
+
+async def _list_team_tickets_impl(ctx: SecurityCtx) -> str:
+    tickets = await ticket_store.get().list_team_tickets(ctx["tenant"])
+    if not tickets:
+        return "The team has no tickets on file."
+    lines = [f"- #{t['id']} — {t['status']} ({t['priority']} priority), opened {str(t['created_at'])[:10]}: {t['subject']}" for t in tickets]
+    return frame_untrusted("\n".join(lines))
+
+
+@tool(args_schema=ListTeamTicketsArgs)
+async def list_team_tickets(config: RunnableConfig) -> str:
+    """List the team's most recent support tickets, newest first, whoever raised them. For the team's mail runs and the approvers working them: use it BEFORE opening a ticket,
+    to see whether the same problem is already being tracked (then comment on that ticket instead). Not the customer's own list: that is list_my_tickets."""
+    ctx = ctx_or_refuse(config, "list_team_tickets")
+    if ctx is None:
+        return NO_CTX_REFUSAL
+    if not team_may_work_mail("support", ctx):
+        return TEAM_ONLY
+    return await arun_with_timeout(_list_team_tickets_impl, ctx)
+
+
 class AddTicketCommentArgs(BaseModel):
     ticket_id: int = Field(..., description="The ticket number to add a follow-up comment to.")
     comment: str = Field(..., description="Additional detail the customer just provided.")
@@ -331,7 +356,7 @@ async def fetch_external_reference(
 web_search = make_web_search_tool(SUPPORT_POLICY, then_read_with="fetch_external_reference")
 
 # The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-customer-complaint` uses them.
-_MAIL_TOOLS = make_mail_tools(SUPPORT_POLICY)
+_MAIL_TOOLS = make_mail_tools(SUPPORT_POLICY, "support")
 
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:
@@ -580,6 +605,7 @@ TOOLS = [
     *_SANDBOX_TOOLS,
     web_search,  # last, so no existing tool changes position in the bound list (pattern 50)
     *_MAIL_TOOLS,
+    list_team_tickets,
 ]
 
 TOOL_CAPABILITIES = {
@@ -587,6 +613,7 @@ TOOL_CAPABILITIES = {
     "check_ticket_status": "read_only",
     "escalate_to_human": "mutating",
     "list_my_tickets": "read_only",
+    "list_team_tickets": "read_only",
     "add_ticket_comment": "mutating",
     "fetch_external_reference": "outward",
     "web_search": "outward",

@@ -148,6 +148,9 @@ class _Tickets:
     async def list_tickets_for_requester(self, tenant: str, requester: str, limit: int = 10) -> list[dict[str, Any]]:
         return sorted(self.world.tickets, key=lambda t: -t["id"])[:limit]
 
+    async def list_team_tickets(self, tenant: str, limit: int = 25) -> list[dict[str, Any]]:
+        return sorted(self.world.tickets, key=lambda t: -t["id"])[:limit]
+
     async def escalate_ticket(self, tenant: str, ticket_id: int, reason: str) -> bool:
         ticket = self._find(ticket_id)
         if ticket is None:

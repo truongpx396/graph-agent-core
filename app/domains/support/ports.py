@@ -25,6 +25,10 @@ class TicketStore(Protocol):
 
     async def list_tickets_for_requester(self, tenant: str, requester: str, limit: int = 10) -> list[dict[str, Any]]: ...
 
+    async def list_team_tickets(self, tenant: str, limit: int = 25) -> list[dict[str, Any]]:
+        """The tenant's most recent tickets whoever asked, newest first. Only for the team's own tools (their callers are role-checked): `list_tickets_for_requester` is the customer's view."""
+        ...
+
     async def escalate_ticket(self, tenant: str, ticket_id: int, reason: str) -> bool:
         """True if the ticket exists in this tenant and was escalated."""
         ...

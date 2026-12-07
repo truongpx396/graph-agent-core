@@ -30,6 +30,7 @@ _ARGS: dict[str, dict] = {
     "check_ticket_status": {"ticket_id": 4201},
     "escalate_to_human": {"ticket_id": 4201, "reason": "r"},
     "list_my_tickets": {},
+    "list_team_tickets": {},
     "add_ticket_comment": {"ticket_id": 4201, "comment": "more"},
     "fetch_external_reference": {"url": _URL},
     "check_vendor_status_page": {"url": _URL},

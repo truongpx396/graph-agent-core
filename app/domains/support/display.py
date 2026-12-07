@@ -34,4 +34,5 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
     "fetch_external_reference": ToolDisplay("Read an outside web page", describe=page_fetch, subject=site("url")),
     "check_ticket_status": ToolDisplay("Check a ticket", subject=numbered("ticket_id")),
     "list_my_tickets": ToolDisplay("List your tickets"),
+    "list_team_tickets": ToolDisplay("List the team's tickets"),
 }

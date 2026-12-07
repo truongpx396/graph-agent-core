@@ -100,6 +100,15 @@ async def list_tickets_for_requester(tenant: str, requester: str, limit: int = 1
         return await fetch_dicts(cur)
 
 
+async def list_team_tickets(tenant: str, limit: int = 25) -> list[dict[str, Any]]:
+    """The team's view: the tenant's newest tickets of every requester, so a run can see that a problem is already being tracked before it opens a second ticket for it.
+    A ticket's requester is whoever's identity ran the write (the approver who answered), not the customer who wrote, so a lookup by requester cannot answer that."""
+    sql = "SELECT id, subject, priority, status, created_at FROM support_tickets WHERE tenant = %s ORDER BY created_at DESC, id DESC LIMIT %s"
+    async with get_connection() as conn:
+        cur = await conn.execute(sql, [tenant, limit])
+        return await fetch_dicts(cur)
+
+
 async def escalate_ticket(tenant: str, ticket_id: int, reason: str) -> bool:
     """Marks a ticket escalated. Returns False if no ticket with that id
     exists for this tenant, so the tool impl can tell the model "no such

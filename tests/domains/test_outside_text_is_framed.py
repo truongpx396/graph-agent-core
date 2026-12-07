@@ -30,6 +30,9 @@ class _Store:
     async def list_tickets_for_requester(self, tenant, requester, limit=10):
         return [{"id": 1, "status": "open", "priority": "normal", "subject": PLANTED}]
 
+    async def list_team_tickets(self, tenant, limit=25):
+        return [{"id": 1, "status": "open", "priority": "normal", "subject": PLANTED, "created_at": "2026-12-07"}]
+
     async def list_recent_incidents(self, limit=10, status=None):
         return [{"id": 1, "status": "open", "summary": PLANTED, "opened_by": "ops", "created_at": "2026-11-27"}]
 

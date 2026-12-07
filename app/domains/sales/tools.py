@@ -384,7 +384,7 @@ async def enrich_lead_from_website(
 web_search = make_web_search_tool(SALES_POLICY, then_read_with="enrich_lead_from_website")
 
 # The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-inbound-lead` uses them.
-_MAIL_TOOLS = make_mail_tools(SALES_POLICY)
+_MAIL_TOOLS = make_mail_tools(SALES_POLICY, "sales")
 
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:
