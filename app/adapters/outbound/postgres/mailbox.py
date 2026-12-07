@@ -11,6 +11,7 @@ from typing import Any
 from app.platform.sql_store import get_connection
 from app.ports.outbound.mail import (
     Attachment,
+    AwaitingReply,
     Category,
     MailItem,
     MailMessage,
@@ -18,6 +19,7 @@ from app.ports.outbound.mail import (
     SenderHistory,
     SenderSummary,
     Status,
+    UnansweredItem,
     UnplacedItem,
     WeekOverview,
 )
@@ -102,11 +104,11 @@ class PgMailStore:
         async with get_connection() as conn:
             await conn.execute(
                 "UPDATE mail_items SET fetched_at = now(), received_at = %s, sender = %s, sender_domain = %s, reply_to = %s, subject = left(%s, %s), "
-                "body = %s, body_truncated = %s, attachments = %s::jsonb, flags = %s "
+                "body = %s, body_truncated = %s, attachments = %s::jsonb, flags = %s, thread_id = %s "
                 "WHERE tenant = %s AND mailbox = %s AND message_id = %s AND status = 'new'",
                 (
                     message.received_at, message.sender, _domain_of(message.sender), message.reply_to, message.subject, _SUBJECT_MAX,
-                    body, body_truncated, json.dumps(attachments), list(flags), tenant, mailbox, message.message_id,
+                    body, body_truncated, json.dumps(attachments), list(flags), message.thread_id or None, tenant, mailbox, message.message_id,
                 ),
             )
 
@@ -232,7 +234,28 @@ class PgMailStore:
             )
             return max(cur.rowcount, 0)
 
-    async def week_overview(self, tenant: str, since: datetime, *, unplaced_limit: int) -> WeekOverview:
+    async def awaiting_reply(self, tenant: str, mailbox: str, *, since: datetime, limit: int) -> list[AwaitingReply]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT message_id, thread_id, received_at FROM mail_items WHERE tenant = %s AND mailbox = %s AND status = 'routed' AND replied_at IS NULL "
+                "AND thread_id IS NOT NULL AND received_at >= %s ORDER BY received_at, seq LIMIT %s",
+                (tenant, mailbox, since, limit),
+            )
+            return [AwaitingReply(message_id=row[0], thread_id=row[1], received_at=row[2]) for row in await cur.fetchall()]
+
+    async def mark_replied(self, tenant: str, mailbox: str, message_ids: Sequence[str], *, at: datetime) -> int:
+        if not message_ids:
+            return 0
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "UPDATE mail_items SET replied_at = %s WHERE tenant = %s AND mailbox = %s AND message_id = ANY(%s) AND replied_at IS NULL",
+                (at, tenant, mailbox, list(message_ids)),
+            )
+            return cur.rowcount
+
+    async def week_overview(
+        self, tenant: str, since: datetime, *, unplaced_limit: int, unanswered_before: datetime | None = None, unanswered_limit: int = 10
+    ) -> WeekOverview:
         base = "FROM mail_items WHERE tenant = %s AND fetched_at IS NOT NULL AND received_at >= %s"
         async with get_connection() as conn:
             grouped: dict[str, dict[str, int]] = {}
@@ -245,8 +268,21 @@ class PgMailStore:
                 f"SELECT message_id, category, reason, received_at {base} AND status = 'unplaced' ORDER BY received_at DESC, seq DESC LIMIT %s", (tenant, since, unplaced_limit)
             )
             unplaced = tuple(UnplacedItem(message_id=row[0], category=row[1], reason=row[2], received_at=row[3]) for row in await cur.fetchall())
+            unanswered: tuple[UnansweredItem, ...] = ()
+            unanswered_total = 0
+            if unanswered_before is not None:
+                # The full count rides on every row (a window over the rows before LIMIT): one statement, the same snapshot as the list.
+                cur = await conn.execute(
+                    f"SELECT message_id, category, received_at, count(*) OVER () {base} AND status = 'routed' AND replied_at IS NULL AND thread_id IS NOT NULL "
+                    "AND received_at < %s ORDER BY received_at, seq LIMIT %s",
+                    (tenant, since, unanswered_before, unanswered_limit),
+                )
+                rows = await cur.fetchall()
+                unanswered = tuple(UnansweredItem(message_id=row[0], category=row[1], received_at=row[2]) for row in rows)
+                unanswered_total = int(rows[0][3]) if rows else 0
         return WeekOverview(
-            since=since, total=sum(grouped["status"].values()), by_category=grouped["category"], by_status=grouped["status"], by_risk=grouped["risk"], by_day=by_day, unplaced=unplaced
+            since=since, total=sum(grouped["status"].values()), by_category=grouped["category"], by_status=grouped["status"], by_risk=grouped["risk"], by_day=by_day, unplaced=unplaced,
+            unanswered=unanswered, unanswered_total=unanswered_total,
         )
 
     @staticmethod

@@ -165,3 +165,29 @@ def test_all_three_are_read_only_and_on_the_ops_allowlist():
     for name in MAIL_REVIEW_TOOLS:
         assert OPS_TIERS[name] == "read_only", name
         assert OPS_POLICY.permit(name, APPROVER), name
+
+
+async def test_the_overview_lists_what_nobody_answered_within_48_hours_and_not_what_was_answered_or_is_still_young(world):
+    mails = world[0]
+    mails.seed("ecorp", "late", category="complaint", received_at=NOW - timedelta(hours=60), thread_id="t-late", subject="SECRET SUBJECT")
+    mails.seed("ecorp", "lead-late", category="lead", received_at=NOW - timedelta(hours=50), thread_id="t-lead")
+    mails.seed("ecorp", "answered", category="complaint", received_at=NOW - timedelta(hours=70), thread_id="t-a", replied_at=NOW - timedelta(hours=60))
+    mails.seed("ecorp", "young", category="complaint", received_at=NOW - timedelta(hours=20), thread_id="t-y")
+    mails.seed("ecorp", "before-the-check", category="complaint", received_at=NOW - timedelta(hours=90))  # stored before threads were kept: never claimed unanswered
+    mails.seed("ecorp", "held", category="complaint", status="alerted", risk="hostile", received_at=NOW - timedelta(hours=80), thread_id="t-h")
+    mails.seed("someone-else", "theirs", category="complaint", received_at=NOW - timedelta(hours=60), thread_id="t-x")
+
+    text = await call(MAIL_WEEK_OVERVIEW)
+
+    assert "Unanswered for more than 48 h" in text and "2 in all" in text
+    lines = [line for line in text.splitlines() if line.startswith(("- late", "- lead-late"))]
+    assert lines[0].startswith("- late: complaint, received") and lines[1].startswith("- lead-late: lead, received"), "oldest first"
+    for absent in ("answered", "young", "before-the-check", "held", "theirs", "SECRET"):
+        assert f"- {absent}:" not in text and "SECRET" not in text
+
+
+async def test_a_week_with_everything_answered_says_so(world):
+    world[0].seed("ecorp", "a", received_at=NOW - timedelta(hours=60), thread_id="t-a", replied_at=NOW - timedelta(hours=59))
+
+    assert "Unanswered for more than 48 h: none seen." in await call(MAIL_WEEK_OVERVIEW)
+

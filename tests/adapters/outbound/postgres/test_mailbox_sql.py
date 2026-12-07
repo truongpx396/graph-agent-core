@@ -205,3 +205,43 @@ async def test_a_sender_summary_is_for_one_address_of_this_tenant_and_none_when_
 
     (sql, params), = conn.calls
     assert "tenant = %s" in sql and "sender = %s" in sql and params == (SINCE, SINCE, SINCE, "acme", "ann@example.com")
+
+
+async def test_a_saved_message_keeps_its_thread_for_the_reply_check(connection):
+    conn = connection()
+    await pg.PgMailStore().save_message("acme", "m", message(), body="text", body_truncated=False, flags=[])
+    sql, params = conn.calls[0]
+    assert "thread_id = %s" in sql and "t1" in params
+
+
+async def test_the_rows_waiting_for_a_reply_are_this_mailboxs_routed_ones_with_a_thread_and_no_reply_yet_oldest_first_and_bounded(connection):
+    conn = connection(rows=[("m1", "th1", NOW)])
+
+    waiting = await pg.PgMailStore().awaiting_reply("acme", "team@example.com", since=SINCE, limit=500)
+
+    sql, params = conn.calls[0]
+    assert [w.thread_id for w in waiting] == ["th1"]
+    assert "status = 'routed'" in sql and "replied_at IS NULL" in sql and "thread_id IS NOT NULL" in sql and "ORDER BY received_at" in sql
+    assert params == ("acme", "team@example.com", SINCE, 500)
+
+
+async def test_a_reply_is_marked_once_for_this_tenants_rows_and_marking_none_touches_nothing(connection):
+    conn = connection(rowcount=2)
+
+    assert await pg.PgMailStore().mark_replied("acme", "team@example.com", ["m1", "m2"], at=NOW) == 2
+    sql, params = conn.calls[0]
+    assert "replied_at IS NULL" in sql and "message_id = ANY(%s)" in sql and params == (NOW, "acme", "team@example.com", ["m1", "m2"])
+    assert await pg.PgMailStore().mark_replied("acme", "team@example.com", [], at=NOW) == 0 and len(conn.calls) == 1
+
+
+async def test_with_a_cutoff_the_overview_adds_one_read_of_the_unanswered_with_their_full_count(connection):
+    conn = connection(rows=[])
+    cutoff = NOW
+
+    overview = await pg.PgMailStore().week_overview("acme", SINCE, unplaced_limit=7, unanswered_before=cutoff, unanswered_limit=4)
+
+    assert len(conn.calls) == 6 and overview.unanswered == () and overview.unanswered_total == 0
+    every_statement_names_the_tenant(conn)
+    sql, params = conn.calls[-1]
+    assert "status = 'routed'" in sql and "replied_at IS NULL" in sql and "thread_id IS NOT NULL" in sql and "count(*) OVER ()" in sql
+    assert params == ("acme", SINCE, cutoff, 4)

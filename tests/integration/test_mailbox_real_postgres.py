@@ -30,6 +30,7 @@ def appdata_url() -> str:
 @pytest.fixture
 async def store(monkeypatch, appdata_url):
     await reapply(appdata_url, "32-mail-items.sql")  # the cached container may predate it; twice is safe (and is itself a test below)
+    await reapply(appdata_url, "33-mail-items-replies.sql")
 
     @asynccontextmanager
     async def get_connection():
@@ -45,9 +46,9 @@ def tenant() -> str:
     return f"mail-{uuid.uuid4().hex}"
 
 
-def message(message_id: str, *, sender="ann@customer.com", minutes_ago=10, subject="Order", attachments=()) -> MailMessage:
+def message(message_id: str, *, sender="ann@customer.com", minutes_ago=10, subject="Order", attachments=(), thread_id="t") -> MailMessage:
     return MailMessage(
-        message_id=message_id, thread_id="t", received_at=NOW - timedelta(minutes=minutes_ago), sender=sender, reply_to=None, subject=subject, text="body", links=(),
+        message_id=message_id, thread_id=thread_id, received_at=NOW - timedelta(minutes=minutes_ago), sender=sender, reply_to=None, subject=subject, text="body", links=(),
         attachments=tuple(attachments), auth={},
     )
 
@@ -274,3 +275,29 @@ async def test_a_sender_summary_spans_everything_kept_and_is_empty_for_another_t
 
     assert mine is not None and (mine.in_window, mine.before_window) == (1, 1) and mine.first_received < mine.last_received
     assert await store.sender_summary(other, "ann@customer.com", NOW - timedelta(days=7)) is None
+
+
+async def routed(store, t: str, *messages: MailMessage) -> None:
+    await fetched(store, t, *messages)
+    for m in messages:
+        await store.decide(t, MAILBOX, m.message_id, to="ready", risk="clean", flags=[], category="complaint", labels=[], route=("support", "mail-customer-complaint"), reason=None)
+        await store.settle(t, MAILBOX, m.message_id, to="routed")
+
+
+async def test_replies_are_tracked_by_thread_marked_once_and_the_overview_lists_only_what_waited_past_the_cutoff(store):
+    """Pattern 154 on a real server: the thread is kept at fetch, a reply is marked once (a second pass keeps the first time), and the overview's window count is the full count
+    while its list is bounded."""
+    t, other = tenant(), tenant()
+    await routed(store, t, *(message(f"m{n}", minutes_ago=60 * (50 + n), thread_id=f"th{n}") for n in range(4)), message("young", minutes_ago=60, thread_id="th-y"))
+    await routed(store, other, message("theirs", minutes_ago=60 * 60, thread_id="th0"))
+
+    waiting = await store.awaiting_reply(t, MAILBOX, since=NOW - timedelta(days=8), limit=10)
+    assert [w.message_id for w in waiting] == ["m3", "m2", "m1", "m0", "young"] and waiting[0].thread_id == "th3", "oldest first, this tenant's only"
+
+    assert await store.mark_replied(t, MAILBOX, ["m0", "theirs"], at=NOW - timedelta(hours=1)) == 1, "another tenant's id is not this tenant's row"
+    assert await store.mark_replied(t, MAILBOX, ["m0"], at=NOW) == 0, "marked once"
+
+    overview = await store.week_overview(t, NOW - timedelta(days=7), unplaced_limit=5, unanswered_before=NOW - timedelta(hours=48), unanswered_limit=2)
+    assert overview.unanswered_total == 3 and [u.message_id for u in overview.unanswered] == ["m3", "m2"], "m0 was answered, `young` is under 48 hours, the list is bounded"
+    assert (await store.week_overview(t, NOW - timedelta(days=7), unplaced_limit=5)).unanswered_total == 0, "no cutoff, no read"
+

@@ -30,7 +30,8 @@ for script in \
   29-notification-connectors.sql \
   30-chat-sessions-shared-index.sql \
   31-chat-sessions-shared-flag.sql \
-  32-mail-items.sql
+  32-mail-items.sql \
+  33-mail-items-replies.sql
 do
   echo "appdata-migrate: $script"
   psql -X -q -d postgres -v ON_ERROR_STOP=1 -f "${SCHEMA_DIR:-/postgres-init}/$script"

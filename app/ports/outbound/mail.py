@@ -80,6 +80,11 @@ class MailSource(Protocol):
         """One message, or None when it no longer exists (the sender recalled it, the owner deleted it). Raises `MailSourceError`."""
         ...
 
+    async def sent_thread_ids(self, *, since: datetime) -> frozenset[str]:
+        """The threads the mailbox ITSELF sent a message in after `since`: its own Sent folder, read like the inbox (nothing is sent or marked). This is how a read-only watcher
+        learns that the team answered a message: a reply from the mailbox lands in the message's thread. Raises `MailSourceError`."""
+        ...
+
 
 mail_source: Slot[MailSource] = Slot("mail_source", MailSource)
 
@@ -125,6 +130,24 @@ class UnplacedItem:
 
 
 @dataclass(frozen=True)
+class AwaitingReply:
+    """A message a run was started for whose thread has no reply from the mailbox yet, as the watcher checks it against the Sent folder."""
+
+    message_id: str
+    thread_id: str
+    received_at: datetime
+
+
+@dataclass(frozen=True)
+class UnansweredItem:
+    """A message a run was started for that nobody answered from the mailbox in time. Ids and closed words only."""
+
+    message_id: str
+    category: Category | None
+    received_at: datetime
+
+
+@dataclass(frozen=True)
 class WeekOverview:
     """The mailbox over a window, as counts. Every key is a closed word the code wrote (a category, a status, a risk): no sender text is in it."""
 
@@ -135,6 +158,8 @@ class WeekOverview:
     by_risk: Mapping[str, int]  # "undecided" for a message not yet checked
     by_day: tuple[tuple[date, int], ...]  # UTC days, oldest first
     unplaced: tuple[UnplacedItem, ...]  # newest first, at most the limit asked for; `by_status["unplaced"]` is the full count
+    unanswered: tuple[UnansweredItem, ...] = ()  # oldest first, at most the limit asked for
+    unanswered_total: int = 0  # the full count
 
 
 @dataclass(frozen=True)
@@ -166,7 +191,7 @@ class MailStore(Protocol):
         ...
 
     async def save_message(self, tenant: str, mailbox: str, message: MailMessage, *, body: str, body_truncated: bool, flags: Sequence[str]) -> None:
-        """Fill the row from the fetched message (the sender's domain is derived here). `flags` are the checks that need the whole message (its authentication results, links
+        """Fill the row from the fetched message (the sender's domain is derived here, and its thread is kept for the reply check). `flags` are the checks that need the whole message (its authentication results, links
         and attachments), which the row does not keep; the history checks are added when the message is decided. A row that is not `new` is left alone."""
         ...
 
@@ -225,9 +250,20 @@ class MailStore(Protocol):
         """Delete rows received before `cutoff` (body included), at most `limit`. Returns how many."""
         ...
 
-    async def week_overview(self, tenant: str, since: datetime, *, unplaced_limit: int) -> WeekOverview:
+    async def awaiting_reply(self, tenant: str, mailbox: str, *, since: datetime, limit: int) -> list[AwaitingReply]:
+        """`routed` rows received since `since` whose thread is known and that are not yet marked replied, oldest first."""
+        ...
+
+    async def mark_replied(self, tenant: str, mailbox: str, message_ids: Sequence[str], *, at: datetime) -> int:
+        """Mark these rows replied (once: a row already marked keeps its first time). Returns how many changed."""
+        ...
+
+    async def week_overview(
+        self, tenant: str, since: datetime, *, unplaced_limit: int, unanswered_before: datetime | None = None, unanswered_limit: int = 10
+    ) -> WeekOverview:
         """What this tenant's fetched messages received since `since` came to: counts by kind, by what the pipeline did with them and by what the checks found, per day, and the
-        newest messages that fell through (`unplaced`). The weekly review reads it (specs/033)."""
+        newest messages that fell through (`unplaced`). With `unanswered_before`, also the `routed` messages received before it that no reply from the mailbox was seen for,
+        oldest first (a row with no thread, stored before the reply check existed, is not claimed unanswered). The weekly review reads it (specs/033)."""
         ...
 
     async def repeat_senders(self, tenant: str, since: datetime, *, min_messages: int, limit: int) -> list[SenderSummary]:

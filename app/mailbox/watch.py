@@ -52,6 +52,8 @@ CHANNEL = "team-mailbox"
 CLASSIFIER_FAILURES_THEN_STOP = 3  # consecutive: the model or the budget is down, so the rest of the pass would only fail the same way
 START_FAILURES_THEN_STOP = 3
 CLEANUP_LIMIT = 1_000
+REPLY_LOOKBACK = timedelta(days=8)  # the review's week and a day: an older message is no longer asked about, and the Sent list stays short
+REPLY_CHECK_LIMIT = 500  # rows looked up per pass, oldest first; the rest next pass
 _SCREEN_CHARS = 4_000  # what the prompt guard reads of a message
 _OVERLAP = timedelta(minutes=10)  # a time-window scan starts a little before the newest message it has: the table's unique key absorbs the repeat
 REASON_OWN_MAIL = "own_mail"
@@ -126,6 +128,7 @@ class Report:
     waiting: int = 0
     start_failed: int = 0
     forgotten: int = 0
+    replied: int = 0  # rows marked answered this pass (the team replied from the mailbox in their thread)
 
     @property
     def nothing_to_say(self) -> bool:
@@ -345,6 +348,25 @@ async def _start(cfg: WatchConfig, starter: RunStarter, report: Report) -> None:
                 return
 
 
+async def _note_replies(cfg: WatchConfig, report: Report, now: datetime) -> None:
+    """Marks the routed rows the team has answered: a message the mailbox sent in their thread (its Sent folder, read-only). The weekly review lists the ones still waiting
+    48 hours after they arrived (pattern 154). Skipped when the source already failed in this pass. A thread counts as answered for every waiting row in it once any message
+    was sent in it after the OLDEST waiting row arrived: the list says which threads, not when, so a reply sent between two messages of one thread covers the later one too."""
+    if report.outcome != "ok":
+        return
+    store = mail.mail_store.get()
+    waiting = await store.awaiting_reply(cfg.tenant, cfg.mailbox, since=now - REPLY_LOOKBACK, limit=REPLY_CHECK_LIMIT)
+    if not waiting:
+        return
+    try:
+        sent = await mail.mail_source.get().sent_thread_ids(since=min(w.received_at for w in waiting))
+    except MailSourceError as exc:
+        report.outcome = "source_failed"
+        logger.warning("mail_watch_replies_failed", extra={"error": str(exc)})
+        return
+    report.replied = await store.mark_replied(cfg.tenant, cfg.mailbox, [w.message_id for w in waiting if w.thread_id in sent], at=now)
+
+
 def _wait(report: Report, count: int) -> None:
     report.waiting += count
     metrics.agent_mail_items_total.labels(outcome="waiting").inc(count)
@@ -367,6 +389,7 @@ async def run_pass(cfg: WatchConfig, starter: RunStarter, *, now: datetime) -> R
         return report
     await _decide(cfg, report)
     await _start(cfg, starter, report)
+    await _note_replies(cfg, report, now)
     report.forgotten = await mail.mail_store.get().forget_before(cfg.tenant, cfg.mailbox, now - cfg.retention, CLEANUP_LIMIT)
     await _tell(report, cfg.tenant)
     metrics.agent_mail_watch_runs_total.labels(outcome=report.outcome).inc()

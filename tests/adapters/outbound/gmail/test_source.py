@@ -170,6 +170,7 @@ async def test_the_source_never_writes_to_the_mailbox():
     gm = source(server)
     await gm.list_new("1", since=SINCE)
     await gm.get("m1")
+    await gm.sent_thread_ids(since=SINCE)
     assert {r.method for r in server.api()} == {"GET"}
 
 
@@ -237,3 +238,27 @@ async def test_past_the_page_cap_the_cursor_stops_at_the_last_record_read(monkey
     found = await source(server).list_new("100", since=SINCE)
     assert found.ids == ("m1", "m2") and found.cursor == "102", "the mailbox's current id (9000) would skip what was not read"
     assert json.dumps(found.cursor)
+
+
+async def test_the_threads_the_mailbox_replied_in_are_read_from_its_sent_folder_after_a_time_every_page_and_only_well_formed_ids():
+    server = Server(
+        {
+            TOKEN: token(),
+            LIST: [
+                ok({"messages": [{"id": "s1", "threadId": "th1"}, {"id": "s2", "threadId": "th2"}, {"id": "s3", "threadId": "th1"}], "nextPageToken": "p2"}),
+                ok({"messages": [{"id": "s4", "threadId": "bad id/../x"}, {"id": "s5", "threadId": "th3"}, {"id": "s6"}]}),
+            ],
+        }
+    )
+
+    threads = await source(server).sent_thread_ids(since=SINCE)
+
+    assert threads == {"th1", "th2", "th3"}
+    first, second = server.api()
+    assert first.url.params["q"] == f"in:sent after:{int(SINCE.timestamp())}" and second.url.params["pageToken"] == "p2"
+
+
+async def test_a_sent_folder_that_cannot_be_read_is_a_source_error():
+    with pytest.raises(MailSourceError, match="the sent list"):
+        await source(Server({TOKEN: token(), LIST: httpx.Response(503, json={})})).sent_thread_ids(since=SINCE)
+

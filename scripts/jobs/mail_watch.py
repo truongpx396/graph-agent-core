@@ -151,7 +151,7 @@ async def run_once(*, dry_run: bool) -> int:
             "mail_watch_pass",
             extra={
                 "outcome": report.outcome, "stored": report.stored, "fetched": report.fetched, "started": sum(report.routed.values()), "alerts": len(report.alerts),
-                "unplaced": report.unplaced, "waiting": report.waiting, "start_failed": report.start_failed, "forgotten": report.forgotten,
+                "unplaced": report.unplaced, "waiting": report.waiting, "start_failed": report.start_failed, "forgotten": report.forgotten, "replied": report.replied,
             },
         )
         print(describe(report))

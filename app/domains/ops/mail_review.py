@@ -10,8 +10,8 @@ handing the model many messages' text:
 All three are `read_only` (nothing is written, sent or fetched from outside, so none waits for approval) and every one is guarded like the per-message tools (pattern 150): only the runner and the
 domain's approvers, judged on the verified roles, with the tenant taken from the ctx and put in every statement. They are ops-only: the review's one write, a team post, is an ops tool.
 
-"Unanswered" in the sense the team means it (nobody replied to the sender) is NOT here: the mailbox is read-only and the store never learns of a reply. What the system CAN say is which messages
-no run was started for, and which runs have waited for an approver: those are the review's honest version of "needs attention".
+"Unanswered" means what the store can know (pattern 154): a run was started for the message and, 48 hours after it arrived, no message from the mailbox was seen in its thread (the
+watcher reads the mailbox's own Sent folder, still read-only). A reply sent from somewhere else (a person's own address, another tool) is not seen, so the list says what it is.
 """
 import re
 from collections.abc import Mapping
@@ -42,6 +42,8 @@ REVIEW_WINDOW = timedelta(days=7)
 REPEAT_MIN_MESSAGES = 3  # fewer than this in a week is an ordinary correspondent, not a pattern
 REPEAT_LIMIT = 8
 UNPLACED_LIMIT = 10
+UNANSWERED_AFTER = timedelta(hours=48)
+UNANSWERED_LIMIT = 10
 OPEN_RUNS_LIMIT = 10
 
 _DOMAIN = "ops"
@@ -95,6 +97,15 @@ def format_overview(overview: WeekOverview, open_runs: list[dict[str, Any]], *, 
             for item in overview.unplaced:
                 reason = item.reason if item.reason and _REASON.fullmatch(item.reason) else "no reason recorded"
                 head.append(f"- {item.message_id}: {item.category or 'no kind'}, {reason}, received {item.received_at.strftime('%Y-%m-%d %H:%M')} UTC")
+    if overview.unanswered_total:
+        head.append(
+            f"Unanswered for more than {UNANSWERED_AFTER.days * 24} h (a run was started and no reply from the mailbox was seen in its thread), oldest first; "
+            f"{overview.unanswered_total} in all, use read_mail with a reference to see one:"
+        )
+        for waiting in overview.unanswered:
+            head.append(f"- {waiting.message_id}: {waiting.category or 'no kind'}, received {waiting.received_at.strftime('%Y-%m-%d %H:%M')} UTC")
+    elif overview.total:
+        head.append(f"Unanswered for more than {UNANSWERED_AFTER.days * 24} h: none seen.")
     if open_runs:
         head.append("Team runs still open (paused for an approver, or running), quiet the longest first:")
         for run in open_runs:
@@ -126,7 +137,9 @@ async def _open_team_runs(ctx: SecurityCtx) -> list[dict[str, Any]]:
 
 async def _overview_impl(ctx: SecurityCtx) -> str:
     now = datetime.now(UTC)
-    overview = await mail.mail_store.get().week_overview(ctx["tenant"], now - REVIEW_WINDOW, unplaced_limit=UNPLACED_LIMIT)
+    overview = await mail.mail_store.get().week_overview(
+        ctx["tenant"], now - REVIEW_WINDOW, unplaced_limit=UNPLACED_LIMIT, unanswered_before=now - UNANSWERED_AFTER, unanswered_limit=UNANSWERED_LIMIT
+    )
     return format_overview(overview, await _open_team_runs(ctx), now=now)
 
 
@@ -171,7 +184,8 @@ def make_mail_review_tools(policy: Policy) -> list[BaseTool]:
             args_schema=_NoArgs,
             description=(
                 "The team mailbox over the last 7 days, as numbers the system counted: messages by kind, what happened to them (a run started, held back, no run started), what the "
-                "checks found, arrivals per day, the references of messages that fell through with no run, and the team's runs still open with how long each has been quiet. "
+                "checks found, arrivals per day, the references of messages that fell through with no run, of messages nobody answered from the mailbox within 48 hours, and the team's runs "
+                "still open with how long each has been quiet. "
                 "Nothing a sender wrote is in it. Call it first in a weekly review."
             ),
         ),

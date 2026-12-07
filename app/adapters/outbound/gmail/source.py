@@ -7,6 +7,8 @@ Read from Google's own reference (2026-12-07), because the rest of this module r
   and says it did (`resynced`). With no cursor at all it does the same, and takes the current `historyId` from `users.getProfile` BEFORE listing, so nothing that arrives during the
   listing is missed (the overlap is the store's unique key's to absorb).
 - A message: `users.messages.get` with `format=full` (`mime.py` reads it). An attachment's content is never requested.
+- Replies: `users.messages.list` with `q=in:sent after:<epoch>`; each listed message carries its `threadId`, so one paginated list says which threads the mailbox answered in
+  (the Sent folder, read like the inbox: still `gmail.readonly`).
 - The token: the OAuth refresh grant at `oauth2.googleapis.com/token`. The scope the refresh token was granted is `gmail.readonly`, so the provider refuses a write even if a bug asked for one.
 
 NOT measured (no account was available), so not claimed: what the API returns for a mailbox with no INBOX history record, the real text of `Authentication-Results`, and Gmail's quota
@@ -158,3 +160,18 @@ class GmailMailSource:
             if reply.status_code == 404:
                 return None
             return parse_message(self._json(reply, "a message"))
+
+    async def sent_thread_ids(self, *, since: datetime) -> frozenset[str]:
+        threads: set[str] = set()
+        async with self._client() as http:
+            page_token: str | None = None
+            for _ in range(_PAGE_CAP):
+                params: dict[str, Any] = {"q": f"in:sent after:{int(since.timestamp())}", "maxResults": _PAGE}
+                if page_token:
+                    params["pageToken"] = page_token
+                body = self._json(await self._get(http, "/messages", params), "the sent list")
+                threads.update(str(m["threadId"]) for m in body.get("messages") or [] if _ID.fullmatch(str(m.get("threadId") or "")))
+                page_token = body.get("nextPageToken")
+                if not page_token:
+                    break
+        return frozenset(threads)

@@ -398,3 +398,61 @@ async def test_a_link_that_goes_elsewhere_than_it_says_is_a_flag_the_run_carries
     starter = Starter()
     await run_pass(CFG, starter, now=NOW)
     assert checks.LINK_MISMATCH in world.store.rows[(TENANT, MAILBOX, "m1")]["flags"] and "suspected_attack" in starter.calls[0]["labels"]
+
+
+# -- did the team answer? (pattern 154) ---------------------------------------------------------------------------------------------------------------------
+async def test_a_routed_message_whose_thread_the_mailbox_replied_in_is_marked_answered_and_one_with_no_reply_is_not(world):
+    world.source.deliver(msg("m1", minutes_ago=600), msg("m2", minutes_ago=300))
+    await run_pass(CFG, Starter(), now=NOW)
+    world.source.reply("th-m1", NOW - timedelta(minutes=30))
+
+    report = await run_pass(CFG, Starter(), now=NOW)
+
+    assert report.replied == 1
+    assert world.store.rows[(TENANT, MAILBOX, "m1")]["replied_at"] == NOW and world.store.rows[(TENANT, MAILBOX, "m2")]["replied_at"] is None
+    assert world.source.sent_asked[-1] == NOW - timedelta(minutes=600), "the Sent list is read from the arrival of the oldest message still waiting"
+
+
+async def test_a_reply_older_than_the_message_does_not_count_and_nothing_is_asked_when_nothing_waits(world):
+    world.source.reply("th-m1", NOW - timedelta(days=3))  # an old conversation in the same thread
+    await run_pass(CFG, Starter(), now=NOW)
+    assert world.source.sent_asked == [], "no routed message: the Sent folder is not read"
+
+    world.source.deliver(msg("m1", minutes_ago=60))
+    await run_pass(CFG, Starter(), now=NOW)
+    await run_pass(CFG, Starter(), now=NOW)
+
+    assert world.store.rows[(TENANT, MAILBOX, "m1")]["replied_at"] is None
+
+
+async def test_a_held_back_or_unplaced_message_is_never_asked_about(world):
+    world.source.deliver(msg("bad", subject=SUBJECT_WITH_ATTACK, text=BODY_WITH_ATTACK, auth={"spf": "fail", "dkim": "fail", "dmarc": "fail"}))
+    world.store.seed(TENANT, "u1", mailbox=MAILBOX, status="unplaced", received_at=NOW - timedelta(hours=5), thread_id="th-u1")
+    world.source.reply("th-bad", NOW)
+    world.source.reply("th-u1", NOW)
+
+    await run_pass(CFG, Starter(), now=NOW)
+
+    assert all(world.store.rows[(TENANT, MAILBOX, ref)]["replied_at"] is None for ref in ("bad", "u1"))
+
+
+async def test_a_sent_folder_that_cannot_be_read_fails_the_pass_marks_nothing_and_the_next_pass_catches_up(world):
+    world.source.deliver(msg("m1", minutes_ago=60))
+    await run_pass(CFG, Starter(), now=NOW)
+    world.source.reply("th-m1", NOW - timedelta(minutes=5))
+    world.source.fail_sent = MailSourceError("Gmail refused the sent list (status 503).")
+
+    failed = await run_pass(CFG, Starter(), now=NOW)
+
+    assert (failed.outcome, failed.replied) == ("source_failed", 0)
+    world.source.fail_sent = None
+    assert (await run_pass(CFG, Starter(), now=NOW)).replied == 1
+
+
+async def test_when_the_inbox_could_not_be_read_the_sent_folder_is_not_asked_either(world):
+    world.store.seed(TENANT, "m0", mailbox=MAILBOX, received_at=NOW - timedelta(hours=3), thread_id="th-m0")
+    world.source.fail = MailSourceError("Gmail could not be reached (ConnectError).")
+
+    report = await run_pass(CFG, Starter(), now=NOW)
+
+    assert report.outcome == "source_failed" and world.source.sent_asked == []

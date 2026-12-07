@@ -6,6 +6,7 @@ from typing import Any
 
 from app.ports.outbound.mail import (
     Attachment,
+    AwaitingReply,
     Category,
     MailIds,
     MailItem,
@@ -15,6 +16,7 @@ from app.ports.outbound.mail import (
     SenderHistory,
     SenderSummary,
     Status,
+    UnansweredItem,
     UnplacedItem,
     WeekOverview,
 )
@@ -30,6 +32,9 @@ class ScriptedMailSource:
         self.gone: set[str] = set()
         self.listed: list[tuple[str | None, datetime]] = []
         self.fetched: list[str] = []
+        self.sent: list[tuple[str, datetime]] = []  # (thread id, when the mailbox sent a message in it)
+        self.sent_asked: list[datetime] = []
+        self.fail_sent: Exception | None = None
 
     def deliver(self, *messages: MailMessage) -> None:
         self.inbox.extend(messages)
@@ -51,6 +56,16 @@ class ScriptedMailSource:
         if message_id in self.gone:
             return None
         return next((m for m in self.inbox if m.message_id == message_id), None)
+
+    def reply(self, thread_id: str, at: datetime) -> None:
+        """The team answered from the mailbox: a message in that thread lands in Sent."""
+        self.sent.append((thread_id, at))
+
+    async def sent_thread_ids(self, *, since: datetime) -> frozenset[str]:
+        self.sent_asked.append(since)
+        if self.fail_sent is not None:
+            raise self.fail_sent
+        return frozenset(thread for thread, at in self.sent if at > since)
 
 
 class InMemoryMailStore:
@@ -79,6 +94,7 @@ class InMemoryMailStore:
     def seed(
         self, tenant: str, message_id: str, *, mailbox: str = "team@example.com", sender: str = "ann@customer.com", subject: str = "", body: str = "", category: Category | None = "complaint",
         status: Status = "routed", risk: Risk = "clean", flags: Sequence[str] = (), labels: Sequence[str] = (), received_at: datetime | None = None,
+        thread_id: str | None = None, replied_at: datetime | None = None,
     ) -> None:
         """A row as a finished pass leaves it, for a test that is about what reads the table and not about how it got filled."""
         self._seq += 1
@@ -86,6 +102,7 @@ class InMemoryMailStore:
             "message_id": message_id, "mailbox": mailbox, "seq": self._seq, "status": status, "fetched": True, "received_at": received_at or datetime.now(UTC), "sender": sender,
             "sender_domain": sender.rsplit("@", 1)[1] if "@" in sender else "", "reply_to": None, "subject": subject, "body": body, "body_truncated": False, "attachments": [],
             "risk": risk, "flags": list(flags), "category": category, "labels": list(labels), "route": None, "reason": None, "attempts": 0, "created_at": datetime.now(UTC),
+            "thread_id": thread_id, "replied_at": replied_at,
         }
 
     # -- the port ------------------------------------------------------------------------------------------------------------------------------------------
@@ -107,7 +124,7 @@ class InMemoryMailStore:
                 self.rows[(tenant, mailbox, message_id)] = {
                     "message_id": message_id, "mailbox": mailbox, "seq": self._seq, "status": "new", "fetched": False, "received_at": None, "sender": "", "sender_domain": "",
                     "reply_to": None, "subject": "", "body": "", "body_truncated": False, "attachments": [], "risk": None, "flags": [], "category": None, "labels": [],
-                    "route": None, "reason": None, "attempts": 0, "created_at": datetime.now(UTC),
+                    "route": None, "reason": None, "attempts": 0, "created_at": datetime.now(UTC), "thread_id": None, "replied_at": None,
                 }
                 added += 1
         self.cursors[(tenant, mailbox)] = cursor
@@ -125,7 +142,7 @@ class InMemoryMailStore:
         row.update(
             fetched=True, received_at=message.received_at, sender=message.sender, sender_domain=message.sender.rsplit("@", 1)[1] if "@" in message.sender else "",
             reply_to=message.reply_to, subject=message.subject[:300], body=body, body_truncated=body_truncated,
-            attachments=[Attachment(a.name, a.content_type, a.size) for a in message.attachments], flags=list(flags),
+            attachments=[Attachment(a.name, a.content_type, a.size) for a in message.attachments], flags=list(flags), thread_id=message.thread_id or None,
         )
 
     async def gone(self, tenant: str, mailbox: str, message_id: str) -> None:
@@ -211,7 +228,28 @@ class InMemoryMailStore:
             del self.rows[key]
         return len(old[:limit])
 
-    async def week_overview(self, tenant: str, since: datetime, *, unplaced_limit: int) -> WeekOverview:
+    async def awaiting_reply(self, tenant: str, mailbox: str, *, since: datetime, limit: int) -> list[AwaitingReply]:
+        self._check()
+        rows = [
+            r for r in self._mine(tenant, mailbox)
+            if r["status"] == "routed" and r["replied_at"] is None and r["thread_id"] and r["received_at"] is not None and r["received_at"] >= since
+        ]
+        rows.sort(key=lambda r: (r["received_at"], r["seq"]))
+        return [AwaitingReply(message_id=r["message_id"], thread_id=r["thread_id"], received_at=r["received_at"]) for r in rows[:limit]]
+
+    async def mark_replied(self, tenant: str, mailbox: str, message_ids: Sequence[str], *, at: datetime) -> int:
+        self._check()
+        changed = 0
+        for message_id in message_ids:
+            row = self.rows.get((tenant, mailbox, message_id))
+            if row is not None and row["replied_at"] is None:
+                row["replied_at"] = at
+                changed += 1
+        return changed
+
+    async def week_overview(
+        self, tenant: str, since: datetime, *, unplaced_limit: int, unanswered_before: datetime | None = None, unanswered_limit: int = 10
+    ) -> WeekOverview:
         self._check()
         rows = [r for (t, _, _), r in self.rows.items() if t == tenant and r["fetched"] and r["received_at"] is not None and r["received_at"] >= since]
 
@@ -225,9 +263,18 @@ class InMemoryMailStore:
         for row in rows:
             days[row["received_at"].astimezone(UTC).date()] = days.get(row["received_at"].astimezone(UTC).date(), 0) + 1
         fell = sorted((r for r in rows if r["status"] == "unplaced"), key=lambda r: (r["received_at"], r["seq"]), reverse=True)[:unplaced_limit]
+        waiting = sorted(
+            (
+                r for r in rows
+                if unanswered_before is not None and r["status"] == "routed" and r["replied_at"] is None and r["thread_id"] and r["received_at"] < unanswered_before
+            ),
+            key=lambda r: (r["received_at"], r["seq"]),
+        )
         return WeekOverview(
             since=since, total=len(rows), by_category=count("category", "unclassified"), by_status=count("status", "?"), by_risk=count("risk", "undecided"), by_day=tuple(sorted(days.items())),
             unplaced=tuple(UnplacedItem(message_id=r["message_id"], category=r["category"], reason=r["reason"], received_at=r["received_at"]) for r in fell),
+            unanswered=tuple(UnansweredItem(message_id=r["message_id"], category=r["category"], received_at=r["received_at"]) for r in waiting[:unanswered_limit]),
+            unanswered_total=len(waiting),
         )
 
     def _summary(self, tenant: str, sender: str, since: datetime) -> SenderSummary | None:
