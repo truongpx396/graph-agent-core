@@ -41,6 +41,8 @@ expire-system-runs:  ## Cancel unanswered team runs older than SYSTEM_RUN_PAUSE_
 	python -m scripts.jobs.expire_system_runs $(ARGS)
 mail-watch:  ## Triage the shared mailbox and start a system run for what the team must decide (specs/033; needs MAIL_WATCH_TENANT and the API): ARGS=--dry-run first
 	python -m scripts.jobs.mail_watch $(ARGS)
+mail-review:  ## Start the weekly review of the team mailbox as a system run in ops (specs/033, Scenario B; the same service account as mail-watch): ARGS=--dry-run first
+	python -m scripts.jobs.mail_weekly_review $(ARGS)
 
 ##@ Channels
 

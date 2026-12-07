@@ -932,6 +932,7 @@ until configured**.
 | `make answer-sample` | Sample yesterday's conversations and count answers with an invented source number, a missing attribution or a wrong one: the graph's own grounded-claims checks, counts only, advisory (`ARGS="--date YYYY-MM-DD"`). Reads answers across tenants: leave it unscheduled if that is not allowed |
 | `make checkpoint-sweep` | Delete conversations (checkpoints and session rows) older than `CHECKPOINT_RETENTION_DAYS`; **0 is off**, `ARGS=--dry-run` first |
 | `make expire-system-runs` | Cancel team runs whose pause nobody answered within `SYSTEM_RUN_PAUSE_EXPIRY_HOURS` (never approves one); `ARGS=--dry-run` first |
+| `make mail-review` | Start the weekly review of the team mailbox as a system run in ops (spec 033, Scenario B), once per ISO week; the same service account as `mail-watch`. `ARGS=--dry-run` only prints; exit 0 started or already started, 1 refused or failed, 2 not configured |
 | `make mail-watch` | One pass over the shared mailbox (spec 033): store what is new, check, classify, start a system run per message that belongs to a domain, tell the team in counts. `ARGS=--dry-run` only lists (checks the credentials); exit 0 ok, 1 failed, 2 not configured |
 | **✅ Gates and tools** | |
 | `make lint` · `make typecheck` · `make test` | The CI gates |

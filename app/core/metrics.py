@@ -544,6 +544,14 @@ agent_mail_watch_runs_total = Counter(
     ["outcome"],
 )  # outcome: ok | source_failed | signin_refused | start_refused | not_configured
 
+agent_mail_review_runs_total = Counter(
+    "agent_mail_review_runs_total",
+    "Starts of the weekly mailbox review (scripts/jobs/mail_weekly_review.py, specs/033) by outcome. `started` made the week's run, `already_started` found it (a rerun the same ISO "
+    "week); `limit` was the tenant's cap on runs that wait for people, `forbidden` and `rejected` are a setting an operator must fix (the role, SYSTEM_RUN_DOMAINS, a skill the "
+    "domain lacks), `failed` did not get an answer from the API, `signin_refused` could not sign in (never retried within a run), `not_configured` has no tenant or no service account",
+    ["outcome"],
+)  # outcome: started | already_started | limit | forbidden | rejected | failed | signin_refused | not_configured
+
 agent_mail_classify_total = Counter(
     "agent_mail_classify_total",
     "The mail classifier's answers (specs/033), by outcome. `ok` was a category from the closed list, `unparsed` answered with something that is not (the message is treated as "

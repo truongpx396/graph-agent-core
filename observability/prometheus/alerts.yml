@@ -893,6 +893,19 @@ groups:
             or start_refused (the API refused a start for a reason an operator must fix: the user lost its SYSTEM_RUN_ROLES role, or MAIL_ROUTES names a playbook the domain
             lacks). Mail is not lost: it waits in mail_items and is processed when a pass succeeds. The job's own log lines (`mail_watch_*`) say which.
 
+      - alert: MailWeeklyReviewNotStarted
+        expr: sum(increase(agent_mail_review_runs_total{outcome=~"limit|forbidden|rejected|failed|signin_refused"}[2h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The Monday mailbox review did not start"
+          description: >-
+            agent_mail_review_runs_total{outcome=...} grew for a start that did not happen: `limit` (the tenant's cap on runs waiting for an approver: people have not answered
+            the earlier ones), `forbidden` or `rejected` (the service account lost its SYSTEM_RUN_ROLES role, SYSTEM_RUN_DOMAINS does not name ops, or the ops domain has no
+            mail-weekly-review skill), `failed` (the API did not answer) or `signin_refused` (a changed password or a disabled user; never retried within a run, because five wrong
+            passwords lock the account). Nobody is told the week was not reviewed except by this alert: run `make mail-review` by hand once it is fixed, the same week's run is not
+            started twice.
+
       - alert: IngestUploadFailing
         expr: increase(agent_upload_failed_total[15m]) > 0
         for: 15m
