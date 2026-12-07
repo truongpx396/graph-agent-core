@@ -39,6 +39,8 @@ usage-reconcile-worker:  ## usage-reconcile as a loop (a pass every USAGE_RECONC
 # Cancels the team runs (a pipeline's events, specs/032) whose pause nobody answered within SYSTEM_RUN_PAUSE_EXPIRY_HOURS; never approves one. Wire it to cron.
 expire-system-runs:  ## Cancel unanswered team runs older than SYSTEM_RUN_PAUSE_EXPIRY_HOURS (never approves): ARGS=--dry-run first
 	python -m scripts.jobs.expire_system_runs $(ARGS)
+mail-watch:  ## Triage the shared mailbox and start a system run for what the team must decide (specs/033; needs MAIL_WATCH_TENANT and the API): ARGS=--dry-run first
+	python -m scripts.jobs.mail_watch $(ARGS)
 
 ##@ Channels
 

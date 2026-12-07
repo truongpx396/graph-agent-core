@@ -852,6 +852,30 @@ groups:
             approvals list as an approver and answer or stop them, or raise SYSTEM_RUN_MAX_OPEN. Unanswered pauses are cancelled after
             SYSTEM_RUN_PAUSE_EXPIRY_HOURS (`make expire-system-runs`), never approved.
 
+      - alert: MailHeldBackAsHostile
+        expr: sum(increase(agent_mail_items_total{outcome="alerted"}[1h])) > 0
+        labels:
+          severity: info
+        annotations:
+          summary: "The mail watcher held back a message that looks hostile"
+          description: >-
+            agent_mail_items_total{outcome="alerted"} grew: a message's checks (a failed authentication, a lookalike sender, a link that goes elsewhere than it says, a
+            risky attachment, text aimed at the agent) added up to hostile (specs/033), so no run was started for it and a line was posted to the team channel with its flags
+            and the sender's domain. The row stays in mail_items (status `alerted`) until MAIL_RETENTION_DAYS. Look at it before deciding it was a false alarm: nothing about
+            it reached the agent.
+
+      - alert: MailWatchFailing
+        expr: sum(increase(agent_mail_watch_runs_total{outcome=~"source_failed|signin_refused|start_refused"}[2h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The mail watcher cannot do its job"
+          description: >-
+            agent_mail_watch_runs_total{outcome=...} grew for source_failed (Gmail cannot be read: usually a revoked or expired GMAIL_REFRESH_TOKEN), signin_refused (the
+            service account cannot sign in: a changed password or a disabled user; the watcher never retries within a pass, because five wrong passwords lock the account)
+            or start_refused (the API refused a start for a reason an operator must fix: the user lost its SYSTEM_RUN_ROLES role, or MAIL_ROUTES names a playbook the domain
+            lacks). Mail is not lost: it waits in mail_items and is processed when a pass succeeds. The job's own log lines (`mail_watch_*`) say which.
+
       - alert: IngestUploadFailing
         expr: increase(agent_upload_failed_total[15m]) > 0
         for: 15m
