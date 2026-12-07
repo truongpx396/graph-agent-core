@@ -33,11 +33,16 @@ NEEDS_NO_QUESTION = frozenset(
         "ask_clarification",  # the model's own choice when a request is ambiguous
         "run_command_in_sandbox", "read_sandbox_file", "write_sandbox_file",  # the shell and file side of the sandbox `run_python_in_sandbox` shows
         "read_mail", "count_similar_mail",  # a system run reads a mail item by a reference only the watcher has (specs/033): a person has no way to ask for one
+        "mail_week_overview", "list_repeat_senders", "mail_sender_history",  # the weekly mailbox review's reads (specs/033), refused to everyone but the runner and the domain's approvers
         "list_team_tickets",  # the team's view across requesters, refused to anyone but the runner and the domain's approvers: a button would be refused for everyone it is shown to
     }
 )
 # The skills only a system run follows: the server names one in the run's first message, and a person is never offered them as a question (specs/033).
 SYSTEM_RUN_PLAYBOOKS = frozenset({"mail-customer-complaint", "mail-incident-report", "mail-inbound-lead"})
+# The weekly review and its specialist work only for the runner and the domain's approvers (its tools refuse everyone else), so a button offered to every person would be refused for almost all of them
+# (specs/033 "Scenario B"). An approver asks for it by name.
+TEAM_ONLY_SKILLS = frozenset({"mail-weekly-review"})
+TEAM_ONLY_SUBAGENTS = frozenset({"mail-sender-researcher"})
 
 
 def never_asked(suggestions: dict, skills: dict, subagents: dict, tools: dict) -> list[tuple[str, str]]:
@@ -45,8 +50,8 @@ def never_asked(suggestions: dict, skills: dict, subagents: dict, tools: dict) -
     found = []
     for domain, entries in suggestions.items():
         for marked, has in (
-            ({entry.get("skill") for entry in entries}, {name for name, domains in skills.items() if domain in (domains or ())} - SYSTEM_RUN_PLAYBOOKS),
-            ({n for entry in entries for n in entry.get("subagents", [])}, {name for name, domains in subagents.items() if domain in (domains or ())}),
+            ({entry.get("skill") for entry in entries}, {name for name, domains in skills.items() if domain in (domains or ())} - SYSTEM_RUN_PLAYBOOKS - TEAM_ONLY_SKILLS),
+            ({n for entry in entries for n in entry.get("subagents", [])}, {name for name, domains in subagents.items() if domain in (domains or ())} - TEAM_ONLY_SUBAGENTS),
             ({n for entry in entries for n in entry.get("tools", [])}, tools[domain] - NEEDS_NO_QUESTION),
         ):
             found += [(domain, name) for name in sorted(has - marked)]

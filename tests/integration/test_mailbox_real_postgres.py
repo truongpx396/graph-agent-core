@@ -209,3 +209,68 @@ async def test_the_script_is_safe_to_apply_again_and_keeps_the_rows(store, appda
     await fetched(store, t, message("m1"))
     await reapply(appdata_url, "32-mail-items.sql")
     assert (await store.item(t, "m1")).fetched is True
+
+
+# -- the weekly review's reads (specs/033 "Scenario B") ---------------------------------------------------------------------------------------------------------------------------------
+
+
+async def seed(store, t: str, message_id: str, *, sender="ann@customer.com", minutes_ago=10, category=None, risk=None, status=None, reason=None) -> None:
+    """A row as a pass leaves it, written through the store's own methods."""
+    await store.add_ids(t, MAILBOX, [message_id], "c")
+    await store.save_message(t, MAILBOX, message(message_id, sender=sender, minutes_ago=minutes_ago), body="body", body_truncated=False, flags=[])
+    if status is not None:
+        await store.decide(t, MAILBOX, message_id, to=status, risk=risk or "clean", flags=[], category=category, labels=[], route=None, reason=reason)
+
+
+async def test_the_week_overview_counts_only_this_tenants_fetched_mail_inside_the_window(store):
+    t, other = tenant(), tenant()
+    await seed(store, t, "a", minutes_ago=60, category="outage", status="ready")
+    await seed(store, t, "b", minutes_ago=120, category="outage", status="alerted", risk="hostile")
+    await seed(store, t, "c", minutes_ago=180, category=None, status="unplaced", reason="no_route")
+    await seed(store, t, "old", minutes_ago=60 * 24 * 12, category="outage", status="ready")  # outside the window
+    await store.add_ids(t, MAILBOX, ["never-fetched"], "c")  # an id with no body is not mail yet
+    await seed(store, other, "x", minutes_ago=30, category="outage", status="ready")
+
+    overview = await store.week_overview(t, NOW - timedelta(days=7), unplaced_limit=5)
+
+    assert overview.total == 3
+    assert overview.by_category == {"outage": 2, "unclassified": 1}
+    assert overview.by_status == {"alerted": 1, "ready": 1, "unplaced": 1}
+    assert overview.by_risk == {"clean": 2, "hostile": 1}
+    assert sum(n for _, n in overview.by_day) == 3
+    assert [(u.message_id, u.reason) for u in overview.unplaced] == [("c", "no_route")]
+
+
+async def test_the_overview_bounds_how_many_that_fell_through_it_lists_newest_first_but_counts_them_all(store):
+    t = tenant()
+    for n in range(4):
+        await seed(store, t, f"u{n}", minutes_ago=100 - n, category="complaint", status="unplaced", reason="no_route")
+
+    overview = await store.week_overview(t, NOW - timedelta(days=7), unplaced_limit=2)
+
+    assert [u.message_id for u in overview.unplaced] == ["u3", "u2"] and overview.by_status["unplaced"] == 4
+
+
+async def test_repeat_senders_need_the_floor_in_the_window_and_count_what_came_before(store):
+    t, other = tenant(), tenant()
+    for n in range(3):
+        await seed(store, t, f"a{n}", sender="ann@customer.com", minutes_ago=60 * (n + 1), category="lead", status="ready")
+    await seed(store, t, "a-old", sender="ann@customer.com", minutes_ago=60 * 24 * 20, category="complaint", status="ready", risk="suspicious")
+    await seed(store, t, "b0", sender="bob@customer.com", minutes_ago=30, category="lead", status="ready")  # once is not a pattern
+    for n in range(3):
+        await seed(store, other, f"z{n}", sender="ann@customer.com", minutes_ago=60, category="lead", status="ready")
+
+    found = await store.repeat_senders(t, NOW - timedelta(days=7), min_messages=3, limit=5)
+
+    assert [(s.sender, s.in_window, s.before_window, s.categories, s.risky) for s in found] == [("ann@customer.com", 3, 1, ("lead",), 1)]
+
+
+async def test_a_sender_summary_spans_everything_kept_and_is_empty_for_another_tenants_address(store):
+    t, other = tenant(), tenant()
+    await seed(store, t, "a", sender="ann@customer.com", minutes_ago=60, category="lead", status="ready")
+    await seed(store, t, "b", sender="ann@customer.com", minutes_ago=60 * 24 * 30, category="complaint", status="ready")
+
+    mine = await store.sender_summary(t, "ann@customer.com", NOW - timedelta(days=7))
+
+    assert mine is not None and (mine.in_window, mine.before_window) == (1, 1) and mine.first_received < mine.last_received
+    assert await store.sender_summary(other, "ann@customer.com", NOW - timedelta(days=7)) is None

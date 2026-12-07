@@ -171,3 +171,37 @@ async def test_retention_deletes_a_bounded_batch_of_the_tenants_old_rows(connect
     assert await pg.PgMailStore().forget_before("acme", "m", NOW, 100) == 4
     sql, params = conn.calls[0]
     assert sql.startswith("DELETE FROM mail_items") and "tenant = %s" in sql and "LIMIT %s" in sql and params == ("acme", "m", NOW, 100)
+
+
+SINCE = datetime(2026, 11, 30, 10, tzinfo=UTC)
+
+
+async def test_the_week_overview_is_five_reads_in_one_block_each_naming_the_tenant_and_the_window(connection):
+    conn = connection(rows=[])
+
+    overview = await pg.PgMailStore().week_overview("acme", SINCE, unplaced_limit=7)
+
+    assert connection.blocks() == 1 and len(conn.calls) == 5 and overview.total == 0
+    every_statement_names_the_tenant(conn)
+    assert all(SINCE in params and "received_at >= %s" in sql and "fetched_at IS NOT NULL" in sql for sql, params in conn.calls)
+    assert conn.calls[-1][1] == ("acme", SINCE, 7) and "status = 'unplaced'" in conn.calls[-1][0], "only the newest that fell through, bounded"
+
+
+async def test_repeat_senders_group_by_address_inside_the_tenant_and_have_a_floor_and_a_bound(connection):
+    conn = connection(rows=[("ann@example.com", 4, 1, 0, NOW, NOW, ["lead", "complaint"])])
+
+    found = await pg.PgMailStore().repeat_senders("acme", SINCE, min_messages=3, limit=8)
+
+    (sql, params), = conn.calls
+    assert "tenant = %s" in sql and "GROUP BY sender" in sql and "HAVING count(*) FILTER (WHERE received_at >= %s) >= %s" in sql and "LIMIT %s" in sql
+    assert params == (SINCE, SINCE, SINCE, "acme", SINCE, 3, 8)
+    assert found[0].in_window == 4 and found[0].before_window == 1 and found[0].categories == ("complaint", "lead")
+
+
+async def test_a_sender_summary_is_for_one_address_of_this_tenant_and_none_when_nothing_is_kept(connection):
+    conn = connection(rows=[])
+
+    assert await pg.PgMailStore().sender_summary("acme", "ann@example.com", SINCE) is None
+
+    (sql, params), = conn.calls
+    assert "tenant = %s" in sql and "sender = %s" in sql and params == (SINCE, SINCE, SINCE, "acme", "ann@example.com")

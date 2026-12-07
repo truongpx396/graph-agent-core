@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, Protocol
 
 from app.ports.slot import Slot
@@ -114,6 +114,42 @@ class SenderHistory:
     from_domain_recent: int  # messages from this domain received in the hour before this one (this one excluded)
 
 
+@dataclass(frozen=True)
+class UnplacedItem:
+    """A message no run was started for (no route, or the classifier failed three times). Only closed words and ids: nothing the sender wrote."""
+
+    message_id: str
+    category: Category | None
+    reason: str | None
+    received_at: datetime
+
+
+@dataclass(frozen=True)
+class WeekOverview:
+    """The mailbox over a window, as counts. Every key is a closed word the code wrote (a category, a status, a risk): no sender text is in it."""
+
+    since: datetime
+    total: int
+    by_category: Mapping[str, int]  # "unclassified" for a message the classifier never answered for
+    by_status: Mapping[str, int]
+    by_risk: Mapping[str, int]  # "undecided" for a message not yet checked
+    by_day: tuple[tuple[date, int], ...]  # UTC days, oldest first
+    unplaced: tuple[UnplacedItem, ...]  # newest first, at most the limit asked for; `by_status["unplaced"]` is the full count
+
+
+@dataclass(frozen=True)
+class SenderSummary:
+    """One sender's messages relative to a window. The address is text the sender controls: whoever shows it to a model frames it."""
+
+    sender: str
+    in_window: int
+    before_window: int
+    categories: tuple[str, ...]  # the kinds of message they sent inside the window
+    risky: int  # messages the checks called suspicious or hostile, over everything kept
+    first_received: datetime
+    last_received: datetime
+
+
 class MailStore(Protocol):
     async def cursor(self, tenant: str, mailbox: str) -> str | None: ...
 
@@ -187,6 +223,19 @@ class MailStore(Protocol):
 
     async def forget_before(self, tenant: str, mailbox: str, cutoff: datetime, limit: int) -> int:
         """Delete rows received before `cutoff` (body included), at most `limit`. Returns how many."""
+        ...
+
+    async def week_overview(self, tenant: str, since: datetime, *, unplaced_limit: int) -> WeekOverview:
+        """What this tenant's fetched messages received since `since` came to: counts by kind, by what the pipeline did with them and by what the checks found, per day, and the
+        newest messages that fell through (`unplaced`). The weekly review reads it (specs/033)."""
+        ...
+
+    async def repeat_senders(self, tenant: str, since: datetime, *, min_messages: int, limit: int) -> list[SenderSummary]:
+        """The addresses that wrote at least `min_messages` times since `since`, most first, at most `limit`."""
+        ...
+
+    async def sender_summary(self, tenant: str, sender: str, since: datetime) -> SenderSummary | None:
+        """One address's history over everything kept, relative to `since`; None when the tenant holds nothing from it."""
         ...
 
 

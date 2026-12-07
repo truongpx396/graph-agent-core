@@ -16,7 +16,10 @@ from app.ports.outbound.mail import (
     MailMessage,
     Risk,
     SenderHistory,
+    SenderSummary,
     Status,
+    UnplacedItem,
+    WeekOverview,
 )
 
 _SUBJECT_MAX = 300  # the watcher cuts it too; the column does not trust the caller
@@ -228,3 +231,50 @@ class PgMailStore:
                 (tenant, mailbox, cutoff, limit),
             )
             return max(cur.rowcount, 0)
+
+    async def week_overview(self, tenant: str, since: datetime, *, unplaced_limit: int) -> WeekOverview:
+        base = "FROM mail_items WHERE tenant = %s AND fetched_at IS NOT NULL AND received_at >= %s"
+        async with get_connection() as conn:
+            grouped: dict[str, dict[str, int]] = {}
+            for name, expression in (("category", "coalesce(category, 'unclassified')"), ("status", "status"), ("risk", "coalesce(risk, 'undecided')")):
+                cur = await conn.execute(f"SELECT {expression}, count(*) {base} GROUP BY 1 ORDER BY 2 DESC, 1", (tenant, since))
+                grouped[name] = {row[0]: int(row[1]) for row in await cur.fetchall()}
+            cur = await conn.execute(f"SELECT (received_at AT TIME ZONE 'UTC')::date AS day, count(*) {base} GROUP BY 1 ORDER BY 1", (tenant, since))
+            by_day = tuple((row[0], int(row[1])) for row in await cur.fetchall())
+            cur = await conn.execute(
+                f"SELECT message_id, category, reason, received_at {base} AND status = 'unplaced' ORDER BY received_at DESC, seq DESC LIMIT %s", (tenant, since, unplaced_limit)
+            )
+            unplaced = tuple(UnplacedItem(message_id=row[0], category=row[1], reason=row[2], received_at=row[3]) for row in await cur.fetchall())
+        return WeekOverview(
+            since=since, total=sum(grouped["status"].values()), by_category=grouped["category"], by_status=grouped["status"], by_risk=grouped["risk"], by_day=by_day, unplaced=unplaced
+        )
+
+    @staticmethod
+    def _sender(row: tuple[Any, ...]) -> SenderSummary:
+        return SenderSummary(
+            sender=row[0], in_window=int(row[1]), before_window=int(row[2]), risky=int(row[3]), first_received=row[4], last_received=row[5], categories=tuple(sorted(row[6] or ()))
+        )
+
+    # One statement for both reads: the window's count, the earlier count, the risky count over everything kept, the span, and the kinds sent inside the window.
+    _SENDER_COLUMNS = (
+        "sender, count(*) FILTER (WHERE received_at >= %s), count(*) FILTER (WHERE received_at < %s), count(*) FILTER (WHERE risk IN ('suspicious', 'hostile')), "
+        "min(received_at), max(received_at), array_agg(DISTINCT category) FILTER (WHERE received_at >= %s AND category IS NOT NULL)"
+    )
+
+    async def repeat_senders(self, tenant: str, since: datetime, *, min_messages: int, limit: int) -> list[SenderSummary]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                f"SELECT {self._SENDER_COLUMNS} FROM mail_items WHERE tenant = %s AND fetched_at IS NOT NULL AND sender <> '' GROUP BY sender "
+                "HAVING count(*) FILTER (WHERE received_at >= %s) >= %s ORDER BY 2 DESC, 1 LIMIT %s",
+                (since, since, since, tenant, since, min_messages, limit),
+            )
+            return [self._sender(row) for row in await cur.fetchall()]
+
+    async def sender_summary(self, tenant: str, sender: str, since: datetime) -> SenderSummary | None:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                f"SELECT {self._SENDER_COLUMNS} FROM mail_items WHERE tenant = %s AND fetched_at IS NOT NULL AND sender = %s GROUP BY sender",
+                (since, since, since, tenant, sender),
+            )
+            row = await cur.fetchone()
+            return None if row is None else self._sender(row)

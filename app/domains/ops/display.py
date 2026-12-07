@@ -26,4 +26,8 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
     "check_vendor_status_page": ToolDisplay("Check a vendor's status page", describe=page_fetch, subject=site("url")),
     "fetch_metrics_summary": ToolDisplay("Read the system metrics"),
     "list_recent_incidents": ToolDisplay("List recent incidents", subject=about("status")),
+    # The weekly mailbox review's three reads (specs/033): counts and addresses from the team's own stored mail, nothing written or sent.
+    "mail_week_overview": ToolDisplay("Review the week's mail"),
+    "list_repeat_senders": ToolDisplay("List repeat senders"),
+    "mail_sender_history": ToolDisplay("Look up a sender", subject=about("sender")),
 }

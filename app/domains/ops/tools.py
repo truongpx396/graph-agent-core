@@ -28,6 +28,7 @@ from app.core.tool_idempotency import idempotent
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout
 from app.core.tool_schema import ToolArgs
 from app.core.untrusted import frame_untrusted
+from app.domains.ops.mail_review import make_mail_review_tools
 from app.domains.ops.ports import incident_store
 from app.domains.ops.usecases import (
     OPS_POLICY,
@@ -276,6 +277,8 @@ web_search = make_web_search_tool(OPS_POLICY, then_read_with="check_vendor_statu
 
 # The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-incident-report` uses them.
 _MAIL_TOOLS = make_mail_tools(OPS_POLICY, "ops")
+# The three the weekly review adds (specs/033 "Scenario B"): the week as counts, the senders that wrote often, one sender's history. Read-only, team-only.
+_MAIL_REVIEW_TOOLS = make_mail_review_tools(OPS_POLICY)
 
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:
@@ -523,6 +526,7 @@ TOOLS = [
     *_SANDBOX_TOOLS,
     web_search,  # last, so no existing tool changes position in the bound list (pattern 50)
     *_MAIL_TOOLS,
+    *_MAIL_REVIEW_TOOLS,
 ]
 
 TOOL_CAPABILITIES = {
@@ -534,5 +538,6 @@ TOOL_CAPABILITIES = {
     "check_vendor_status_page": "outward",
     "web_search": "outward",
     **{t.name: "read_only" for t in _MAIL_TOOLS},
+    **{t.name: "read_only" for t in _MAIL_REVIEW_TOOLS},
     **{t.name: "outward" for t in _SANDBOX_TOOLS},
 }

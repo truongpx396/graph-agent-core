@@ -13,7 +13,10 @@ from app.ports.outbound.mail import (
     MailSourceError,
     Risk,
     SenderHistory,
+    SenderSummary,
     Status,
+    UnplacedItem,
+    WeekOverview,
 )
 
 
@@ -207,3 +210,43 @@ class InMemoryMailStore:
         for key in old[:limit]:
             del self.rows[key]
         return len(old[:limit])
+
+    async def week_overview(self, tenant: str, since: datetime, *, unplaced_limit: int) -> WeekOverview:
+        self._check()
+        rows = [r for (t, _, _), r in self.rows.items() if t == tenant and r["fetched"] and r["received_at"] is not None and r["received_at"] >= since]
+
+        def count(key: str, default: str) -> dict[str, int]:
+            out: dict[str, int] = {}
+            for row in rows:
+                out[row[key] or default] = out.get(row[key] or default, 0) + 1
+            return dict(sorted(out.items(), key=lambda kv: (-kv[1], kv[0])))
+
+        days: dict[Any, int] = {}
+        for row in rows:
+            days[row["received_at"].astimezone(UTC).date()] = days.get(row["received_at"].astimezone(UTC).date(), 0) + 1
+        fell = sorted((r for r in rows if r["status"] == "unplaced"), key=lambda r: (r["received_at"], r["seq"]), reverse=True)[:unplaced_limit]
+        return WeekOverview(
+            since=since, total=len(rows), by_category=count("category", "unclassified"), by_status=count("status", "?"), by_risk=count("risk", "undecided"), by_day=tuple(sorted(days.items())),
+            unplaced=tuple(UnplacedItem(message_id=r["message_id"], category=r["category"], reason=r["reason"], received_at=r["received_at"]) for r in fell),
+        )
+
+    def _summary(self, tenant: str, sender: str, since: datetime) -> SenderSummary | None:
+        rows = [r for (t, _, _), r in self.rows.items() if t == tenant and r["fetched"] and r["sender"] == sender and r["received_at"] is not None]
+        if not rows:
+            return None
+        inside = [r for r in rows if r["received_at"] >= since]
+        return SenderSummary(
+            sender=sender, in_window=len(inside), before_window=sum(1 for r in rows if r["received_at"] < since), categories=tuple(sorted({r["category"] for r in inside if r["category"]})),
+            risky=sum(1 for r in rows if r["risk"] in ("suspicious", "hostile")), first_received=min(r["received_at"] for r in rows), last_received=max(r["received_at"] for r in rows),
+        )
+
+    async def repeat_senders(self, tenant: str, since: datetime, *, min_messages: int, limit: int) -> list[SenderSummary]:
+        self._check()
+        senders = {r["sender"] for (t, _, _), r in self.rows.items() if t == tenant and r["fetched"] and r["sender"]}
+        found = [s for s in (self._summary(tenant, sender, since) for sender in senders) if s is not None and s.in_window >= min_messages]
+        return sorted(found, key=lambda s: (-s.in_window, s.sender))[:limit]
+
+    async def sender_summary(self, tenant: str, sender: str, since: datetime) -> SenderSummary | None:
+        self._check()
+        return self._summary(tenant, sender, since)
+
