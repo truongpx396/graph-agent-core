@@ -34,6 +34,8 @@ _ARGS: dict[str, dict] = {
     "fetch_external_reference": {"url": _URL},
     "check_vendor_status_page": {"url": _URL},
     "web_search": {"query": "status page"},
+    "read_mail": {"ref": "m1"},
+    "count_similar_mail": {"ref": "m1"},
     "run_command_in_sandbox": {"command": "ls"},
     "run_python_in_sandbox": {"script": "print(1)"},
     "read_sandbox_file": {"path": "a.txt"},
@@ -65,6 +67,7 @@ def _world() -> World:
         incidents=[{"id": 101, "summary": "Latency"}],
         leads=[{"name": "Jane Doe", "contact": _JANE}],
         pages={_URL: "A page."},
+        mail_items=[{"message_id": "m1", "subject": "Order never arrived", "body": "Where is my order?"}],
     )
 
 

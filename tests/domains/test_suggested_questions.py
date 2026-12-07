@@ -32,8 +32,11 @@ NEEDS_NO_QUESTION = frozenset(
         "skill_search", "use_skill", "run_subagent",  # shown as the entry's `skill` and `subagents` marks
         "ask_clarification",  # the model's own choice when a request is ambiguous
         "run_command_in_sandbox", "read_sandbox_file", "write_sandbox_file",  # the shell and file side of the sandbox `run_python_in_sandbox` shows
+        "read_mail", "count_similar_mail",  # a system run reads a mail item by a reference only the watcher has (specs/033): a person has no way to ask for one
     }
 )
+# The skills only a system run follows: the server names one in the run's first message, and a person is never offered them as a question (specs/033).
+SYSTEM_RUN_PLAYBOOKS = frozenset({"mail-customer-complaint", "mail-incident-report", "mail-inbound-lead"})
 
 
 def never_asked(suggestions: dict, skills: dict, subagents: dict, tools: dict) -> list[tuple[str, str]]:
@@ -41,7 +44,7 @@ def never_asked(suggestions: dict, skills: dict, subagents: dict, tools: dict) -
     found = []
     for domain, entries in suggestions.items():
         for marked, has in (
-            ({entry.get("skill") for entry in entries}, {name for name, domains in skills.items() if domain in (domains or ())}),
+            ({entry.get("skill") for entry in entries}, {name for name, domains in skills.items() if domain in (domains or ())} - SYSTEM_RUN_PLAYBOOKS),
             ({n for entry in entries for n in entry.get("subagents", [])}, {name for name, domains in subagents.items() if domain in (domains or ())}),
             ({n for entry in entries for n in entry.get("tools", [])}, tools[domain] - NEEDS_NO_QUESTION),
         ):

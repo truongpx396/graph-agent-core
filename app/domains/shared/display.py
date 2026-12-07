@@ -1,9 +1,10 @@
-"""How a person is told about the tools some domains share (`web_search`, the sandbox). Each domain's `display.py` merges what it exposes."""
+"""How a person is told about the tools some domains share (`web_search`, the sandbox, the two mail tools). Each domain's `display.py` merges what it exposes."""
 from collections.abc import Mapping
 from typing import Any
 
 from app.agent.tools.display import about, arg, counted, quoted
 from app.core.untrusted import OPEN_TAG
+from app.domains.shared.mail_tools import COUNT_SIMILAR_MAIL, READ_MAIL
 from app.domains.shared.web_search import NO_RESULTS
 from app.ports.outbound.domains import Effect, ToolDisplay
 
@@ -28,6 +29,12 @@ WEB_SEARCH_DISPLAY: dict[str, ToolDisplay] = {
         summarize=_web_summary,
         subject=quoted("query"),
     ),
+}
+
+# Both only read the team's own stored copy of a message (nothing is sent or fetched), so neither has an effect to describe and neither asks.
+MAIL_DISPLAY: dict[str, ToolDisplay] = {
+    READ_MAIL: ToolDisplay("Read a mail item", subject=about("ref")),
+    COUNT_SIMILAR_MAIL: ToolDisplay("Count similar mail", subject=about("ref")),
 }
 
 SANDBOX_DISPLAY: dict[str, ToolDisplay] = {

@@ -24,6 +24,7 @@ from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout
 from app.core.tool_schema import ToolArgs
 from app.core.untrusted import frame_untrusted
 from app.domains.shared import sandbox_session
+from app.domains.shared.mail_tools import make_mail_tools
 from app.domains.shared.notice import open_link, person_label
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.domains.shared.web_search import make_web_search_tool
@@ -41,6 +42,8 @@ SUPPORT_POLICY = ActionAllowlistPolicy(
             "add_ticket_comment",
             "fetch_external_reference",
             "web_search",
+            "read_mail",
+            "count_similar_mail",
             "run_command_in_sandbox",
             "run_python_in_sandbox",
             "read_sandbox_file",
@@ -327,6 +330,9 @@ async def fetch_external_reference(
 # The discovery half of fetch_external_reference: finds the page it then reads (app/domains/shared/web_search.py says why this domain has it).
 web_search = make_web_search_tool(SUPPORT_POLICY, then_read_with="fetch_external_reference")
 
+# The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-customer-complaint` uses them.
+_MAIL_TOOLS = make_mail_tools(SUPPORT_POLICY)
+
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:
     return cast("str", (config or {}).get("configurable", {}).get("thread_id", "unknown"))
@@ -573,6 +579,7 @@ TOOLS = [
     fetch_external_reference,
     *_SANDBOX_TOOLS,
     web_search,  # last, so no existing tool changes position in the bound list (pattern 50)
+    *_MAIL_TOOLS,
 ]
 
 TOOL_CAPABILITIES = {
@@ -583,5 +590,6 @@ TOOL_CAPABILITIES = {
     "add_ticket_comment": "mutating",
     "fetch_external_reference": "outward",
     "web_search": "outward",
+    **{t.name: "read_only" for t in _MAIL_TOOLS},
     **{t.name: "outward" for t in _SANDBOX_TOOLS},
 }

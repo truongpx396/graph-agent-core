@@ -35,6 +35,7 @@ from app.domains.ops.usecases import (
     list_recent_incidents_impl,
 )
 from app.domains.shared import sandbox_session
+from app.domains.shared.mail_tools import make_mail_tools
 from app.domains.shared.web_search import make_web_search_tool
 from app.ports.outbound.notify import team_channel
 from app.ports.outbound.web import CRAWL_TOOL_TIMEOUT_SECONDS, page_renderer
@@ -272,6 +273,9 @@ async def check_vendor_status_page(
 
 # The discovery half of check_vendor_status_page: finds the vendor's status page it then reads (app/domains/shared/web_search.py says why).
 web_search = make_web_search_tool(OPS_POLICY, then_read_with="check_vendor_status_page")
+
+# The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-incident-report` uses them.
+_MAIL_TOOLS = make_mail_tools(OPS_POLICY)
 
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:
@@ -518,6 +522,7 @@ TOOLS = [
     check_vendor_status_page,
     *_SANDBOX_TOOLS,
     web_search,  # last, so no existing tool changes position in the bound list (pattern 50)
+    *_MAIL_TOOLS,
 ]
 
 TOOL_CAPABILITIES = {
@@ -528,5 +533,6 @@ TOOL_CAPABILITIES = {
     "resolve_incident": "mutating",
     "check_vendor_status_page": "outward",
     "web_search": "outward",
+    **{t.name: "read_only" for t in _MAIL_TOOLS},
     **{t.name: "outward" for t in _SANDBOX_TOOLS},
 }

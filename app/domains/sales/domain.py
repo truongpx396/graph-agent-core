@@ -33,14 +33,14 @@ from app.domains.sales.display import TOOL_DISPLAY as _SALES_TOOL_DISPLAY
 from app.domains.sales.tools import SALES_POLICY
 from app.domains.sales.tools import TOOL_CAPABILITIES as _SALES_TOOL_CAPABILITIES
 from app.domains.sales.tools import TOOLS as _SALES_TOOLS
-from app.domains.shared.display import SANDBOX_DISPLAY, WEB_SEARCH_DISPLAY
+from app.domains.shared.display import MAIL_DISPLAY, SANDBOX_DISPLAY, WEB_SEARCH_DISPLAY
 from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 _SKILL_SEARCH, _USE_SKILL = make_skill_tools("sales")
 
 _REUSED_READ_ONLY_TOOLS = [search_docs, _SKILL_SEARCH, _USE_SKILL, ask_clarification]
 
-_DISPLAY: dict[str, ToolDisplay] = {**SHARED_TOOL_DISPLAY, **WEB_SEARCH_DISPLAY, **SANDBOX_DISPLAY, **_SALES_TOOL_DISPLAY}
+_DISPLAY: dict[str, ToolDisplay] = {**SHARED_TOOL_DISPLAY, **WEB_SEARCH_DISPLAY, **MAIL_DISPLAY, **SANDBOX_DISPLAY, **_SALES_TOOL_DISPLAY}
 
 _RUN_SUBAGENT = make_domain_subagent_tool(
     domain="sales",

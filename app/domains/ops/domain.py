@@ -45,14 +45,14 @@ from app.domains.ops.display import TOOL_DISPLAY as _OPS_TOOL_DISPLAY
 from app.domains.ops.tools import TOOL_CAPABILITIES as _OPS_TOOL_CAPABILITIES
 from app.domains.ops.tools import TOOLS as _OPS_TOOLS
 from app.domains.ops.usecases import OPS_POLICY
-from app.domains.shared.display import SANDBOX_DISPLAY, WEB_SEARCH_DISPLAY
+from app.domains.shared.display import MAIL_DISPLAY, SANDBOX_DISPLAY, WEB_SEARCH_DISPLAY
 from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 _SKILL_SEARCH, _USE_SKILL = make_skill_tools("ops")
 
 _REUSED_READ_ONLY_TOOLS = [ask_clarification, _SKILL_SEARCH, _USE_SKILL]
 
-_DISPLAY: dict[str, ToolDisplay] = {**SHARED_TOOL_DISPLAY, **WEB_SEARCH_DISPLAY, **SANDBOX_DISPLAY, **_OPS_TOOL_DISPLAY}
+_DISPLAY: dict[str, ToolDisplay] = {**SHARED_TOOL_DISPLAY, **WEB_SEARCH_DISPLAY, **MAIL_DISPLAY, **SANDBOX_DISPLAY, **_OPS_TOOL_DISPLAY}
 
 _RUN_SUBAGENT = make_domain_subagent_tool(
     domain="ops",

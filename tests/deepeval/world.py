@@ -22,8 +22,9 @@ from app.domains.ops.metric_checks import CHECKS
 from app.domains.sales import ports as sales_ports
 from app.domains.shared import sandbox_session
 from app.domains.support import ports as support_ports
-from app.ports.outbound import idempotency, notify, retrieval, sandbox, web
+from app.ports.outbound import idempotency, mail, notify, retrieval, sandbox, web
 from app.ports.slot import Slot
+from tests.fakes.mail import InMemoryMailStore
 
 TENANT = "ecorp"
 PRINCIPAL = "eval-user"
@@ -346,6 +347,7 @@ class World:
         readings: dict[str, float | None] | None = None,
         pages: dict[str, str] | None = None,
         sandbox_output: str = "ok",
+        mail_items: Iterable[dict[str, Any]] = (),
     ) -> None:
         self.documents = [dict(d) for d in documents]
         self.employees = list(employees)
@@ -356,6 +358,9 @@ class World:
         self.readings = {**{check.name: 0.0 for check in CHECKS}, "p95_latency_seconds": 2.1, **(readings or {})}
         self.pages = dict(pages or {})
         self.sandbox_output = sandbox_output
+        self.mail = InMemoryMailStore()  # a mail run's items, as a finished pass leaves them (specs/033); each dict is `InMemoryMailStore.seed`'s keywords plus `message_id`
+        for item in mail_items:
+            self.mail.seed(TENANT, **item)
         self.sandbox_scripts: list[str] = []
         self.memories: list[dict[str, str]] = []
         self.effects: list[str] = []
@@ -374,6 +379,7 @@ class World:
             notify.team_channel: _Channel(self),
             idempotency.tool_call_ledger: _Ledger(),
             sandbox.sandbox_catalog: _Sandbox(self),
+            mail.mail_store: self.mail,
         }
 
     @contextmanager

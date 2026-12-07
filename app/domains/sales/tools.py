@@ -26,6 +26,7 @@ from app.core.untrusted import frame_untrusted
 from app.domains.sales.ports import lead_store
 from app.domains.sales.usecases import bounded_notes
 from app.domains.shared import sandbox_session
+from app.domains.shared.mail_tools import make_mail_tools
 from app.domains.shared.notice import open_link, person_label
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.domains.shared.web_search import make_web_search_tool
@@ -43,6 +44,8 @@ SALES_POLICY = ActionAllowlistPolicy(
             "mark_lead_lost",
             "enrich_lead",
             "web_search",
+            "read_mail",
+            "count_similar_mail",
             "run_command_in_sandbox",
             "run_python_in_sandbox",
             "read_sandbox_file",
@@ -380,6 +383,9 @@ async def enrich_lead_from_website(
 # The discovery half of enrich_lead_from_website: finds the company site it then reads (app/domains/shared/web_search.py says why).
 web_search = make_web_search_tool(SALES_POLICY, then_read_with="enrich_lead_from_website")
 
+# The two read-only tools a mail run reads its item with (specs/033, app/domains/shared/mail_tools.py); the playbook `mail-inbound-lead` uses them.
+_MAIL_TOOLS = make_mail_tools(SALES_POLICY)
+
 
 def _thread_id_from_config(config: RunnableConfig | None) -> str:
     return cast("str", (config or {}).get("configurable", {}).get("thread_id", "unknown"))
@@ -628,6 +634,7 @@ TOOLS = [
     enrich_lead_from_website,
     *_SANDBOX_TOOLS,
     web_search,  # last, so no existing tool changes position in the bound list (pattern 50)
+    *_MAIL_TOOLS,
 ]
 
 TOOL_CAPABILITIES = {
@@ -639,5 +646,6 @@ TOOL_CAPABILITIES = {
     "mark_lead_lost": "mutating",
     "enrich_lead_from_website": "outward",
     "web_search": "outward",
+    **{t.name: "read_only" for t in _MAIL_TOOLS},
     **{t.name: "outward" for t in _SANDBOX_TOOLS},
 }

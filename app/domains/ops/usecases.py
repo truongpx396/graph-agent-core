@@ -27,6 +27,8 @@ OPS_POLICY = ActionAllowlistPolicy(
             "resolve_incident",
             "check_vendor_status",
             "web_search",
+            "read_mail",
+            "count_similar_mail",
             "run_command_in_sandbox",
             "run_python_in_sandbox",
             "read_sandbox_file",
