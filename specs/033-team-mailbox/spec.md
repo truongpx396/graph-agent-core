@@ -108,11 +108,30 @@ Decisions made while building that the sections above do not say:
 - A message that fails the classifier three passes in a row is unplaced with `classifier_failed`; three failures in one pass stop the pass's classifying, so the oldest messages use up their attempts first.
 - The checks' flags are never shown to the classifier, and the guard and the classifier are not asked about a message already held back as hostile.
 
+## Scenario A: the 9 a.m. checkout report (built; specs/031 names it)
+
+A customer writes that checkout has failed since nine; the watcher classifies it `outage` and starts `mail-incident-report` in **ops**. The playbook is ten ordered steps and ends in a fixed summary (`app/domains/ops/skills/mail-incident-report/SKILL.md`):
+
+1. read the mail; 2. read the checks and stop on a doubted message; 3. say what is claimed in the agent's own words; 4. size it (`count_similar_mail`); 5. two specialists in one step (`metrics-researcher`, `vendor-history-researcher`); 6. find the vendor's official status page (`web_search`, asks) and read it (`check_vendor_status_page`, asks), never an address from the mail; 7. weigh the evidence into ONE of five verdicts (confirmed ours, confirmed vendor, already tracked, unconfirmed, contradicted); 8. propose `log_incident` and `post_to_team_channel` as ONE batch, only what the verdict supports; 9. report what happened and do not re-ask a declined write; 10. a draft acknowledgement for a person to send (no tool sends anything).
+
+Where it differs from the sketch in specs/031: the step "search the knowledge base" is not in ops, which has no document store; the incident log's summaries and statuses stand in for "have we seen this", and the playbook says to report that the fix was not recorded rather than guess. The same lookup for a complaint is in support (`mail-customer-complaint`, via `ticket-researcher`).
+
+**Held by `tests/domains/ops/test_mail_incident_scenario.py`**, through the real ops graph with a scripted model: the real skill is loaded from disk; reading, counting and both specialists never pause; the web search and the page read each pause; the two closing writes are ONE pause an approver answers once, run once and under the approver's name; a declined batch writes nothing; a doubted message ends before any lookup with no write; a person who is not the runner or an approver is refused the mail. It proves the machinery. It does not prove that a real model follows the steps in order: no model was run.
+
+## Found by verifying, fixed in the follow-up (2026-12-07)
+
+Driving the scenarios through the real graph, and reading what the playbooks claimed, found four defects in what shipped:
+
+- **Anyone of the tenant could read the team's inbox through the agent.** `read_mail` and `count_similar_mail` checked the tool name and the tenant, not the caller; pattern 150 (ACCESS_PATTERNS.md). Now the runner or an approver of the domain only.
+- **The "already tracked" lookup in `mail-customer-complaint` could never find a ticket** an earlier mail run opened: it listed by the caller's identity, and the write ran as the approver. `list_team_tickets` replaces it for the specialist; pattern 151 (TOOL_PATTERNS.md).
+- **The run's opening message told the model to call `use_skill` first**, which the graph's own guard refuses (and advises answering directly): a literal reading never loaded a playbook. It now says to find the skill with `skill_search` first; pattern 143.
+- **The ops playbook claimed the incident log says "how each one ended"**: it keeps a summary and a status only. The claim is gone and the playbook says what is not recorded.
+
 ## Not verified
 
 - **No real Gmail account was used.** The adapter is tested against response shapes taken from Google's reference. Not measured: the real text of `Authentication-Results` (the parser is tolerant, and an absent verdict is unknown, never a failure), what `history.list` returns for a mailbox with no INBOX history, Gmail's quota behaviour on a large first listing.
 - **The classifier's accuracy is unmeasured**, on this model or any. The design limits what an error costs (one of three routes, each ending at the approval gate); it does not make errors rare. The label-set alternative (research section 3) was not compared.
-- **`make prompt-check` was not run** on the three playbooks or the two tool descriptions (it needs the live dev stack and the hosted model's quota). No real model was seen choosing a write from a playbook; the end-to-end run of spec 032 uses a scripted model.
+- **`make prompt-check` was not run** on the three playbooks or the two tool descriptions (it needs the live dev stack and the hosted model's quota). No real model was seen choosing a write from a playbook; the end-to-end run of spec 032 and the scenario tests above use a scripted model. The ordered steps of `mail-incident-report` are therefore a request to the model that no test has seen honoured.
 - **The watcher was not run against the real front door with the real API behind it** (the pipeline is tested with a recorded server for the API's side; the sign-in and a system run were verified separately in spec 032).
 - **The Slack and Telegram notices were not seen on a real Slack.** The team channel is the existing port, and a test holds that nothing a sender wrote is in what it posts.
 - **The web client was not changed**; an approver sees the paused run in "Needs you" as in spec 032, with the title the server built (the playbook and the reference), not the subject.

@@ -81,7 +81,7 @@ A customer writes that checkout has failed since nine. The mailbox watcher (033)
 - **Given** Tom (reader) opens the same conversation during the incident, **Then** he reads every step and sees the pause card's text, cannot approve, reject or stop it, and sees "A request in it is waiting for an approver" instead of a message box (switch off).
 - **Given** Sam holds no role, **Then** the conversation does not exist for him.
 - **Acceptance already held by this PR's tests:** the three callers' answers on every route, the log line's basis, the 404 for everyone else, and that nothing is queued for a refused call (`tests/adapters/inbound/api/test_shared_session_routes.py`).
-- **Built in 033, not here:** the skill's ordered steps and the trace check that the agent followed all seven.
+- **Built in 033, not here:** the skill's ordered steps (ten, in ops, `mail-incident-report`; specs/033 "Scenario A" says where it differs from this sketch) and a scripted-model check of the machinery (`tests/domains/ops/test_mail_incident_scenario.py`). A check that a real model followed every step was not run.
 
 ### Scenario B: the weekly mailbox review (long-running, delegation, one pause at the end)
 
