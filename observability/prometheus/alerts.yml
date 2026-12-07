@@ -746,6 +746,23 @@ groups:
             against its limit (the container is killed, not throttled, past it) and the
             workers' logs.
 
+      - alert: AgentQueueGroupLost
+        expr: increase(agent_worker_queue_group_missing_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis lost a requests stream's consumer group and a worker made it again"
+          description: >-
+            agent_worker_queue_group_missing_total{queue} increased: a worker's read of its
+            requests stream failed with NOGROUP, which means the stream's key was deleted
+            and its consumer group with it (a flush, a Redis restart that kept no data, a
+            failover to a replica that was behind, or someone's DEL). The worker made the
+            group again from the start of the stream and carried on, so nothing needs
+            restarting. What needs a person: a request that was queued or running when the
+            data went is gone, and its client sees a timeout or a lost-worker error. Find
+            out why Redis lost data (`docker compose logs redis`, its persistence setting,
+            the host that restarted) before it happens again.
+
       - alert: RedisQueueMemoryHigh
         expr: redis_memory_used_bytes{job="redis"} / (redis_memory_max_bytes{job="redis"} > 0) > 0.8
         for: 10m

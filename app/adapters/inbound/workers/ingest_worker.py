@@ -49,11 +49,13 @@ from app.adapters.inbound.workers.streams import (
     RECLAIM_ATTEMPTS_FIELD,
     ack_and_delete,
     claim_free_slots,
+    is_missing_group,
     observe_queue_wait,
     pause_after_failed_read,
     publish_dead_letter,
     reclaim_stale_entries,
     record_queue_depth,
+    recover_missing_group,
     release_consumer,
     release_slots,
     republish_job,
@@ -395,6 +397,12 @@ async def run() -> None:
             metrics.agent_worker_queue_read_failed_total.labels(queue="ingest").inc()
             logger.warning("ingest_worker_queue_read_failed", extra={"queue": "ingest", "error_class": type(exc).__name__})
             read_backoff = await pause_after_failed_read(stop_event, read_backoff)
+            continue
+        except redis.ResponseError as exc:
+            if not is_missing_group(exc):
+                raise  # a WRONGTYPE or a NOAUTH is not cured by waiting
+            release_slots(semaphore, free)
+            read_backoff = await recover_missing_group(lambda: ensure_consumer_group(client), queue="ingest", stop_event=stop_event, delay=read_backoff)
             continue
         read_backoff = READ_BACKOFF_START_SECONDS
         entries = response[0][1] if response else []

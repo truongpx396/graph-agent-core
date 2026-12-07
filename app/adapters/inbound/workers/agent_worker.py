@@ -91,7 +91,7 @@ import signal
 import socket
 import time
 import uuid
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from typing import Any, TypeAlias, cast
 
@@ -106,12 +106,14 @@ from app.adapters.inbound.workers.streams import (
     claim_job,
     ensure_consumer_group,
     is_cancelled,
+    is_missing_group,
     observe_queue_wait,
     pause_after_failed_read,
     publish_dead_letter,
     publish_result,
     reclaim_stale_entries,
     record_queue_depth,
+    recover_missing_group,
     release_consumer,
     release_slots,
     release_thread_lock,
@@ -765,6 +767,14 @@ async def _reclaim_loop(client: redis.Redis, stop_event: asyncio.Event, *, graph
                 logger.warning("agent_worker_reclaim_pass_failed", extra={"domain": domain, "error_class": type(exc).__name__})
 
 
+def _make_groups(client: redis.Redis, domains: Sequence[str]) -> Callable[[], Awaitable[None]]:
+    async def make() -> None:
+        for name in domains:
+            await ensure_consumer_group(client, name)
+
+    return make
+
+
 async def run() -> None:
     wire()
     verify_wired()
@@ -829,6 +839,12 @@ async def run() -> None:
             metrics.agent_worker_queue_read_failed_total.labels(queue="agent").inc()
             logger.warning("agent_worker_queue_read_failed", extra={"queue": "agent", "error_class": type(exc).__name__})
             read_backoff = await pause_after_failed_read(stop_event, read_backoff)
+            continue
+        except redis.ResponseError as exc:
+            if not is_missing_group(exc):
+                raise  # a WRONGTYPE or a NOAUTH is not cured by waiting
+            release_slots(semaphore, free)
+            read_backoff = await recover_missing_group(_make_groups(client, domains), queue="agent", stop_event=stop_event, delay=read_backoff)
             continue
         read_backoff = READ_BACKOFF_START_SECONDS
         held = free

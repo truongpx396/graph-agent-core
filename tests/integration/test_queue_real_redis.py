@@ -21,6 +21,7 @@ import time
 import uuid
 
 import pytest
+from redis.exceptions import ResponseError
 
 from app.adapters.inbound.workers import streams
 from app.adapters.outbound.redis import queue
@@ -344,3 +345,32 @@ async def test_a_dropped_reader_picks_the_turn_up_after_the_last_real_entry_id_i
     await client.expire(jobs.request_thread_key(request_id), 5)  # nearly expired: the next event must extend it with the stream
     await streams.publish_result(client, request_id, {"type": "token", "content": "late"})
     assert await client.ttl(jobs.request_thread_key(request_id)) > 5
+
+
+async def test_a_deleted_stream_raises_the_error_the_workers_recognise_and_the_group_made_again_serves_the_waiting_job():
+    """What the fakes cannot say: the exact error a real server raises when a stream's key is deleted (a flush), and that a group made again from `0` reads the
+    entry an `XADD` put on the remade stream. `is_missing_group` is judged on that real error, not on the string a fake was written to raise."""
+    client = queue.get_client()
+    stream = jobs.requests_stream_key()
+    await streams.ensure_consumer_group(client)
+    await client.delete(stream)  # the flush
+
+    with pytest.raises(ResponseError) as lost:
+        await client.xreadgroup(jobs.CONSUMER_GROUP, "w", {stream: ">"}, count=1, block=50)
+    assert streams.is_missing_group(lost.value), repr(lost.value)
+
+    await queue.publish_request(client, request_id="req-flushed", text="hi", thread_id="thread-flushed", ctx=TEST_CTX)  # XADD remakes the stream, never the group
+    with pytest.raises(ResponseError) as still_lost:
+        await client.xreadgroup(jobs.CONSUMER_GROUP, "w", {stream: ">"}, count=1, block=50)
+    assert streams.is_missing_group(still_lost.value)
+
+    await streams.ensure_consumer_group(client)
+    [(_, entries)] = await client.xreadgroup(jobs.CONSUMER_GROUP, "w", {stream: ">"}, count=1, block=500)
+    assert json.loads(entries[0][1]["payload"])["request_id"] == "req-flushed"
+
+    # Not every error is this one: a wrong-typed key is still raised, not retried.
+    await client.set(stream, "not a stream")
+    with pytest.raises(ResponseError) as wrong_type:
+        await client.xreadgroup(jobs.CONSUMER_GROUP, "w", {stream: ">"}, count=1, block=50)
+    assert not streams.is_missing_group(wrong_type.value)
+    await client.delete(stream)

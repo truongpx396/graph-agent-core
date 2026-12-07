@@ -9,13 +9,14 @@ import contextlib
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 import redis.asyncio as redis
 
 from app.core import metrics, spans
 from app.core.config import REQUESTS_STREAM_MAX_AGE_SECONDS
+from app.platform.redis_client import UNAVAILABLE_ERRORS
 from app.ports.outbound.jobs import (
     CONSUMER_GROUP,
     JOB_CLAIM_TTL_SECONDS,
@@ -51,6 +52,30 @@ async def ensure_consumer_group(client: redis.Redis, domain: str = "ecorp") -> N
     except redis.ResponseError as exc:
         if "BUSYGROUP" not in str(exc):
             raise
+
+
+def is_missing_group(exc: Exception) -> bool:
+    """A read of a stream whose consumer group is gone: the server answers `NOGROUP`. Redis loses a group with its stream's key (a flush, a restart that kept
+    no data, a failover to a replica that was behind), and an `XADD` makes the stream again but never the group, so every worker's next read raises it."""
+    return isinstance(exc, redis.ResponseError) and "NOGROUP" in str(exc)
+
+
+async def recover_missing_group(ensure: Callable[[], Awaitable[None]], *, queue: str, stop_event: asyncio.Event, delay: float) -> float:
+    """What a worker does when its read says `NOGROUP`: counts it, makes its group(s) again with `ensure`, waits `delay` and returns the next one, like a read
+    that failed on the connection. The group starts at `0`, so an entry still on the stream is read again: delivery is at-least-once and every handler is safe
+    under it (the claim, the thread lock, the idempotency keys). What the loss took with it is the group's record of who held which entry; an entry the
+    deletion also removed is gone, and the metric is how a person finds out.
+
+    The error used to end the process, and with it every turn in flight (a test's `flushall()` did it to all five workers of a CI job, which then waited for
+    answers nobody would give: docs/ENGINEERING_PATTERNS.md). A failure to make the group is a connection problem: it is logged, and the next read says
+    `NOGROUP` again."""
+    metrics.agent_worker_queue_group_missing_total.labels(queue=queue).inc()
+    logger.warning("worker_queue_group_missing", extra={"queue": queue})
+    try:
+        await ensure()
+    except UNAVAILABLE_ERRORS as exc:
+        logger.warning("worker_queue_group_recreate_failed", extra={"queue": queue, "error_class": type(exc).__name__})
+    return await pause_after_failed_read(stop_event, delay)
 
 
 async def is_cancelled(client: redis.Redis, thread_id: str) -> bool:

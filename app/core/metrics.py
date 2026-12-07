@@ -749,6 +749,14 @@ agent_worker_queue_read_failed_total = Counter(
     ["queue"],
 )  # queue: agent | ingest | results
 
+agent_worker_queue_group_missing_total = Counter(
+    "agent_worker_queue_group_missing_total",
+    "A worker's read of its requests stream failed with NOGROUP (the stream's key, and its consumer group with it, was deleted: a flush, a Redis restart that "
+    "kept no data, a failover to a replica that was behind) and it made the group again instead of exiting. Any increase is a Redis that lost data: a "
+    "request that was queued may be gone.",
+    ["queue"],
+)  # queue: agent | ingest
+
 agent_tool_dedup_degraded_total = Counter(
     "agent_tool_dedup_degraded_total",
     "Mutating/outward tool calls where app/core/tool_idempotency.py::idempotent "

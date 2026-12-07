@@ -681,3 +681,54 @@ class TestReclaimLoop:
 )
 def test_the_queue_time_is_a_number_or_nothing(value, expected):
     assert ingest_worker._queued_at({"enqueued_at": value} if value is not None else {}) == expected
+
+
+class _LosesItsGroup(_IdleYieldingRedis):
+    """The group is deleted under the worker once (a flush, a Redis that restarted with no data); a read of a stream with no group raises what the server raises."""
+
+    def __init__(self):
+        super().__init__()
+        self.lost = False
+        self.created = 0
+
+    async def xgroup_create(self, stream, group, id="0", mkstream=False):
+        self.created += 1
+        await super().xgroup_create(stream, group, id=id, mkstream=mkstream)
+
+    async def xreadgroup(self, group, consumer, streams, count=None, block=None):
+        if not self.lost:
+            self.lost = True
+            self.groups.clear()
+        for stream in streams:
+            if group not in self.groups.get(stream, set()):
+                raise redis_module.ResponseError(f"NOGROUP No such key '{stream}' or consumer group '{group}' in XREADGROUP with GROUP option")
+        return await super().xreadgroup(group, consumer, streams, count=count, block=block)
+
+
+class TestALostConsumerGroupIsMadeAgainByTheIngestWorker:
+    """The same flush ended every ingest worker too (docs/ENGINEERING_PATTERNS.md, pattern 43)."""
+
+    async def test_the_worker_makes_its_group_again_counts_it_and_runs_the_job_that_waited(self, monkeypatch):
+        monkeypatch.setattr(ingest_worker, "READ_BACKOFF_START_SECONDS", 0.001)
+        before = _count(metrics.agent_worker_queue_group_missing_total, queue="ingest")
+        client = _LosesItsGroup()
+        entry_id = await client.xadd(jobs.INGEST_REQUESTS_STREAM, _entry(job_id="j-lost")[1])
+        run = _IngestRun(monkeypatch, client)
+
+        worker = asyncio.create_task(ingest_worker.run())
+        await run.until(lambda: entry_id in client.acked)
+        os.kill(os.getpid(), signal.SIGTERM)
+        await asyncio.wait_for(worker, 10)
+
+        assert _count(metrics.agent_worker_queue_group_missing_total, queue="ingest") == before + 1
+        assert client.created == 2, "once at start, once after the loss"
+
+    async def test_a_command_redis_rejects_still_ends_the_process(self, monkeypatch):
+        class _Rejects(_IdleYieldingRedis):
+            async def xreadgroup(self, *a, **kw):
+                raise redis_module.ResponseError("WRONGTYPE Operation against a key holding the wrong kind of value")
+
+        _IngestRun(monkeypatch, _Rejects())
+
+        with pytest.raises(redis_module.ResponseError):
+            await asyncio.wait_for(ingest_worker.run(), 5)

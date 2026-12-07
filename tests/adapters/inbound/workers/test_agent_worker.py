@@ -2282,3 +2282,69 @@ class TestJobLogLines:
         await _process(client, entry_id, fields)
 
         assert client.acked == [entry_id]
+
+
+class _LosesItsGroup(_FlakyReads):
+    """The consumer group is deleted under the worker once, as a flush or a Redis that restarted with no data does, and a read of a stream with no group raises what the
+    server raises. `recreate_failures` of the attempts to make it again fail on the connection first."""
+
+    def __init__(self, recreate_failures=0):
+        super().__init__(failures=0)
+        self.lost = False
+        self.recreate_failures = recreate_failures
+        self.created = []
+
+    async def xgroup_create(self, stream, group, id="0", mkstream=False):
+        if self.lost and self.recreate_failures:
+            self.recreate_failures -= 1
+            raise redis_module.ConnectionError("Connection closed by server.")
+        self.created.append((stream, group, id))
+        await super().xgroup_create(stream, group, id=id, mkstream=mkstream)
+
+    async def xreadgroup(self, group, consumer, streams, count=None, block=None):
+        if not self.lost:
+            self.lost = True
+            self.groups.clear()
+        for stream in streams:
+            if group not in self.groups.get(stream, set()):
+                raise redis_module.ResponseError(f"NOGROUP No such key '{stream}' or consumer group '{group}' in XREADGROUP with GROUP option")
+        return await super().xreadgroup(group, consumer, streams, count=count, block=block)
+
+
+class TestALostConsumerGroupIsMadeAgain:
+    """A flush deleted the workers' stream and group; each worker's next `XREADGROUP` raised NOGROUP, which the read loop did not survive, and all of them exited:
+    CI's `test-integration` waited for answers nobody would give until its time limit (docs/ENGINEERING_PATTERNS.md, pattern 43)."""
+
+    async def test_the_worker_makes_its_group_again_counts_it_and_runs_the_job_that_waited(self, monkeypatch):
+        monkeypatch.setattr(agent_worker, "READ_BACKOFF_START_SECONDS", 0.001)
+        before = _count(metrics.agent_worker_queue_group_missing_total, queue="agent")
+        client = _LosesItsGroup()
+        entry_id = await client.xadd(REQUESTS_STREAM, _entry(request_id="r-lost", thread_id="t-lost")[1])
+        harness = _RunHarness(monkeypatch, client)
+
+        await harness.run_until(lambda: entry_id in client.acked)
+
+        assert [e["type"] for e in _published(client, "r-lost")] == ["done"]
+        assert _count(metrics.agent_worker_queue_group_missing_total, queue="agent") == before + 1
+        assert [(s, i) for s, _g, i in client.created] == [(REQUESTS_STREAM, "0")] * 2, "once at start, once after the loss, both from the start of the stream"
+
+    async def test_a_failure_to_make_it_again_is_a_connection_problem_and_is_tried_again(self, monkeypatch):
+        monkeypatch.setattr(agent_worker, "READ_BACKOFF_START_SECONDS", 0.001)
+        client = _LosesItsGroup(recreate_failures=2)
+        entry_id = await client.xadd(REQUESTS_STREAM, _entry(request_id="r-down", thread_id="t-down")[1])
+        harness = _RunHarness(monkeypatch, client)
+
+        await harness.run_until(lambda: entry_id in client.acked)
+
+        assert client.recreate_failures == 0
+
+    async def test_every_served_domains_group_is_made_again(self, monkeypatch):
+        monkeypatch.setattr(agent_worker, "READ_BACKOFF_START_SECONDS", 0.001)
+        client = _LosesItsGroup()
+        entry_id = await client.xadd(requests_stream_key("ops"), _entry(request_id="r-ops", thread_id="t-ops")[1])
+        harness = _RunHarness(monkeypatch, client)
+        monkeypatch.setattr(agent_worker, "AGENT_WORKER_DOMAINS", "support, ops")  # _RunHarness serves one domain by default
+
+        await harness.run_until(lambda: entry_id in client.acked)
+
+        assert {s for s, _g, _i in client.created[2:]} == {requests_stream_key("support"), requests_stream_key("ops")}
