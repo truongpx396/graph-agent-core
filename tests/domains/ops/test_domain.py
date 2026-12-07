@@ -108,7 +108,7 @@ class TestDomainScopedSubagent:
         domain_run_subagent = g.tools_by_name["run_subagent"]
         schema = domain_run_subagent.args_schema.model_json_schema()
         enum_def = next(iter(schema["$defs"].values()))
-        assert set(enum_def["enum"]) == {"metrics-researcher", "vendor-history-researcher"}
+        assert set(enum_def["enum"]) == {"metrics-researcher", "vendor-history-researcher", "mail-sender-researcher"}
 
     async def test_never_pauses_it_is_read_only(self, monkeypatch):
         from app.agent.tools import run_subagent as agent_tools_module

@@ -89,7 +89,7 @@ Every Monday an approver asks for the review. The agent follows a longer skill (
 
 - **Given** the turn runs for several minutes, **When** a reader opens the conversation, **Then** they read the transcript as it stands and nothing they do disturbs the turn (a reader's `send` is refused while the switch is off; with it on, a message sent to a thread whose turn is still running is handled as before this feature, which was not changed and was not tested for two different people).
 - **Given** the turn pauses once at the end, **Then** any approver can answer it, so the review does not wait for the one person who started it.
-- **Built in 033, not here:** the skill, the specialists and the trace check for step order and completeness.
+- **Built in 033, not here:** the skill (twelve steps, `mail-weekly-review`), the specialists (`mail-sender-researcher` and the existing `metrics-researcher`) and a scripted-model check of the machinery (`tests/domains/ops/test_mail_weekly_review_scenario.py`); specs/033 "Scenario B" says where it differs from this sketch (no "unanswered over 48 hours": the mailbox is read-only). A check that a real model followed the steps was not run.
 
 ## Edge cases
 - A teammate's turn marks the **owner's** row (`approval_waiting`), not their own, in a shared domain; otherwise the pause would be missing from every list.
