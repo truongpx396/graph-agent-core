@@ -104,13 +104,19 @@ async def test_thirty_client_connections_are_served_by_three_server_connections(
     """The point of the pooler: Postgres sees the pooler's pool, not the sum of every process's pools."""
     pool = await _pool(pooler["appdata_database_url"], prepare_threshold=None)
     peak = 0
+    # Only the POOLER's server connections: they come from its container's address. Counting every connection of the user to the database also counted the API and workers
+    # another test (`test_system_run_real_stack`, `test_worker_scaling`) had open on this shared server at that moment: 4 instead of 3, by which xdist worker ran what.
+    from testcontainers.core.docker_client import DockerClient
+
+    pooler_ip = DockerClient().bridge_ip(pooler["container_id"])
 
     async def watch() -> None:
         nonlocal peak
         async with await psycopg.AsyncConnection.connect(pooler["direct_appdata_database_url"], autocommit=True) as direct:
             for _ in range(40):
                 row = await (await direct.execute(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = 'appdata' AND usename = 'langfuse' AND pid <> pg_backend_pid()"
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = 'appdata' AND usename = 'langfuse' AND client_addr = %s::inet AND pid <> pg_backend_pid()",
+                    (pooler_ip,),
                 )).fetchone()
                 peak = max(peak, row[0])
                 await asyncio.sleep(0.02)

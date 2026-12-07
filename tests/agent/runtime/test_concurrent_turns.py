@@ -36,6 +36,7 @@ import asyncio
 import functools
 import hashlib
 import itertools
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -181,6 +182,19 @@ async def _fake_embed_text(text: str) -> list[float]:
     return [b / 255.0 for b in digest]
 
 
+# The tenants this file's turns use (`_ctx(...)` below). An entry of any other tenant belongs to another test, which scopes its own by a unique tenant.
+_THIS_FILES_TENANTS = re.compile(r"^tenant-(a|b|x|hitl|worker-overlap|same-thread|\d+)$")
+
+
+async def _forget_this_files_cache_entries() -> None:
+    client = semantic_cache._get_client()
+    for prefix in (semantic_cache.KEY_PREFIX, semantic_cache.THREAD_KEY_PREFIX):
+        async for key in client.scan_iter(match=f"{prefix}*"):
+            entry = await client.json().get(key)
+            if isinstance(entry, dict) and _THIS_FILES_TENANTS.match(str(entry.get("tenant", ""))):
+                await client.delete(key)
+
+
 @pytest.fixture(autouse=True)
 async def real_semantic_cache_redis(monkeypatch):
     """Points the REAL app/adapters/outbound/redis/semantic_cache.py (not stubbed via `GraphDeps.cache_get/cache_set`, since
@@ -188,12 +202,12 @@ async def real_semantic_cache_redis(monkeypatch):
     Redis Stack container. `_client`/`_index_ready` are reset as tests/integration/test_queue_real_redis.py
     resets its lazy-singleton client, and `embed_text` is replaced by `_fake_embed_text` (see its docstring).
 
-    `flushall()` matters here: `ensure_redis()`'s container is SHARED and PERSISTENT, reused by every test in
-    the session and verified to survive across separate process invocations (a debug script's cache write was
-    readable in a fresh python run). semantic_cache.py's index name and key prefix are fixed module constants,
-    not per-test like the queue's stream/group names (which the other file scopes to a fresh uuid), so a flush
-    is the only way to start the isolation assertions from an empty cache instead of depending on what an
-    earlier test or whole run left behind.
+    This file's own cache entries are forgotten first: `ensure_redis()`'s container is SHARED and PERSISTENT, reused by every test in
+    the session and verified to survive across separate process invocations, and the tenants below are fixed names, so an entry an
+    earlier run left would turn `tenant-b`'s first ask into a hit. Only THIS file's tenants are deleted, never the whole server:
+    a `flushall()` here also deleted the request stream and consumer group of every other test's live workers (`test_worker_scaling`'s
+    five), their next `XREADGROUP` raised NOGROUP, the workers exited and that test waited for them until CI's 30 minutes ran out
+    (found by reproducing the CI run with two xdist workers; tests/core/test_no_test_flushes_the_shared_redis.py holds it).
     """
     info = ensure_redis()
     monkeypatch.setattr(semantic_cache, "SEMANTIC_CACHE_REDIS_URL", info["redis_url"])
@@ -201,7 +215,7 @@ async def real_semantic_cache_redis(monkeypatch):
     monkeypatch.setattr(semantic_cache, "_ready_indexes", set())
     monkeypatch.setattr(semantic_cache, "embed_query", _fake_embed_text)
     monkeypatch.setattr(semantic_cache.embedding_identity, "current_identity", _fake_identity)
-    await semantic_cache._get_client().flushall()
+    await _forget_this_files_cache_entries()
     yield
 
 
