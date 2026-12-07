@@ -4,10 +4,12 @@ A case names tools, arguments and a store's data, all of which can rot. Building
 renamed tool or argument fails here and not on the day someone next runs the check against a model.
 """
 import json
+import re
 
 import pytest
 import yaml
 
+from app.core.system_runs import first_message
 from app.domains.registry import DOMAINS
 from scripts.checks import prompt_behaviour as check
 
@@ -109,3 +111,12 @@ def test_a_run_writes_its_results_and_compares_them(tmp_path, capsys):
 
     assert check.main(["--alias", "chat-backup", "--domain", "ops", "--compare", str(out)], client=_Client()) == 0  # the same again: nothing got worse
     assert "worse than now.json: none" in capsys.readouterr().out
+
+
+def test_the_system_run_cases_send_exactly_the_first_message_the_runtime_builds():
+    """They judge the first decision on the opening a system run really gets: copied text that drifted from `first_message` would judge a message nobody sends."""
+    cases = [c for domain in CASES.values() for c in domain if c["id"].startswith("system-run-")]
+    assert len(cases) == 4
+    for case in cases:
+        playbook, ref, labels = re.match(r'System run: find the "([^"]+)" skill .* reference "([^"]+)"\. Labels: ([^.]+)\.', case["user"]).groups()
+        assert case["user"] == first_message(playbook, ref, () if labels == "none" else tuple(labels.split(", "))), case["id"]

@@ -109,7 +109,7 @@ def _text(content: Any) -> str:
 class Conversation:
     """One thread with one domain's agent. The caller binds the world first (`world.bound()`)."""
 
-    def __init__(self, domain: str, target: Any, *, llm_factory: Callable[[list[Any]], Any] | None = None) -> None:
+    def __init__(self, domain: str, target: Any, *, llm_factory: Callable[[list[Any]], Any] | None = None, ctx: dict[str, Any] | None = None) -> None:
         manifest, plugin = DOMAINS[domain]
 
         async def prefetch(query: str, ctx: Any) -> tuple[str, list[dict[str, Any]]]:
@@ -117,7 +117,8 @@ class Conversation:
 
         deps = graph_build.GraphDeps(model_alias=target.alias, llm_factory=llm_factory or target.llm, search_docs=prefetch)
         self._graph = graph_build.build_graph(manifest, plugin, deps)
-        self._config: Any = {"configurable": {"thread_id": f"eval-{uuid.uuid4()}", "ctx": CTX}}
+        # `ctx`: whose turn it is. A system run's (specs/032) carries the runner's verified roles, which the team-mailbox tools require.
+        self._config: Any = {"configurable": {"thread_id": f"eval-{uuid.uuid4()}", "ctx": ctx or CTX}}
 
     async def say(self, text: str, *, approve: bool = True) -> Turn:
         """One turn. Every approval pause is answered with `approve`."""

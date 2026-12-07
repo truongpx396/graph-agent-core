@@ -59,9 +59,9 @@ def open_chat(eval_target, monkeypatch):
     pin_graph_settings(monkeypatch, eval_target)
     with ExitStack() as worlds:
 
-        def open_(domain: str, world: World) -> Conversation:
+        def open_(domain: str, world: World, *, ctx: dict | None = None) -> Conversation:
             worlds.enter_context(world.bound())
-            return Conversation(domain, eval_target)
+            return Conversation(domain, eval_target, ctx=ctx)
 
         yield open_
 

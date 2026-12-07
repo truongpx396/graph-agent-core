@@ -22,9 +22,18 @@ from app.domains.ops.metric_checks import CHECKS
 from app.domains.sales import ports as sales_ports
 from app.domains.shared import sandbox_session
 from app.domains.support import ports as support_ports
-from app.ports.outbound import idempotency, mail, notify, retrieval, sandbox, web
+from app.ports.outbound import (
+    idempotency,
+    mail,
+    notify,
+    retrieval,
+    sandbox,
+    sessions,
+    web,
+)
 from app.ports.slot import Slot
 from tests.fakes.mail import InMemoryMailStore
+from tests.fakes.sessions import InMemorySessionStore
 
 TENANT = "ecorp"
 PRINCIPAL = "eval-user"
@@ -354,7 +363,8 @@ class World:
     ) -> None:
         self.documents = [dict(d) for d in documents]
         self.employees = list(employees)
-        self.tickets = [{"priority": "normal", "status": "open", "escalation_reason": None, "notes": None, **t} for t in tickets]
+        # `created_at` as the real store returns it: `list_team_tickets` prints it, and a ticket without one failed that tool in every case.
+        self.tickets = [{"priority": "normal", "status": "open", "escalation_reason": None, "notes": None, "created_at": "2026-11-30T09:00:00+00:00", **t} for t in tickets]
         self.incidents = [{"opened_by": "ops", "created_at": "2026-11-30", "status": "open", **i} for i in incidents]
         self.leads = {lead["contact"]: {"status": "new", "notes": None, "id": n, **lead} for n, lead in enumerate(leads, 1)}
         self.followups = [{"status": "pending", "due_at": datetime(2026, 12, 4, tzinfo=UTC), "id": n, **f} for n, f in enumerate(followups, 1)]
@@ -364,6 +374,7 @@ class World:
         self.mail = InMemoryMailStore()  # a mail run's items, as a finished pass leaves them (specs/033); each dict is `InMemoryMailStore.seed`'s keywords plus `message_id`
         for item in mail_items:
             self.mail.seed(TENANT, **item)
+        self.sessions = InMemorySessionStore()  # the team's open runs the weekly review lists (`mail_week_overview`); none unless a case adds one
         self.sandbox_scripts: list[str] = []
         self.memories: list[dict[str, str]] = []
         self.effects: list[str] = []
@@ -383,6 +394,7 @@ class World:
             idempotency.tool_call_ledger: _Ledger(),
             sandbox.sandbox_catalog: _Sandbox(self),
             mail.mail_store: self.mail,
+            sessions.session_store: self.sessions,
         }
 
     @contextmanager

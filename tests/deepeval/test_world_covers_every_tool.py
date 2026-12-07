@@ -10,7 +10,9 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from app.agent.tools import run_subagent
+from app.core.config import settings
 from app.domains.registry import DOMAINS
+from app.domains.shared.mail_tools import TEAM_ONLY
 from tests.deepeval.gateway import DEV_CONFIG, eval_config
 from tests.deepeval.harness import Conversation, HarnessError, Target, Turn
 from tests.deepeval.world import World
@@ -75,6 +77,18 @@ def _world() -> World:
     )
 
 
+# Every tool runs as a system run's runner: the team-mailbox tools refuse anyone else in words (`TEAM_ONLY`), and a refusal in words reaches no
+# store, which is how an unbound session store behind `mail_week_overview` went unnoticed here until a real-model run hit it.
+RUNNER = {"tenant": "ecorp", "principal": "mail-runner", "claims": {"roles": ["mail-runner"]}}
+
+
+@pytest.fixture(autouse=True)
+def the_operators_roles(monkeypatch):
+    monkeypatch.setattr(settings, "system_run_roles", "mail-runner")
+    monkeypatch.setattr(settings, "system_run_domains", "support,ops,sales")
+    monkeypatch.setattr(settings, "shared_session_approver_roles", "support=support-approver,ops=ops-approver,sales=sales-approver")
+
+
 class _Scripted(GenericFakeChatModel):
     def bind_tools(self, tools, **kwargs):
         return self
@@ -86,7 +100,7 @@ async def _call(domain: str, tool: str, args: dict, monkeypatch) -> Turn:
     monkeypatch.setattr(run_subagent, "make_llm", lambda tools, **kwargs: model)
     world = _world()
     with world.bound():
-        return await Conversation(domain, Target("", "", "chat"), llm_factory=lambda tools: model).say("go")
+        return await Conversation(domain, Target("", "", "chat"), llm_factory=lambda tools: model, ctx=RUNNER).say("go")
 
 
 @pytest.mark.parametrize("domain,tool", [(d, t.name) for d, (_, plugin) in DOMAINS.items() for t in plugin.tools()])
@@ -100,7 +114,7 @@ async def test_every_tool_runs_against_the_eval_world(domain, tool, monkeypatch)
     output = turn.ran(tool)[0].output
 
     # A tool can also decline in words, which is no better for an eval than an error.
-    assert output and not output.startswith(("Tool failed", "No skills catalog", "No skill named", "No subagent named")), output
+    assert output and not output.startswith(("Tool failed", "No skills catalog", "No skill named", "No subagent named", TEAM_ONLY)), output
 
 
 async def test_a_tool_with_nothing_behind_it_stops_the_turn(monkeypatch):
