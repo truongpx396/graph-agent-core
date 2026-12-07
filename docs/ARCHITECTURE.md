@@ -28,7 +28,7 @@ when an import crosses the line the wrong way (`tests/core/test_architecture_lay
 |---|---|---|
 | **ports** | `app/ports/` (`outbound/`, and `slot.py`), and each business module's own `app/domains/<module>/ports.py` | the standard library, `pydantic`, the kernel, other ports |
 | **kernel** | `app/core/*.py` | the kernel and the ports. No infrastructure client, nothing above it |
-| **application** | `app/agent/`, `app/domains/` (except the adapter files below), `app/ingestion/` | the kernel, the ports, LangGraph and LangChain core, OpenTelemetry/Langfuse/structlog. Never an infrastructure client, an adapter, an inbound adapter, or (from `app/agent`) a domain |
+| **application** | `app/agent/`, `app/domains/` (except the adapter files below), `app/ingestion/`, `app/mailbox/` | the kernel, the ports, LangGraph and LangChain core, OpenTelemetry/Langfuse/structlog. Never an infrastructure client, an adapter, an inbound adapter, or (from `app/agent`) a domain |
 | **adapters** | `app/adapters/` (`inbound/` and `outbound/`, below), `app/ingestion/`, `app/bootstrap.py`, `app/platform/` (the process plumbing that opens a connection or a socket: `sql_store`, `redis_client`, `internal_identity`, `self_healing_pool`, `telemetry`, `profiling`, `logging_config`, `job_runtime`, `worker_heartbeat`), and a domain's `store.py`, `metrics_client.py` and `registry.py` | anything inward of them |
 
 ## The business modules

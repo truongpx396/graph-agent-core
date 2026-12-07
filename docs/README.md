@@ -18,11 +18,11 @@ Each pattern states the mechanism, the real bug behind it and the gap still open
 | Read | Patterns | About |
 |---|---|---|
 | [GRAPH_PATTERNS.md](GRAPH_PATTERNS.md) | 1-10, 12-17, 19, 22, 23, 25, 27, 34-36, 39, 41, 44-47, 70, 71, 79-81, 104, 105, 109, 111, 114, 115, 118, 119, 122, 130, 133, 134 | The graph: loop, approval, cancellation, context and cache nodes, checkpointing, composition |
-| [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) | 11, 29-31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123, 124, 127, 129 | The queue, the workers, pools, metrics, logs, tracing, trace scores, ratings, the error envelope, the web UI and its container |
+| [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) | 11, 29-31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123, 124, 127, 129, 147 | The queue, the workers, pools, metrics, logs, tracing, trace scores, ratings, the error envelope, the web UI and its container, the mailbox watcher's pass |
 | [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) | 82, 84-86, 97, 98, 103, 126, 140-145 | The front door, signed identity, revocation, the MCP gateway, production routing, registered platforms, shared conversations and their roles, system runs a pipeline starts |
 | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) | 42, 89, 91-94, 131, 137-139 | The CLI, Telegram, Slack approvals, the Paperclip adapter, the Connectors page (Slack notices) and how a notice names a person |
-| [TOOL_PATTERNS.md](TOOL_PATTERNS.md) | 21, 28, 32, 50, 78, 87, 108, 110 | Data tools, MCP in and out, scrubbing, crawl and sandbox, web search |
-| [RETRIEVAL_AND_MODEL_PATTERNS.md](RETRIEVAL_AND_MODEL_PATTERNS.md) | 18, 20, 24, 33, 38, 67, 68, 73, 74, 128, 132, 136 | Memory, retrieval, ingestion, embeddings, model choice and routing |
+| [TOOL_PATTERNS.md](TOOL_PATTERNS.md) | 21, 28, 32, 50, 78, 87, 108, 110, 148 | Data tools, MCP in and out, scrubbing, crawl and sandbox, web search, reading a stored mail |
+| [RETRIEVAL_AND_MODEL_PATTERNS.md](RETRIEVAL_AND_MODEL_PATTERNS.md) | 18, 20, 24, 33, 38, 67, 68, 73, 74, 128, 132, 136, 149 | Memory, retrieval, ingestion, embeddings, model choice and routing, the mail classifier |
 | [COST_GOVERNANCE.md](COST_GOVERNANCE.md) | 26, 51, 57, 58, 62-64, 74, 120, 135 | How spend is priced, metered and capped; the gateway backstop |
 | [ENGINEERING_PATTERNS.md](ENGINEERING_PATTERNS.md) | 40, 48, 59, 60, 69, 72, 75-77, 83, 86-88, 90, 95, 100-102, 106, 107, 125, 146 | Settings, tests, builds and measurements |
 | [`packages/billing/docs/PATTERNS.md`](../packages/billing/docs/PATTERNS.md) | 52-56, 61, 65, 66 | The credit wallet, webhooks, export, reconciliation |
@@ -43,7 +43,7 @@ Code and tests cite a pattern by number ("pattern 43"), so a number is **never r
 
 - A bare number means the document you are reading. Cite another document's pattern with its file: `COST_GOVERNANCE.md 74`, `ENGINEERING_PATTERNS.md 86`.
 - Three numbers were each used twice before this rule existed and cannot be changed now: **74** (strict tool schemas, and the gateway's view of spend), **86** (the API's identity, and smoke checks) and **87** (web search, and live tests).
-- The next free number is **147**.
+- The next free number is **150**.
 
 ## Elsewhere
 

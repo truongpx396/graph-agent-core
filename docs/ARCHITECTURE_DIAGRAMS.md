@@ -16,6 +16,7 @@ A diagram is a map, not the contract. The text under each one names the code tha
 | Approval, and why a write happens once | [10](#10-human-approval-pause-decide-resume), [11](#11-a-write-tool-runs-exactly-once) |
 | What happens when a worker dies | [12](#12-a-worker-dies-mid-turn) |
 | Retrieval, cost, skills and subagents, uploads, MCP, start-up | [13](#13-retrieval-hybrid-search-under-a-tenant-scope) to [18](#18-process-start-wire-and-the-graph) |
+| A pipeline starting a turn with nobody asking (the team mailbox) | [19](#19-the-team-mailbox-from-a-message-to-a-paused-run) |
 
 ## Part 1: Structure
 
@@ -859,6 +860,54 @@ sequenceDiagram
 - **Slots are read at call time and bind once**: `ticket_store.get().get_ticket(...)`. Tests bind a fake with `Slot.overriding` (`tests/fakes/`); `tests/core/test_bootstrap.py` fails on a port without an adapter and on an adapter that does not match its Protocol.
 - **The checkpointer is opened on the loop that will use it**: its lock binds to the event loop that created it, so every process awaits `init_graph_async()` on its own loop (pattern 16).
 - A worker builds one graph per domain in `AGENT_WORKER_DOMAINS` (one name, a list, or `all`) under one concurrency budget, and the domain of a job is the stream it came from, never a field of the payload (pattern 96). The API builds its default domain's graph at start.
+
+### 19. The team mailbox: from a message to a paused run
+
+A cron job reads a shared inbox, decides in code what each message is, and starts at most one run per message through the API as a service account. The run reads the stored copy through a read-only tool and every write it wants waits for an approver of the domain (specs/033, specs/032; patterns 147 to 149, ACCESS_PATTERNS.md 143 and 144).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as cron: mail_watch
+    participant G as Gmail (read-only)
+    participant P as Postgres: mail_items
+    participant M as Model (no tools)
+    participant D as Front door and API
+    participant W as Agent worker
+    participant T as Team channel
+    participant A as Approver
+
+    C->>G: history.list after the cursor (a 404 falls back to a time window)
+    G-->>C: message ids
+    C->>P: store ids and move the cursor, in one transaction
+    C->>G: messages.get for each stored id
+    G-->>C: headers, text, attachment names (never their content)
+    C->>P: store the bounded text and the flags the code computed
+    C->>C: checks: risk is clean, suspicious or hostile
+    alt hostile
+        C->>P: status alerted, no run
+        C->>T: one alert line: flags, reference, cleaned sender domain
+    else clean or suspicious
+        C->>M: the framed text, asks for a closed category
+        M-->>C: category and two booleans, or "other" if it cannot be read
+        C->>C: route in code: domain and playbook from the table, labels, autonomy only downward
+        C->>D: POST /v1/system-runs as the service account, with playbook, reference and labels
+        D-->>C: 202 started, or already started
+        C->>P: status routed
+    end
+    C->>T: one digest: counts by domain and outcome
+    D->>W: the run, whose first message holds no sender text
+    W->>P: read_mail(reference): facts outside the frame, the sender's words inside it
+    W->>W: a write tool is called, so the run pauses
+    W->>T: the pause is posted, and listed to approvers
+    A->>D: approve or reject, as a person with a role in that domain
+    D->>W: resume, and the write runs once
+```
+
+- **Every step reads the table.** A pass that stops anywhere (the mailbox, the model, the cap, a crash) leaves each message in its earlier status for the next pass, and a status moves forward only by compare-and-set.
+- **The model chooses a route and nothing else.** It has no tool, its answer is a closed list, it never sees the flags, and a hostile message is not shown to it. The checks, the route table and the autonomy request are code.
+- **The watcher never answers a pause.** The service account owns the run and cannot approve it; the approval gate has no unattended bypass, and a pause nobody answers is cancelled, not approved.
+- **Credentials:** Gmail's refresh token lives only in the job's environment. The job signs in to the front door once per run and stores no token; a refused sign-in is never retried.
 
 ## Where to go next
 

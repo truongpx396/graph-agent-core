@@ -94,8 +94,25 @@ The agent's side is two **read-only** tools shared by the three domains, `read_m
 
 ## What was built
 
-(filled in when the work is done)
+One pull request (past the repository's usual ceiling: the ports, the Gmail adapter, the store, the checks, the classifier, the pipeline, the job, two tools, three playbooks and their tests belong together, and a split would leave a half that cannot be run).
+
+- **Ports and storage:** `app/ports/outbound/mail.py` (`MailSource`, read-only; `MailStore`), `postgres-init/32-mail-items.sql` (`mail_items`, `mail_cursors`; on the `appdata-migrate` list), `app/adapters/outbound/postgres/mailbox.py` (compare-and-set statuses, tenant in every statement, ids and cursor in one transaction).
+- **Gmail adapter:** `app/adapters/outbound/gmail/` (`source.py`: refresh grant, `history.list`, the 404 fallback to a time window, `messages.get`; `mime.py`: headers, nested parts, HTML reduced to text, links, attachment names). Scope `gmail.readonly`.
+- **The pipeline (`app/mailbox/`):** `checks.py` (eight named flags, weights held by tests, `clean`/`suspicious`/`hostile`), `classify.py` (one metered call, no tool, a closed answer), `routing.py` (pure: hostile first, then the route table, then labels computed in code), `watch.py` (list, store, fetch, check, classify, route, start, tell, forget).
+- **The job:** `scripts/jobs/mail_watch.py` and `make mail-watch`: signs in once per run as the service account with the headless authorization-code flow (nothing stored), calls `POST /v1/system-runs` through the front door, never retries a refused sign-in, exits 0, 1 or 2.
+- **The agent's side:** `read_mail` and `count_similar_mail` (`app/domains/shared/mail_tools.py`, `read_only`, in support, ops and sales) and the playbooks `mail-customer-complaint`, `mail-incident-report` and `mail-inbound-lead`.
+- **Operations:** the settings in `.env.example`, three counters and two alerts (`MailHeldBackAsHostile`, `MailWatchFailing`), patterns 147 to 149.
+
+Decisions made while building that the sections above do not say:
+- A start the API refuses with 403 **or** 422 stops the pass's starts and keeps the rows (`start_refused`): both are an operator's setting (a role, a domain, a playbook name in `MAIL_ROUTES`), and marking the messages unplaced would lose them once it is fixed.
+- A message that fails the classifier three passes in a row is unplaced with `classifier_failed`; three failures in one pass stop the pass's classifying, so the oldest messages use up their attempts first.
+- The checks' flags are never shown to the classifier, and the guard and the classifier are not asked about a message already held back as hostile.
 
 ## Not verified
 
-(filled in when the work is done)
+- **No real Gmail account was used.** The adapter is tested against response shapes taken from Google's reference. Not measured: the real text of `Authentication-Results` (the parser is tolerant, and an absent verdict is unknown, never a failure), what `history.list` returns for a mailbox with no INBOX history, Gmail's quota behaviour on a large first listing.
+- **The classifier's accuracy is unmeasured**, on this model or any. The design limits what an error costs (one of three routes, each ending at the approval gate); it does not make errors rare. The label-set alternative (research section 3) was not compared.
+- **`make prompt-check` was not run** on the three playbooks or the two tool descriptions (it needs the live dev stack and the hosted model's quota). No real model was seen choosing a write from a playbook; the end-to-end run of spec 032 uses a scripted model.
+- **The watcher was not run against the real front door with the real API behind it** (the pipeline is tested with a recorded server for the API's side; the sign-in and a system run were verified separately in spec 032).
+- **The Slack and Telegram notices were not seen on a real Slack.** The team channel is the existing port, and a test holds that nothing a sender wrote is in what it posts.
+- **The web client was not changed**; an approver sees the paused run in "Needs you" as in spec 032, with the title the server built (the playbook and the reference), not the subject.
