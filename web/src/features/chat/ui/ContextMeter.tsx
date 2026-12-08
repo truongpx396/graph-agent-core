@@ -1,13 +1,14 @@
 // How much of the context window the open conversation takes (GRAPH_PATTERNS.md pattern 13): a ring, and behind a click the breakdown and what
 // the conversation has used. The two are kept apart: one is a size, the other a total that grows with every call.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ApiError, type ContextUsage } from "@/shared/api";
 import { chip, cx } from "@/shared/lib/classes";
 import { useNow } from "@/shared/lib/useNow";
 import { CONTEXT_KEY, readContext } from "../api";
 import { useChat } from "../model/store";
 import { cacheText, costText, type LastCall, tokensText } from "../model/usage";
+import { useDismiss } from "./useDismiss";
 
 const RADIUS = 8;
 const AROUND = 2 * Math.PI * RADIUS;
@@ -107,22 +108,8 @@ export function ContextMeter() {
   const { data, error, refetch } = useQuery({ queryKey: [CONTEXT_KEY, threadId], queryFn: () => readContext(threadId), enabled: readable });
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const outside = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, box);
 
   if (!data) {
     // A 404 is a conversation the server never saved (its first message was refused): there is nothing to say.

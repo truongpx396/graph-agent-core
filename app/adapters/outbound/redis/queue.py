@@ -31,6 +31,7 @@ from app.ports.outbound.jobs import (
     JOB_WITHDRAWN,
     RESULTS_STREAM_TTL_SECONDS,
     TERMINAL_EVENT_TYPES,
+    TurnInFlight,
     cancel_flag_key,
     is_queued_status,
     job_claim_key,
@@ -39,6 +40,7 @@ from app.ports.outbound.jobs import (
     results_stream_key,
     status_event,
     thread_lock_key,
+    thread_turn_key,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,6 +64,8 @@ async def _enqueue(client: redis.Redis, *, request_id: str, thread_id: str, doma
         if announce:
             pipe.xadd(results, {"payload": json.dumps(status_event("queued"))})
             pipe.expire(results, RESULTS_STREAM_TTL_SECONDS)
+            # As long as the job may wait and then run: the read below checks the stream itself, so a key that outlived its turn names nothing live.
+            pipe.set(thread_turn_key(thread_id), request_id, ex=JOB_CLAIM_TTL_SECONDS + RESULTS_STREAM_TTL_SECONDS)
         pipe.xadd(requests_stream_key(domain), {"payload": payload})
         await pipe.execute()
 
@@ -69,6 +73,21 @@ async def _enqueue(client: redis.Redis, *, request_id: str, thread_id: str, doma
 async def thread_of_request(client: redis.Redis, request_id: str) -> str | None:
     value = await client.get(request_thread_key(request_id))
     return None if value is None else str(value)
+
+
+async def turn_in_flight(client: redis.Redis, thread_id: str) -> TurnInFlight | None:
+    """`TurnQueue.turn_in_flight`: the conversation's last announced job, read from its own stream: gone or ended is None, only "queued" is waiting."""
+    request_id = await client.get(thread_turn_key(thread_id))
+    if request_id is None:
+        return None
+    # str at runtime (decode_responses=True): the same redis-py stub gap as `_a_worker_has_written`.
+    last = cast(list[tuple[str, dict[str, str]]], await client.xrevrange(results_stream_key(str(request_id)), count=1))
+    if not last:
+        return None  # expired, or never written
+    event = json.loads(last[0][1]["payload"])
+    if event.get("type") in TERMINAL_EVENT_TYPES:
+        return None
+    return TurnInFlight(request_id=str(request_id), running=not is_queued_status(event))
 
 
 async def publish_request(
@@ -496,6 +515,9 @@ class RedisTurnQueue:
 
     async def thread_of_request(self, request_id: str) -> str | None:
         return await thread_of_request(get_client(), request_id)
+
+    async def turn_in_flight(self, thread_id: str) -> TurnInFlight | None:
+        return await turn_in_flight(get_client(), thread_id)
 
     async def ping(self) -> None:
         await get_client().ping()

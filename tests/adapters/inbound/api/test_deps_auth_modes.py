@@ -206,6 +206,8 @@ CALLER_ROUTES = [
     ("GET", "/chat/sessions/t1/messages", None),
     ("GET", "/chat/sessions/t1/pending_approval", None),
     ("GET", "/chat/sessions/t1/context", None),
+    ("GET", "/chat/sessions/t1/live", None),
+    ("GET", "/chat/sessions/t1/steps", None),
     ("GET", "/chat/approvals", None),
     ("GET", "/v1/runtime", None),
     ("POST", "/chat/stream/queued", {"message": "hi", "thread_id": "t1"}),

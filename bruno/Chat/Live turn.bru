@@ -1,0 +1,23 @@
+meta {
+  name: Live turn
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/chat/sessions/{{threadId}}/live
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The turn a worker is running in this conversation now, `{"request_id": "..."}`, or null. Read its events with `GET /chat/stream/{request_id}` (Read a turn again), from the start.
+
+  For someone who did not start the turn: a system run's request id goes to the pipeline that started it, and the team saw nothing until it ended.
+  Null while a job still waits in the queue: a read from the start of a stream no worker has written to would withdraw the job when its deadline passed.
+  A conversation the caller may not read is a 404, the same as an unknown one.
+}

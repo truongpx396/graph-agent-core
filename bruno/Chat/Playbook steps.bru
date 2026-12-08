@@ -1,0 +1,23 @@
+meta {
+  name: Playbook steps
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/chat/sessions/{{threadId}}/steps
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  How far the conversation's playbook has got, or null when it follows none: a system run's own playbook (from its opening), else the last skill the conversation loaded.
+
+  Each step is the skill's numbered list item, with the tools of this domain it names and a `status`: `done` (one of them ran), `waiting` (one is in the pause),
+  `declined`, `skipped` (the turn ended and none ran: not proof the step was ignored), `todo`, or `untracked` (it names no tool).
+  `loaded: false` with `also_loaded` says a run followed another skill instead. Step titles and tool names come from the skill on disk, nothing from the conversation.
+}

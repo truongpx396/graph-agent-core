@@ -22,6 +22,7 @@ from app.agent.graph.messages import (
     COMPACTION_MARKER_KEY,
     current_turn_messages,
     human_text,
+    is_system_run_opening,
     is_user_message,
     last_human_message,
     points_back,
@@ -120,6 +121,9 @@ def make_graph_node_check_semantic_cache(
         if last_human is None:
             return {}  # no question to look up: neither a miss nor a skip
         question = human_text(last_human)
+        # Two runs' openings differ only in their reference, so they look like one question: a hit would hand one item's answer to another (pattern 164).
+        if is_system_run_opening(question):
+            return {"cache_lookup": _skipped("lookup", "system_run")}
         if _is_the_conversations_first_question(state["messages"]):
             hit = await cache_get(state.get("ctx"), question)
         else:
@@ -204,6 +208,8 @@ def make_graph_node_write_semantic_cache(
         if not content:
             return {}
         question = human_text(last_human)
+        if is_system_run_opening(question):
+            return {"cache_write": _skipped("write", "system_run")}
         citations = state.get("used_citations") or []
         thread = _thread_of(config)
         if _is_the_conversations_first_question(state["messages"]):

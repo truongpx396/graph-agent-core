@@ -412,6 +412,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/sessions/{thread_id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Session Live
+         * @description The turn a worker is running in this conversation now, so someone who did not start it can watch it (pattern 165): a system run's request id goes
+         *     to the pipeline that started it, and the team saw nothing until it ended. Null when nothing is running, and while a job still waits in the queue
+         *     (a read from the start of an unworked stream would withdraw it). Same `sessions.authorize` (read) boundary as `.../messages`, and the stream it names
+         *     checks the same again.
+         */
+        get: operations["chat_session_live_chat_sessions__thread_id__live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/sessions/{thread_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Session Steps
+         * @description How far the conversation's playbook has got, step by step (docs/CHANNEL_PATTERNS.md 166). Null when it follows none. Step titles and tool names
+         *     only, from the skill on disk: nothing anyone wrote in the conversation. Same `sessions.authorize` (read) boundary as `.../messages`.
+         */
+        get: operations["chat_session_steps_chat_sessions__thread_id__steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runtime": {
         parameters: {
             query?: never;
@@ -1343,6 +1387,17 @@ export interface components {
              */
             at: string;
         };
+        /**
+         * LiveTurn
+         * @description The turn a worker is running in a conversation now (`GET /chat/sessions/{thread_id}/live`).
+         */
+        LiveTurn: {
+            /**
+             * Request Id
+             * @description Read its events with `GET /chat/stream/{request_id}`, from the start: what it has done so far, then the rest as it happens.
+             */
+            request_id: string;
+        };
         /** Notice */
         Notice: {
             /**
@@ -1414,6 +1469,65 @@ export interface components {
              * @description One per tool call, in order: the same as the `approval_required` event's.
              */
             items?: components["schemas"]["ApprovalItem"][];
+        };
+        /**
+         * PlaybookProgress
+         * @description How far the conversation's playbook has got (`GET /chat/sessions/{thread_id}/steps`): its numbered steps, read from the skill on disk, and what
+         *     the tool calls so far show of each (docs/CHANNEL_PATTERNS.md 166).
+         */
+        PlaybookProgress: {
+            /**
+             * Skill
+             * @description The playbook: a system run's own (from its opening), else the last skill this conversation loaded.
+             */
+            skill: string;
+            /**
+             * Loaded
+             * @description Whether the agent loaded it. False on a system run that has not, or that loaded another instead.
+             */
+            loaded: boolean;
+            /**
+             * Also Loaded
+             * @description Other skills the agent loaded in the same span.
+             */
+            also_loaded?: string[];
+            /**
+             * Phase
+             * @description `running` (or queued), `waiting` for an approver, `ended` with an answer, or `stopped` before one (an error, a timeout, a stop).
+             * @enum {string}
+             */
+            phase: "running" | "waiting" | "ended" | "stopped";
+            /** Steps */
+            steps: components["schemas"]["PlaybookStep"][];
+        };
+        /** PlaybookStep */
+        PlaybookStep: {
+            /**
+             * Title
+             * @description The step's lead, as plain text.
+             */
+            title: string;
+            /**
+             * Tools
+             * @description The tools of this domain the step names. None: the step is `untracked`.
+             */
+            tools?: components["schemas"]["PlaybookTool"][];
+            /**
+             * Status
+             * @description `done`: a tool it names ran. `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell.
+             * @enum {string}
+             */
+            status: "done" | "waiting" | "declined" | "skipped" | "todo" | "untracked";
+        };
+        /** PlaybookTool */
+        PlaybookTool: {
+            /** Name */
+            name: string;
+            /**
+             * Label
+             * @description What a person is told the tool is called, as on the runtime card.
+             */
+            label: string;
         };
         /**
          * ReadinessResponse
@@ -2593,6 +2707,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingApproval"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_session_live_chat_sessions__thread_id__live_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveTurn"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_session_steps_chat_sessions__thread_id__steps_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybookProgress"] | null;
                 };
             };
             /** @description Validation Error */

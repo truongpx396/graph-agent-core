@@ -16,7 +16,11 @@ from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import StateSnapshot
 
-from app.agent.graph.messages import reject_tool_calls
+from app.agent.graph.messages import (
+    CANCELLED_BY_REQUEST,
+    REJECTED_BY_REVIEWER,
+    reject_tool_calls,
+)
 from app.agent.graph.state import STATE_SCHEMA_VERSION, AgentGraph, State
 from app.agent.graph.tool_display import approval_request
 from app.core import metrics
@@ -81,6 +85,14 @@ async def resumability_error_async(graph: AgentGraph, config: RunnableConfig) ->
     return _resumability_error_from_state(await graph.aget_state(config))
 
 
+def paused_request(state: StateSnapshot) -> dict[str, Any] | None:
+    """What a state parked at a human_approval interrupt asked the person (its `tool_calls`, its `approval_id`, ...), or None when it is not parked."""
+    if not state.next or not any(task.interrupts for task in state.tasks):
+        return None
+    asked: dict[str, Any] = next((intr.value for task in state.tasks for intr in task.interrupts), {})
+    return asked
+
+
 async def paused_approval_async(graph: AgentGraph, config: RunnableConfig) -> dict[str, Any] | None:
     """Is `config`'s thread parked at a real human_approval interrupt? Returns `None` if not (the common case),
     else `{"tool_calls": [...], "resumable": bool, "approval_id": str | None, "items": [...]}`. A pause checkpointed by an older build has no
@@ -103,9 +115,9 @@ async def paused_approval_async(graph: AgentGraph, config: RunnableConfig) -> di
     wasn't paused).
     """
     state = await graph.aget_state(config)
-    if not state.next or not any(task.interrupts for task in state.tasks):
+    asked = paused_request(state)
+    if asked is None:
         return None
-    asked: dict[str, Any] = next((intr.value for task in state.tasks for intr in task.interrupts), {})
     tool_calls: list[ToolCall] = asked.get("tool_calls", [])
     return {
         "tool_calls": tool_calls,
@@ -167,15 +179,13 @@ def make_graph_node_human_approval(
         )
         if decision == CANCEL_SENTINEL:
             metrics.agent_human_approval_total.labels(decision="cancelled").inc()
-            rejections = reject_tool_calls(
-                tool_calls, "Cancelled by request — this action will not run."
-            )
+            rejections = reject_tool_calls(tool_calls, CANCELLED_BY_REQUEST)
             return {"messages": rejections, "approved": False, "cancelled": True}
         if decision:
             metrics.agent_human_approval_total.labels(decision="approved").inc()
             return {"approved": True}
         metrics.agent_human_approval_total.labels(decision="rejected").inc()
-        rejections = reject_tool_calls(tool_calls, "Rejected by human reviewer.")
+        rejections = reject_tool_calls(tool_calls, REJECTED_BY_REVIEWER)
         return {"messages": rejections, "approved": False}
 
     return graph_node_human_approval

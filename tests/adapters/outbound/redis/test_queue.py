@@ -156,6 +156,10 @@ class FakeRedis:
         """Only the whole stream from its start, the one form the reader asks for."""
         return self.streams.get(name, [])[:count]
 
+    async def xrevrange(self, name, max="+", min="-", count=None):
+        """Only the whole stream from its end, the one form `turn_in_flight` asks for."""
+        return list(reversed(self.streams.get(name, [])))[:count]
+
     async def xreadgroup(self, group, consumer, streams: dict, count=None, block=None):
         result = []
         for key in streams:
@@ -416,7 +420,7 @@ class TestQueuedStatus:
         await calls[publish]()
 
         # One MULTI, the status before the job: a worker can only write after it reads the job, so nothing can precede "queued".
-        assert client.pipeline_runs == [(True, ["set", "xadd", "expire", "xadd"])]
+        assert client.pipeline_runs == [(True, ["set", "xadd", "expire", "set", "xadd"])]
         ((_, fields),) = client.streams[jobs.results_stream_key("r1")]
         event = json.loads(fields["payload"])
         assert (event["type"], event["state"], "worker" in event) == ("status", "queued", False)
@@ -431,6 +435,60 @@ class TestQueuedStatus:
 
         assert jobs.results_stream_key("r1") not in client.streams
         assert len(client.streams[jobs.requests_stream_key("ecorp")]) == 1
+
+
+class TestTurnInFlight:
+    """Someone else who may read a conversation can find the turn running in it (RUNTIME_PATTERNS.md 165). A system run's request id went only to the
+    pipeline that started it, so the team watching saw nothing until the run ended."""
+
+    @staticmethod
+    async def _event(client, request_id, event):
+        await client.xadd(jobs.results_stream_key(request_id), {"payload": json.dumps(event)})
+
+    async def test_a_conversation_nothing_was_published_on_has_none(self):
+        assert await queue.turn_in_flight(FakeRedis(), "t1") is None
+
+    async def test_a_job_still_in_the_queue_is_in_flight_but_not_running(self):
+        client = FakeRedis()
+        await queue.publish_request(client, request_id="r1", text="hi", thread_id="t1", ctx=TEST_CTX)
+
+        assert await queue.turn_in_flight(client, "t1") == jobs.TurnInFlight(request_id="r1", running=False)
+
+    async def test_once_a_worker_has_written_it_is_running(self):
+        client = FakeRedis()
+        await queue.publish_request(client, request_id="r1", text="hi", thread_id="t1", ctx=TEST_CTX)
+        await self._event(client, "r1", jobs.status_event("started", worker="w1"))
+        await self._event(client, "r1", {"type": "tool_start", "tool": "read_mail"})
+
+        assert await queue.turn_in_flight(client, "t1") == jobs.TurnInFlight(request_id="r1", running=True)
+
+    @pytest.mark.parametrize("last", ["done", "error", "approval_required"])
+    async def test_a_turn_that_ended_or_paused_is_not_in_flight(self, last):
+        client = FakeRedis()
+        await queue.publish_request(client, request_id="r1", text="hi", thread_id="t1", ctx=TEST_CTX)
+        await self._event(client, "r1", jobs.status_event("started"))
+        await self._event(client, "r1", {"type": last})
+
+        assert await queue.turn_in_flight(client, "t1") is None
+
+    async def test_a_stream_that_expired_names_nothing_though_the_key_outlived_it(self):
+        client = FakeRedis()
+        await queue.publish_request(client, request_id="r1", text="hi", thread_id="t1", ctx=TEST_CTX)
+        await client.delete(jobs.results_stream_key("r1"))
+
+        assert await queue.turn_in_flight(client, "t1") is None
+
+    async def test_the_resume_that_answered_a_pause_is_the_one_named(self):
+        client = FakeRedis()
+        await queue.publish_request(client, request_id="r1", text="hi", thread_id="t1", ctx=TEST_CTX)
+        await self._event(client, "r1", {"type": "approval_required"})
+        await queue.publish_resume_request(client, request_id="r2", thread_id="t1", approved=True, ctx=TEST_CTX)
+        await queue.publish_cancel_request(client, request_id="r3", thread_id="t1", ctx=TEST_CTX)  # says nothing: answered by its outcome
+        await self._event(client, "r2", jobs.status_event("started"))
+
+        assert await queue.turn_in_flight(client, "t1") == jobs.TurnInFlight(request_id="r2", running=True)
+        assert await queue.turn_in_flight(client, "t2") is None
+        assert client.expiries[jobs.thread_turn_key("t1")] >= jobs.JOB_CLAIM_TTL_SECONDS, "it outlives a job's wait in the queue"
 
 
 class TestCancelFlag:

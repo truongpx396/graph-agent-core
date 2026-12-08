@@ -28,6 +28,8 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
+from app.core.system_runs import parse_first_message
+
 # What the person is told when a request is refused, by the app's own screening (`reject_moderation`) or
 # by the gateway's content guardrail (`agent`). One text, so a refusal reads the same whoever made it
 # and says nothing about which rule fired: naming it would only help someone rephrase around it.
@@ -200,6 +202,13 @@ def is_courtesy(text: str) -> bool:
     )
 
 
+def is_system_run_opening(text: str) -> bool:
+    """True for a system run's opening message (`app/core/system_runs.py::first_message`): the server's instruction to the agent, not a question.
+    Searching documents with it matched its own words ("skill", "approver") and put an unrelated page in the context, and the answer cache took two
+    runs' openings, which differ only in their reference, for the same question (pattern 164)."""
+    return parse_first_message(text) is not None
+
+
 def human_text(message: BaseMessage | None) -> str:
     """The TEXT portion of a HumanMessage's content — a plain string, or
     a multimodal content list (`[{"type": "text", ...}, {"type":
@@ -269,8 +278,17 @@ def reject_tool_calls(tool_calls: list[ToolCall], reason: str) -> list[ToolMessa
     Each rejection carries the tool's `name`, like a real result does:
     `pending_skill_required_tool` counts a required tool as dealt with only when a ToolMessage
     NAMES it, so a call the person rejected (or any batch aborted here) used to leave the tool
-    "pending", and the agent kept being told to call what had just been declined."""
-    return [ToolMessage(content=reason, tool_call_id=tc["id"], name=tc["name"]) for tc in tool_calls]
+    "pending", and the agent kept being told to call what had just been declined.
+
+    Each carries `NOT_RUN` as its artifact (never sent to the model): a playbook's progress counts a step done only when a tool it names RAN, and a
+    declined call's message otherwise looks like any result (pattern 166)."""
+    return [ToolMessage(content=reason, tool_call_id=tc["id"], name=tc["name"], artifact=NOT_RUN) for tc in tool_calls]
+
+
+NOT_RUN = "not_run"
+# What `human_approval` answers a batch with: the person said no, or a stop cancelled the pause.
+REJECTED_BY_REVIEWER = "Rejected by human reviewer."
+CANCELLED_BY_REQUEST = "Cancelled by request — this action will not run."
 
 
 # A tool call's id is the key `idempotent()` claims and the stores keep UNIQUE (constitution Principle IV), and Postgres indexes at most about 2,700

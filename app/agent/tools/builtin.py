@@ -46,6 +46,7 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import BaseModel, Field, field_validator
 
 from app.agent.tools import skill_catalog as skills_module
+from app.core import metrics
 from app.core.config import (
     HYBRID_PREFETCH_LIMIT,
     RERANK_TOP_K,
@@ -417,6 +418,12 @@ def _filter_skill_hits_by_domain(hits: list[SearchHit], domain: str, catalog: di
     return kept
 
 
+def _skill_named(query: str, domain: str, catalog: dict[str, Any]) -> "skills_module.SkillRecord | None":
+    """The skill `domain` may see whose exact name the query is (quotes and case aside), or None."""
+    record = catalog.get(query.strip().strip("\"'`").lower())
+    return record if record is not None and _skill_visible_to_domain(record, domain) else None
+
+
 def make_skill_tools(domain: str) -> tuple[BaseTool, BaseTool]:
     """Builds a `(skill_search, use_skill)` pair scoped to `domain`. Ecorp's
     own pair below is `make_skill_tools("ecorp")`; each of
@@ -437,6 +444,8 @@ def make_skill_tools(domain: str) -> tuple[BaseTool, BaseTool]:
     """
 
     async def _skill_search_impl(query: str) -> str:
+        catalog = skills_module.get_skills()
+        named = _skill_named(query, domain, catalog)
         try:
             hits = await document_index.get().search_catalog(
                 query, collection=SKILLS_COLLECTION, k=_SKILL_SEARCH_FETCH_K
@@ -449,8 +458,20 @@ def make_skill_tools(domain: str) -> tuple[BaseTool, BaseTool]:
             logger.warning(
                 "skill search unavailable", extra={"error_class": type(exc).__name__}
             )
+            if named is not None:
+                metrics.agent_skill_found_by_name_total.labels(indexed="unknown").inc()
+                return f"- {named.name}: {named.description}"
             return "No skills catalog is available right now (has `make index-skills` been run?)."
-        visible = _filter_skill_hits_by_domain(hits, domain, skills_module.get_skills())
+        visible = _filter_skill_hits_by_domain(hits, domain, catalog)
+        if named is not None:
+            # The exact name was asked for (a system run's opening names its playbook): disk is authoritative, so a skill added since the index was last
+            # built is found anyway, first. It used to return the nearest indexed skill, which the model then followed (pattern 164).
+            indexed = any((h.payload or {}).get("name") == named.name for h in visible)
+            metrics.agent_skill_found_by_name_total.labels(indexed="yes" if indexed else "no").inc()
+            if not indexed:
+                logger.warning("skill missing from the search index; run `make index-skills`", extra={"skill": named.name})
+            rest = [h for h in visible if (h.payload or {}).get("name") != named.name][: SKILLS_SEARCH_TOP_K - 1]
+            return "\n".join([f"- {named.name}: {named.description}", *([_format_skill_hits(rest)] if rest else [])])
         if not visible:
             return "No matching skills found. Proceed using your other tools directly."
         return _format_skill_hits(visible[:SKILLS_SEARCH_TOP_K])

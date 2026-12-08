@@ -30,7 +30,9 @@ from app.adapters.inbound.api.schemas import (
     ContextUsage,
     ErrorResponse,
     FeedbackRequest,
+    LiveTurn,
     PendingApproval,
+    PlaybookProgress,
     ResumeRequest,
     SessionMessage,
     SessionSummary,
@@ -38,6 +40,7 @@ from app.adapters.inbound.api.schemas import (
 )
 from app.agent.runtime import feedback, inbox, sessions
 from app.agent.runtime.context_usage import get_context_usage
+from app.agent.runtime.playbook import get_playbook_progress
 from app.agent.runtime.stream import get_pending_approval, get_session_messages
 from app.core import log_context
 from app.core.config import (
@@ -507,3 +510,25 @@ async def chat_session_pending_approval(
     if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="session not found")
     return await get_pending_approval(thread_id)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
+
+
+@router.get("/chat/sessions/{thread_id}/live", response_model=LiveTurn | None, tags=["sessions"])
+async def chat_session_live(thread_id: str, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> LiveTurn | None:
+    """The turn a worker is running in this conversation now, so someone who did not start it can watch it (pattern 165): a system run's request id goes
+    to the pipeline that started it, and the team saw nothing until it ended. Null when nothing is running, and while a job still waits in the queue
+    (a read from the start of an unworked stream would withdraw it). Same `sessions.authorize` (read) boundary as `.../messages`, and the stream it names
+    checks the same again."""
+    if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
+        raise HTTPException(status_code=404, detail="session not found")
+    turn = await turn_queue.get().turn_in_flight(thread_id)
+    return LiveTurn(request_id=turn.request_id) if turn is not None and turn.running else None
+
+
+@router.get("/chat/sessions/{thread_id}/steps", response_model=PlaybookProgress | None, tags=["sessions"])
+async def chat_session_steps(thread_id: str, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> PlaybookProgress | None:
+    """How far the conversation's playbook has got, step by step (docs/CHANNEL_PATTERNS.md 166). Null when it follows none. Step titles and tool names
+    only, from the skill on disk: nothing anyone wrote in the conversation. Same `sessions.authorize` (read) boundary as `.../messages`."""
+    if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
+        raise HTTPException(status_code=404, detail="session not found")
+    in_flight = await turn_queue.get().turn_in_flight(thread_id) is not None
+    return await get_playbook_progress(thread_id, domain, in_flight=in_flight)  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above

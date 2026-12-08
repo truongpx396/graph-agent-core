@@ -2,6 +2,7 @@ import { type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, 
 import { control, cx } from "@/shared/lib/classes";
 import { COMPACT_COMMAND, pendingApproval, useChat } from "../model/store";
 import { ContextMeter } from "./ContextMeter";
+import { Steps } from "./Steps";
 import { useAttachment } from "./useAttachment";
 
 const round = "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
@@ -56,9 +57,13 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
   // The team's conversation, and this person may only read it. The server refuses a message all the same: this is the words, not the lock.
   if (access && !access.canSend) {
     return (
-      <output id="readOnly" className="mt-1 block border-t border-line pt-3.5 text-sm text-ink-2">
-        You can read this conversation. {asking ? "A request in it is waiting for an approver." : "Only the team's approvers can continue it."}
-      </output>
+      <div className="mt-1 flex items-center gap-2 border-t border-line pt-3.5">
+        <output id="readOnly" className="block flex-1 text-sm text-ink-2">
+          You can read this conversation. {asking ? "A request in it is waiting for an approver." : "Only the team's approvers can continue it."}
+        </output>
+        {/* A reader follows a run's playbook too: that is most of what there is to read. */}
+        <Steps />
+      </div>
     );
   }
   // Answering, and stopping what is waiting for an answer, are an approver's: a person who may only write is not told to answer a card they cannot see.
@@ -132,7 +137,11 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
             Runs without asking: {automatic.join(", ")}. Anything that reaches outside still asks.
           </span>
         )}
-        <ContextMeter />
+        {/* The playbook's steps beside the context ring: both say where the conversation stands, not what it said. */}
+        <div className="ml-auto flex items-center gap-2">
+          <Steps />
+          <ContextMeter />
+        </div>
       </div>
       <div className="flex basis-full items-center gap-2">
         <input

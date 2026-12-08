@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { ApiError, type ChatEvent, type PendingApproval, readEventStream, type ToolCall } from "@/shared/api";
 import { randomId } from "@/shared/lib/id";
-import { cancelTurn, compactThread, readPendingApproval, resumeTurn, startTurn } from "../api";
+import { cancelTurn, compactThread, readPendingApproval, rereadTurn, resumeTurn, startTurn } from "../api";
 import { type AssistantEntry, assistantEntry, type Entry } from "./entry";
 import { noticeFor } from "./notice";
 import { applyEvent, interrupted, promote } from "./reducer";
@@ -59,6 +59,8 @@ interface ChatState {
   startFresh: () => void;
   open: (threadId: string, access?: Access | null) => void;
   restorePendingApproval: (threadId: string, pending: PendingApproval) => void;
+  /** Follows a turn this page did not start in the open conversation (a system run, a teammate, an answer given from Slack), from its first event. */
+  watch: (threadId: string, requestId: string) => void;
 }
 
 /** Errors after which the server may hold a pause this page is not showing: read what is waiting now. */
@@ -248,6 +250,17 @@ export const useChat = create<ChatState>((set, get) => {
 
     startFresh: () => leave({ threadId: randomId(), historyThreadId: null }),
     open: (threadId, access) => leave({ threadId, historyThreadId: threadId, access }),
+
+    watch(threadId, requestId) {
+      const current = get().turn;
+      if (get().threadId !== threadId || current?.phase === "streaming") return;
+      // A pause shown here that someone answered elsewhere: it is over, and what runs now is its outcome.
+      if (current) update(current.entryId, (entry) => ({ ...entry, approval: null, status: null, done: true }));
+      const entryId = randomId();
+      const turn = begin(entryId);
+      set((state) => ({ turn, entries: [...state.entries, assistantEntry(entryId, { since: turn.since })] }));
+      void consume(turn, rereadTurn(requestId, null, turn.abort.signal));
+    },
 
     restorePendingApproval(threadId, pending) {
       if (get().threadId !== threadId || get().turn) return;

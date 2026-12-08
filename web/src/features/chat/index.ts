@@ -1,5 +1,6 @@
-export { CONTEXT_KEY, readPendingApproval } from "./api";
+export { CONTEXT_KEY, readPendingApproval, STEPS_KEY } from "./api";
 export { type Entry, replayedEntry } from "./model/entry";
+export { useLiveTurn } from "./model/live";
 export { type Access, pendingApproval, useChat } from "./model/store";
 export { ApprovalCard } from "./ui/ApprovalCard";
 export { Composer } from "./ui/Composer";

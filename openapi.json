@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.15.0"
+    "version": "4.16.0"
   },
   "servers": [
     {
@@ -1858,6 +1858,240 @@
                     }
                   ],
                   "title": "Response Chat Session Pending Approval Chat Sessions  Thread Id  Pending Approval Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/sessions/{thread_id}/live": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Chat Session Live",
+        "description": "The turn a worker is running in this conversation now, so someone who did not start it can watch it (pattern 165): a system run's request id goes\nto the pipeline that started it, and the team saw nothing until it ended. Null when nothing is running, and while a job still waits in the queue\n(a read from the start of an unworked stream would withdraw it). Same `sessions.authorize` (read) boundary as `.../messages`, and the stream it names\nchecks the same again.",
+        "operationId": "chat_session_live_chat_sessions__thread_id__live_get",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LiveTurn"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Chat Session Live Chat Sessions  Thread Id  Live Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/sessions/{thread_id}/steps": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Chat Session Steps",
+        "description": "How far the conversation's playbook has got, step by step (docs/CHANNEL_PATTERNS.md 166). Null when it follows none. Step titles and tool names\nonly, from the skill on disk: nothing anyone wrote in the conversation. Same `sessions.authorize` (read) boundary as `.../messages`.",
+        "operationId": "chat_session_steps_chat_sessions__thread_id__steps_get",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaybookProgress"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Chat Session Steps Chat Sessions  Thread Id  Steps Get"
                 }
               }
             }
@@ -4229,6 +4463,21 @@
         "title": "LastModelCall",
         "description": "The conversation's latest call that wrote an answer. A provider's prompt cache lasts minutes, not a promised time, so a client says what happened and when."
       },
+      "LiveTurn": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Read its events with `GET /chat/stream/{request_id}`, from the start: what it has done so far, then the rest as it happens."
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id"
+        ],
+        "title": "LiveTurn",
+        "description": "The turn a worker is running in a conversation now (`GET /chat/sessions/{thread_id}/live`)."
+      },
       "Notice": {
         "properties": {
           "id": {
@@ -4352,6 +4601,110 @@
           "resumable"
         ],
         "title": "PendingApproval"
+      },
+      "PlaybookProgress": {
+        "properties": {
+          "skill": {
+            "type": "string",
+            "title": "Skill",
+            "description": "The playbook: a system run's own (from its opening), else the last skill this conversation loaded."
+          },
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded",
+            "description": "Whether the agent loaded it. False on a system run that has not, or that loaded another instead."
+          },
+          "also_loaded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Also Loaded",
+            "description": "Other skills the agent loaded in the same span."
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "running",
+              "waiting",
+              "ended",
+              "stopped"
+            ],
+            "title": "Phase",
+            "description": "`running` (or queued), `waiting` for an approver, `ended` with an answer, or `stopped` before one (an error, a timeout, a stop)."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybookStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill",
+          "loaded",
+          "phase",
+          "steps"
+        ],
+        "title": "PlaybookProgress",
+        "description": "How far the conversation's playbook has got (`GET /chat/sessions/{thread_id}/steps`): its numbered steps, read from the skill on disk, and what\nthe tool calls so far show of each (docs/CHANNEL_PATTERNS.md 166)."
+      },
+      "PlaybookStep": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The step's lead, as plain text."
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybookTool"
+            },
+            "type": "array",
+            "title": "Tools",
+            "description": "The tools of this domain the step names. None: the step is `untracked`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "waiting",
+              "declined",
+              "skipped",
+              "todo",
+              "untracked"
+            ],
+            "title": "Status",
+            "description": "`done`: a tool it names ran. `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "PlaybookStep"
+      },
+      "PlaybookTool": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "What a person is told the tool is called, as on the runtime card."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "PlaybookTool"
       },
       "ReadinessResponse": {
         "properties": {

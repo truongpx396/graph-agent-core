@@ -787,6 +787,65 @@ class TestSkillSearch:
 
         assert "index-skills" in result
 
+    @staticmethod
+    def _catalog(monkeypatch):
+        records = {
+            "mail-playbook": SkillRecord(name="mail-playbook", description="Work a mail.", body="b", domains=("ecorp",), path=Path("x")),
+            "onboarding-brief": SkillRecord(name="onboarding-brief", description="Compose a brief.", body="b", domains=("ecorp",), path=Path("y")),
+            "sales-only": SkillRecord(name="sales-only", description="Sales.", body="b", domains=("sales",), path=Path("z")),
+        }
+        monkeypatch.setattr(skills_module, "get_skills", lambda: records)
+
+    async def test_a_skill_named_exactly_is_found_on_disk_when_the_index_is_older_than_it(self, monkeypatch):
+        """Found live (Langfuse trace 89f13d19): a system run searched "mail-customer-complaint", the index had been built before that playbook existed,
+        and the nearest indexed skill came back: the run followed generic triage instead (pattern 164)."""
+        self._catalog(monkeypatch)
+        monkeypatch.setattr(tools, "SKILLS_SEARCH_TOP_K", 2)
+
+        async def stale_index(*a, **k):
+            return [_FakeHit({"name": "onboarding-brief", "description": "Compose a brief."})]
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", stale_index)
+        before = metric_value(metrics.agent_skill_found_by_name_total, indexed="no")
+
+        result = await skill_search.ainvoke({"query": '"mail-playbook"'})
+
+        assert result.splitlines() == ["- mail-playbook: Work a mail.", "- onboarding-brief: Compose a brief."], "the named skill first"
+        assert metric_value(metrics.agent_skill_found_by_name_total, indexed="no") == before + 1
+
+    async def test_a_skill_named_exactly_is_found_when_the_index_cannot_be_searched(self, monkeypatch):
+        self._catalog(monkeypatch)
+
+        def raises(*args, **kwargs):
+            raise RuntimeError("collection 'skills' doesn't exist")
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", raises)
+
+        assert await skill_search.ainvoke({"query": "Mail-Playbook"}) == "- mail-playbook: Work a mail."
+
+    async def test_a_skill_named_exactly_that_the_index_has_is_listed_once(self, monkeypatch):
+        self._catalog(monkeypatch)
+        monkeypatch.setattr(tools, "SKILLS_SEARCH_TOP_K", 2)
+
+        async def current_index(*a, **k):
+            return [_FakeHit({"name": "mail-playbook", "description": "Work a mail."}), _FakeHit({"name": "onboarding-brief", "description": "Compose a brief."})]
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", current_index)
+
+        result = await skill_search.ainvoke({"query": "mail-playbook"})
+
+        assert result.count("mail-playbook") == 1 and result.startswith("- mail-playbook")
+
+    async def test_another_domains_skill_is_not_found_by_its_name_either(self, monkeypatch):
+        self._catalog(monkeypatch)
+
+        async def nothing(*a, **k):
+            return []
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", nothing)
+
+        assert "No matching skills" in await skill_search.ainvoke({"query": "sales-only"})
+
 
 class TestUseSkill:
     async def test_needs_no_ctx_it_is_a_bundled_capability_not_tenant_data(self, monkeypatch):

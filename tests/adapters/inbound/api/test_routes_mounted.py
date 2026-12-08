@@ -26,6 +26,8 @@ EXPECTED = {
     ("GET", "/chat/sessions/{thread_id}/messages"),
     ("GET", "/chat/sessions/{thread_id}/pending_approval"),
     ("GET", "/chat/sessions/{thread_id}/context"),
+    ("GET", "/chat/sessions/{thread_id}/live"),
+    ("GET", "/chat/sessions/{thread_id}/steps"),
     ("GET", "/chat/approvals"),
     ("GET", "/v1/runtime"),
     ("POST", "/ingest/upload"),

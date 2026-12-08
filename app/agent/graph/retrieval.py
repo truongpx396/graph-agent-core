@@ -12,6 +12,7 @@ from typing import Any
 from app.agent.graph.messages import (
     human_text,
     is_courtesy,
+    is_system_run_opening,
     last_human_message,
     previous_human_message,
     retrieval_query,
@@ -73,6 +74,11 @@ def make_graph_node_retrieve_context(
         # (pattern 136). The model can still call `search_docs` itself if it wants to.
         if is_courtesy(human_text(last_human)):
             metrics.agent_context_retrieval_skipped_total.labels(reason="courtesy").inc()
+            return {"context": "", "citations": [], "context_anchor_index": anchor}
+        # Nor does a system run's opening: it names a playbook and a reference, and its words matched a page about skills (pattern 164). The playbook
+        # searches with what the item is about.
+        if is_system_run_opening(human_text(last_human)):
+            metrics.agent_context_retrieval_skipped_total.labels(reason="system_run").inc()
             return {"context": "", "citations": [], "context_anchor_index": anchor}
         try:
             query = retrieval_query(

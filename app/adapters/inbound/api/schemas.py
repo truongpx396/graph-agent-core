@@ -319,6 +319,41 @@ class PendingApproval(BaseModel):
     items: list[ApprovalItem] = Field(default_factory=list, description="One per tool call, in order: the same as the `approval_required` event's.")
 
 
+class LiveTurn(BaseModel):
+    """The turn a worker is running in a conversation now (`GET /chat/sessions/{thread_id}/live`)."""
+
+    request_id: str = Field(..., description="Read its events with `GET /chat/stream/{request_id}`, from the start: what it has done so far, then the rest as it happens.")
+
+
+class PlaybookTool(BaseModel):
+    name: str
+    label: str = Field(..., description="What a person is told the tool is called, as on the runtime card.")
+
+
+class PlaybookStep(BaseModel):
+    title: str = Field(..., description="The step's lead, as plain text.")
+    tools: list[PlaybookTool] = Field(default_factory=list, description="The tools of this domain the step names. None: the step is `untracked`.")
+    status: Literal["done", "waiting", "declined", "skipped", "todo", "untracked"] = Field(
+        ...,
+        description="`done`: a tool it names ran. `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop "
+        "cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool). `todo`: not "
+        "yet. `untracked`: it names no tool, so the app cannot tell.",
+    )
+
+
+class PlaybookProgress(BaseModel):
+    """How far the conversation's playbook has got (`GET /chat/sessions/{thread_id}/steps`): its numbered steps, read from the skill on disk, and what
+    the tool calls so far show of each (docs/CHANNEL_PATTERNS.md 166)."""
+
+    skill: str = Field(..., description="The playbook: a system run's own (from its opening), else the last skill this conversation loaded.")
+    loaded: bool = Field(..., description="Whether the agent loaded it. False on a system run that has not, or that loaded another instead.")
+    also_loaded: list[str] = Field(default_factory=list, description="Other skills the agent loaded in the same span.")
+    phase: Literal["running", "waiting", "ended", "stopped"] = Field(
+        ..., description="`running` (or queued), `waiting` for an approver, `ended` with an answer, or `stopped` before one (an error, a timeout, a stop)."
+    )
+    steps: list[PlaybookStep]
+
+
 class WaitingApproval(BaseModel):
     """One of the caller's conversations that is waiting for a person (`GET /chat/approvals`)."""
 

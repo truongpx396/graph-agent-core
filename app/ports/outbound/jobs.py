@@ -11,6 +11,7 @@ plain data and lives here: stream and key names, TTLs, which events end a stream
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -68,6 +69,21 @@ def request_thread_key(request_id: str) -> str:
     it). It is what lets `GET /chat/stream/{request_id}` check that the caller owns the conversation before it reads another person's events: the results
     stream itself carries no owner (PRODUCTION_REVIEW.md R13)."""
     return f"agent:request_thread:{request_id}"
+
+
+def thread_turn_key(thread_id: str) -> str:
+    """The last job published on a conversation that says "queued" (a turn, a resume, a summary), written with it. It is how someone else who may read the
+    conversation finds the turn running in it and reads its events (`TurnQueue.turn_in_flight`): a system run's request id goes to the pipeline that started
+    it, never to the team watching, who saw nothing until it ended (pattern 165)."""
+    return f"agent:thread_turn:{thread_id}"
+
+
+@dataclass(frozen=True)
+class TurnInFlight:
+    request_id: str
+    # False while the job waits in the queue. Only a running one is offered to a reader: a read from the start of a stream no worker has written to
+    # withdraws the job when its deadline passes, and a person watching must never be the reason a run does not run.
+    running: bool
 
 
 def cancel_flag_key(thread_id: str) -> str:
@@ -163,6 +179,11 @@ class TurnQueue(Protocol):
 
     async def thread_of_request(self, request_id: str) -> str | None:
         """The conversation `request_id` belongs to, or None when the id is unknown or its results have expired (the same lifetime as the stream)."""
+        ...
+
+    async def turn_in_flight(self, thread_id: str) -> TurnInFlight | None:
+        """The job on `thread_id` that has not ended, or None: nothing was published, it ended or paused (its last event is terminal), or its events
+        expired."""
         ...
 
     async def ping(self) -> None:

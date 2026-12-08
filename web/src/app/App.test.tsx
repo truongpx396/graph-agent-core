@@ -326,6 +326,67 @@ describe("the page", () => {
     expect(element("#runStopped").textContent).toContain("an approver can send a message to continue it");
   });
 
+  it("shows a run a pipeline started as it works, though this page never started it", async () => {
+    let asked = 0;
+    const { api, user, element } = start({
+      "GET /chat/sessions": () => json([run("sysrun:l", "mail-customer-complaint · m1", [], false)]),
+      "GET /chat/sessions/sysrun%3Al/messages": () => json([{ ...message(0, "system", "Started by the deployment's pipeline, not a person."), origin: "system_run" }]),
+      "GET /chat/sessions/sysrun%3Al/pending_approval": () => json(null),
+      // Running when the conversation is opened, over once it has been read.
+      "GET /chat/sessions/sysrun%3Al/live": () => json((asked += 1) === 1 ? { request_id: "r-live" } : null),
+      "GET /chat/stream/r-live": () =>
+        sse(
+          { type: "status", state: "started" },
+          { type: "tool_start", tool: "read_mail", args: { ref: "m1" }, call_id: "c1", label: "Read the email", tier: "read_only" },
+          { type: "tool_end", tool: "read_mail", call_id: "c1", outcome: "ok", duration_ms: 20, summary: "read" },
+          { type: "token", content: "A ticket is proposed." },
+          { type: "done" },
+        ),
+    });
+    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint · m1/ }));
+    await waitFor(() => expect(element("#messages").textContent).toContain("A ticket is proposed."));
+    // Read from its first event: what it did before this page opened it is there too.
+    expect(api.sent("GET /chat/stream/r-live")[0]?.headers["Last-Event-ID"]).toBeUndefined();
+    await waitFor(() => expect(element("#send")?.disabled ?? false).toBe(false));
+  });
+
+  it("lists the playbook's steps beside the context ring, with what each came to and a run that loaded another", async () => {
+    const steps = {
+      skill: "mail-customer-complaint",
+      loaded: false,
+      also_loaded: ["support-tier1-triage"],
+      phase: "ended",
+      steps: [
+        { title: "Call read_mail with the reference", tools: [{ name: "read_mail", label: "Read the email" }], status: "done" },
+        { title: "Read the checks before the message", tools: [], status: "untracked" },
+        { title: "Call count_similar_mail", tools: [{ name: "count_similar_mail", label: "Count similar emails" }], status: "skipped" },
+      ],
+    };
+    const { user, element, container } = start({
+      "GET /chat/sessions": () => json([run("sysrun:p", "mail-customer-complaint · m2", [], false), session]),
+      "GET /chat/sessions/sysrun%3Ap/messages": () => json([]),
+      "GET /chat/sessions/sysrun%3Ap/pending_approval": () => json(null),
+      "GET /chat/sessions/sysrun%3Ap/steps": () => json(steps),
+      "GET /chat/sessions/t-old/messages": () => json([]),
+      "GET /chat/sessions/t-old/pending_approval": () => json(null),
+      "GET /chat/sessions/t-old/steps": () => json(null),
+    });
+    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint · m2/ }));
+    await user.click(await screen.findByRole("button", { name: "Playbook steps: 1 of 2 tracked steps done" }));
+    expect(element("#playbookSteps").textContent).toContain("mail-customer-complaint");
+    expect(element("#playbookPhase").textContent).toBe("Finished");
+    expect(element("#playbookNotLoaded").textContent).toBe("The agent loaded support-tier1-triage instead of this playbook.");
+    const items = [...container.querySelectorAll("#playbookSteps .playbook-step")];
+    expect(items.map((node) => node.getAttribute("data-status"))).toEqual(["done", "untracked", "skipped"]);
+    expect(items[0]?.textContent).toContain("1. Call read_mail with the reference");
+    expect(items[0]?.textContent).toContain("Read the email");
+    await user.keyboard("{Escape}");
+    expect(container.querySelector("#playbookSteps")).toBeNull();
+    // A conversation that follows no playbook has no button.
+    await user.click(screen.getByRole("button", { name: /An older chat/ }));
+    await waitFor(() => expect(container.querySelector("#stepsButton")).toBeNull());
+  });
+
   it("opens a conversation from its own address, as a Slack notice links to it, and then forgets the address", async () => {
     window.location.hash = "#/c/support/sysrun%3Aa";
     const linked = run("sysrun:a", "support-tier1-triage · m1", [], false);

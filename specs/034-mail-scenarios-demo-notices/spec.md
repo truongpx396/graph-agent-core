@@ -5,7 +5,7 @@
 - PR B `feat/mail-demo`, stacked on A: Mailpit, a dev-only mail source, the demo commands and personas.
 - PR C `feat/team-notices-ui`, stacked on B: notices in the app, "Needs you" on top, the system runs region, tags.
 
-**Date**: 2026-12-08 (Part 5: 2026-12-09) | **Status**: being built, see "Not verified"
+**Date**: 2026-12-08 (Part 5: 2026-12-09, Part 6: 2026-12-09) | **Status**: being built, see "Not verified"
 
 ## Why
 
@@ -211,12 +211,25 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **A strong model can be capped by the operator:** `ROUTER_MAX_TIER=medium` (with `MEDIUM_CHAT_MODEL` set) routes no turn above the medium model; nothing in this part changes that, but it is what to set when the strong model is unreliable.
 
+## Part 6: a run follows its own playbook, and the team can watch it and its steps (PR E)
+
+**Found on the dev stack, 2026-12-08** (Langfuse trace `89f13d19`). A complaint run searched its playbook by name and got `support-tier1-triage`: the skills' search index had been built before the `mail-*` playbooks existed, so the agent followed generic triage. Its context carried a page about another product's skills, found by searching the documents with the run's opening. And the person watching the run's conversation saw nothing until it paused.
+
+**A playbook asked for by its exact name is found on disk** (`skill_search`), first, whether or not the index has it; `agent_skill_found_by_name_total{indexed="no"}` says the index is older than the skills (RETRIEVAL_AND_MODEL_PATTERNS.md 164).
+
+**A run's opening is not a question.** Nothing searches the documents with it, and the answer cache neither reads nor writes it: two runs of one playbook differ only in their reference, so a cached answer would have been another item's (164).
+
+**Someone who did not start a turn can watch it.** `GET /chat/sessions/{thread_id}/live` names the turn a worker is running in a conversation, for anyone who may read it, and the web client follows its events from the first, on opening a conversation and every five seconds while a team conversation is open and quiet. A job still in the queue is not named, so a reader never withdraws it (RUNTIME_PATTERNS.md 165).
+
+**A playbook's steps are shown beside the context ring.** `GET /chat/sessions/{thread_id}/steps` returns the playbook's numbered steps, read from the skill on disk, each with the domain's tools it names and what the calls so far show: done (one ran), waiting (in the pause), declined, skipped (the turn ended and none ran), not yet, or not tracked (it names no tool). A run that loaded another playbook says so. A call answered without running is marked (`NOT_RUN`) so a declined one is never counted as done (CHANNEL_PATTERNS.md 166).
+
 ## Constitution check
 
 - **I, tenant isolation (NON-NEGOTIABLE):**
   - Incidents gain the tenant they lacked.
   - Notices are written and read with the tenant in the statement, and the audience check is default-deny.
   - The demo works in one tenant; reset names the tenant in every statement and deletes only rows the demo's mailbox, its runs' threads or their tool calls mark as its own.
+  - Watching a turn and reading a playbook's steps are reads behind the transcript's boundary (`sessions.authorize`); the stream a live turn names checks the same again, and the steps carry only titles and tool names from the skill on disk.
 - **II, approval (NON-NEGOTIABLE):** no new write tool. The demo starts runs as the service account through the API, like the real watcher, and **never answers a pause**: a person does that in the web client.
 - **IV, exactly once:** unchanged. A message still moves forward only, and the demo cannot rewind one.
 - **V, failure policy:**
@@ -252,3 +265,8 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 - An expired pause (the system-run expiry cancels it) is not recorded as a stop; its own notice says it was cancelled.
 - Reset keeps a lead a run created, and a comment a person added to a ticket a run opened goes with the ticket.
 - The header pages were checked in jsdom by the web client's tests, not yet seen in a real browser.
+
+**PR E** (run: `make lint`, `make typecheck`, the hermetic suite and `make web-check`; see the pull request for what was run on the stack):
+- The playbook found by name was not re-run live; the dev stack's skills index is still the old one until `make index-skills` is run.
+- Following a live turn and the steps panel were checked in jsdom by the web client's tests and against a fake queue, not yet in a real browser or against real Redis.
+- A step's status is read from tool names: what a subagent did inside `run_subagent`, and a step that names a tool only to say not to use it, are read as the panel says (CHANNEL_PATTERNS.md 166).

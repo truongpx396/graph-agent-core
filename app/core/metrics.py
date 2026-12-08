@@ -372,7 +372,14 @@ agent_context_retrieval_skipped_total = Counter(
     "Turns whose pre-fetch (retrieve_context) deliberately did not search, by reason. A policy, not a failure: kept apart from "
     "agent_context_retrieval_degraded_total.",
     ["reason"],
-)  # reason: courtesy (the message is only a greeting, thanks or goodbye: messages.is_courtesy)
+)  # reason: courtesy (the message is only a greeting, thanks or goodbye: messages.is_courtesy) | system_run (a system run's opening: no question)
+
+agent_skill_found_by_name_total = Counter(
+    "agent_skill_found_by_name_total",
+    "skill_search queries that were a skill's exact name, answered from the skills on disk, by whether the search index had it too. `no` means the "
+    "index is older than the skills: run `make index-skills` (RETRIEVAL_AND_MODEL_PATTERNS.md 164).",
+    ["indexed"],
+)  # indexed: yes | no (the skill is missing from the index) | unknown (the index could not be searched)
 
 agent_history_compacted_total = Counter(
     "agent_history_compacted_total",
@@ -580,7 +587,8 @@ agent_semantic_cache_skipped_total = Counter(
     "agent_semantic_cache_total so the hit rate, hit / (hit + miss), is over lookups that were allowed to hit; a skip is a policy, not a miss.",
     ["op", "reason"],
 )  # op: lookup | write; reason: later_turns_off (SEMANTIC_CACHE_THREADS_ENABLED false) | no_thread | too_short (under SEMANTIC_CACHE_MIN_QUESTION_CHARS) |
-# points_back (it refers to the conversation) | ungrounded (a later question's answer cited nothing) | acted (a tool that is not read_only ran) | read_only
+# points_back (it refers to the conversation) | ungrounded (a later question's answer cited nothing) | acted (a tool that is not read_only ran) | read_only |
+# system_run (a system run's opening, which differs from another run's only in its reference)
 
 agent_embedding_identity_total = Counter(
     "agent_embedding_identity_total",

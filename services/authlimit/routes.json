@@ -40,6 +40,8 @@
     { "method": "GET", "pattern": "/chat/sessions/{thread_id}/messages", "class": "read" },
     { "method": "GET", "pattern": "/chat/sessions/{thread_id}/pending_approval", "class": "read" },
     { "method": "GET", "pattern": "/chat/sessions/{thread_id}/context", "class": "read" },
+    { "method": "GET", "pattern": "/chat/sessions/{thread_id}/live", "class": "read" },
+    { "method": "GET", "pattern": "/chat/sessions/{thread_id}/steps", "class": "read" },
     { "method": "GET", "pattern": "/usage", "class": "read" },
     { "method": "GET", "pattern": "/chat/stream/{request_id}", "class": "read" },
     { "method": "GET", "pattern": "/ingest/stream/{job_id}", "class": "read" },

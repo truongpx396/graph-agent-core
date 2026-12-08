@@ -1,5 +1,5 @@
 import { AuthBox, useAuth } from "@/features/auth";
-import { ApprovalCard, Composer, pendingApproval, Transcript, useChat } from "@/features/chat";
+import { ApprovalCard, Composer, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
 import { NeedsYou, Notices, SessionList, StoppedNote, SystemRuns, useConversationLink, useHistory, useInbox } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
@@ -42,6 +42,8 @@ export function App() {
   const signedIn = ready && !signedOut;
   // Read here, for every page: the header's counts, and a browser notification for a new pause whichever page is showing.
   const inbox = useInbox(signedIn);
+  // A turn this page did not start, in the open conversation (a system run, a teammate's), followed as it happens.
+  useLiveTurn(signedIn);
   // What a page's name carries: how many pauses wait for the person, how many notices are new (red when one is critical).
   const counts: Partial<Record<View, { n: number; className: string; title: string }>> = {
     "needs-you": { n: inbox.waiting.length, className: "needs-you-count bg-accent text-accent-contrast", title: "waiting for your answer" },

@@ -2,7 +2,7 @@
 // src/test/architecture.test.ts allows), so what they need from one another is bound here.
 import type { QueryClient } from "@tanstack/react-query";
 import { authorize, useAuth } from "@/features/auth";
-import { CONTEXT_KEY, useChat } from "@/features/chat";
+import { CONTEXT_KEY, STEPS_KEY, useChat } from "@/features/chat";
 import { APPROVALS_KEY, NOTICES_KEY, SESSIONS_KEY } from "@/features/sessions";
 import { useWorkspace, workspaceHeaders } from "@/features/workspace";
 import { bindRequestContext } from "@/shared/api";
@@ -33,6 +33,8 @@ export function wire(queryClient: QueryClient): () => void {
       void queryClient.invalidateQueries({ queryKey: [NOTICES_KEY] });
       // And the conversation now takes more of the context window, or after a summary less.
       void queryClient.invalidateQueries({ queryKey: [CONTEXT_KEY] });
+      // And the playbook's steps: a pause or an answer settles where each one stands.
+      void queryClient.invalidateQueries({ queryKey: [STEPS_KEY] });
     }
   });
 
