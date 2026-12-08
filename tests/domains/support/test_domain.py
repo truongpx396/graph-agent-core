@@ -314,7 +314,7 @@ async def test_escalate_to_human_notifies_the_team_channel(monkeypatch):
     monkeypatch.setattr(store, "escalate_ticket", fake_escalate_ticket)
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None, severity="info", thread_id=None):
         posted.setdefault(channel, message)
         posted["routing"] = (tenant, domain)  # see the sales test: the ctx's tenant and the module's own name
 

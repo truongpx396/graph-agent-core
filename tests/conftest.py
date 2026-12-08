@@ -255,6 +255,7 @@ def mock_appdata_postgres(monkeypatch):
     from app.adapters.outbound.postgres import (
         budget_holds,
         feedback,
+        notices,
         sessions,
         tool_idempotency,
         usage_events,
@@ -273,6 +274,7 @@ def mock_appdata_postgres(monkeypatch):
     # A conversation's ratings are read with its transcript and deleted with it: without this, a hermetic test of either reached whatever
     # Postgres was running on the machine.
     monkeypatch.setattr(feedback, "get_connection", _no_postgres_in_tests)
+    monkeypatch.setattr(notices, "get_connection", _no_postgres_in_tests)
     # tool_idempotency.idempotent() degrades the SAME way (see its own
     # module docstring) — every mutating/outward tool test in this suite
     # exercises that real fail-open path by default, same guarantee as the
@@ -296,6 +298,18 @@ def usage_event_sink():
     with cost_ports.usage_events.overriding(store), model_ports.model_catalog.overriding(NoGatewayModelCatalog()):
         yield store.rows
     usage_events.reset_state()
+
+
+@pytest.fixture(autouse=True)
+def notice_sink():
+    """Every team-channel post that names a tenant is also kept as a notice for the web client (specs/034, `app/ports/outbound/notices.py`). Bound to memory here, so
+    no hermetic test reaches a Postgres for it; yields the store, for a test that reads what was kept."""
+    from app.ports.outbound.notices import notice_store
+    from tests.fakes.notices import InMemoryNoticeStore
+
+    store = InMemoryNoticeStore()
+    with notice_store.overriding(store):
+        yield store
 
 
 @pytest.fixture(autouse=True)

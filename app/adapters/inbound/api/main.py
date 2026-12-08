@@ -57,6 +57,7 @@ from app.adapters.inbound.api.routers import (
     connectors,
     discovery,
     ingest,
+    notices,
     system,
     system_runs,
     usage,
@@ -160,6 +161,7 @@ app.include_router(discovery.router)
 app.include_router(usage.router)
 app.include_router(connectors.router)
 app.include_router(system_runs.router)
+app.include_router(notices.router)
 app.include_router(billing_http.router)
 app.include_router(ingest.router)
 # The page's bundle (app/adapters/inbound/api/web_auth.py). A mount, so it is in no OpenAPI document: it is part of the page, not of the API.

@@ -282,7 +282,7 @@ async def test_handoff_to_human_notifies_the_team_channel(monkeypatch):
     monkeypatch.setattr(store, "set_lead_status", fake_set_lead_status)
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None, severity="info", thread_id=None):
         posted.setdefault(channel, message)
         posted["routing"] = (tenant, domain)  # the connectors a tenant set up are chosen by these two, from the ctx and the module, never from a tool argument
 
@@ -308,7 +308,7 @@ async def test_handoff_names_the_person_and_links_back_when_the_deployment_says_
 
     posted = []
 
-    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None, severity="info", thread_id=None):
         posted.append((channel, message))
 
     monkeypatch.setattr(store, "set_lead_status", fake_set_lead_status)

@@ -37,6 +37,7 @@ from app.adapters.outbound.postgres.checkpointing import PgCheckpointing
 from app.adapters.outbound.postgres.connectors import PgConnectorStore
 from app.adapters.outbound.postgres.feedback import PgFeedbackStore
 from app.adapters.outbound.postgres.mailbox import PgMailStore
+from app.adapters.outbound.postgres.notices import PgNoticeStore
 from app.adapters.outbound.postgres.sessions import PgSessionStore
 from app.adapters.outbound.postgres.tool_idempotency import PgToolCallLedger
 from app.adapters.outbound.postgres.usage_events import PgUsageEventStore
@@ -78,6 +79,7 @@ from app.ports.outbound import (
     llm,
     mail,
     models,
+    notices,
     notify,
     retrieval,
     sandbox,
@@ -129,6 +131,7 @@ def adapters() -> dict[Slot[Any], object]:
         connectors.connector_sink: SlackConnectorSink(),
         mail.mail_source: _mail_source(),
         mail.mail_store: PgMailStore(),
+        notices.notice_store: PgNoticeStore(),
         storage.object_store: MinioObjectStore(),
         jobs.turn_queue: RedisTurnQueue(),
         jobs.ingest_queue: RedisIngestQueue(),

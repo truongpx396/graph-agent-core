@@ -1,7 +1,7 @@
 import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, pendingApproval, Transcript, useChat } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
-import { NeedsYou, SessionList, useHistory } from "@/features/sessions";
+import { NeedsYou, Notices, SessionList, SystemRuns, useConversationLink, useHistory } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
 import { DomainBrief, DomainSelect, IdentityPickers, useRuntime, useWorkspace, Welcome } from "@/features/workspace";
@@ -28,6 +28,8 @@ export function App() {
   const agent = agents.find((candidate) => candidate.id === domain);
   const names = Object.fromEntries(agents.map((candidate) => [candidate.id, candidate.display_name]));
   const ask = (question: string) => void send(question);
+  // A conversation's own address (`#/c/<domain>/<thread>`, what a Slack notice links to) opens it once the person's list and the domains are known.
+  useConversationLink(ready && !signedOut, agents.map((candidate) => candidate.id));
   const view = useView();
   const chatting = view === "chat";
   return (
@@ -35,6 +37,9 @@ export function App() {
       {/* Where am I. Two halves that scroll on their own, so neither a long brief nor a long history pushes the other off screen. */}
       {/* Hidden, not unmounted, on the other page: a half-typed message, the scroll position and a turn in flight are all still there on the way back. */}
       <aside id="domainSidebar" hidden={!chatting} className="flex h-screen w-68 shrink-0 flex-col border-r border-line bg-sidebar max-[700px]:h-auto max-[700px]:w-auto max-[700px]:border-r-0 max-[700px]:border-b">
+        {/* What asks for the person first, in any domain: a pause they may answer, then what the team was told, critical first (specs/034, Part 4). */}
+        <NeedsYou ready={ready} signedOut={signedOut} names={names} />
+        <Notices ready={ready} signedOut={signedOut} names={names} />
         <div className="flex min-h-0 flex-1 basis-0 flex-col max-[700px]:flex-none">
           {/* Outside the part that scrolls: which domain you are in does not leave the screen. */}
           <div className="shrink-0 px-4 pt-5 pb-3.5">
@@ -44,7 +49,7 @@ export function App() {
             <DomainBrief agent={agent} onAsk={ask} />
           </div>
         </div>
-        <NeedsYou ready={ready} signedOut={signedOut} names={names} />
+        <SystemRuns ready={ready} signedOut={signedOut} names={names} />
         <SessionList ready={ready} signedOut={signedOut} names={names} className="min-h-0 flex-1 basis-0 border-t border-line max-[700px]:max-h-[20vh] max-[700px]:flex-none" />
         {/* What the agent knows: apart from the conversation, and not offered to someone the upload would refuse. */}
         {!signedOut && (

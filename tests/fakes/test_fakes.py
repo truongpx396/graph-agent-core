@@ -9,6 +9,7 @@ from app.ports.outbound import cost as cost_ports
 from app.ports.outbound import feedback as feedback_ports
 from app.ports.outbound import mail as mail_ports
 from app.ports.outbound import models as model_ports
+from app.ports.outbound import notices as notice_ports
 from app.ports.outbound import retrieval as retrieval_ports
 from app.ports.outbound import screening as screening_ports
 from app.ports.outbound import sessions as session_ports
@@ -27,6 +28,7 @@ from tests.fakes.documents import InMemoryDocumentWriter, InMemoryObjectStore
 from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.mail import InMemoryMailStore, ScriptedMailSource
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
+from tests.fakes.notices import InMemoryNoticeStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
 
 FAKES = [
@@ -46,6 +48,7 @@ FAKES = [
     (approval_hint_ports.approval_hints, RecordingApprovalHints),
     (mail_ports.mail_source, ScriptedMailSource),
     (mail_ports.mail_store, InMemoryMailStore),
+    (notice_ports.notice_store, InMemoryNoticeStore),
 ]
 
 

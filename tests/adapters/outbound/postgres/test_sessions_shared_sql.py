@@ -113,12 +113,13 @@ async def test_the_teams_conversations_are_created_flagged_only_when_the_caller_
     connection = _Connection(rows=[(1,)])
     _bind(monkeypatch, connection)
 
-    await pg_sessions.PgSessionStore().claim("acme", "svc-mail", "run-1", "Mail triage", "support", shared=True)
-    await pg_sessions.PgSessionStore().claim("acme", "alice", "mine", "hello", "support")
+    await pg_sessions.PgSessionStore().claim("acme", "svc-mail", "run-1", "Mail triage", "support", shared=True, labels=("urgent", "has_attachment"))
+    await pg_sessions.PgSessionStore().claim("acme", "alice", "mine", "hello", "support", labels=("urgent",))
 
     flagged, _check, plain, _check2 = connection.calls
-    assert "(thread_id, tenant, principal, title, domain, shared)" in flagged[0] and "TRUE" in flagged[0]
-    assert "shared" not in plain[0], "a person's own conversation is created exactly as before"
+    assert "(thread_id, tenant, principal, title, domain, shared, labels)" in flagged[0] and "TRUE" in flagged[0]
+    assert flagged[1][-1] == ["urgent", "has_attachment"], "the run's labels are written with it, once"
+    assert "shared" not in plain[0] and "labels" not in plain[0], "a person's own conversation is created exactly as before: no labels, whatever is passed"
 
 
 async def test_a_conversation_never_changes_from_the_persons_own_to_the_teams(monkeypatch):

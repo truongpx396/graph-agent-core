@@ -31,6 +31,9 @@ class _FakeCursor:
         return self._one
 
 
+_LISTED = ("thread_id", "title", "created_at", "last_active_at", "labels", "waiting")
+
+
 class _FakeConnection:
     """`async with get_connection() as conn: await conn.execute(sql, params)`
     — mirrors psycopg3's AsyncConnection, which exposes `.execute()`
@@ -162,7 +165,7 @@ class TestListSessions:
 
         await sessions.list_sessions(TEST_CTX, domain=None)
 
-        assert "WHERE tenant = %s AND principal = %s ORDER BY" in fake.captured["sql"] and "domain FROM" in fake.captured["sql"]
+        assert "WHERE tenant = %s AND principal = %s ORDER BY" in fake.captured["sql"] and "domain, labels" in fake.captured["sql"]
         assert fake.captured["params"] == ["ecorp", "p1"]
 
     async def test_orders_most_recently_active_first(self, monkeypatch):
@@ -175,7 +178,7 @@ class TestListSessions:
 
     async def test_returns_dicts_not_raw_tuples(self, monkeypatch):
         fake = _FakeConnection(
-            rows=[("t1", "Refund question", "2026-01-01", "2026-01-02")],
+            rows=[("t1", "Refund question", "2026-01-01", "2026-01-02", [], False)], columns=_LISTED,
         )
         monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
 
@@ -187,8 +190,29 @@ class TestListSessions:
                 "title": "Refund question",
                 "created_at": "2026-01-01",
                 "last_active_at": "2026-01-02",
+                "labels": [],
+                "waiting": False,
+                "system_run": False,
             }
         ]
+
+    async def test_a_system_run_says_so_with_its_labels_and_whether_it_waits(self, monkeypatch):
+        """The web client lists the runs a pipeline started apart from a person's own and tags them (specs/034, Part 4): what tells them apart is the id only the
+        system-run route derives, and the labels the run was started with."""
+        fake = _FakeConnection(rows=[("sysrun:abc", "support-tier1-triage · m1", "2026-01-01", "2026-01-02", ["urgent", "suspected_attack"], True)], columns=_LISTED)
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        [row] = await sessions.list_sessions(TEST_CTX)
+
+        assert (row["system_run"], row["labels"], row["waiting"]) == (True, ["urgent", "suspected_attack"], True)
+
+    async def test_a_row_from_before_the_labels_column_reads_as_no_labels(self, monkeypatch):
+        fake = _FakeConnection(rows=[("t1", "x", "2026-01-01", "2026-01-02", None, None)], columns=_LISTED)
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        [row] = await sessions.list_sessions(TEST_CTX)
+
+        assert (row["system_run"], row["labels"], row["waiting"]) == (False, [], False)
 
     async def test_invalid_ctx_returns_empty_without_querying(self, monkeypatch):
         fake = _FakeConnection(rows=[("t1", "x", "y", "z")])

@@ -44,13 +44,15 @@ export function SessionList({ ready, signedOut, names, className }: { ready: boo
   const threadId = useChat((state) => state.threadId);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const startFresh = useChat((state) => state.startFresh);
-  const { data: sessions = [], isPending, isError, refetch } = useSessions(ready && !signedOut);
+  const { data: everything = [], isPending, isError, refetch } = useSessions(ready && !signedOut);
+  // A run a pipeline started is listed under "System runs" (SystemRuns.tsx), not among the person's conversations.
+  const sessions = everything.filter((session) => !session.system_run);
   const none = sessions.length === 0;
   // A server that does not answer `?domain=*` sends only this domain's, without saying so.
   const mine = sessions.filter((session) => (session.domain ?? domain) === domain);
   const elsewhere = [...new Set(sessions.map((session) => session.domain).filter((other): other is string => Boolean(other) && other !== domain))];
   // A brand-new thread is not listed until its first turn is recorded.
-  const listed = mine.some((session) => session.thread_id === threadId);
+  const listed = everything.some((session) => session.thread_id === threadId && (session.system_run || (session.domain ?? domain) === domain));
 
   return (
     <nav id="sessionList" aria-label="Conversations" className={cx("flex flex-col gap-2 px-2 pt-3", className)}>

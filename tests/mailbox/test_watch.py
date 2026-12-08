@@ -361,6 +361,15 @@ async def test_the_team_is_told_in_counts_and_closed_words_and_never_in_what_the
     assert "auth_failed" in posted(world)[0] and "evil.io" in posted(world)[0]
     assert posted(world)[1] == "Team mailbox: 2 new; started 1 in support; 1 held back."
     assert all(p["tenant"] == TENANT and p["channel"] == watch.CHANNEL for p in world.channel.posted)
+    assert [p["severity"] for p in world.channel.posted] == ["critical", "info"], "a held-back message is critical; the digest of a pass that worked is not"
+
+
+async def test_a_pass_that_could_not_start_what_it_found_tells_the_team_as_critical(world):
+    """Mail is waiting and nobody is handling it: the Notices region puts that first and Slack marks it (specs/034, Part 4)."""
+    world.source.deliver(msg("m1"))
+    await run_pass(CFG, Starter(SignInRefusedError("no")), now=NOW)
+    (digest,) = world.channel.posted
+    assert digest["severity"] == "critical"
 
 
 async def test_a_quiet_pass_posts_nothing(world):

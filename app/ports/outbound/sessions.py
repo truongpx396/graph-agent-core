@@ -33,9 +33,11 @@ class SessionStore(Protocol):
         """Records the thread, or refreshes its `last_active_at` when it exists. `title` and `domain` are written on first insert only."""
         ...
 
-    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False) -> bool:
-        """Atomically creates the thread if nobody has it, then reports whether this tenant, person and domain own it. `shared` is written on the creating insert only
-        and never changed after: only a system run's route passes it (specs/032)."""
+    async def claim(
+        self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False, labels: Sequence[str] = ()
+    ) -> bool:
+        """Atomically creates the thread if nobody has it, then reports whether this tenant, person and domain own it. `shared` and `labels` are written on the creating
+        insert only and never changed after: only a system run's route passes them (specs/032; the labels are its closed vocabulary, specs/034)."""
         ...
 
     async def owns(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
@@ -43,8 +45,8 @@ class SessionStore(Protocol):
         ...
 
     async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
-        """The person's threads in the domain, most recently active first: `thread_id`, `title`, `created_at`, `last_active_at`. With no domain,
-        all of theirs in every domain, each row also saying its `domain`."""
+        """The person's threads in the domain, most recently active first: `thread_id`, `title`, `created_at`, `last_active_at`, `labels`, `waiting` (paused for a
+        person's answer, as last recorded). With no domain, all of theirs in every domain, each row also saying its `domain`."""
         ...
 
     async def find(self, tenant: str, thread_id: str, domain: str) -> SessionRef | None:

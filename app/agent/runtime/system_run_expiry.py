@@ -65,5 +65,6 @@ async def cancel_unanswered(*, now: datetime | None = None, limit: int = SWEEP_B
             f"A team run in {domain} was cancelled: nobody answered it in time ({row['title']}). Nothing was approved. Its item was not processed.",
             tenant=row["tenant"],
             domain=domain,
+            thread_id=row["thread_id"],
         )
     return ExpiryResult(cancelled=cancelled, cleared=cleared, failed=failed)

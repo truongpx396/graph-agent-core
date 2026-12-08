@@ -53,6 +53,7 @@ async def test_a_team_run_unanswered_past_the_window_is_cancelled_as_its_owner_i
     assert asked == [("run-1", {"tenant": "acme", "principal": "svc-mail", "claims": {}}, "ops")]
     (post,) = channel.posted
     assert (post["tenant"], post["domain"]) == ("acme", "ops") and "ops-incident-response · INC-7" in post["message"] and "Nothing was approved" in post["message"]
+    assert post["thread_id"] == "run-1", "the notice links the conversation it is about"
     assert metric_value(metrics.agent_system_run_total, outcome="expired") == before + 1
 
 

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type History, replayedEntry, useChat } from "@/features/chat";
 import { useWorkspace } from "@/features/workspace";
-import { listApprovals, listSessions, readTranscript } from "./api";
+import { listApprovals, listNotices, listSessions, readTranscript } from "./api";
 
 /** A conversation belongs to tenant, principal and domain, so all three are part of every cache key. */
 function useScope() {
@@ -14,6 +14,7 @@ function useScope() {
 
 export const SESSIONS_KEY = "sessions";
 export const APPROVALS_KEY = "approvals";
+export const NOTICES_KEY = "notices";
 
 /** How often a pause that began elsewhere is noticed. One that begins here is read at once (app/wiring.ts). */
 const APPROVALS_EVERY_MS = 60_000;
@@ -30,9 +31,16 @@ export function useApprovals(enabled: boolean, background: boolean) {
   });
 }
 
+/** The team's notices: looked at as often as the approvals, since a run waiting is told in both. */
+export function useNotices(enabled: boolean) {
+  const [tenant, principal] = useScope();
+  return useQuery({ queryKey: [NOTICES_KEY, tenant, principal], queryFn: listNotices, enabled, refetchInterval: APPROVALS_EVERY_MS, select: (list) => list.notices ?? [] });
+}
+
+/** Looked at again as often as the approvals: a system run is started by a pipeline, not by anything this page does (specs/034, Part 4). */
 export function useSessions(enabled: boolean) {
   const scope = useScope();
-  return useQuery({ queryKey: [SESSIONS_KEY, ...scope], queryFn: listSessions, enabled });
+  return useQuery({ queryKey: [SESSIONS_KEY, ...scope], queryFn: listSessions, enabled, refetchInterval: APPROVALS_EVERY_MS });
 }
 
 export function useHistory(): History {

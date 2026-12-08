@@ -37,7 +37,8 @@ src/
     auth/             sign-in (authorization code with PKCE) and the Authorization header
     chat/             the live conversation: model/ (messages, event reducer, turn store, reconnect, usage), ui/ (message,
                       activity rail, approval card, composer, context meter)
-    sessions/         the sidebar: "Needs you" and its notifications, conversations (by domain, then last activity), history, restoring a pause
+    sessions/         the sidebar: "Needs you" and its notifications, the team's notices, system runs and their tags, conversations (by domain, then
+                      last activity), a conversation's address (`#/c/<domain>/<thread>`), history, restoring a pause
     theme/            light and dark
     uploads/          the dialog that adds documents to the knowledge base, with per-file progress
     workspace/        tenant, principal, domain (from the runtime card), its example questions and the empty view
@@ -80,7 +81,8 @@ changed route description included, since the file carries them).
 `tests/live/` and `scripts/checks/authlimit_web_check.py` find things by id (`#input`, `#send`, `#messages`, `#authBox`, ...), by class
 (`msg`, `user`, `assistant`, `status`, `answer-text`, `draft-text`, `activity-summary`, `tool-activity-line`, `declined`, `notice` with its
 `data-tone`, `approval`, `approval-question`, `approval-item`, `approval-details`, `citations`, `citation-item`) and by the button name
-"Approve". `needsYou`, `composerDomain`, `commandHint`, `autonomous` and `autonomousHint` are ids the tests use too. Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
+"Approve". `needsYou`, `notices`, `noticesSeen`, `systemRuns`, `composerDomain`, `commandHint`, `autonomous` and `autonomousHint` are ids the tests use too, as are the classes `notice-item`,
+`notices-count`, `system-run-item`, `system-run-waiting` and `run-tag` (with its `data-tone`). Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
 `activity-summary` is clicked.
 
 The pages are Chat and Connectors (`app/view.ts`: the address's fragment, `#/connectors`, so a page can be linked and the back button works; the chat is hidden, not unmounted, so a draft and a turn in flight survive a visit). The Connectors page is `features/connectors/`: ids `connectorsPage`, `connectorForm`, `connectorName`, `connectorUrl` (a password field: the webhook URL is a credential the API never returns), `connectorSave`, `connectorAdd`, and `nav-chat`/`nav-connectors` in the header. It uses `workspace` for its cache key (an edge in `architecture.test.ts`).

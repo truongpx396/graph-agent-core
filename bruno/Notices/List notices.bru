@@ -1,0 +1,23 @@
+meta {
+  name: List notices
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/notices
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.notices: isArray
+}
+
+docs {
+  What the team channel told the caller's tenant in the last 30 days, critical first, then newest first: the mail watcher's alerts and digest, a system run waiting for an
+  answer or cancelled, an escalation, a handoff, an incident. Only a person who holds a role (`SHARED_SESSION_READER_ROLES` or `SHARED_SESSION_APPROVER_ROLES`) in a domain the
+  operator shared (`SHARED_SESSION_DOMAINS` or `SYSTEM_RUN_DOMAINS`) reads any: that domain's and the tenant's own. Everyone else gets an empty list. A notice with a
+  `thread_id` is about that conversation.
+}

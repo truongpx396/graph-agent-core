@@ -106,7 +106,7 @@ async def start(
     if not is_new:
         return _duplicate(ctx, thread_id, playbook, ref, request_id=request_id)
     try:
-        if not await sessions.claim_session(ctx, thread_id, title_for(playbook, ref), domain, shared=True):
+        if not await sessions.claim_session(ctx, thread_id, title_for(playbook, ref), domain, shared=True, labels=cleaned):
             await turn_queue.get().release_submission_claim(thread_id=thread_id, digest=digest)
             return _duplicate(ctx, thread_id, playbook, ref, request_id=None)  # the id is someone else's: nothing of theirs is touched or confirmed
         run_autonomous = rules.autonomous(domain, asked=autonomous)
@@ -148,8 +148,9 @@ async def announce_pause(ctx: SecurityCtx, thread_id: str, domain: str) -> bool:
         return False
     await team_channel.get().post(
         NOTICE_CHANNEL,
-        f"A team run is waiting for an approver in {domain}: {found.title}. Open it in the web client, under Approvals, to read what it wants to do and answer.",
+        f"A team run is waiting for an approver in {domain}: {found.title}. Open it in the web client, under Needs you, to read what it wants to do and answer.",
         tenant=ctx["tenant"],
         domain=domain,
+        thread_id=thread_id,
     )
     return True

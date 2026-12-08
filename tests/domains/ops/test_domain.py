@@ -342,7 +342,7 @@ async def test_approving_check_vendor_status_page_runs_it_and_finishes(monkeypat
 async def test_approving_post_to_team_channel_runs_it_and_finishes(monkeypatch):
     posted = {}
 
-    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None):
+    async def fake_post_to_team_channel(channel, message, *, tenant=None, domain=None, severity="info", thread_id=None):
         posted.setdefault(channel, message)
         posted["routing"] = (tenant, domain)  # chosen from the ctx and the module, never from a tool argument
 

@@ -36,6 +36,7 @@ EXPECTED = {
     ("DELETE", "/v1/connectors/{connector_id}"),
     ("POST", "/v1/connectors/{connector_id}/test"),
     ("POST", "/v1/system-runs"),
+    ("GET", "/v1/notices"),
     ("GET", "/chat/stream/{request_id}"),
     ("GET", "/ingest/stream/{job_id}"),
 }

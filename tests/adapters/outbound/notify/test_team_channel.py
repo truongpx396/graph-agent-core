@@ -206,3 +206,71 @@ class TestTenantConnectors:
 
         assert "ops-alerts" in result
         assert _count(metrics.agent_team_channel_notify_total, sink="connector", outcome="error") == failed + 1
+
+
+class TestNoticesAndSeverity:
+    """Every post that names a tenant is also kept as one of the tenant's notices, for the web client's Notices region; a critical one is marked where people read it, and a
+    notice about a conversation carries the way to it (specs/034, Part 4; CHANNEL_PATTERNS.md 161)."""
+
+    URL = "https://hooks.slack.com/services/T0000/B0000/cccccccc3333"
+
+    @pytest.fixture
+    def world(self, monkeypatch, tmp_path, notice_sink):
+        monkeypatch.setattr(notify, "_LOG_PATH", tmp_path / "team_channel.log")
+        monkeypatch.setattr(notify, "SLACK_WEBHOOK_URL", None)
+        monkeypatch.setattr(notify.config.settings, "public_web_url", "https://agent.example")
+        store, sink = InMemoryConnectorStore(), RecordingConnectorSink()
+        with connector_store.overriding(store), connector_sink.overriding(sink):
+            yield store, sink, notice_sink, tmp_path / "team_channel.log"
+
+    async def test_a_post_that_names_a_tenant_is_kept_as_a_notice_with_its_severity_and_conversation(self, world):
+        _, _, notices, _ = world
+
+        await notify.post_to_team_channel("support-runs", "run waiting", tenant="acme", domain="support", severity="critical", thread_id="sysrun:abc")
+
+        [(tenant, notice)] = notices.rows
+        assert (tenant, notice.domain, notice.channel, notice.severity, notice.text, notice.thread_id) == (
+            "acme", "support", "support-runs", "critical", "run waiting", "sysrun:abc",
+        )
+
+    async def test_a_post_without_a_tenant_is_not_kept_since_nobody_could_be_shown_it(self, world):
+        _, _, notices, _ = world
+
+        await notify.post_to_team_channel("ops-alerts", "x")
+
+        assert notices.rows == []
+
+    async def test_a_notice_store_that_cannot_be_reached_is_counted_and_never_raises(self, world):
+        _, _, notices, _ = world
+        notices.fail = ConnectionError("db down")
+        failed = _count(metrics.agent_team_channel_notify_total, sink="notices", outcome="error")
+
+        result = await notify.post_to_team_channel("ops-alerts", "x", tenant="acme", domain="ops")
+
+        assert "ops-alerts" in result
+        assert _count(metrics.agent_team_channel_notify_total, sink="notices", outcome="error") == failed + 1
+
+    async def test_a_critical_notice_is_marked_in_slack_and_ends_with_the_conversations_address(self, world):
+        store, sink, _, log = world
+        await store.create(tenant="acme", connector_id="c", kind="slack", name="c", secret=self.URL, domains=[], enabled=True, principal="alice")
+
+        await notify.post_to_team_channel("mailbox-alerts", "suspected attack", tenant="acme", domain="support", severity="critical", thread_id="sysrun:abc")
+
+        [(_, _, text)] = sink.sent
+        assert text == ":rotating_light: *Critical* *[mailbox-alerts]* suspected attack\nOpen the conversation: https://agent.example/#/c/support/sysrun:abc"
+        assert "[mailbox-alerts] [critical] suspected attack" in log.read_text(encoding="utf-8")
+
+    async def test_an_ordinary_notice_reads_exactly_as_before_and_has_no_link_without_a_conversation(self, world):
+        store, sink, _, _ = world
+        await store.create(tenant="acme", connector_id="c", kind="slack", name="c", secret=self.URL, domains=[], enabled=True, principal="alice")
+
+        await notify.post_to_team_channel("support-escalations", "ticket 7", tenant="acme", domain="support")
+
+        assert sink.sent == [("slack", self.URL, "*[support-escalations]* ticket 7")]
+
+    def test_no_link_when_the_deployment_has_not_said_where_its_web_client_is(self, monkeypatch):
+        monkeypatch.setattr(notify.config.settings, "public_web_url", "")
+
+        assert notify.conversation_link("support", "sysrun:abc") == ""
+        assert notify.outside_text("c", "m", "info", "") == "*[c]* m"
+

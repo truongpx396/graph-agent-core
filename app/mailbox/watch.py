@@ -394,11 +394,13 @@ def _wait(report: Report, count: int) -> None:
 
 
 async def _tell(report: Report, tenant: str) -> None:
+    """A held-back message is critical, and so is a pass that could not do its work (the mailbox unread, the account refused): mail is waiting and nobody is
+    handling it. The digest of a pass that worked is not (specs/034, Part 4)."""
     channel = team_channel.get()
     for alert in report.alerts:
-        await channel.post(CHANNEL, alert_text(alert), tenant=tenant)
+        await channel.post(CHANNEL, alert_text(alert), tenant=tenant, severity="critical")
     if not report.nothing_to_say:
-        await channel.post(CHANNEL, digest_text(report), tenant=tenant)
+        await channel.post(CHANNEL, digest_text(report), tenant=tenant, severity="info" if report.outcome == "ok" else "critical")
 
 
 async def run_pass(cfg: WatchConfig, starter: RunStarter, *, now: datetime) -> Report:

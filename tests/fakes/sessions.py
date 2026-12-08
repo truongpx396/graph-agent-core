@@ -25,12 +25,14 @@ class InMemorySessionStore:
         self, thread_id: str, *, tenant: str = "acme", principal: str = "alice", domain: str = "ecorp", last_active_at: datetime | None = None, shared: bool = False,
         created_at: datetime | None = None,
         title: str = "t",
+        labels: Sequence[str] = (),
     ) -> None:
         now = datetime.now(UTC)
         self.rows[thread_id] = {
             "thread_id": thread_id, "tenant": tenant, "principal": principal, "domain": domain, "title": title, "shared": shared,
             "created_at": created_at or now, "last_active_at": last_active_at or now,
             "approval_waiting": None,  # as a new row: nothing recorded
+            "labels": list(labels),
         }
 
     def _owned(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
@@ -43,16 +45,18 @@ class InMemorySessionStore:
         else:
             self.add(thread_id, tenant=tenant, principal=principal, domain=domain)
 
-    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False) -> bool:
+    async def claim(
+        self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False, labels: Sequence[str] = ()
+    ) -> bool:
         if thread_id not in self.rows:
-            self.add(thread_id, tenant=tenant, principal=principal, domain=domain, shared=shared, title=title)
+            self.add(thread_id, tenant=tenant, principal=principal, domain=domain, shared=shared, title=title, labels=labels)
         return self._owned(tenant, principal, thread_id, domain)
 
     async def owns(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
         return self._owned(tenant, principal, thread_id, domain)
 
     async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
-        mine = [r for r in self.rows.values() if (r["tenant"], r["principal"]) == (tenant, principal) and domain in (None, r["domain"])]
+        mine = [{**r, "waiting": r["approval_waiting"] is True} for r in self.rows.values() if (r["tenant"], r["principal"]) == (tenant, principal) and domain in (None, r["domain"])]
         return sorted(mine, key=lambda r: r["last_active_at"], reverse=True)
 
     async def find(self, tenant: str, thread_id: str, domain: str) -> SessionRef | None:
@@ -63,7 +67,7 @@ class InMemorySessionStore:
 
     async def list_shared(self, tenant: str, domain: str, limit: int, *, flagged_only: bool = False) -> builtins.list[dict[str, Any]]:
         rows = [r for r in self.rows.values() if (r["tenant"], r["domain"]) == (tenant, domain) and (r["shared"] or not flagged_only)]
-        return [dict(r) for r in sorted(rows, key=lambda r: r["last_active_at"], reverse=True)[:limit]]
+        return [{**r, "waiting": r["approval_waiting"] is True} for r in sorted(rows, key=lambda r: r["last_active_at"], reverse=True)[:limit]]
 
     async def list_waiting_shared(
         self, tenant: str, domains: Sequence[str], limit: int, *, flagged_domains: Sequence[str] = ()

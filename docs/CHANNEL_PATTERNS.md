@@ -113,3 +113,31 @@ A team that lives in Slack wanted the pause to find them there. Telegram's rules
   - no on/off flag (running the process is the switch; the worker writes hints either way);
   - Socket Mode is not built.
 - **Not verified:** never run against a real Slack workspace. Slack's signature page does not say whether a button click is signed the same way as a slash command (assumed), nor how it retries; whether a direct message needs App Home's Messages tab; refresh-token rotation against a real Casdoor; the containers were not built.
+
+### 161. A notice is kept where the team looks, marked by how much it matters, and leads to what it is about
+The mail watcher's alerts went to the team channel and nowhere else: a team without Slack, or one reading the web client, never saw "held back: auth_failed". A run waiting said "open it in the web client" without saying where (specs/034, Part 4).
+- **One more sink, not a new path.** `TeamChannel.post` keeps every post that names a tenant in `team_notices` (`app/ports/outbound/notices.py`, `postgres-init/36-team-notices.sql`), so the watcher's alerts and digest, a system run waiting or cancelled, an escalation, a handoff and an incident are all notices, and a later kind needs no change. Like the other sinks it never raises; a failure counts in `agent_team_channel_notify_total{sink="notices"}`, which `TeamChannelNotifyFailing` already alerts on. A post with no tenant (the deployment's scheduled jobs) is not kept: nobody could be shown it.
+- **Severity is the caller's word, and only two.** `info` or `critical`. The watcher calls a held-back message critical, and the digest of a pass that could not do its work (the inbox unread, the sign-in or a start refused). Slack shows a critical one first with a marker; the local log line says `[critical]`; the web client lists them first. Nothing else decides it, so a model cannot make its post critical.
+- **The way to it.** A post about a conversation passes its `thread_id`; with `PUBLIC_WEB_URL` set, Slack and the connectors get `Open the conversation: <web>/#/c/<domain>/<thread>` (pattern 162), which replaces "open the web client" with the run itself.
+- **Who reads them** (`GET /v1/notices`, `app/agent/runtime/notices.py`): a person who holds a reader or approver role in a domain the operator shared (`SHARED_SESSION_DOMAINS`) or opened to system runs (`SYSTEM_RUN_DOMAINS`) reads that domain's and the tenant's own (no domain). Anyone else reads none, the same default-deny as the shared conversations (ACCESS_PATTERNS.md 140 to 142). The tenant is in every statement.
+- **Kept 30 days.** The cleanup rides on the write, so no job has to remember it.
+- **Gaps:**
+  - a notice from a domain tool (an escalation, a handoff, an incident) links no conversation, since a tool's context does not carry its thread;
+  - a run waiting is `info` even when its event was a suspected attack, because the pause does not read the run's labels (the row's tag says it);
+  - a person's own escalation in a domain that is not shared is kept but shown to nobody;
+  - a tenant that stops posting keeps its old rows until its next post;
+  - the statements are proved by shape only, and nothing was sent to a real Slack workspace.
+
+### 162. The sidebar puts what asks for the person first, and keeps what a pipeline started apart
+With system runs, the conversation list mixed a person's own chats with runs a pipeline started, and "Needs you" sat under the domain's brief. A run looked like any chat, and a suspected attack looked like a routine one (specs/034, Part 4; `web/src/features/sessions/`).
+- **The order is the order of urgency:** "Needs you" (the pauses this person may answer), then Notices (pattern 161), then the domain and its brief, then System runs, then the person's conversations. A region with nothing in it is not shown, which for most people is every region but the last.
+- **A system run is the server's word,** never the client's guess: a session says `system_run` when its id has the prefix only the system-run route derives (`sysrun:`, specs/032). The runs come from every domain the person may open, the waiting ones and suspected attacks first, and they no longer appear among the conversations.
+- **Tags come from the closed vocabulary only** (`labels`, written once when the run is created, `postgres-init/35-chat-sessions-labels.sql`). `suspected_attack` is red, `urgent` amber, the rest outlined, and `routine` is not shown; each says what it means on hover. No sender text reaches a row. A label this client does not know is shown in its own words, since the vocabulary only grows.
+- **A conversation has an address,** `#/c/<domain>/<thread>`, what a Slack notice links to. It is followed once the person's list and the domains are known, then cleared, so the back button and a reload do not open it again; it is kept in session storage across a sign-in. An unknown domain is ignored. A conversation not in the person's list opens read-only on screen: the server, not the client, decides what they may do.
+- **The lists are read every minute,** as the approvals were: a pipeline starts a run without anything on the page asking.
+- **Gaps:**
+  - the shared list is capped (`SHARED_LIST_LIMIT`), so an old run can drop off it;
+  - there is no filter by tag;
+  - a run's tags are its event's, and a later reply does not change them;
+  - "seen" is per browser and keyed by the workspace's tenant and person;
+  - checked in jsdom by the web client's tests, and in a real browser only as the pull request says.

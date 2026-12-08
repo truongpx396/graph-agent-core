@@ -552,6 +552,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notices
+         * @description The tenant's recent notices the caller may read, critical first, then newest first: the mail watcher's alerts and digest, a system run waiting or cancelled, an
+         *     escalation, a handoff, an incident. Kept 30 days. Empty for a person who holds no role in a team domain, and when the operator declared none.
+         */
+        get: operations["list_notices_v1_notices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingest/upload": {
         parameters: {
             query?: never;
@@ -1322,6 +1343,53 @@ export interface components {
              */
             at: string;
         };
+        /** Notice */
+        Notice: {
+            /**
+             * Id
+             * @description Stable for this notice: a client keeps the ids it has shown to tell a new one.
+             */
+            id: number;
+            /**
+             * Domain
+             * @description The domain it is about; null for the tenant's own (the mail watcher's alerts and digest).
+             */
+            domain?: string | null;
+            /**
+             * Channel
+             * @description The team channel it was posted to (for example `mailbox-alerts`, `support-escalations`).
+             */
+            channel: string;
+            /**
+             * Severity
+             * @description `critical`: someone should look now (a suspected attack, a watcher that cannot read the inbox).
+             * @enum {string}
+             */
+            severity: "info" | "critical";
+            /**
+             * Text
+             * @description What was posted, as plain text.
+             */
+            text: string;
+            /**
+             * Thread Id
+             * @description The conversation it is about, when it is about one: open it with the session routes.
+             */
+            thread_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** NoticeList */
+        NoticeList: {
+            /**
+             * Notices
+             * @description Critical first, then newest first; at most 50, kept 30 days.
+             */
+            notices?: components["schemas"]["Notice"][];
+        };
         /** PendingApproval */
         PendingApproval: {
             /**
@@ -1588,6 +1656,23 @@ export interface components {
              * @default true
              */
             can_approve: boolean;
+            /**
+             * System Run
+             * @description True for a conversation a deployment's pipeline started (a system run, specs/032), not a person.
+             * @default false
+             */
+            system_run: boolean;
+            /**
+             * Labels
+             * @description What the event that started a system run was flagged with, from a closed vocabulary (for example `urgent`, `suspected_attack`); empty for a person's own.
+             */
+            labels?: string[];
+            /**
+             * Waiting
+             * @description Whether the conversation is paused for a person's answer, as last recorded.
+             * @default false
+             */
+            waiting: boolean;
         };
         /**
          * StatusEvent
@@ -2885,6 +2970,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_notices_v1_notices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -222,6 +222,7 @@ CALLER_ROUTES = [
     ("DELETE", "/v1/connectors/c1", None),
     ("POST", "/v1/connectors/c1/test", None),
     ("POST", "/v1/system-runs", {"playbook": "support-tier1-triage", "ref": "abc123"}),
+    ("GET", "/v1/notices", None),
 ]
 
 

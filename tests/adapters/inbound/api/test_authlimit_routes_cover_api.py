@@ -41,6 +41,7 @@ EXPECTED_CLASS = {
     ("DELETE", "/v1/connectors/{connector_id}"): "upload",
     ("POST", "/v1/connectors/{connector_id}/test"): "upload",  # it makes the server call out to Slack: never in the unlimited class
     ("GET", "/v1/connectors"): "read",
+    ("GET", "/v1/notices"): "read",  # polled by the page beside the approvals
     ("POST", "/chat/cancel"): "cancel",
     ("GET", "/chat/sessions"): "read",
     ("GET", "/chat/approvals"): "read",  # a bounded read of the caller's own checkpoints, polled by the page

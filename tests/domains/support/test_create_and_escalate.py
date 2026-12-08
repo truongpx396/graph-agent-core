@@ -18,7 +18,7 @@ def world(monkeypatch):
         seen["created"].append(kwargs)
         return 7
 
-    async def post(channel, message, *, tenant=None, domain=None):
+    async def post(channel, message, *, tenant=None, domain=None, severity="info", thread_id=None):
         seen["posted"].append((channel, message))
         seen["routing"] = (tenant, domain)
 

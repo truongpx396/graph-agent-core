@@ -42,6 +42,7 @@ func TestEveryRouteTheAPIServesIsInTheDefaultTable(t *testing.T) {
 		{"DELETE", "/v1/connectors/c1", Upload},
 		{"POST", "/v1/connectors/c1/test", Upload},
 		{"GET", "/v1/connectors", Read},
+		{"GET", "/v1/notices", Read},
 		{"POST", "/chat/cancel", Cancel},
 		{"GET", "/chat/sessions", Read},
 		{"GET", "/chat/approvals", Read},

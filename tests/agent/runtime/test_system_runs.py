@@ -339,6 +339,20 @@ async def test_an_approver_lists_the_teams_runs_and_only_those_in_a_domain_share
     assert await sessions.shared_sessions(ALICE, None) == []
 
 
+async def test_a_run_is_listed_as_a_system_run_with_the_labels_it_was_started_with(world):
+    """The web client groups the runs apart from the conversations and tags each with what the event was flagged with (specs/034, Part 4): the labels are the closed
+    vocabulary the route checked, written once when the run is created."""
+    store, _, _, _ = world
+    run = await start(labels=("urgent", "suspected_attack"))
+    store.add("alices-chat", tenant="acme", principal="alice", domain="support")
+
+    [row] = await sessions.shared_sessions(APPROVER, "support")
+    [own] = await sessions.list_sessions(ALICE, "support")
+
+    assert (row["thread_id"], row["system_run"], row["labels"]) == (run.thread_id, True, ["suspected_attack", "urgent"]), "as the route cleaned them: sorted"
+    assert (own["system_run"], own["labels"]) == (False, [])
+
+
 async def test_the_approvals_inbox_asks_an_approver_about_the_teams_pauses_only(world, monkeypatch):
     store, _, _, _ = world
     run = await start()
@@ -390,7 +404,7 @@ async def test_a_team_runs_pause_goes_to_the_team_channel_with_the_server_built_
         await approval_hints.announce(RUNNER, run.thread_id)
 
     (post,) = channel.posted
-    assert (post["tenant"], post["domain"], post["channel"]) == ("acme", "support", system_runs.NOTICE_CHANNEL)
+    assert (post["tenant"], post["domain"], post["channel"], post["thread_id"]) == ("acme", "support", system_runs.NOTICE_CHANNEL, run.thread_id)
     assert f"{PLAYBOOK} · 18c2f0a9" in post["message"] and "support" in post["message"]
     assert hints.announced == [], "the owner is a service account with nobody behind it"
 

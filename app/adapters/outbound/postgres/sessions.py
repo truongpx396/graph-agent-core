@@ -24,16 +24,18 @@ class PgSessionStore:
                 (thread_id, tenant, principal, title, domain),
             )
 
-    async def claim(self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False) -> bool:
+    async def claim(
+        self, tenant: str, principal: str, thread_id: str, title: str, domain: str, *, shared: bool = False, labels: Sequence[str] = ()
+    ) -> bool:
         # `ON CONFLICT DO NOTHING` makes the claim atomic: of two racers for a new id the loser blocks on the unique index until the
         # winner commits, then sees its row. `shared` is part of the creating insert only: a row that exists keeps what it was made with.
         async with get_connection() as conn:
             if shared:
                 await conn.execute(
-                    "INSERT INTO chat_sessions (thread_id, tenant, principal, title, domain, shared) "
-                    "VALUES (%s, %s, %s, %s, %s, TRUE) "
+                    "INSERT INTO chat_sessions (thread_id, tenant, principal, title, domain, shared, labels) "
+                    "VALUES (%s, %s, %s, %s, %s, TRUE, %s) "
                     "ON CONFLICT (thread_id) DO NOTHING",
-                    (thread_id, tenant, principal, title, domain),
+                    (thread_id, tenant, principal, title, domain, list(labels)),
                 )
             else:
                 await conn.execute(
@@ -62,13 +64,13 @@ class PgSessionStore:
         async with get_connection() as conn:
             if domain is None:
                 cur = await conn.execute(
-                    "SELECT thread_id, title, created_at, last_active_at, domain FROM chat_sessions "
+                    "SELECT thread_id, title, created_at, last_active_at, domain, labels, approval_waiting IS TRUE AS waiting FROM chat_sessions "
                     "WHERE tenant = %s AND principal = %s ORDER BY last_active_at DESC",
                     (tenant, principal),
                 )
             else:
                 cur = await conn.execute(
-                    "SELECT thread_id, title, created_at, last_active_at FROM chat_sessions "
+                    "SELECT thread_id, title, created_at, last_active_at, labels, approval_waiting IS TRUE AS waiting FROM chat_sessions "
                     "WHERE tenant = %s AND principal = %s AND domain = %s ORDER BY last_active_at DESC",
                     (tenant, principal, domain),
                 )
@@ -84,7 +86,10 @@ class PgSessionStore:
             return None if row is None else SessionRef(principal=str(row[0]), shared=bool(row[1]), title=str(row[2]))
 
     async def list_shared(self, tenant: str, domain: str, limit: int, *, flagged_only: bool = False) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
-        sql = "SELECT thread_id, title, created_at, last_active_at, principal FROM chat_sessions WHERE tenant = %s AND domain = %s"
+        sql = (
+            "SELECT thread_id, title, created_at, last_active_at, principal, labels, approval_waiting IS TRUE AS waiting FROM chat_sessions "
+            "WHERE tenant = %s AND domain = %s"
+        )
         if flagged_only:
             sql += " AND shared"
         async with get_connection() as conn:

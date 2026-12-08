@@ -13,13 +13,14 @@ like `title`.
 """
 import asyncio
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 from app.core import metrics
 from app.core.config import settings
 from app.core.security import SecurityCtx, roles_of, valid_ctx
 from app.core.session_access import AccessRules, Action, Decision, allow, decide, deny
-from app.core.system_runs import StartRules
+from app.core.system_runs import THREAD_PREFIX, StartRules
 from app.ports.outbound.checkpointing import checkpointing
 from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.jobs import turn_queue
@@ -75,7 +76,7 @@ async def upsert_session(
 
 
 async def claim_session(
-    ctx: SecurityCtx | None, thread_id: str, title: str | None = None, domain: str = "ecorp", *, shared: bool = False
+    ctx: SecurityCtx | None, thread_id: str, title: str | None = None, domain: str = "ecorp", *, shared: bool = False, labels: Sequence[str] = ()
 ) -> bool:
     """The ownership gate for sending a message: claim `thread_id` for `ctx` if nobody has it, then report
     whether `ctx` owns it: `True` for the first claimant and the owner on every later call, `False` for anyone
@@ -90,13 +91,14 @@ async def claim_session(
     a turn, but this is an authorization decision, and when it can't be made the answer is "no" (the caller
     sees the exception, a 500, not a default-allow).
 
-    `shared` marks a conversation the team may open by role; only a system run's start passes it (`system_runs.start`), and the store writes it on the creating insert only.
+    `shared` marks a conversation the team may open by role, and `labels` are what the web client tags it with; only a system run's start passes them
+    (`system_runs.start`), and the store writes them on the creating insert only.
     """
     if not valid_ctx(ctx) or not thread_id:
         return False
     title_text = _display_title(title)
     if shared:  # named only for a system run's start: every other claim is the call it always was
-        return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, title_text, domain, shared=True)
+        return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, title_text, domain, shared=True, labels=labels)
     return await session_store.get().claim(ctx["tenant"], ctx["principal"], thread_id, title_text, domain)
 
 
@@ -108,7 +110,12 @@ async def list_sessions(ctx: SecurityCtx | None, domain: str | None = "ecorp") -
     never appear in each other's switcher."""
     if not valid_ctx(ctx):
         return []
-    return await session_store.get().list(ctx["tenant"], ctx["principal"], domain)
+    return [_summary(row) for row in await session_store.get().list(ctx["tenant"], ctx["principal"], domain)]
+
+
+def _summary(row: dict[str, Any]) -> dict[str, Any]:
+    """What the list says about a row beyond the store's columns: whether a pipeline started it (its id is one only the system-run route derives, specs/032)."""
+    return {**row, "system_run": str(row["thread_id"]).startswith(THREAD_PREFIX), "labels": list(row.get("labels") or ()), "waiting": bool(row.get("waiting"))}
 
 
 async def mark_approval_waiting(ctx: SecurityCtx | None, thread_id: str, *, waiting: bool, domain: str = "ecorp", only_unchecked: bool = False) -> None:
@@ -218,10 +225,11 @@ async def shared_sessions(ctx: SecurityCtx | None, domain: str | None) -> list[d
         for row in await session_store.get().list_shared(ctx["tenant"], shared_domain, SHARED_LIST_LIMIT, flagged_only=flagged_only):
             if row["principal"] == ctx["principal"]:
                 continue
-            out.append({
+            out.append(_summary({
                 "thread_id": row["thread_id"], "title": row["title"], "created_at": row["created_at"], "last_active_at": row["last_active_at"],
                 "domain": shared_domain, "shared": True, "can_send": is_approver or rules.readers_can_continue, "can_approve": is_approver,
-            })
+                "labels": row.get("labels"), "waiting": row.get("waiting"),
+            }))
     out.sort(key=lambda row: row["last_active_at"], reverse=True)
     return out[:SHARED_LIST_LIMIT]
 

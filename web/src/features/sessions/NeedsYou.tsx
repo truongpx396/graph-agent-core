@@ -4,7 +4,8 @@ import { useChat } from "@/features/chat";
 import { label, retryLine } from "@/shared/lib/classes";
 import { useNotifications } from "./notify";
 import { accessOf, openIn } from "./openSession";
-import { useApprovals } from "./queries";
+import { useApprovals, useSessions } from "./queries";
+import { RunTags } from "./tags";
 
 const item =
   "needs-you-item block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-[0.82rem] text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";
@@ -15,6 +16,9 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
   const [background, setBackground] = useState(false);
   const { data: waiting, isError, refetch } = useApprovals(ready && !signedOut, background);
   const { permission, ask } = useNotifications(signedOut ? undefined : waiting);
+  // A system run's tags, from the conversation list: the pause says what is asked, the tags what the event was flagged with.
+  const { data: sessions = [] } = useSessions(ready && !signedOut);
+  const labelsOf = (thread: string) => sessions.find((session) => session.thread_id === thread)?.labels;
   if (background !== (permission === "granted")) setBackground(permission === "granted");
   const count = waiting?.length ?? 0;
   // Nothing waiting is the usual state, and says nothing.
@@ -57,6 +61,7 @@ export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOu
                 {names[approval.domain] ?? approval.domain} · {approval.session_title}
                 {approval.shared && " · Team"}
               </span>
+              <RunTags labels={labelsOf(approval.thread_id)} className="mt-1" />
             </button>
           </li>
         ))}

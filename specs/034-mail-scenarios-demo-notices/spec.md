@@ -164,16 +164,16 @@ It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It che
 ## Part 4: where the team sees what the system did (PR C)
 
 **Notices** are one more sink of the team channel. Every `team_channel.post` that names a tenant is also kept for the web client. That covers the watcher's alerts and digest, a team run waiting or cancelled, escalations, handoffs and incident posts, and any later kind gets it for free.
-- `post` gains a `severity` (`info` or `critical`). The watcher's held-back alert and a mailbox that could not be read are `critical`.
+- `post` gains a `severity` (`info` or `critical`) and the `thread_id` it is about. The watcher's held-back alert is `critical`, and so is the digest of a pass that could not do its work (the mailbox unread, the sign-in or a start refused): mail is waiting and nobody is handling it. Everything else is `info`.
 - **Slack keeps getting them.** Every post that names a tenant already reaches that tenant's Slack connectors for its domain (specs/029, the Connectors page); a notice adds nothing there but its severity, shown as a marker on a critical one, and a link to the conversation in the web client when the notice is about one. Slack and the web client say the same thing.
 - A notice is kept 30 days. Its text is what was posted, which for the watcher is closed words and references only (specs/033).
 - **Who sees one:** people of the tenant who hold a reader or approver role in the notice's domain. A notice with no domain (the mailbox's own) is seen by people with such a role in any shared domain. Anyone else sees none: default-deny, as for the conversations themselves (specs/031).
 
 **The sidebar:**
 1. **Needs you** (top): the pauses waiting for this person, as before.
-2. **Notices** (top, beside it): critical first, newest first, with a count of the critical ones not yet seen. "Seen" is kept in the browser, so nothing is written for a glance.
+2. **Notices** (top, under it): critical first, newest first, with a count of the ones not yet seen (red when one is critical) and "Mark all seen". "Seen" is kept in the browser, so nothing is written for a glance. A notice about a conversation opens it.
 3. The domain picker and brief, as before.
-4. **System runs**, where "Needs you" used to be: the team's runs a pipeline started, from every domain. Each shows its playbook and reference, whether it is waiting and for whom, and its tags.
+4. **System runs**, where "Needs you" used to be: the team's runs a pipeline started, from every domain. Each shows its playbook and reference, its domain, whether it waits for an answer, and its tags; the waiting ones and suspected attacks come first. The list is read again every minute, as the approvals are, since nothing on the page starts a run.
 5. Conversations: a person's own and the shared ones a person started. System runs are no longer mixed in.
 
 **Tags.** A system run's labels are kept on its conversation (`postgres-init/35-chat-sessions-labels.sql`) and shown on its row:
@@ -187,7 +187,9 @@ It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It che
 | `needs_reply` | outline |
 | `routine` | not shown |
 
-Each tag's tooltip says what it means. A tag comes only from the closed vocabulary (specs/032), so no sender text can reach a row.
+Each tag's tooltip says what it means. A tag comes only from the closed vocabulary (specs/032), so no sender text can reach a row. A label this build of the web client does not know is shown in its own words. The tags are on a pause in "Needs you" too, when it is a run's.
+
+**A conversation's address.** `#/c/<domain>/<thread>` opens one conversation; it is what a Slack notice links to (with `PUBLIC_WEB_URL` set). It is followed once the person's list and the domains are known, then cleared, and it survives a sign-in. A domain the deployment does not have is ignored. A conversation not in the person's list opens read-only on screen, and the server decides what they may actually do.
 
 ## Constitution check
 
@@ -214,4 +216,11 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 - Measured: Mailpit v1.27's API (listing, search, raw, headers, duplicates); Casdoor's merge applying roles; the five people's tokens each carrying their role; 7 of 7 emails as their files expect, a run in support paused for `lead`, the team's reply marking its email answered; reset listing, deleting, then listing nothing.
 - Not run live: scenarios 02 to 07, 09, 10 (it needs an hour of real time) and 11; a person answering a pause from the web client; `REPEAT=1` and `AGE=` against the stack (both are covered by tests only).
 - The demo's API settings were given to the API and worker containers for the run, not written to `.env`; the stack's own `.env` was not changed.
+
+**PR C** (run: `make lint`, `make typecheck`, the hermetic suite and `make web-check`; see the pull request for what was run on the stack):
+- The SQL of the notices store and the labels column is proved by statement shape only (fake cursors), not against a real Postgres.
+- A notice from a domain tool (an escalation, a handoff, an incident) links no conversation: a tool's context does not carry its thread.
+- "Seen" is per browser and keyed by the workspace's tenant and person; in identity mode those are the pickers' values, so two people who share a browser share it.
+- A run waiting is an `info` notice even when its event was a suspected attack: the pause does not read the run's labels. The run's row carries the tag.
+- Never sent to a real Slack workspace.
 - Mailpit was measured on one version. A source id is the `Message-ID` hashed, so two different emails a sender gives the same `Message-ID` are one message to the watcher, as they would be to a mail client that threads by it.

@@ -235,6 +235,12 @@ class SessionSummary(BaseModel):
     shared: bool = Field(default=False, description="True for a conversation another person of the tenant owns, listed because `?shared=true` was asked and the caller's roles allow it (specs/031).")
     can_send: bool = Field(default=True, description="Whether the caller may continue this conversation. Always true for their own; for a shared one it follows their role and `SHARED_SESSION_READERS_CAN_CONTINUE`.")
     can_approve: bool = Field(default=True, description="Whether the caller may answer this conversation's approvals. Always true for their own; for a shared one, only an approver.")
+    system_run: bool = Field(default=False, description="True for a conversation a deployment's pipeline started (a system run, specs/032), not a person.")
+    labels: list[str] = Field(
+        default_factory=list,
+        description="What the event that started a system run was flagged with, from a closed vocabulary (for example `urgent`, `suspected_attack`); empty for a person's own.",
+    )
+    waiting: bool = Field(default=False, description="Whether the conversation is paused for a person's answer, as last recorded.")
 
 
 class SessionMessage(BaseModel):
@@ -482,3 +488,18 @@ class SystemRunResponse(BaseModel):
     thread_id: str = Field(description="The team's conversation for this event: derived from the playbook and reference, and open to the people of the domain who hold a role there.")
     request_id: str | None = Field(default=None, description="The turn's job id; absent when an earlier request already started this event's run and this one cannot name it.")
     started: bool = Field(description="False when this event had already started a run: nothing ran now.")
+
+
+class Notice(BaseModel):
+    id: int = Field(..., description="Stable for this notice: a client keeps the ids it has shown to tell a new one.")
+    domain: str | None = Field(default=None, description="The domain it is about; null for the tenant's own (the mail watcher's alerts and digest).")
+    channel: str = Field(..., description="The team channel it was posted to (for example `mailbox-alerts`, `support-escalations`).")
+    severity: Literal["info", "critical"] = Field(..., description="`critical`: someone should look now (a suspected attack, a watcher that cannot read the inbox).")
+    text: str = Field(..., description="What was posted, as plain text.")
+    thread_id: str | None = Field(default=None, description="The conversation it is about, when it is about one: open it with the session routes.")
+    created_at: datetime
+
+
+class NoticeList(BaseModel):
+    notices: list[Notice] = Field(default_factory=list, description="Critical first, then newest first; at most 50, kept 30 days.")
+

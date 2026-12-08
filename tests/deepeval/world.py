@@ -293,7 +293,9 @@ class _Channel:
     def __init__(self, world: "World") -> None:
         self.world = world
 
-    async def post(self, channel: str, message: str, *, tenant: str | None = None, domain: str | None = None) -> str:
+    async def post(
+        self, channel: str, message: str, *, tenant: str | None = None, domain: str | None = None, severity: str = "info", thread_id: str | None = None
+    ) -> str:
         self.world.effects.append(f"posted to {channel}")
         return f"Posted to #{channel}."
 

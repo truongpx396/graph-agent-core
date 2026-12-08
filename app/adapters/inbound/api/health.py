@@ -177,8 +177,12 @@ APPDATA_TABLES: tuple[tuple[str, str], ...] = (
     ("notification_connectors", "29-notification-connectors.sql"),
     ("mail_items", "32-mail-items.sql"),
     ("mail_cursors", "32-mail-items.sql"),
+    ("team_notices", "36-team-notices.sql"),
 )
-APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),)
+APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),
+    ("chat_sessions", "labels", "35-chat-sessions-labels.sql"),
+)
 
 
 async def _appdata_schema_warnings() -> list[str]:
