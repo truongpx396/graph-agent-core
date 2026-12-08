@@ -442,3 +442,51 @@ async def test_a_domain_no_run_can_start_in_costs_no_lookup(world, monkeypatch):
         await approval_hints.announce(ALICE, "sales-chat")
 
     assert hints.announced and channel.posted == []
+
+
+# --- a run that stops before it finishes is told to the team (RUNTIME_PATTERNS.md 163) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("reason", "words"), [("timeout", "ran out of time"), ("error", "failed")])
+async def test_a_team_run_that_stops_before_it_finishes_is_a_critical_notice_with_its_title(world, reason, words):
+    """Nobody watches a run's stream: before this, a run whose strong model timed out looked like one with nothing to say, and nothing told the team."""
+    _, _, channel, hints = world
+    run = await start()
+
+    with bind_domain("support"):
+        await approval_hints.announce_stopped(RUNNER, run.thread_id, reason)
+
+    (post,) = channel.posted
+    assert (post["tenant"], post["domain"], post["channel"], post["thread_id"], post["severity"]) == (
+        "acme", "support", system_runs.NOTICE_CHANNEL, run.thread_id, "critical",
+    )
+    assert f"{PLAYBOOK} · 18c2f0a9" in post["message"] and words in post["message"]
+    assert hints.announced == []
+
+
+async def test_a_stop_a_person_asked_for_and_a_persons_own_failed_chat_tell_nobody(world):
+    store, _, channel, _ = world
+    run = await start()
+    store.add("alices-chat", tenant="acme", principal="alice", domain="support")
+
+    with bind_domain("support"):
+        await approval_hints.announce_stopped(APPROVER, run.thread_id, "cancelled")
+        await approval_hints.announce_stopped(ALICE, "alices-chat", "timeout")
+
+    assert channel.posted == [], "the person who pressed stop, or whose own chat failed, saw it in their client"
+
+
+async def test_a_stop_notice_that_cannot_be_posted_is_counted_and_never_raises(world, monkeypatch):
+    _, _, channel, _ = world
+    run = await start()
+
+    async def unreachable(*a, **k):
+        raise ConnectionError("appdata is unreachable")
+
+    monkeypatch.setattr(channel, "post", unreachable)
+    before = counted("stop_notice_failed")
+
+    with bind_domain("support"):
+        await approval_hints.announce_stopped(RUNNER, run.thread_id, "timeout")
+
+    assert counted("stop_notice_failed") == before + 1

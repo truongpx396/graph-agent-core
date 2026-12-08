@@ -154,3 +154,29 @@ async def announce_pause(ctx: SecurityCtx, thread_id: str, domain: str) -> bool:
         thread_id=thread_id,
     )
     return True
+
+
+# What a stopped run's notice says, by the reason its row records (`stream.stop_reason`). `cancelled` is absent on purpose: a person pressed stop and knows.
+STOP_WORDS = {"timeout": "it ran out of time", "error": "it failed"}
+
+
+async def announce_stopped(ctx: SecurityCtx, thread_id: str, domain: str, reason: str) -> bool:
+    """Tell the tenant's team channel that a team run ended before it finished, as a critical notice (RUNTIME_PATTERNS.md 163). A run has nobody watching its stream,
+    so without this a run that timed out looks like one with nothing to say, and nothing more will happen on its own. True when the conversation is a team run and
+    the notice was posted; False for any other conversation (its person saw the error) and for a stop a person asked for. The text is the server-built title."""
+    words = STOP_WORDS.get(reason)
+    if words is None or not sessions.access_rules().may_share(domain):
+        return False
+    found = await session_store.get().find(ctx["tenant"], thread_id, domain)
+    if found is None or not found.shared:
+        return False
+    await team_channel.get().post(
+        NOTICE_CHANNEL,
+        f"A team run stopped before it finished in {domain}: {found.title} ({words}). Nothing more happens on its own: an approver can open it and send a "
+        "message to continue it.",
+        tenant=ctx["tenant"],
+        domain=domain,
+        severity="critical",
+        thread_id=thread_id,
+    )
+    return True

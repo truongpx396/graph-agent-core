@@ -189,6 +189,11 @@ async def mark_approval_waiting(ctx: SecurityCtx | None, thread_id: str, *, wait
     await sessions.mark_approval_waiting(ctx, thread_id, waiting=waiting, domain=current_domain())
 
 
+async def mark_turn_end(ctx: SecurityCtx | None, thread_id: str, *, waiting: bool, stopped: str | None) -> None:
+    """`sessions.mark_turn_end`, on the domain whose graph is running."""
+    await sessions.mark_turn_end(ctx, thread_id, waiting=waiting, stopped=stopped, domain=current_domain())
+
+
 async def close_checkpointer_pool() -> None:
     """Closes what the checkpointer holds open cleanly (skipping this leaves background worker tasks/connections
     open at process exit). Called from graceful-shutdown paths only (app/adapters/inbound/api/main.py's lifespan,

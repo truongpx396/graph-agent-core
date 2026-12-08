@@ -869,6 +869,17 @@ groups:
             approvals list as an approver and answer or stop them, or raise SYSTEM_RUN_MAX_OPEN. Unanswered pauses are cancelled after
             SYSTEM_RUN_PAUSE_EXPIRY_HOURS (`make expire-system-runs`), never approved.
 
+      - alert: SystemRunStopNoticeFailing
+        expr: sum(increase(agent_system_run_total{outcome="stop_notice_failed"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A team run stopped before it finished, and the team could not be told"
+          description: >-
+            agent_system_run_total{outcome="stop_notice_failed"} grew: a run a pipeline started timed out or failed (RUNTIME_PATTERNS.md 163), and posting its
+            critical notice to the team channel failed. Its row still says "Stopped" in the web client's System runs list; nothing more happens to the run on its
+            own. Check appdata (team_notices) and the worker's `system_run_stop_notice_failed` log lines, then open the stopped runs as an approver.
+
       - alert: MailHeldBackAsHostile
         expr: sum(increase(agent_mail_items_total{outcome="alerted"}[1h])) > 0
         labels:

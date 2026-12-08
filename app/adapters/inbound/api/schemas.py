@@ -241,6 +241,11 @@ class SessionSummary(BaseModel):
         description="What the event that started a system run was flagged with, from a closed vocabulary (for example `urgent`, `suspected_attack`); empty for a person's own.",
     )
     waiting: bool = Field(default=False, description="Whether the conversation is paused for a person's answer, as last recorded.")
+    stopped: Literal["timeout", "cancelled", "error"] | None = Field(
+        default=None,
+        description="Why the last turn ended before it finished, as last recorded; null when it answered or paused. A system run has nobody watching its stream, so this "
+        "is how a person learns it stopped (specs/034).",
+    )
 
 
 class SessionMessage(BaseModel):
@@ -253,12 +258,17 @@ class SessionMessage(BaseModel):
     role: str = Field(
         ...,
         description='"user" or "assistant", or "system" for a compact_history '
-        "breadcrumb noting that older turns were trimmed/summarized.",
+        "breadcrumb noting that older turns were trimmed/summarized, and for a system run's opening (`origin`).",
     )
     text: str = Field(..., description="The message's text content.")
     message_id: str | None = Field(default=None, description="Present on an answer, and only there: what `POST /chat/feedback` names it by.")
     rating: Literal["up", "down"] | None = Field(default=None, description="This person's rating of the answer, when they gave one.")
     author: str | None = Field(default=None, description="Who wrote a user message in a shared conversation: their display name, or a short form of their id. Absent elsewhere (specs/031).")
+    origin: Literal["system_run"] | None = Field(
+        default=None,
+        description="`system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what "
+        "(specs/034). Absent elsewhere.",
+    )
 
 
 class ConversationUsage(BaseModel):

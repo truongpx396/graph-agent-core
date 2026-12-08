@@ -5,7 +5,7 @@
 - PR B `feat/mail-demo`, stacked on A: Mailpit, a dev-only mail source, the demo commands and personas.
 - PR C `feat/team-notices-ui`, stacked on B: notices in the app, "Needs you" on top, the system runs region, tags.
 
-**Date**: 2026-12-08 | **Status**: being built, see "Not verified"
+**Date**: 2026-12-08 (Part 5: 2026-12-09) | **Status**: being built, see "Not verified"
 
 ## Why
 
@@ -122,7 +122,7 @@ Each was found by writing the case first and reading what the code would do with
 - **Threads:** the thread is the first id of `References`, else `In-Reply-To`, else the message's own id.
 - **Sent:** a message from the mailbox's own address counts as sent.
 
-**Personas.** `make mail-demo-setup` adds one Casdoor organization (`maildemo`) to the file `front-door-bootstrap` writes. Casdoor watches and merges that file. Setup also adds these people:
+**Personas.** `make mail-demo-setup` adds these people to the `ecorp` organization in the file `front-door-bootstrap` writes (Casdoor watches and merges that file). It was a `maildemo` organization of its own until Part 5: its people could not read ecorp's data, which the people who answer the runs need. The organization and its chat API application are written only if the file lacks them, so ecorp's own application keeps the addresses the bots sign in at; a role is added to, never replaced.
 
 | Person | Role | Shows |
 |---|---|---|
@@ -145,7 +145,7 @@ Setup prints each person's initial password, except the service account's: the d
 | `mail-demo-pass` | One watcher pass and nothing sent: the retry |
 | `mail-demo-status [REF=…]` | Per message: checks, route, the run's state and who may answer, and the link |
 | `mail-demo-reply REF=…` | A team reply in that message's thread |
-| `mail-demo-reset [CONFIRM=1]` | Lists, then deletes, everything of the demo tenant |
+| `mail-demo-reset [CONFIRM=1] [TENANT=…]` | Lists, then deletes, what the demo made in its tenant (`TENANT=maildemo` clears the old organization's) |
 
 **There is no rewind.** A message's status only moves forward (specs/033). Retrying means sending again, so the demo can't teach a habit that would be unsafe on the real watcher.
 
@@ -153,13 +153,13 @@ Setup prints each person's initial password, except the service account's: the d
 
 **Time.** The replay moves a clock at an `age` step. The demo lays the scenario out to end now: each email's `Date` is where its step falls on that clock, so the checks that read dates (a thread's earlier mail, a burst within an hour) see what the file wrote. The API's hourly cap counts real time, so a scenario about it (10) stops at the wait and says to run `make mail-demo-pass` after it.
 
-**Reset** deletes the demo tenant's data and nothing else:
+**Reset** deletes what the demo made and nothing else of the tenant it shares (Part 5):
 - Mailpit's messages;
-- the tenant's `mail_items` and `mail_cursors`;
-- its conversations, checkpoints and pending approvals;
-- the tickets, leads and follow-ups those runs created, plus their incidents (now per tenant).
+- the demo mailbox's `mail_items` and `mail_cursors` (`team@orbitly.example`, the catalog's);
+- the runs that mail started (their thread ids derive from it): conversations, checkpoints, ratings and their notices;
+- what those runs wrote, found by the tool calls made in them (`tool_call_dedup`, then each write's `tool_call_id`): tickets and their comments, lead notes, follow-ups and incidents.
 
-It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It checks every table has its tenant column before it counts or deletes anything (a database that has not had `make appdata-migrate` is refused, not half-emptied). It does not touch the cost meter, traces, the Redis queue's claims or Casdoor.
+A lead a run created is kept: a lead records no tool call, so it cannot be told from one a person made. Reset refuses to run unless `ENVIRONMENT=dev`, and checks every table has its tenant and, for what a run wrote, its `tool_call_id` column before it counts or deletes anything (a database that has not had `make appdata-migrate` is refused, not half-emptied). It does not touch the cost meter, traces, the Redis queue's claims or Casdoor.
 
 ## Part 4: where the team sees what the system did (PR C)
 
@@ -169,7 +169,7 @@ It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It che
 - A notice is kept 30 days. Its text is what was posted, which for the watcher is closed words and references only (specs/033).
 - **Who sees one:** people of the tenant who hold a reader or approver role in the notice's domain. A notice with no domain (the mailbox's own) is seen by people with such a role in any shared domain. Anyone else sees none: default-deny, as for the conversations themselves (specs/031).
 
-**The sidebar:**
+**The sidebar** (Part 5 moved the first two to the header):
 1. **Needs you** (top): the pauses waiting for this person, as before.
 2. **Notices** (top, under it): critical first, newest first, with a count of the ones not yet seen (red when one is critical) and "Mark all seen". "Seen" is kept in the browser, so nothing is written for a glance. A notice about a conversation opens it.
 3. The domain picker and brief, as before.
@@ -191,16 +191,35 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **A conversation's address.** `#/c/<domain>/<thread>` opens one conversation; it is what a Slack notice links to (with `PUBLIC_WEB_URL` set). It is followed once the person's list and the domains are known, then cleared, and it survives a sign-in. A domain the deployment does not have is ignored. A conversation not in the person's list opens read-only on screen, and the server decides what they may actually do.
 
+## Part 5: a run that stops says so, the header holds what asks for the person, and the demo lives in ecorp (PR D)
+
+**Found on the dev stack, 2026-12-08.** A support run's router chose the strong model; it answered 503, then timed out, and the fallback had four seconds of the turn's sixty left. The turn ended on an error event on the results stream, which nobody reads for a run, and nothing was recorded: the run's conversation showed the server's opening instruction as if a person had typed it, and no answer. Nothing more would happen to it.
+
+**A stopped turn is recorded on its conversation.** `chat_sessions.stopped` (`postgres-init/37-chat-sessions-stopped.sql`) says why the last turn ended before it finished: `timeout`, `cancelled` or `error` (the person-facing kind of the error event, never its text). It is written in the same statement as the waiting mark at the turn's end (`set_turn_end`), cleared when a turn starts, and left unset when the checkpoint says the run paused (a pause is waiting, not stopped) or cannot be read. A session says `stopped`.
+
+**A team run's stop is told to the team.** The worker, after publishing a turn's error event, hands it to `approval_hints.announce_stopped`: for a conversation created as the team's, a **critical** notice on the team channel with the run's title, what happened and what to do ("an approver can open it and send a message to continue it"). It reaches the notices and the tenant's Slack connectors like any post. A stop a person asked for (`cancelled`) and a person's own conversation are told to nobody: they saw it. A notice that cannot be posted is counted (`agent_system_run_total{outcome="stop_notice_failed"}`) and never fails the turn.
+
+**The web client:**
+- **The header** holds the pages: Chat, Needs you, Notices, Connectors (`#/needs-you`, `#/notices`). Needs you shows the count of pauses waiting; Notices the count not yet seen, red when one is critical. The sidebar keeps the domain, its brief, System runs and the conversations. Choosing a pause or a notice's conversation shows the chat. The pauses and notices are read once, by the app, so the counts and the browser notification for a new pause work on every page.
+- **System runs:** a stopped run says "Stopped: timed out" (or "failed", "stopped by a person") in red, after the waiting ones; the heading counts both.
+- **The conversation:** a stopped run shows, above the composer, why it stopped and that nothing more happens on its own; someone who may send is told to send a message to continue it, a reader that an approver can. It is not shown once something happens in the conversation on this page.
+- **A run's opening** is the server's instruction to the agent ("System run: find the … skill"), not something a person said. The transcript shows it as a card, "Started by the pipeline", saying the playbook, the item and its flags in words (`origin: "system_run"` on a `system` message). Only a thread id the system-run route derives is read this way, and only the exact form `first_message` builds with labels from the vocabulary: a person cannot make their message look like the pipeline's.
+
+**The demo lives in ecorp** (Part 3): its people read ecorp's data, which the people who answer the runs need. Setup and reset were changed so that sharing the tenant is safe.
+
+**A strong model can be capped by the operator:** `ROUTER_MAX_TIER=medium` (with `MEDIUM_CHAT_MODEL` set) routes no turn above the medium model; nothing in this part changes that, but it is what to set when the strong model is unreliable.
+
 ## Constitution check
 
 - **I, tenant isolation (NON-NEGOTIABLE):**
   - Incidents gain the tenant they lacked.
   - Notices are written and read with the tenant in the statement, and the audience check is default-deny.
-  - The demo works on one tenant only, and reset refuses any other.
+  - The demo works in one tenant; reset names the tenant in every statement and deletes only rows the demo's mailbox, its runs' threads or their tool calls mark as its own.
 - **II, approval (NON-NEGOTIABLE):** no new write tool. The demo starts runs as the service account through the API, like the real watcher, and **never answers a pause**: a person does that in the web client.
 - **IV, exactly once:** unchanged. A message still moves forward only, and the demo cannot rewind one.
 - **V, failure policy:**
   - Recording a notice never raises: it is another sink of a post that already never raises.
+  - Recording a turn's stop is the waiting mark's write, bounded and counted as before; a stop notice that fails is counted and never fails the turn.
   - A guard window that cannot be screened is not a flag (`moderation` fails open, as before).
 - **VIII, honest gaps:** "Kept as known gaps" above, and "Not verified" below.
 
@@ -224,3 +243,10 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 - A run waiting is an `info` notice even when its event was a suspected attack: the pause does not read the run's labels. The run's row carries the tag.
 - Never sent to a real Slack workspace.
 - Mailpit was measured on one version. A source id is the `Message-ID` hashed, so two different emails a sender gives the same `Message-ID` are one message to the watcher, as they would be to a mail client that threads by it.
+
+**PR D** (run: `make lint`, `make typecheck`, the hermetic suite, `make web-check`, and `tests/integration/test_approval_mark_real_postgres.py` against a real Postgres; see the pull request for what was run on the stack):
+- A run that stops was not reproduced live after the change: the stop, its notice and the note were run by tests only.
+- A turn that dies with its worker (no terminal event) records no stop, as it records no end: the waiting mark stays set (RUNTIME_PATTERNS.md 123).
+- An expired pause (the system-run expiry cancels it) is not recorded as a stop; its own notice says it was cancelled.
+- Reset keeps a lead a run created, and a comment a person added to a ticket a run opened goes with the ticket.
+- The header pages were checked in jsdom by the web client's tests, not yet seen in a real browser.

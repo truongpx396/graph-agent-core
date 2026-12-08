@@ -13,7 +13,7 @@ like `title`.
 """
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from typing import Any
 
 from app.core import metrics
@@ -115,7 +115,13 @@ async def list_sessions(ctx: SecurityCtx | None, domain: str | None = "ecorp") -
 
 def _summary(row: dict[str, Any]) -> dict[str, Any]:
     """What the list says about a row beyond the store's columns: whether a pipeline started it (its id is one only the system-run route derives, specs/032)."""
-    return {**row, "system_run": str(row["thread_id"]).startswith(THREAD_PREFIX), "labels": list(row.get("labels") or ()), "waiting": bool(row.get("waiting"))}
+    return {
+        **row,
+        "system_run": str(row["thread_id"]).startswith(THREAD_PREFIX),
+        "labels": list(row.get("labels") or ()),
+        "waiting": bool(row.get("waiting")),
+        "stopped": row.get("stopped") or None,
+    }
 
 
 async def mark_approval_waiting(ctx: SecurityCtx | None, thread_id: str, *, waiting: bool, domain: str = "ecorp", only_unchecked: bool = False) -> None:
@@ -128,11 +134,21 @@ async def mark_approval_waiting(ctx: SecurityCtx | None, thread_id: str, *, wait
     # In a domain the team may open (shared as a whole, or one system runs start in) the turn may be a teammate's on the owner's thread, so the mark goes to whoever owns
     # the row (the caller was let in before the turn ran); elsewhere only the caller's own row is touched.
     principal = None if access_rules().may_share(domain) else ctx["principal"]
+    await _bounded_mark(session_store.get().set_approval_waiting(ctx["tenant"], principal, thread_id, domain, waiting=waiting, only_unchecked=only_unchecked))
+
+
+async def mark_turn_end(ctx: SecurityCtx | None, thread_id: str, *, waiting: bool, stopped: str | None, domain: str = "ecorp") -> None:
+    """How a turn ended, in the one write that settles the waiting mark: also why it stopped before it finished (`timeout`, `cancelled`, `error`), or None. A
+    system run has nobody watching its stream, so this is how the team learns it stopped (RUNTIME_PATTERNS.md 163). Best-effort and bounded, as above."""
+    if not valid_ctx(ctx) or not thread_id:
+        return
+    principal = None if access_rules().may_share(domain) else ctx["principal"]
+    await _bounded_mark(session_store.get().set_turn_end(ctx["tenant"], principal, thread_id, domain, waiting=waiting, stopped=stopped))
+
+
+async def _bounded_mark(write: Coroutine[Any, Any, None]) -> None:
     try:
-        await asyncio.wait_for(
-            session_store.get().set_approval_waiting(ctx["tenant"], principal, thread_id, domain, waiting=waiting, only_unchecked=only_unchecked),
-            timeout=_MARK_TIMEOUT_SECONDS,
-        )
+        await asyncio.wait_for(write, timeout=_MARK_TIMEOUT_SECONDS)
     except Exception as exc:  # noqa: BLE001 - bookkeeping beside a turn: counted and alerted (ApprovalMarkFailing)
         metrics.agent_approval_mark_failed_total.inc()
         logger.warning("approval_mark_failed", extra={"error_class": type(exc).__name__})
@@ -228,7 +244,7 @@ async def shared_sessions(ctx: SecurityCtx | None, domain: str | None) -> list[d
             out.append(_summary({
                 "thread_id": row["thread_id"], "title": row["title"], "created_at": row["created_at"], "last_active_at": row["last_active_at"],
                 "domain": shared_domain, "shared": True, "can_send": is_approver or rules.readers_can_continue, "can_approve": is_approver,
-                "labels": row.get("labels"), "waiting": row.get("waiting"),
+                "labels": row.get("labels"), "waiting": row.get("waiting"), "stopped": row.get("stopped"),
             }))
     out.sort(key=lambda row: row["last_active_at"], reverse=True)
     return out[:SHARED_LIST_LIMIT]

@@ -115,3 +115,40 @@ async def test_a_hint_that_cannot_be_sent_is_counted_and_the_turn_still_ends_at_
 
     assert _published(client, "r6") == [PAUSE], "the person's own client was told, hint or no hint"
     assert _count(metrics.agent_approval_hint_total, outcome="failed") == failed + 1
+
+
+async def test_a_turn_that_ends_on_an_error_is_handed_to_the_stop_notice_after_its_event(monkeypatch):
+    """A team run nobody watches (RUNTIME_PATTERNS.md 163): the worker is the one place that sees its last event. Which conversations are told is the runtime's."""
+    error = {"type": "error", "content": "The request took too long.", "code": "timeout", "message": "The request took too long."}
+
+    async def turn(text, thread_id, ctx, **kwargs):
+        yield error
+
+    told = []
+
+    async def announce_stopped(ctx, thread_id, reason):
+        told.append((ctx["tenant"], thread_id, reason, _published(client, "r7")))
+
+    monkeypatch.setattr(agent_worker, "astream_events_turn", turn)
+    monkeypatch.setattr(agent_worker.approval_hints, "announce_stopped", announce_stopped)
+    client = FakeRedis()
+    entry_id, fields = _entry(request_id="r7", thread_id="t-7", ctx=CTX)
+
+    await _process(client, entry_id, fields)
+
+    assert told == [("acme", "t-7", "timeout", [error])], "after the event is published, with the person-facing kind"
+    assert approval_hints.get().announced == []
+
+
+async def test_an_unattended_turns_error_is_not_a_stop_notice(monkeypatch):
+    async def unattended(text, thread_id, ctx, **kwargs):
+        yield {"type": "error", "content": "x", "code": "internal", "message": "x"}
+
+    async def must_not(*a, **k):
+        raise AssertionError("an unattended turn is passed no `announce_to`")
+
+    monkeypatch.setattr(agent_worker, "astream_events_turn_unattended", unattended)
+    monkeypatch.setattr(agent_worker.approval_hints, "announce_stopped", must_not)
+    entry_id, fields = _entry(request_id="r8", ctx=CTX, unattended=True)
+
+    await _process(FakeRedis(), entry_id, fields)

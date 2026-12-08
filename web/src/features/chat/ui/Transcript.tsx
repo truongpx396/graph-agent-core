@@ -91,6 +91,15 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
       {/* Live lines wait for the history they follow: a restored approval must not show up above an empty conversation. */}
       {(history.loading ? [] : [...history.entries, ...live]).map((entry) => {
         if (entry.kind === "assistant") return <AssistantMessage key={entry.id} entry={entry} onAsk={ask} threadId={threadId} />;
+        // A system run's opening is the server's instruction to the agent, not something a person typed: a card saying who started it and for what.
+        if (entry.origin === "system_run") {
+          return (
+            <div key={entry.id} className="msg system run-start my-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-2 wrap-anywhere">
+              <span className="mb-0.5 block text-[0.7rem] font-semibold tracking-wide text-muted uppercase">Started by the pipeline</span>
+              {entry.text}
+            </div>
+          );
+        }
         return (
           <div
             key={entry.id}

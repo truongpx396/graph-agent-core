@@ -46,7 +46,7 @@ class SessionStore(Protocol):
 
     async def list(self, tenant: str, principal: str, domain: str | None) -> list[dict[str, Any]]:
         """The person's threads in the domain, most recently active first: `thread_id`, `title`, `created_at`, `last_active_at`, `labels`, `waiting` (paused for a
-        person's answer, as last recorded). With no domain, all of theirs in every domain, each row also saying its `domain`."""
+        person's answer, as last recorded), `stopped` (why the last turn ended before it finished, or None). With no domain, all of theirs in every domain, each row also saying its `domain`."""
         ...
 
     async def find(self, tenant: str, thread_id: str, domain: str) -> SessionRef | None:
@@ -83,6 +83,11 @@ class SessionStore(Protocol):
         """Records whether the thread may be paused for a person. With `only_unchecked`, only while nothing has been recorded: a reader settling an old
         thread must not overwrite what a run wrote in the meantime. `principal` None is "whoever owns it": a turn a teammate runs on a shared thread marks the
         OWNER'S row, or the mark would never land and the pause would be missing from every list (only a domain the operator declared shared passes None)."""
+        ...
+
+    async def set_turn_end(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, stopped: str | None) -> None:
+        """How a turn ended, in one write: whether the thread may be paused (as `set_approval_waiting`) and why it stopped before it finished (`timeout`,
+        `cancelled`, `error`; None when it answered or paused). `principal` None is "whoever owns it", as above."""
         ...
 
     async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name

@@ -205,3 +205,33 @@ async def test_before_reads_the_page_that_precedes_the_last_one_and_the_pages_ti
 async def test_before_the_start_is_an_empty_page_and_a_cursor_past_the_end_is_the_whole_tail(monkeypatch):
     assert await _page(monkeypatch, before=0) == []
     assert [m["index"] for m in await _page(monkeypatch, limit=2, before=10_000)] == [58, 59]
+
+
+async def _get_thread(messages, thread_id, monkeypatch):
+    async def fake_init_graph_async():
+        return _FakeGraph(messages)
+
+    monkeypatch.setattr(agent_module, "init_graph_async", fake_init_graph_async)
+    return await stream_module.get_session_messages(thread_id)
+
+
+async def test_a_system_runs_opening_is_shown_as_who_started_it_not_as_a_persons_message(monkeypatch):
+    """The opening is the server's instruction to the agent: shown as a user's bubble, it read as if someone had typed "find the skill with skill_search"."""
+    from app.core.system_runs import first_message
+
+    opening = first_message("mail-customer-complaint", "ref1", ("needs_reply",))
+    result = await _get_thread([HumanMessage(content=opening), AIMessage(content="Done.")], "sysrun:abc", monkeypatch)
+
+    assert result[0]["role"] == "system" and result[0]["origin"] == "system_run" and result[0]["index"] == 0
+    assert "mail-customer-complaint" in result[0]["text"] and "skill_search" not in result[0]["text"]
+    assert result[1] == {"index": 1, "role": "assistant", "text": "Done."}
+
+
+async def test_the_same_words_typed_in_a_persons_own_chat_stay_their_message(monkeypatch):
+    """Only a thread id the system-run route derives can hold a run's opening: a person cannot make their message look like the pipeline's."""
+    from app.core.system_runs import first_message
+
+    opening = first_message("mail-customer-complaint", "ref1", ("needs_reply",))
+    result = await _get_thread([HumanMessage(content=opening), AIMessage(content="ok")], "alices-chat", monkeypatch)
+
+    assert result[0] == {"index": 0, "role": "user", "text": opening}

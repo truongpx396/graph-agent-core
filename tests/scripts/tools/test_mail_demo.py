@@ -1,5 +1,6 @@
 """The mail demo (`scripts/tools/mail_demo.py`, `scripts/mail_scenarios/demo.py`): how it dates the catalog's emails, what it says the API lacks, what it hands the
 watcher, and what it refuses. The SMTP, Mailpit and Postgres halves were run against the dev stack (specs/034, "Not verified" says what was not)."""
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -84,7 +85,7 @@ def test_the_watcher_gets_the_scenarios_settings_and_the_service_account_but_not
     env = demo.watcher_env(CATALOG, scenario("11"), PERSONAS)
 
     assert env["MAIL_SOURCE"] == "mailpit" and "ENVIRONMENT" not in env
-    assert (env["MAIL_WATCH_TENANT"], env["MAIL_WATCH_USERNAME"]) == ("maildemo", "mail-watcher")
+    assert (env["MAIL_WATCH_TENANT"], env["MAIL_WATCH_USERNAME"]) == ("ecorp", "mail-watcher"), "the demo runs in the real ecorp tenant, whose data its people read"
     assert env["MAIL_WATCH_AUTONOMOUS"] == "true", "the scenario's own setting over the world's"
     assert "SYSTEM_RUN_DOMAINS" not in env and "MAIL_WATCH_PASSWORD" not in env, "the API's settings are `.env`'s; the password is added by the caller"
 
@@ -138,17 +139,6 @@ def test_every_command_that_touches_the_stack_refuses_unless_it_is_a_development
     assert stop.value.code == 2 and "ENVIRONMENT=dev" in capsys.readouterr().err
 
 
-def test_reset_refuses_an_organization_that_is_not_the_demos(monkeypatch, capsys):
-    monkeypatch.setattr(settings, "environment", "dev")
-    monkeypatch.setattr(demo, "load_personas", lambda: demo.Personas("ecorp", "mail-watcher", PERSONAS.people))
-    monkeypatch.setattr(mail_demo, "reset_tenant", lambda confirm: pytest.fail("nothing may be read or deleted"))
-
-    with pytest.raises(SystemExit):
-        mail_demo.main(["reset", "--confirm"])
-
-    assert "maildemo" in capsys.readouterr().err
-
-
 def test_a_run_against_a_stack_that_lacks_a_setting_sends_nothing(monkeypatch, capsys):
     monkeypatch.setattr(settings, "environment", "dev")
     monkeypatch.setattr(settings, "system_run_roles", "")
@@ -162,9 +152,65 @@ def test_a_run_against_a_stack_that_lacks_a_setting_sends_nothing(monkeypatch, c
 
 @pytest.mark.parametrize("table", mail_demo.RESET_TABLES)
 def test_every_table_reset_deletes_from_has_a_tenant_column(table):
-    """Reset's statements are `WHERE tenant = %s`; a table without the column would fail mid-reset, after some tables were already emptied."""
+    """Reset's statements name the tenant; a table without the column would fail mid-reset."""
     schema = "\n".join(p.read_text(encoding="utf-8") for p in sorted(SCHEMA.glob("*.sql")))
     created = re.search(rf"CREATE TABLE (?:IF NOT EXISTS )?{table} \((.*?)\n\);", schema, re.S)
     added = re.search(rf"ALTER TABLE {table} ADD COLUMN (?:IF NOT EXISTS )?tenant\b", schema)
 
     assert added or (created and re.search(r"^\s*tenant\s", created.group(1), re.M)), table
+
+
+@pytest.mark.parametrize("table", mail_demo.RUN_MADE_TABLES)
+def test_every_table_a_run_writes_records_the_tool_call_that_wrote_a_row(table):
+    """What a run wrote is found by its tool calls: a table without `tool_call_id` could only be cleared by tenant, which would delete ecorp's own rows."""
+    schema = "\n".join(p.read_text(encoding="utf-8") for p in sorted(SCHEMA.glob("*.sql")))
+    created = re.search(rf"CREATE TABLE (?:IF NOT EXISTS )?{table} \((.*?)\n\);", schema, re.S)
+
+    assert re.search(rf"ALTER TABLE {table} ADD COLUMN (?:IF NOT EXISTS )?tool_call_id\b", schema) or (created and "tool_call_id" in created.group(1)), table
+
+
+def test_reset_deletes_only_the_demos_rows_never_a_whole_tenant():
+    """The demo shares ecorp with real conversations, tickets and incidents (they were in their own `maildemo` tenant before, where deleting by tenant was safe)."""
+    scope = mail_demo.reset_scope("ecorp", "team@orbitly.example", ["sysrun:t1"], ["call-1"])
+
+    assert [table for table, _, _ in scope] == list(mail_demo.RESET_TABLES), "children first, and every table the schema check looks at"
+    for table, where, params in scope:
+        assert where.startswith("tenant = %s AND ") and params[0] == "ecorp", table
+        assert re.search(r"tool_call_id = ANY|thread_id = ANY|mailbox = %s", where), f"{table} would be deleted by tenant alone"
+    assert {t: p for t, _, p in scope}["support_tickets"] == ("ecorp", ["call-1"])
+    assert "ticket_id IN (SELECT id FROM support_tickets" in {t: w for t, w, _ in scope}["support_ticket_comments"], "a comment on a run's ticket goes with it"
+    assert "crm_leads" not in mail_demo.RESET_TABLES, "a lead records no tool call, so the run that made one cannot be told from a person who did"
+
+
+def test_setup_keeps_the_tenants_own_chat_application_and_adds_to_its_roles(tmp_path, monkeypatch):
+    """ecorp's `api-ecorp` carries the bots' sign-in returns (`front-door-bootstrap --telegram-link-url`): rewriting it would break their linking."""
+    from scripts.tools import front_door_bootstrap as bootstrap
+
+    first = bootstrap.InitData(tmp_path)
+    first.ensure_organization("ecorp")
+    bootstrap.ensure_api_application(first, "ecorp", api_public="https://api.example", redirect_uris=["https://bot.example/telegram/link/callback"], token_hours=24)
+    first.ensure_user("ecorp", "ethan")
+    first.ensure_role("ecorp", "team-approver", ["ecorp/ethan"])
+    first.write()
+    before = json.loads((tmp_path / bootstrap.INIT_FILE).read_text(encoding="utf-8"))
+
+    init = bootstrap.InitData(tmp_path)
+    made, passwords = mail_demo.add_people(init, PERSONAS, api_public="https://api.example")
+    init.write()
+    after = json.loads((tmp_path / bootstrap.INIT_FILE).read_text(encoding="utf-8"))
+
+    assert made == [] and set(passwords) == {p.name for p in PERSONAS.people}
+    assert after["organizations"] == before["organizations"] and after["applications"] == before["applications"]
+    approvers = next(r for r in after["roles"] if r["name"] == "team-approver")
+    assert approvers["users"] == ["ecorp/ethan", "ecorp/lead"], "a role someone else holds is added to, never replaced"
+    assert "ecorp/ethan" in {u["owner"] + "/" + u["name"] for u in after["users"]}
+
+
+def test_setup_creates_the_organization_and_its_application_when_the_file_has_neither(tmp_path):
+    from scripts.tools import front_door_bootstrap as bootstrap
+
+    init = bootstrap.InitData(tmp_path)
+    made, _ = mail_demo.add_people(init, PERSONAS, api_public="https://api.example")
+
+    assert made == ["the ecorp organization", "its chat API application api-ecorp"]
+    assert "ecorp" in init.organizations and "api-ecorp" in init.applications

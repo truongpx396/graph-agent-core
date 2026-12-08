@@ -64,13 +64,13 @@ class PgSessionStore:
         async with get_connection() as conn:
             if domain is None:
                 cur = await conn.execute(
-                    "SELECT thread_id, title, created_at, last_active_at, domain, labels, approval_waiting IS TRUE AS waiting FROM chat_sessions "
+                    "SELECT thread_id, title, created_at, last_active_at, domain, labels, approval_waiting IS TRUE AS waiting, stopped FROM chat_sessions "
                     "WHERE tenant = %s AND principal = %s ORDER BY last_active_at DESC",
                     (tenant, principal),
                 )
             else:
                 cur = await conn.execute(
-                    "SELECT thread_id, title, created_at, last_active_at, labels, approval_waiting IS TRUE AS waiting FROM chat_sessions "
+                    "SELECT thread_id, title, created_at, last_active_at, labels, approval_waiting IS TRUE AS waiting, stopped FROM chat_sessions "
                     "WHERE tenant = %s AND principal = %s AND domain = %s ORDER BY last_active_at DESC",
                     (tenant, principal, domain),
                 )
@@ -87,7 +87,7 @@ class PgSessionStore:
 
     async def list_shared(self, tenant: str, domain: str, limit: int, *, flagged_only: bool = False) -> builtins.list[dict[str, Any]]:  # `list` is a method of this class: the builtin by name
         sql = (
-            "SELECT thread_id, title, created_at, last_active_at, principal, labels, approval_waiting IS TRUE AS waiting FROM chat_sessions "
+            "SELECT thread_id, title, created_at, last_active_at, principal, labels, approval_waiting IS TRUE AS waiting, stopped FROM chat_sessions "
             "WHERE tenant = %s AND domain = %s"
         )
         if flagged_only:
@@ -142,6 +142,16 @@ class PgSessionStore:
             params = (waiting, thread_id, tenant, principal, domain)
         if only_unchecked:
             sql += " AND approval_waiting IS NULL"
+        async with get_connection() as conn:
+            await conn.execute(sql, params)
+
+    async def set_turn_end(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, stopped: str | None) -> None:
+        if principal is None:
+            sql = "UPDATE chat_sessions SET approval_waiting = %s, stopped = %s WHERE thread_id = %s AND tenant = %s AND domain = %s"
+            params: tuple[Any, ...] = (waiting, stopped, thread_id, tenant, domain)
+        else:
+            sql = "UPDATE chat_sessions SET approval_waiting = %s, stopped = %s WHERE thread_id = %s AND tenant = %s AND principal = %s AND domain = %s"
+            params = (waiting, stopped, thread_id, tenant, principal, domain)
         async with get_connection() as conn:
             await conn.execute(sql, params)
 

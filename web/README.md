@@ -81,11 +81,11 @@ changed route description included, since the file carries them).
 `tests/live/` and `scripts/checks/authlimit_web_check.py` find things by id (`#input`, `#send`, `#messages`, `#authBox`, ...), by class
 (`msg`, `user`, `assistant`, `status`, `answer-text`, `draft-text`, `activity-summary`, `tool-activity-line`, `declined`, `notice` with its
 `data-tone`, `approval`, `approval-question`, `approval-item`, `approval-details`, `citations`, `citation-item`) and by the button name
-"Approve". `needsYou`, `notices`, `noticesSeen`, `systemRuns`, `composerDomain`, `commandHint`, `autonomous` and `autonomousHint` are ids the tests use too, as are the classes `notice-item`,
-`notices-count`, `system-run-item`, `system-run-waiting` and `run-tag` (with its `data-tone`). Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
+"Approve". `needsYou`, `notices`, `noticesSeen`, `systemRuns`, `runStopped`, `composerDomain`, `commandHint`, `autonomous` and `autonomousHint` are ids the tests use too, as are the classes `notice-item`,
+`notice-new`, `notices-count` and `needs-you-count` (in the header's page names), `needs-you-item`, `system-run-item`, `system-run-waiting`, `system-run-stopped`, `run-start` (a run's opening in the transcript) and `run-tag` (with its `data-tone`). Keep them when restyling. The approval card is outside `#messages`, and a finished turn's tool rows are in the page only once its
 `activity-summary` is clicked.
 
-The pages are Chat and Connectors (`app/view.ts`: the address's fragment, `#/connectors`, so a page can be linked and the back button works; the chat is hidden, not unmounted, so a draft and a turn in flight survive a visit). The Connectors page is `features/connectors/`: ids `connectorsPage`, `connectorForm`, `connectorName`, `connectorUrl` (a password field: the webhook URL is a credential the API never returns), `connectorSave`, `connectorAdd`, and `nav-chat`/`nav-connectors` in the header. It uses `workspace` for its cache key (an edge in `architecture.test.ts`).
+The pages are Chat, Needs you, Notices and Connectors (`app/view.ts`: the address's fragment, `#/needs-you`, `#/notices`, `#/connectors`, so a page can be linked and the back button works; the chat is hidden, not unmounted, so a draft and a turn in flight survive a visit). The pauses and notices are read once by the app (`useInbox` in `features/sessions/`), so the header's counts and a new pause's browser notification work on every page. The Connectors page is `features/connectors/`: ids `connectorsPage`, `connectorForm`, `connectorName`, `connectorUrl` (a password field: the webhook URL is a credential the API never returns), `connectorSave`, `connectorAdd`, and `nav-chat`, `nav-needs-you`, `nav-notices` and `nav-connectors` in the header. It uses `workspace` for its cache key (an edge in `architecture.test.ts`).
 
 ## Adding a feature
 

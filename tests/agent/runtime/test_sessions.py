@@ -31,7 +31,7 @@ class _FakeCursor:
         return self._one
 
 
-_LISTED = ("thread_id", "title", "created_at", "last_active_at", "labels", "waiting")
+_LISTED = ("thread_id", "title", "created_at", "last_active_at", "labels", "waiting", "stopped")
 
 
 class _FakeConnection:
@@ -178,7 +178,7 @@ class TestListSessions:
 
     async def test_returns_dicts_not_raw_tuples(self, monkeypatch):
         fake = _FakeConnection(
-            rows=[("t1", "Refund question", "2026-01-01", "2026-01-02", [], False)], columns=_LISTED,
+            rows=[("t1", "Refund question", "2026-01-01", "2026-01-02", [], False, None)], columns=_LISTED,
         )
         monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
 
@@ -192,6 +192,7 @@ class TestListSessions:
                 "last_active_at": "2026-01-02",
                 "labels": [],
                 "waiting": False,
+                "stopped": None,
                 "system_run": False,
             }
         ]
@@ -199,7 +200,7 @@ class TestListSessions:
     async def test_a_system_run_says_so_with_its_labels_and_whether_it_waits(self, monkeypatch):
         """The web client lists the runs a pipeline started apart from a person's own and tags them (specs/034, Part 4): what tells them apart is the id only the
         system-run route derives, and the labels the run was started with."""
-        fake = _FakeConnection(rows=[("sysrun:abc", "support-tier1-triage · m1", "2026-01-01", "2026-01-02", ["urgent", "suspected_attack"], True)], columns=_LISTED)
+        fake = _FakeConnection(rows=[("sysrun:abc", "support-tier1-triage · m1", "2026-01-01", "2026-01-02", ["urgent", "suspected_attack"], True, None)], columns=_LISTED)
         monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
 
         [row] = await sessions.list_sessions(TEST_CTX)
@@ -207,12 +208,22 @@ class TestListSessions:
         assert (row["system_run"], row["labels"], row["waiting"]) == (True, ["urgent", "suspected_attack"], True)
 
     async def test_a_row_from_before_the_labels_column_reads_as_no_labels(self, monkeypatch):
-        fake = _FakeConnection(rows=[("t1", "x", "2026-01-01", "2026-01-02", None, None)], columns=_LISTED)
+        fake = _FakeConnection(rows=[("t1", "x", "2026-01-01", "2026-01-02", None, None, None)], columns=_LISTED)
         monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
 
         [row] = await sessions.list_sessions(TEST_CTX)
 
-        assert (row["system_run"], row["labels"], row["waiting"]) == (False, [], False)
+        assert (row["system_run"], row["labels"], row["waiting"], row["stopped"]) == (False, [], False, None)
+
+    async def test_a_run_that_stopped_says_why(self, monkeypatch):
+        """RUNTIME_PATTERNS.md 163: the list is how the team sees a run that timed out, since nobody watched its stream."""
+        fake = _FakeConnection(rows=[("sysrun:abc", "support-tier1-triage · m1", "2026-01-01", "2026-01-02", [], False, "timeout")], columns=_LISTED)
+        monkeypatch.setattr(pg_sessions, "get_connection", _fake_get_connection(fake))
+
+        [row] = await sessions.list_sessions(TEST_CTX)
+
+        assert (row["system_run"], row["waiting"], row["stopped"]) == (True, False, "timeout")
+        assert ", stopped FROM chat_sessions" in fake.captured["sql"]
 
     async def test_invalid_ctx_returns_empty_without_querying(self, monkeypatch):
         fake = _FakeConnection(rows=[("t1", "x", "y", "z")])

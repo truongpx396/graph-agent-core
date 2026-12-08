@@ -82,8 +82,9 @@ export interface AssistantEntry {
   followups: string[];
 }
 
-/** `autonomous`: the person sent this message in autonomous mode, and it says so. `author`: who wrote it, in a conversation the team shares (specs/031). */
-export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean; author?: string };
+/** `autonomous`: the person sent this message in autonomous mode, and it says so. `author`: who wrote it, in a conversation the team shares (specs/031).
+ * `origin`: a system line that is a system run's opening, shown as who started the conversation and for what (specs/034, Part 5). */
+export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean; author?: string; origin?: "system_run" };
 
 export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): AssistantEntry {
   return {
@@ -114,7 +115,9 @@ export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): 
 /** A message replayed from `GET /chat/sessions/{id}/messages`: text only, no record of which tools ran. */
 export function replayedEntry(message: SessionMessage): Entry {
   const id = `history-${message.index}`;
-  if (message.role === "user" || message.role === "system") return { kind: message.role, id, text: message.text, ...(message.author ? { author: message.author } : {}) };
+  if (message.role === "user" || message.role === "system") {
+    return { kind: message.role, id, text: message.text, ...(message.author ? { author: message.author } : {}), ...(message.origin ? { origin: message.origin } : {}) };
+  }
   const answer = { answer: message.text, messageId: message.message_id ?? null, rating: message.rating ?? null };
   return assistantEntry(id, { status: null, started: true, done: true, ...answer });
 }

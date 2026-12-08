@@ -1585,7 +1585,7 @@ export interface components {
             index: number;
             /**
              * Role
-             * @description "user" or "assistant", or "system" for a compact_history breadcrumb noting that older turns were trimmed/summarized.
+             * @description "user" or "assistant", or "system" for a compact_history breadcrumb noting that older turns were trimmed/summarized, and for a system run's opening (`origin`).
              */
             role: string;
             /**
@@ -1608,6 +1608,11 @@ export interface components {
              * @description Who wrote a user message in a shared conversation: their display name, or a short form of their id. Absent elsewhere (specs/031).
              */
             author?: string | null;
+            /**
+             * Origin
+             * @description `system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what (specs/034). Absent elsewhere.
+             */
+            origin?: "system_run" | null;
         };
         /** SessionSummary */
         SessionSummary: {
@@ -1673,6 +1678,11 @@ export interface components {
              * @default false
              */
             waiting: boolean;
+            /**
+             * Stopped
+             * @description Why the last turn ended before it finished, as last recorded; null when it answered or paused. A system run has nobody watching its stream, so this is how a person learns it stopped (specs/034).
+             */
+            stopped?: ("timeout" | "cancelled" | "error") | null;
         };
         /**
          * StatusEvent

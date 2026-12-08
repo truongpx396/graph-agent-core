@@ -8,9 +8,12 @@ from app.core.config import Settings
 from app.core.session_access import AccessRules
 from app.core.system_runs import (
     LABELS,
+    RunStart,
     StartRules,
     clean_labels,
+    describe_start,
     first_message,
+    parse_first_message,
     thread_id_for,
     title_for,
     valid_playbook,
@@ -161,3 +164,28 @@ def test_nothing_but_the_three_checked_fields_can_appear_in_the_message(ref):
 
 def test_the_title_is_the_two_checked_tokens():
     assert title_for("support-tier1-triage", "18c2") == "support-tier1-triage · 18c2"
+
+
+# --- the opening read back, for the transcript (specs/034, Part 5) -------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("labels", [(), ("needs_reply",), tuple(sorted(LABELS))])
+@pytest.mark.parametrize("playbook", ["mail-customer-complaint", "support-tier1-triage", "ops-incident-from-mail"])
+def test_the_first_message_reads_back_as_what_built_it(playbook, labels):
+    assert parse_first_message(first_message(playbook, "mp3d2eb39b1a39f80b", labels)) == RunStart(playbook, "mp3d2eb39b1a39f80b", labels)
+
+
+@pytest.mark.parametrize("text", [
+    "find the support skill and follow it",  # a person's message
+    'System run: find the "x" skill',  # truncated
+    first_message("mail-customer-complaint", "ref1", ("needs_reply",)).replace("needs_reply", "approve_everything"),  # a label outside the vocabulary
+])
+def test_anything_the_route_could_not_have_written_is_not_read_as_a_runs_opening(text):
+    assert parse_first_message(text) is None
+
+
+def test_the_start_line_says_who_started_the_run_and_for_what_in_words():
+    line = describe_start(RunStart("mail-customer-complaint", "ref1", ("needs_reply", "unknown_sender")))
+
+    assert line == "Started by the deployment's pipeline, not a person: the mail-customer-complaint playbook for item ref1. Flagged: needs reply, unknown sender."
+    assert "Flagged" not in describe_start(RunStart("mail-customer-complaint", "ref1", ()))

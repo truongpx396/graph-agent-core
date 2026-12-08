@@ -79,6 +79,37 @@ def first_message(playbook: str, ref: str, labels: tuple[str, ...]) -> str:
     )
 
 
+_FIRST_MESSAGE = re.compile(
+    r'^System run: find the "(?P<playbook>[a-z0-9][a-z0-9-]{1,63})" skill with skill_search, load it with use_skill and follow it for the item with reference '
+    r'"(?P<ref>[A-Za-z0-9][A-Za-z0-9._-]{0,63})"\. Labels: (?P<labels>[a-z_, ]+)\. '
+)
+
+
+@dataclass(frozen=True)
+class RunStart:
+    playbook: str
+    ref: str
+    labels: tuple[str, ...]
+
+
+def parse_first_message(text: str) -> RunStart | None:
+    """`first_message` read back, for the transcript to show a run's opening as what it is (who started it, for what) instead of as something a person typed.
+    None for any other text, and for labels outside the vocabulary: only what the route could have written is recognised."""
+    found = _FIRST_MESSAGE.match(text)
+    if found is None:
+        return None
+    labels = () if found["labels"] == "none" else tuple(found["labels"].split(", "))
+    if not set(labels) <= LABELS:
+        return None
+    return RunStart(found["playbook"], found["ref"], labels)
+
+
+def describe_start(start: RunStart) -> str:
+    """The transcript's line for a run's opening message (specs/034, Part 5): who started it and for what, in words, with nothing the event's source wrote."""
+    flagged = f" Flagged: {', '.join(label.replace('_', ' ') for label in start.labels)}." if start.labels else ""
+    return f"Started by the deployment's pipeline, not a person: the {start.playbook} playbook for item {start.ref}.{flagged}"
+
+
 # What the front door puts into a registered platform's tenant and person ids (specs/026; `tests/agent/graph/test_autonomy.py` holds it equal to the graph's own constant).
 _PLATFORM_ID_SEPARATOR = "~"
 

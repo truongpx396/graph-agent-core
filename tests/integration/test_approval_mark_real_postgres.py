@@ -25,6 +25,7 @@ def appdata_url() -> str:
 async def store(monkeypatch, appdata_url):
     await reapply(appdata_url, "27-chat-sessions-approval-waiting.sql")  # the shared container may predate the script
     await reapply(appdata_url, "27-chat-sessions-approval-waiting.sql")  # applying it twice is safe
+    await reapply(appdata_url, "37-chat-sessions-stopped.sql")
 
     @asynccontextmanager
     async def get_connection():
@@ -64,6 +65,18 @@ async def test_a_readers_write_skips_a_recorded_row_and_another_callers_write_sk
     await store.set_approval_waiting(tenant, "alice", thread, "ecorp", waiting=False, only_unchecked=True)
 
     assert [(r["thread_id"], r["checked"]) for r in await store.list_waiting(tenant, "alice", None, 10)] == [(thread, True)]
+
+
+async def test_a_turns_stop_is_listed_with_the_row_and_the_next_end_clears_it(store):
+    """RUNTIME_PATTERNS.md 163: the column the list reads, written in the same statement as the mark."""
+    tenant, thread = f"stop-{uuid.uuid4().hex}", f"t-{uuid.uuid4().hex}"
+    await store.touch(tenant, "alice", thread, "t", "ecorp")
+
+    await store.set_turn_end(tenant, "alice", thread, "ecorp", waiting=False, stopped="timeout")
+    assert [(r["thread_id"], r["stopped"], r["waiting"]) for r in await store.list(tenant, "alice", "ecorp")] == [(thread, "timeout", False)]
+
+    await store.set_turn_end(tenant, None, thread, "ecorp", waiting=True, stopped=None)
+    assert [(r["stopped"], r["waiting"]) for r in await store.list(tenant, "alice", None)] == [(None, True)]
 
 
 async def test_readiness_finds_a_column_the_database_lacks_and_not_one_it_has(store, monkeypatch):

@@ -523,9 +523,10 @@ agent_system_run_total = Counter(
     "Requests to start a system run, a turn a deployment's own pipeline starts with no person asking (specs/032, app/agent/runtime/system_runs.py), by outcome. `started` ran, "
     "`duplicate` was an event already started (nothing ran twice), `not_allowed` was a caller without the operator's role or a domain not named for runs, `unknown_playbook` "
     "named no skill of the domain, `too_many_recent` and `too_many_open` hit the per-tenant caps (the pipeline is ahead of the people who answer), `expired` is a pause "
-    "nobody answered in the window, cancelled by the sweep",
+    "nobody answered in the window, cancelled by the sweep, `stop_notice_failed` is a run that stopped before it finished whose notice could not be posted "
+    "(RUNTIME_PATTERNS.md 163)",
     ["outcome"],
-)  # outcome: started | duplicate | not_allowed | unknown_playbook | too_many_recent | too_many_open | expired
+)  # outcome: started | duplicate | not_allowed | unknown_playbook | too_many_recent | too_many_open | expired | stop_notice_failed
 
 agent_mail_items_total = Counter(
     "agent_mail_items_total",

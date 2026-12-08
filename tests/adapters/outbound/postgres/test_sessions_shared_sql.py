@@ -184,3 +184,18 @@ async def test_a_mark_by_whoever_owns_it_is_still_scoped_to_the_tenant_and_domai
     ((sql, params),) = connection.calls
     assert sql == "UPDATE chat_sessions SET approval_waiting = %s WHERE thread_id = %s AND tenant = %s AND domain = %s AND approval_waiting IS NULL"
     assert params == (True, "team-1", "acme", "inbox")
+
+
+async def test_a_turns_end_writes_the_mark_and_the_stop_together_scoped_to_its_owner_tenant_and_domain(monkeypatch):
+    """One write, so a reader never sees a run marked waiting and stopped from two different turns (RUNTIME_PATTERNS.md 163)."""
+    connection = _Connection()
+    _bind(monkeypatch, connection)
+
+    await pg_sessions.PgSessionStore().set_turn_end("acme", None, "run-1", "support", waiting=False, stopped="timeout")
+    await pg_sessions.PgSessionStore().set_turn_end("acme", "alice", "t1", "ecorp", waiting=False, stopped=None)
+
+    (team_sql, team_params), (own_sql, own_params) = connection.calls
+    assert team_sql == "UPDATE chat_sessions SET approval_waiting = %s, stopped = %s WHERE thread_id = %s AND tenant = %s AND domain = %s"
+    assert team_params == (False, "timeout", "run-1", "acme", "support")
+    assert own_sql == "UPDATE chat_sessions SET approval_waiting = %s, stopped = %s WHERE thread_id = %s AND tenant = %s AND principal = %s AND domain = %s"
+    assert own_params == (False, None, "t1", "acme", "alice", "ecorp")

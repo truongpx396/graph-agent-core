@@ -54,6 +54,7 @@ from app.core.errors import (
     internal_error_envelope,
 )
 from app.core.security import SecurityCtx
+from app.core.system_runs import THREAD_PREFIX, describe_start, parse_first_message
 
 logger = logging.getLogger(__name__)
 
@@ -806,8 +807,9 @@ async def _run_turn(
     late, from the event loop's finalizer hook (`.claude/rules/runtime-reliability.md`). `name` is the trace's, and
     `trace_input` is what it is opened with (the person's text, `resume(...)`, `continue(...)`; PRODUCTION_REVIEW.md R35, part B)."""
     # Marked before the graph can pause, and settled by how the run ends: `GET /chat/approvals` reads marked conversations only, so a mark may say "may be
-    # waiting" when nothing is, never the reverse. A run that dies without an end leaves it set (RUNTIME_PATTERNS.md 123).
-    await runtime_module.mark_approval_waiting(ctx, thread_id, waiting=True)
+    # waiting" when nothing is, never the reverse. A run that dies without an end leaves it set (RUNTIME_PATTERNS.md 123). The same write clears what an earlier
+    # turn's stop left (163): this one is running.
+    await runtime_module.mark_turn_end(ctx, thread_id, waiting=True, stopped=None)
     with _turn_trace(name, thread_id, trace_input) as (trace, callbacks):
         cfg: RunnableConfig = {
             "configurable": {"thread_id": thread_id, "ctx": ctx},
@@ -823,22 +825,31 @@ async def _run_turn(
         async with aclosing(_run_graph_stream(graph, build_input(), cfg, trace, cancel_check=cancel_check)) as events:
             async for event in events:
                 if event["type"] in ("approval_required", "done", "error"):
-                    await _settle_approval_mark(graph, cfg, ctx, thread_id, event["type"])  # before the yield: a consumer may stop at the last event
+                    await _settle_turn_end(graph, cfg, ctx, thread_id, event)  # before the yield: a consumer may stop at the last event
                 yield event
 
 
-async def _settle_approval_mark(graph: AgentGraph, cfg: RunnableConfig, ctx: SecurityCtx, thread_id: str, ended: str) -> None:
-    """Records what a run's last event says about a pause. An error says nothing either way (a timeout, a stop, a model failure), so the checkpoint is
-    asked; if it cannot be read, the mark stays set."""
-    if ended == "error":
+def stop_reason(event: dict[str, Any]) -> str:
+    """What the conversation's row says about a turn that ended on an error event: the person-facing kind, never the exception's text."""
+    code = event.get("code")
+    return code if code in (ErrorCode.TIMEOUT.value, ErrorCode.CANCELLED.value) else "error"
+
+
+async def _settle_turn_end(graph: AgentGraph, cfg: RunnableConfig, ctx: SecurityCtx, thread_id: str, event: dict[str, Any]) -> None:
+    """Records what a run's last event says: whether it is paused, and why it stopped when it did not finish (RUNTIME_PATTERNS.md 123 and 163). An error says
+    nothing either way about a pause (a timeout, a stop, a model failure), so the checkpoint is asked; if it cannot be read, the mark stays set and nothing
+    is recorded. A turn that paused or answered clears what an earlier one left."""
+    stopped: str | None = None
+    if event["type"] == "error":
         try:
             waiting = await asyncio.wait_for(paused_approval_async(graph, cfg), timeout=2.0) is not None
         except Exception as exc:  # noqa: BLE001 - a set mark costs one checkpoint read later; the turn's own error must still reach the person
             logger.warning("approval_mark_not_settled", extra={"error_class": type(exc).__name__})
             return
+        stopped = None if waiting else stop_reason(event)  # a pause is waiting, not stopped
     else:
-        waiting = ended == "approval_required"
-    await runtime_module.mark_approval_waiting(ctx, thread_id, waiting=waiting)
+        waiting = event["type"] == "approval_required"
+    await runtime_module.mark_turn_end(ctx, thread_id, waiting=waiting, stopped=stopped)
 
 
 def _log_if_release_task_failed(task: asyncio.Task[Any]) -> None:
@@ -1117,6 +1128,11 @@ async def get_session_messages(thread_id: str, *, limit: int | None = None, befo
     for role, text, message in visible_messages(state.values.get("messages", [])):
         rateable = answer_id(message)
         author = message.additional_kwargs.get("author") if role == "user" else None
+        start = parse_first_message(text) if role == "user" and not messages and thread_id.startswith(THREAD_PREFIX) else None
+        if start is not None:
+            # A system run's opening is the server's instruction to the agent, not something a person said: shown as who started it and for what (specs/034, Part 5).
+            messages.append({"index": 0, "role": "system", "text": describe_start(start), "origin": "system_run"})
+            continue
         messages.append({"index": len(messages), "role": role, "text": text, **({"message_id": rateable} if rateable else {}), **({"author": author} if isinstance(author, str) and author else {})})
     page = messages if before is None else messages[:before]
     return page if limit is None else page[-limit:]

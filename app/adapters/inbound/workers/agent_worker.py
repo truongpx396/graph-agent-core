@@ -139,6 +139,7 @@ from app.agent.runtime.stream import (
     astream_events_turn_unattended,
     cancel_run,
     get_pending_approval,
+    stop_reason,
 )
 from app.bootstrap import close_adapters, verify_wired, wire
 from app.core import log_context, metrics, spans
@@ -277,6 +278,9 @@ async def _publish_events(
                 # After the event the person's own client is waiting for, so a hint never delays it. Only for a turn somebody can answer: an unattended one is declined
                 # before it gets here (and is passed no `announce_to`), and a hint for it would name a pause that no longer exists.
                 await approval_hints.announce(*announce_to)
+            elif announce_to is not None and event.get("type") == "error":
+                # A team run's turn that ended before it finished: nobody watches its stream, so the team channel is told (RUNTIME_PATTERNS.md 163).
+                await approval_hints.announce_stopped(*announce_to, stop_reason(event))
 
 
 async def _take_job(client: redis.Redis, request_id: str, payload: dict[str, Any]) -> bool:

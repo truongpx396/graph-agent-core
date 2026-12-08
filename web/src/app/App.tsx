@@ -1,16 +1,23 @@
 import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, pendingApproval, Transcript, useChat } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
-import { NeedsYou, Notices, SessionList, SystemRuns, useConversationLink, useHistory } from "@/features/sessions";
+import { NeedsYou, Notices, SessionList, StoppedNote, SystemRuns, useConversationLink, useHistory, useInbox } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
 import { DomainBrief, DomainSelect, IdentityPickers, useRuntime, useWorkspace, Welcome } from "@/features/workspace";
+import { cx } from "@/shared/lib/classes";
 import { showView, useView, type View } from "./view";
 
 const PAGES: { view: View; name: string }[] = [
   { view: "chat", name: "Chat" },
+  { view: "needs-you", name: "Needs you" },
+  { view: "notices", name: "Notices" },
   { view: "connectors", name: "Connectors" },
 ];
+
+const badge = "ml-1.5 rounded-full px-1.5 text-[0.65rem] font-bold";
+/** A conversation was chosen on another page: the chat shows it. */
+const toChat = () => showView("chat");
 
 export function App() {
   const ready = useAuth((state) => state.ready);
@@ -32,14 +39,23 @@ export function App() {
   useConversationLink(ready && !signedOut, agents.map((candidate) => candidate.id));
   const view = useView();
   const chatting = view === "chat";
+  const signedIn = ready && !signedOut;
+  // Read here, for every page: the header's counts, and a browser notification for a new pause whichever page is showing.
+  const inbox = useInbox(signedIn);
+  // What a page's name carries: how many pauses wait for the person, how many notices are new (red when one is critical).
+  const counts: Partial<Record<View, { n: number; className: string; title: string }>> = {
+    "needs-you": { n: inbox.waiting.length, className: "needs-you-count bg-accent text-accent-contrast", title: "waiting for your answer" },
+    notices: {
+      n: inbox.fresh,
+      className: cx("notices-count", inbox.freshCritical ? "bg-danger text-accent-contrast" : "bg-surface-hover text-ink-2"),
+      title: "new since you last caught up",
+    },
+  };
   return (
     <div className="flex h-screen flex-row max-[700px]:h-auto max-[700px]:min-h-screen max-[700px]:flex-col">
       {/* Where am I. Two halves that scroll on their own, so neither a long brief nor a long history pushes the other off screen. */}
       {/* Hidden, not unmounted, on the other page: a half-typed message, the scroll position and a turn in flight are all still there on the way back. */}
       <aside id="domainSidebar" hidden={!chatting} className="flex h-screen w-68 shrink-0 flex-col border-r border-line bg-sidebar max-[700px]:h-auto max-[700px]:w-auto max-[700px]:border-r-0 max-[700px]:border-b">
-        {/* What asks for the person first, in any domain: a pause they may answer, then what the team was told, critical first (specs/034, Part 4). */}
-        <NeedsYou ready={ready} signedOut={signedOut} names={names} />
-        <Notices ready={ready} signedOut={signedOut} names={names} />
         <div className="flex min-h-0 flex-1 basis-0 flex-col max-[700px]:flex-none">
           {/* Outside the part that scrolls: which domain you are in does not leave the screen. */}
           <div className="shrink-0 px-4 pt-5 pb-3.5">
@@ -65,20 +81,29 @@ export function App() {
             <span className="size-2.5 shrink-0 rounded-full bg-accent ring-3 ring-accent-soft" />
             Graph Agent Core
           </h1>
-          {/* The pages: the conversation, and where its critical notices go. The fragment is the page (app/view.ts). */}
-          <nav aria-label="Pages" className="flex items-center gap-1">
-            {PAGES.map((page) => (
-              <button
-                key={page.view}
-                type="button"
-                id={`nav-${page.view}`}
-                aria-current={page.view === view ? "page" : undefined}
-                className="cursor-pointer rounded-lg px-2.5 py-1 text-sm text-ink-2 hover:bg-surface-hover aria-[current=page]:bg-surface-hover aria-[current=page]:font-semibold aria-[current=page]:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                onClick={() => showView(page.view)}
-              >
-                {page.name}
-              </button>
-            ))}
+          {/* The pages: the conversation, what asks for the person in any domain (a pause they may answer, what the team was told), and where critical notices
+              go. The fragment is the page (app/view.ts). Only the chat is there for someone signed out. */}
+          <nav aria-label="Pages" className="flex flex-wrap items-center gap-1">
+            {PAGES.filter((page) => signedIn || page.view === "chat").map((page) => {
+              const count = counts[page.view];
+              return (
+                <button
+                  key={page.view}
+                  type="button"
+                  id={`nav-${page.view}`}
+                  aria-current={page.view === view ? "page" : undefined}
+                  className="flex cursor-pointer items-center rounded-lg px-2.5 py-1 text-sm text-ink-2 hover:bg-surface-hover aria-[current=page]:bg-surface-hover aria-[current=page]:font-semibold aria-[current=page]:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  onClick={() => showView(page.view)}
+                >
+                  {page.name}
+                  {count && count.n > 0 && (
+                    <span className={cx(badge, count.className)} title={`${count.n} ${count.title}`}>
+                      {count.n}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
           {identity ? <AuthBox /> : <IdentityPickers />}
           <ThemeToggle />
@@ -86,10 +111,13 @@ export function App() {
         <div hidden={!chatting} className="flex min-h-0 flex-1 flex-col">
           <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
           {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
+          {!history.loading && <StoppedNote enabled={signedIn} />}
           {approval && !history.loading && <ApprovalCard approval={approval} canDecide={canDecide} onDecide={(approved) => void decide(approved)} />}
           <Composer domainName={agent?.display_name ?? domain} automatic={agent?.tools.filter((tool) => tool.auto_approve).map((tool) => tool.label)} />
         </div>
-        {!chatting && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}
+        {signedIn && view === "needs-you" && <NeedsYou inbox={inbox} names={names} onOpen={toChat} />}
+        {signedIn && view === "notices" && <Notices inbox={inbox} names={names} onOpen={toChat} />}
+        {view === "connectors" && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}
       </main>
     </div>
   );

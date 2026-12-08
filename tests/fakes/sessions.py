@@ -33,6 +33,7 @@ class InMemorySessionStore:
             "created_at": created_at or now, "last_active_at": last_active_at or now,
             "approval_waiting": None,  # as a new row: nothing recorded
             "labels": list(labels),
+            "stopped": None,
         }
 
     def _owned(self, tenant: str, principal: str, thread_id: str, domain: str) -> bool:
@@ -97,6 +98,12 @@ class InMemorySessionStore:
             return
         if not (only_unchecked and row["approval_waiting"] is not None):
             row["approval_waiting"] = waiting
+
+    async def set_turn_end(self, tenant: str, principal: str | None, thread_id: str, domain: str, *, waiting: bool, stopped: str | None) -> None:
+        row = self.rows.get(thread_id)
+        if row is None or (row["tenant"], row["domain"]) != (tenant, domain) or (principal is not None and row["principal"] != principal):
+            return
+        row["approval_waiting"], row["stopped"] = waiting, stopped
 
     async def list_waiting(self, tenant: str, principal: str, domain: str | None, limit: int) -> builtins.list[dict[str, Any]]:
         rows = [r for r in await self.list(tenant, principal, domain) if r["approval_waiting"] is not False]

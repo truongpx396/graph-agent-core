@@ -182,6 +182,7 @@ APPDATA_TABLES: tuple[tuple[str, str], ...] = (
 APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),
     ("chat_sessions", "labels", "35-chat-sessions-labels.sql"),
+    ("chat_sessions", "stopped", "37-chat-sessions-stopped.sql"),
 )
 
 

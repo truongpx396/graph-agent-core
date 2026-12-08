@@ -44,12 +44,12 @@ from scripts.tools.front_door_bootstrap import (
     ensure_api_application,
 )
 
-DEMO_TENANT = "maildemo"  # reset deletes this tenant's data and no other: personas.yaml cannot point it at a real one
 STATE = Path(__file__).resolve().parents[2] / ".mail-demo" / "state.json"
-# What reset deletes, child tables first. Every statement names the tenant (constitution Principle I).
-RESET_TABLES = (
-    "mail_items", "mail_cursors", "support_ticket_comments", "support_tickets", "crm_lead_notes", "crm_followups", "crm_leads", "ops_incidents", "tool_call_dedup",
-)
+# The demo lives in a real tenant (ecorp, personas.yaml), so reset deletes nothing by tenant alone: only the demo mailbox's mail, the runs it started (their
+# thread ids derive from that mail) and what those runs wrote, found by the exactly-once key of each write (`tool_call_id`, recorded per thread in
+# tool_call_dedup). Every statement names the tenant too (constitution Principle I). Child tables first.
+RUN_MADE_TABLES = ("support_ticket_comments", "support_tickets", "crm_lead_notes", "crm_followups", "ops_incidents")
+RESET_TABLES = (*RUN_MADE_TABLES, "tool_call_dedup", "team_notices", "chat_sessions", "mail_items", "mail_cursors")
 
 
 def fail(text: str, code: int = 2) -> NoReturn:
@@ -108,26 +108,36 @@ async def roles_of(person: str, password: str, organization: str) -> set[str] | 
     return {str(r.get("name") if isinstance(r, dict) else r) for r in claims.get("roles") or []}
 
 
+def add_people(init: InitData, personas: demo.Personas, *, api_public: str) -> tuple[list[str], dict[str, str]]:
+    """The personas, their roles and, only if the file lacks them, the organization and its chat API application. The demo's organization is a real tenant
+    (ecorp), which `front-door-bootstrap` already wrote: rewriting its application would drop the redirect addresses the bots sign in at, and a role is
+    merged with whoever else holds it, never replaced. Returns what was created, and every persona's initial password."""
+    org, made = personas.organization, []
+    if org not in init.previous["organizations"]:
+        init.ensure_organization(org)
+        made.append(f"the {org} organization")
+    if f"api-{org}" not in init.previous["applications"]:
+        cli_callback = f"http://localhost:{settings.channel_cli_callback_port}/callback"
+        ensure_api_application(init, org, api_public=api_public, redirect_uris=[API_SMOKE_CALLBACK, cli_callback], token_hours=168)
+        made.append(f"its chat API application api-{org}")
+    passwords = {person.name: init.ensure_user(org, person.name) for person in personas.people}
+    holders: dict[str, set[str]] = {}
+    for person in personas.people:
+        if person.role:
+            holders.setdefault(person.role, set(init.previous["roles"].get((org, person.role), {}).get("users") or [])).add(f"{org}/{person.name}")
+    for role, users in holders.items():
+        init.ensure_role(org, role, sorted(users))
+    return made, passwords
+
+
 def setup(init_dir: str) -> None:
     require_dev()
     personas = demo.load_personas()
     init = InitData(Path(init_dir))
     org = personas.organization
-    init.ensure_organization(org)
-    api_public = os.environ.get("AUTHLIMIT_AUDIENCE", "https://api.localhost:8443").rstrip("/")
-    ensure_api_application(
-        init, org, api_public=api_public, redirect_uris=[API_SMOKE_CALLBACK, f"http://localhost:{settings.channel_cli_callback_port}/callback"], token_hours=168
-    )
-    passwords: dict[str, str] = {}
-    holders: dict[str, list[str]] = {}
-    for person in personas.people:
-        passwords[person.name] = init.ensure_user(org, person.name)
-        if person.role:
-            holders.setdefault(person.role, []).append(f"{org}/{person.name}")
-    for role, users in holders.items():
-        init.ensure_role(org, role, users)
+    made, passwords = add_people(init, personas, api_public=os.environ.get("AUTHLIMIT_AUDIENCE", "https://api.localhost:8443").rstrip("/"))
     init.write()
-    print(f"Wrote the {org} organization, its chat API application, {len(personas.people)} people and {len(holders)} roles to {init.file}.")
+    print(f"Wrote {', '.join([*made, f'{len(personas.people)} people and their roles'])} to {init.file}.")
     print("Casdoor applies it within seconds; checking each person's token...")
     time.sleep(8)
     for person in personas.people:
@@ -296,7 +306,7 @@ def reply(ref: str) -> None:
 
 # -- status --------------------------------------------------------------------------------------------------------------------------------------------------------
 
-async def rows(refs: list[str]) -> dict[str, dict[str, Any]]:
+async def rows(tenant: str, refs: list[str]) -> dict[str, dict[str, Any]]:
     from app.platform import sql_store
 
     try:
@@ -304,12 +314,12 @@ async def rows(refs: list[str]) -> dict[str, dict[str, Any]]:
             cur = await conn.execute(
                 "SELECT message_id, status, risk, flags, category, labels, route_domain, route_playbook, reason, replied_at FROM mail_items "
                 "WHERE tenant = %s AND message_id = ANY(%s)",
-                (DEMO_TENANT, refs),
+                (tenant, refs),
             )
             found = {r[0]: dict(zip(("ref", "status", "risk", "flags", "category", "labels", "route_domain", "route_playbook", "reason", "replied_at"), r, strict=True))
                      for r in await cur.fetchall()}
-            threads = {thread_id_for(DEMO_TENANT, r["route_domain"], r["route_playbook"], ref): ref for ref, r in found.items() if r["route_domain"]}
-            cur = await conn.execute("SELECT thread_id, approval_waiting FROM chat_sessions WHERE tenant = %s AND thread_id = ANY(%s)", (DEMO_TENANT, list(threads)))
+            threads = {thread_id_for(tenant, r["route_domain"], r["route_playbook"], ref): ref for ref, r in found.items() if r["route_domain"]}
+            cur = await conn.execute("SELECT thread_id, approval_waiting FROM chat_sessions WHERE tenant = %s AND thread_id = ANY(%s)", (tenant, list(threads)))
             for thread, waiting in await cur.fetchall():
                 found[threads[thread]] |= {"thread": thread, "waiting": waiting}
             return found
@@ -322,7 +332,7 @@ def status(ref: str | None) -> None:
     sent = [s for s in state.get("sent", []) if ref in (None, s["ref"], s["file"])]
     if not sent:
         fail("No demo message to show: `make mail-demo SCENARIO=...` sends some.")
-    found = asyncio.run(rows([s["ref"] for s in sent]))
+    found = asyncio.run(rows(personas.organization, [s["ref"] for s in sent]))
     agree = 0
     for s in sent:
         message, row = catalog.messages[s["file"]], found.get(s["ref"])
@@ -346,7 +356,23 @@ def status(ref: str | None) -> None:
 
 # -- reset ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-async def reset_tenant(confirm: bool) -> dict[str, int]:
+def reset_scope(tenant: str, mailbox: str, threads: list[str], calls: list[str]) -> list[tuple[str, str, tuple[Any, ...]]]:
+    """(table, WHERE clause, parameters) for every table reset deletes from, children first. Each clause names the tenant AND what makes a row the demo's:
+    the demo mailbox, a thread of one of its runs, or a tool call made in one. A comment on a ticket a run opened goes with the ticket (its foreign key)."""
+    by_call, by_thread, by_mailbox = "tenant = %s AND tool_call_id = ANY(%s)", "tenant = %s AND thread_id = ANY(%s)", "tenant = %s AND mailbox = %s"
+    on_run_ticket = "tenant = %s AND (tool_call_id = ANY(%s) OR ticket_id IN (SELECT id FROM support_tickets WHERE tenant = %s AND tool_call_id = ANY(%s)))"
+    return [
+        ("support_ticket_comments", on_run_ticket, (tenant, calls, tenant, calls)),
+        *((table, by_call, (tenant, calls)) for table in RUN_MADE_TABLES[1:]),
+        ("tool_call_dedup", by_thread, (tenant, threads)),
+        ("team_notices", by_thread, (tenant, threads)),
+        ("chat_sessions", by_thread, (tenant, threads)),
+        ("mail_items", by_mailbox, (tenant, mailbox)),
+        ("mail_cursors", by_mailbox, (tenant, mailbox)),
+    ]
+
+
+async def reset_demo(tenant: str, mailbox: str, confirm: bool) -> dict[str, int]:
     from app import bootstrap
     from app.platform import sql_store
     from app.ports.outbound import feedback
@@ -357,48 +383,61 @@ async def reset_tenant(confirm: bool) -> dict[str, int]:
     try:
         async with sql_store.get_connection() as conn:
             cur = await conn.execute(
-                "SELECT table_name FROM information_schema.columns WHERE column_name = 'tenant' AND table_schema = current_schema() AND table_name = ANY(%s)",
+                "SELECT table_name, column_name FROM information_schema.columns WHERE column_name IN ('tenant', 'tool_call_id') AND table_schema = current_schema() "
+                "AND table_name = ANY(%s)",
                 (list(RESET_TABLES),),
             )
-            if missing := set(RESET_TABLES) - {row[0] for row in await cur.fetchall()}:  # nothing is counted or deleted from a table that cannot say whose a row is
-                fail(f"{', '.join(sorted(missing))} has no tenant column yet: run `make appdata-migrate` first. Nothing was deleted.")
-            cur = await conn.execute("SELECT thread_id, principal FROM chat_sessions WHERE tenant = %s", (DEMO_TENANT,))
-            threads = list(await cur.fetchall())
-            counts["conversations"] = len(threads)
-            for table in RESET_TABLES:
-                cur = await conn.execute(f"SELECT count(*) FROM {table} WHERE tenant = %s", (DEMO_TENANT,))  # the table names are this module's constant, never input
+            have = {(row[0], row[1]) for row in await cur.fetchall()}
+            # Nothing is counted or deleted from a table that cannot say whose a row is, or which run wrote it.
+            missing = {t for t in RESET_TABLES if (t, "tenant") not in have} | {t for t in RUN_MADE_TABLES if (t, "tool_call_id") not in have}
+            if missing:
+                fail(f"{', '.join(sorted(missing))} lacks a tenant or tool_call_id column: run `make appdata-migrate` first. Nothing was deleted.")
+            cur = await conn.execute(
+                "SELECT message_id, route_domain, route_playbook FROM mail_items WHERE tenant = %s AND mailbox = %s AND route_domain IS NOT NULL "
+                "AND route_playbook IS NOT NULL",
+                (tenant, mailbox),
+            )
+            threads = sorted({thread_id_for(tenant, domain, playbook, ref) for ref, domain, playbook in await cur.fetchall()})
+            cur = await conn.execute("SELECT tool_call_id FROM tool_call_dedup WHERE tenant = %s AND thread_id = ANY(%s)", (tenant, threads))
+            calls = [row[0] for row in await cur.fetchall()]
+            cur = await conn.execute("SELECT thread_id, principal FROM chat_sessions WHERE tenant = %s AND thread_id = ANY(%s)", (tenant, threads))
+            owners = list(await cur.fetchall())
+            scope = reset_scope(tenant, mailbox, threads, calls)
+            for table, where, params in scope:
+                cur = await conn.execute(f"SELECT count(*) FROM {table} WHERE {where}", params)  # table and clause are this module's constants, never input
                 counts[table] = int((await cur.fetchone() or (0,))[0])
         if not confirm:
             return counts
         await checkpointing.get().open()
         try:
-            for thread, principal in threads:  # checkpoints first, the row second, as retention does: a crash leaves a row the next reset lists again
+            for thread in threads:  # checkpoints first, the rows second, as retention does: a crash leaves the mail, from which the next reset finds them again
                 await checkpointing.get().delete_thread(thread)
-                await feedback.feedback_store.get().delete_thread(DEMO_TENANT, principal, thread)
+            for thread, principal in owners:
+                await feedback.feedback_store.get().delete_thread(tenant, principal, thread)
         finally:
             await checkpointing.get().close()
         async with sql_store.get_connection() as conn, conn.transaction():
-            await conn.execute("DELETE FROM chat_sessions WHERE tenant = %s", (DEMO_TENANT,))
-            for table in RESET_TABLES:
-                await conn.execute(f"DELETE FROM {table} WHERE tenant = %s", (DEMO_TENANT,))  # the table names are this module's constant, never input
+            for table, where, params in scope:
+                await conn.execute(f"DELETE FROM {table} WHERE {where}", params)  # table and clause are this module's constants, never input
         return counts
     finally:
         await sql_store.close_pool()
 
 
-def reset(confirm: bool) -> None:
+def reset(confirm: bool, tenant: str | None) -> None:
     require_dev()
-    if demo.load_personas().organization != DEMO_TENANT:
-        fail(f"Reset deletes the {DEMO_TENANT} tenant's data only, and personas.yaml names another organization.")
-    counts = asyncio.run(reset_tenant(confirm))
+    tenant = tenant or demo.load_personas().organization
+    mailbox = cat.load().world["MAIL_WATCH_MAILBOX"]
+    counts = asyncio.run(reset_demo(tenant, mailbox, confirm))
     try:
         found = httpx.get(f"{settings.mailpit_url.rstrip('/')}/api/v1/messages", params={"limit": 1}, timeout=5).json().get("total", 0)
     except (httpx.HTTPError, ValueError):
         found = "unknown (Mailpit is not up)"
     held = ", ".join(f"{name} {n}" for name, n in counts.items() if n) or "nothing"
-    print(f"Tenant {DEMO_TENANT}: {held}; Mailpit messages {found}.")
+    print(f"The demo's rows in tenant {tenant} (mailbox {mailbox}, its runs and what they wrote): {held}; Mailpit messages {found}.")
     if not confirm:
-        print("Nothing was deleted. `make mail-demo-reset CONFIRM=1` deletes these. The cost meter, traces and Casdoor are not touched.")
+        print("Nothing was deleted. `make mail-demo-reset CONFIRM=1` deletes these; the rest of the tenant is not touched, nor are a lead a run created (a lead "
+              "records no tool call), the cost meter, traces and Casdoor.")
         return
     try:
         httpx.delete(f"{settings.mailpit_url.rstrip('/')}/api/v1/messages", timeout=5)
@@ -424,7 +463,9 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("pass")
     commands.add_parser("status").add_argument("--ref")
     commands.add_parser("reply").add_argument("--ref", required=True)
-    commands.add_parser("reset").add_argument("--confirm", action="store_true")
+    resetting = commands.add_parser("reset")
+    resetting.add_argument("--confirm", action="store_true")
+    resetting.add_argument("--tenant", help="the tenant to clear the demo's rows from (default: personas.yaml's organization; maildemo was the demo's own before)")
     args = parser.parse_args(argv)
     if args.command == "setup":
         setup(args.init_data_dir)
@@ -444,7 +485,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "reply":
         reply(args.ref)
     else:
-        reset(args.confirm)
+        reset(args.confirm, args.tenant)
 
 
 if __name__ == "__main__":

@@ -1,59 +1,56 @@
-// What is waiting for the person, in any domain, one click from its card. The id `needsYou` is what the tests find it by.
-import { useState } from "react";
+// What is waiting for the person, in any domain: a page of its own in the header (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
+// class name `needs-you-item` are what the tests find it by; the count is the header's (`needs-you-count`).
 import { useChat } from "@/features/chat";
 import { label, retryLine } from "@/shared/lib/classes";
-import { useNotifications } from "./notify";
+import type { Inbox } from "./inbox";
 import { accessOf, openIn } from "./openSession";
-import { useApprovals, useSessions } from "./queries";
+import { useSessions } from "./queries";
 import { RunTags } from "./tags";
 
 const item =
-  "needs-you-item block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-[0.82rem] text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";
+  "needs-you-item block w-full cursor-pointer rounded-xl border border-line px-3.5 py-2.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";
 
-export function NeedsYou({ ready, signedOut, names }: { ready: boolean; signedOut: boolean; names: Record<string, string> }) {
+/** `onOpen`: a conversation was chosen, so the chat is shown. */
+export function NeedsYou({ inbox, names, onOpen }: { inbox: Inbox; names: Record<string, string>; onOpen: () => void }) {
   const threadId = useChat((state) => state.threadId);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
-  const [background, setBackground] = useState(false);
-  const { data: waiting, isError, refetch } = useApprovals(ready && !signedOut, background);
-  const { permission, ask } = useNotifications(signedOut ? undefined : waiting);
   // A system run's tags, from the conversation list: the pause says what is asked, the tags what the event was flagged with.
-  const { data: sessions = [] } = useSessions(ready && !signedOut);
+  const { data: sessions = [] } = useSessions(true);
   const labelsOf = (thread: string) => sessions.find((session) => session.thread_id === thread)?.labels;
-  if (background !== (permission === "granted")) setBackground(permission === "granted");
-  const count = waiting?.length ?? 0;
-  // Nothing waiting is the usual state, and says nothing.
-  if (signedOut || (count === 0 && !isError)) return null;
+  const { waiting, waitingFailed, permission } = inbox;
   return (
-    // The list scrolls, not the section: the heading and "Notify me" stay. Narrow, the sidebar has no height of its own, so a percentage limits nothing.
-    <section id="needsYou" aria-label="Needs you" className="flex max-h-[40%] shrink-0 flex-col border-b border-line px-2 pt-3 pb-2 max-[700px]:max-h-[30vh]">
-      <div className="flex shrink-0 items-center gap-2 px-2">
+    <section id="needsYou" aria-label="Needs you" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="mb-3 flex shrink-0 items-center gap-2">
         <h2 className={label}>Needs you</h2>
-        {count > 0 && <span className="needs-you-count rounded-full bg-accent px-1.5 text-[0.65rem] font-bold text-accent-contrast">{count}</span>}
         {permission === "default" && (
-          <button type="button" className="ml-auto cursor-pointer text-[0.7rem] font-semibold text-accent" onClick={() => void ask()}>
+          <button type="button" className="ml-auto cursor-pointer text-[0.75rem] font-semibold text-accent" onClick={() => void inbox.ask()}>
             Notify me
           </button>
         )}
       </div>
-      {isError && count === 0 && (
+      {waitingFailed && waiting.length === 0 && (
         <p className={retryLine}>
           Couldn't check what needs you ·{" "}
-          <button type="button" className="cursor-pointer font-semibold text-accent" onClick={() => void refetch()}>
+          <button type="button" className="cursor-pointer font-semibold text-accent" onClick={inbox.retry}>
             Retry
           </button>
         </p>
       )}
-      <ul className="relative min-h-0 overflow-y-auto">
-        {waiting?.map(({ items = [], ...approval }) => (
+      {!waitingFailed && waiting.length === 0 && <p className="needs-you-empty mt-6 text-center text-sm text-muted">Nothing is waiting for you.</p>}
+      <ul className="flex flex-col gap-2">
+        {waiting.map(({ items = [], ...approval }) => (
           <li key={approval.thread_id}>
             <button
               type="button"
               className={item}
               aria-current={approval.thread_id === threadId ? "page" : undefined}
               disabled={streaming}
-              onClick={() => void openIn(approval.domain, approval.thread_id, accessOf(approval.shared ? { shared: true, can_send: true, can_approve: true } : {}))}
+              onClick={() => {
+                onOpen();
+                void openIn(approval.domain, approval.thread_id, accessOf(approval.shared ? { shared: true, can_send: true, can_approve: true } : {}));
+              }}
             >
-              <span className="block truncate font-medium">
+              <span className="block truncate font-medium text-ink">
                 {items[0]?.title ?? "Run an action"}
                 {items.length > 1 && ` and ${items.length - 1} more`}
               </span>

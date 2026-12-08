@@ -1,8 +1,10 @@
 # The demo's people (specs/034, Part 3). One Casdoor organization, one role each, so what a person may do follows from one line.
+# The organization is the real `ecorp` tenant, so the people who answer the demo's runs read ecorp's data too; `make mail-demo-reset` deletes only what
+# the demo made there (its mailbox's mail, its runs, what they wrote).
 # `make mail-demo-setup` adds them to the file Casdoor reads (front-door-bootstrap's), then signs in as each and checks the role reached the token.
 # `may` is what the role is FOR: `start` (SYSTEM_RUN_ROLES), `answer` (an approver: reads, continues and answers), `read` (a reader), `none`.
 # `in` is where: `all` of the scenario's domains, or a list. `make mail-demo-plan` checks the API's settings say the same.
-organization: maildemo
+organization: ecorp
 service_account: mail-watcher
 people:
   mail-watcher: {role: system-runner, may: start, in: all, shows: "the service account: starts runs and answers none (constitution 5.0.0)"}

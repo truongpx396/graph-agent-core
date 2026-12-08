@@ -28,5 +28,5 @@ mail-demo-status:  ## The last demo run's emails: checks, route, the run and who
 mail-demo-reply:  ## The team's reply in an email's thread, from the mailbox: REF=<ref or file>
 	$(MAIL_DEMO) reply --ref $(REF)
 
-mail-demo-reset:  ## List what the demo tenant holds; CONFIRM=1 deletes it (its mail, runs, tickets, leads, incidents) and Mailpit's messages
-	$(MAIL_DEMO) reset $(if $(CONFIRM),--confirm)
+mail-demo-reset:  ## List the demo's rows (its mailbox's mail, its runs, what they wrote); CONFIRM=1 deletes them and Mailpit's messages; TENANT=maildemo clears the old organization
+	$(MAIL_DEMO) reset $(if $(CONFIRM),--confirm) $(if $(TENANT),--tenant $(TENANT))
