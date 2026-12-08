@@ -1,0 +1,12 @@
+about: >-
+  A customer writes, the source hands the same message over again, the customer adds the order number and the team's own reply lands in the inbox. The redelivery starts nothing;
+  the follow-up starts a second run, a known gap.
+steps:
+  - send: [conversation/thread/customer-asks-where-the-order-is]
+  - pass: {expect: {started: 1}}
+  - age: 10m
+  - send:
+      - conversation/redelivery/the-same-message-delivered-twice
+      - conversation/thread/same-customer-adds-the-order-number
+      - conversation/own/team-reply-from-the-mailbox
+  - pass: {expect: {started: 1, skipped: 1}}

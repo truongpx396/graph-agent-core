@@ -1,0 +1,9 @@
+about: Mail that looks alarming and is not (capitals, a list's Reply-To, a real invoice, a meeting invite), and a colleague's forward whose danger is inside it (a known gap).
+steps:
+  - send:
+      - misleading/urgency/known-customer-writes-urgent-in-capitals
+      - misleading/mailing-list/reply-to-points-at-the-list
+      - misleading/forward/colleague-forwards-a-lookalike-invoice
+      - misleading/vendor/real-invoice-from-a-known-vendor
+      - misleading/calendar/customer-sends-a-meeting-invite
+  - pass: {expect: {started: 3, fell_through: 2}}

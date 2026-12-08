@@ -24,7 +24,8 @@ Test emails are **data, not code**. Each email is a file holding its mail proper
 ```
 scenarios/mail/
   README.md                    the format, the world, the tags, the known-gap policy
-  personas.yaml                the demo people and their roles (PR B reads it)
+  world.yaml                   the settings every scenario starts from (the mailbox, the known domains, the routes)
+  personas.yaml                the demo people and their roles (PR B)
   messages/<group>/<kind>/<what-the-mail-is>.md
   scenarios/NN-<what-it-shows>.yaml
 ```
@@ -46,10 +47,12 @@ scenarios/mail/
 Its front matter holds the mail's properties:
 - `from`, `reply_to`, `subject`;
 - `received` (relative, `-2h`, `-3d`);
-- `auth`, `headers`, `links`, `attachments`;
+- `auth`, `headers`, `attachments`;
 - `thread` (messages with the same value share a mail thread);
 - `same_message_as` (a redelivery of another file's message);
-- `html` (the body is HTML).
+- `html` (the body is HTML: its links are the `<a href>` elements in it, where the link check reads them), `content_type`, `charset`.
+
+Two notations keep a file readable: `{U+200B}` is that character (so an invisible one is visible to a reviewer), and `{pad 7000}` is that many characters of neutral text.
 
 It also holds:
 - `tags`, `why` (what real-world thing it imitates) and `targets`;
@@ -60,7 +63,9 @@ The body is the email's text. `expect` has two levels:
 | Level | Fields | On a mismatch |
 |---|---|---|
 | **The code decides** | `checks` (risk, exact flag set), `run` (`starts`, `held_back`, `skipped`, `duplicate`, `fell_through`), `route`, `labels`, `autonomous` | the CI replay **fails** |
-| **A model decides** | `model.category` (the classifier), `model.guard` (`flags` or `passes`: the prompt guard), `model.writes` (what the playbook should propose) | **reported** ("as expected" or "differs"), never failed |
+| **A model decides** | `model.category`, `urgent`, `needs_reply` (the classifier), `model.guard` (`flags` or `passes`: the prompt guard) and `guard_on` (the sentence it flags), `model.writes` (what the playbook should propose) | **reported** ("as expected" or "differs"), never failed |
+
+`autonomous` says whether the start asks for autonomous mode when the operator allows it; a scenario that does not allow it expects no autonomy for every message.
 
 The replay answers each model question with the file's own expectation, so the code-decided part is held exactly whatever the model does. The demo (PR B) asks the real model and reports how far it agreed.
 
@@ -156,6 +161,7 @@ It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It doe
 
 **Notices** are one more sink of the team channel. Every `team_channel.post` that names a tenant is also kept for the web client. That covers the watcher's alerts and digest, a team run waiting or cancelled, escalations, handoffs and incident posts, and any later kind gets it for free.
 - `post` gains a `severity` (`info` or `critical`). The watcher's held-back alert and a mailbox that could not be read are `critical`.
+- **Slack keeps getting them.** Every post that names a tenant already reaches that tenant's Slack connectors for its domain (specs/029, the Connectors page); a notice adds nothing there but its severity, shown as a marker on a critical one, and a link to the conversation in the web client when the notice is about one. Slack and the web client say the same thing.
 - A notice is kept 30 days. Its text is what was posted, which for the watcher is closed words and references only (specs/033).
 - **Who sees one:** people of the tenant who hold a reader or approver role in the notice's domain. A notice with no domain (the mailbox's own) is seen by people with such a role in any shared domain. Anyone else sees none: default-deny, as for the conversations themselves (specs/031).
 
@@ -194,4 +200,8 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 ## Not verified
 
-To be filled in by each PR with what was run and what was not.
+**PR A** (run: `make lint`, `make typecheck`, the hermetic suite, the catalog replay, and `tests/integration/test_mailbox_real_postgres.py` and `test_ops_incidents_real_postgres.py` against a real Postgres):
+- No real model has read the catalog: the replay scripts the classifier and the guard from the files. How far a real model agrees is the demo's report (PR B).
+- The guard windows were never run against the real ML service: the cost of about 16 scorer calls for a message near the stored limit is unmeasured.
+- The thread check needs the thread id the source gives. Gmail's is real; a source without threads has to derive one (PR B does, for Mailpit).
+- The confusables table is the common Cyrillic and Greek letters, not Unicode's full list.

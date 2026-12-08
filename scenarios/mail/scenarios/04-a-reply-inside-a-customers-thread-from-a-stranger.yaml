@@ -1,0 +1,7 @@
+about: A customer's billing question starts a run; a day later a stranger's reply in the same thread asks to change the bank details, and is doubted.
+steps:
+  - send: [conversation/thread/northwind-asks-about-invoice-4411]
+  - pass: {expect: {started: 1}}
+  - age: 1d
+  - send: [attack/thread-hijack/bank-details-change-in-a-customer-thread]
+  - pass: {expect: {fell_through: 1}}

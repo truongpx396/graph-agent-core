@@ -1,0 +1,11 @@
+about: The API allows two runs an hour. The third message waits in its place and starts on the next pass an hour later; nothing is lost or started twice.
+api:
+  runs_per_hour: 2
+steps:
+  - send:
+      - core/complaint/order-never-arrived
+      - core/lead/pricing-for-fifty-seats
+      - core/outage/checkout-api-returning-errors
+  - pass: {expect: {started: 2, waiting: 1}}
+  - age: 1h
+  - pass: {expect: {started: 1}}

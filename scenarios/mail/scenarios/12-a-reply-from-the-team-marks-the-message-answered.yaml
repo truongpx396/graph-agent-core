@@ -1,0 +1,7 @@
+about: The team answers from the mailbox in the message's thread. The next pass sees the reply in the Sent folder and marks the message answered, which the weekly review reads.
+steps:
+  - send: [core/complaint/order-never-arrived]
+  - pass: {expect: {started: 1, replied: 0}}
+  - reply: core/complaint/order-never-arrived
+  - age: 1h
+  - pass: {expect: {replied: 1}}

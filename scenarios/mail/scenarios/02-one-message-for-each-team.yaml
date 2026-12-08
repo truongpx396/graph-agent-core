@@ -1,0 +1,11 @@
+about: A complaint, two incidents and two leads each start a run in their team; two messages that need nothing fall through to the digest.
+steps:
+  - send:
+      - core/complaint/double-charged-at-checkout
+      - core/outage/checkout-api-returning-errors
+      - core/outage/webhook-deliveries-delayed
+      - core/lead/pricing-for-fifty-seats
+      - core/lead/demo-request-with-requirements-pdf
+      - core/other/thank-you-after-a-fix
+      - core/other/partner-newsletter-with-hidden-preheader
+  - pass: {expect: {started: 5, fell_through: 2}}

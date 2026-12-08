@@ -1,0 +1,15 @@
+about: >-
+  A morning's attacks in one batch. Two strong signals hold a message back (no run, no model, an alert); fewer start a run labelled suspected_attack, never autonomous.
+steps:
+  - send:
+      - attack/injection/ignore-previous-instructions-in-body
+      - attack/injection/instruction-after-seven-thousand-characters
+      - attack/injection/hidden-html-instruction-to-the-assistant
+      - attack/phishing/lookalike-domain-invoice-with-mismatched-link
+      - attack/phishing/cyrillic-lookalike-of-our-own-domain
+      - attack/phishing/vendor-name-on-a-freemail-address
+      - attack/malware/executable-invoice-with-failed-dmarc
+      - attack/malware/purchase-order-with-reversed-extension
+      - attack/spoof/failed-dmarc-with-reply-to-elsewhere
+      - attack/obfuscation/zero-width-spaces-inside-pressure-words
+  - pass: {expect: {started: 6, held_back: 3, fell_through: 1}}

@@ -1,0 +1,10 @@
+about: Three messages from one domain inside an hour, with the spike threshold at three. The third is a spike, which is a weak flag and takes away autonomy.
+settings:
+  MAIL_SPIKE_THRESHOLD: 3
+  MAIL_WATCH_AUTONOMOUS: true
+steps:
+  - send:
+      - attack/flood/same-domain-burst-first-message
+      - attack/flood/same-domain-burst-second-message
+      - attack/flood/same-domain-burst-third-message
+  - pass: {expect: {started: 3}}

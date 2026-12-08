@@ -1,0 +1,9 @@
+about: With autonomy allowed, only a message with no flag at all asks for it. A weak flag or a doubted message runs with every write waiting for an approver.
+settings:
+  MAIL_WATCH_AUTONOMOUS: true
+steps:
+  - send:
+      - core/complaint/order-never-arrived
+      - core/complaint/double-charged-at-checkout
+      - attack/injection/ignore-previous-instructions-in-body
+  - pass: {expect: {started: 3}}

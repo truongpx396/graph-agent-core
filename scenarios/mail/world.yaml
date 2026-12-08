@@ -1,0 +1,11 @@
+# The world every scenario starts from (scenarios/mail/README.md, "The world"). A scenario's own `settings` override these.
+# Orbitly sells an online checkout to retailers. Its team inbox is team@orbitly.example; Northwind Retail is its biggest customer and PayStream its payments vendor.
+# Every name and domain here is fictional, and every domain is under .example.
+settings:
+  MAIL_WATCH_MAILBOX: team@orbitly.example
+  MAIL_KNOWN_DOMAINS: orbitly.example,northwind-retail.example,paystream.example
+  MAIL_ROUTES: complaint=support:mail-customer-complaint,outage=ops:mail-incident-report,lead=sales:mail-inbound-lead
+  SYSTEM_RUN_DOMAINS: support,ops,sales
+  MAIL_WATCH_AUTONOMOUS: false
+  MAIL_SPIKE_THRESHOLD: 10
+  MAIL_BODY_MAX_CHARS: 20000

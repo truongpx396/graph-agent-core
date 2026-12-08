@@ -1,0 +1,9 @@
+about: An out-of-office reply, a bounce and a bulk mailing are skipped with no model call; a fake bounce carrying a program is held back instead; a person writing through a group is a person.
+steps:
+  - send:
+      - automatic/out-of-office/auto-submitted-reply
+      - automatic/bounce/mailer-daemon-delivery-failure
+      - automatic/bulk/precedence-bulk-webinar-invite
+      - automatic/bounce/spoofed-bounce-with-an-executable
+      - automatic/group/list-id-only-is-still-a-person
+  - pass: {expect: {skipped: 3, held_back: 1, started: 1}}

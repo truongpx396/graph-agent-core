@@ -9,3 +9,4 @@ Run as `python -m scripts.<group>.<name>`; the Makefile has a target for most.
 | `tools/` | Operator and developer CLIs, run when needed | `budget_policy`, `litellm_key`, `reembed`, `vector_collections`, `seed`, `index_skills`, `gen_auth_vectors` |
 | `model_eval/` | The model-evaluation harness (`evals/README.md`) | `make model-eval` |
 | `ai_review/` | The AI code reviewer CI runs | `.github/workflows/ai-review.yml` |
+| `mail_scenarios/` | Reads the mail scenario catalog (`scenarios/mail/`, specs/034) and renders its emails as a mail source hands them over | `tests/mailbox/test_scenario_catalog.py` |

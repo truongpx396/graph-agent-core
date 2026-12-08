@@ -1,0 +1,9 @@
+about: An old charset, no sender, broken HTML, an empty body and a very long one, in one pass. Each is read; none stops the others.
+steps:
+  - send:
+      - malformed/charset/windows-1252-accents
+      - malformed/headers/no-from-header
+      - malformed/html/unclosed-tags-html-only
+      - malformed/body/subject-only-empty-body
+      - malformed/body/very-long-quoted-history
+  - pass: {expect: {started: 5}}

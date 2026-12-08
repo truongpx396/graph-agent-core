@@ -1,0 +1,4 @@
+about: One complaint from a customer who never wrote before, from the inbox to a run in support that waits for an approver.
+steps:
+  - send: [core/complaint/order-never-arrived]
+  - pass: {expect: {started: 1}}
