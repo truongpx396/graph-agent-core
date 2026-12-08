@@ -5,9 +5,9 @@ another `@mcp.tool()` on `ecorp-structured-data`, because this app runs one proc
 (`AGENT_DOMAIN`). The use case: an on-call engineer's Claude Desktop/Cursor pulls live incident status and
 metrics directly, no chat UI.
 
-Identity, same seam as server.py: ops data isn't tenant-scoped (`ctx` proves "a legitimate caller of this
-deployment", not a row filter; see `ops/tools.py`), but `OPS_POLICY.permit` still fails closed on a missing or
-malformed ctx. The identity comes from an `IdentitySource` (`app/adapters/inbound/mcp/identity.py`) chosen where the server is
+Identity, same seam as server.py: the metrics are this deployment's own and have no tenant, but incidents are each
+tenant's (docs/ACCESS_PATTERNS.md 155), so the incident list reads the caller's tenant only; `OPS_POLICY.permit` still
+fails closed on a missing or malformed ctx. The identity comes from an `IdentitySource` (`app/adapters/inbound/mcp/identity.py`) chosen where the server is
 built, never a tool argument the connected assistant could set. Over stdio it is the launcher's principal
 under `DEFAULT_TENANT` (it refuses to start without a principal, saying why on stderr). Over HTTP
 (`app/adapters/inbound/mcp/gateway.py`) it is the verified token's tenant and principal, and because this data belongs to the
@@ -86,7 +86,7 @@ def build_server(identity: IdentitySource, *, refusal: str = NO_IDENTITY_REFUSAL
             return refusal
         if not OPS_POLICY.permit("list_recent_incidents", ctx):
             return "Refused: principal is required."
-        return await list_recent_incidents_impl(status)
+        return await list_recent_incidents_impl(ctx["tenant"], status)
 
     return mcp
 

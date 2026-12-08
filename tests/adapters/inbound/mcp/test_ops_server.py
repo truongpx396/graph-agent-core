@@ -82,8 +82,9 @@ async def test_list_recent_incidents_passes_status_filter_through(launched_as, m
     launched_as(principal="oncall-engineer")
     captured = {}
 
-    async def fake_impl(status):
+    async def fake_impl(tenant, status):
         captured["status"] = status
+        captured["tenant"] = tenant
         return "no incidents"
 
     monkeypatch.setattr(ops_server, "list_recent_incidents_impl", fake_impl)
@@ -92,12 +93,13 @@ async def test_list_recent_incidents_passes_status_filter_through(launched_as, m
 
     assert result == "no incidents"
     assert captured["status"] == "open"
+    assert captured["tenant"] == DEFAULT_TENANT, "the launcher's tenant, never an argument: incidents are per tenant (pattern 155)"
 
 
 async def test_calls_are_audited_under_the_default_tenant(launched_as, monkeypatch, caplog):
     launched_as(tenant="", principal="oncall-engineer")
 
-    async def fake_impl(status):
+    async def fake_impl(tenant, status):
         return "no incidents"
 
     monkeypatch.setattr(ops_server, "list_recent_incidents_impl", fake_impl)

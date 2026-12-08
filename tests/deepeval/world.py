@@ -181,16 +181,16 @@ class _Incidents:
     def __init__(self, world: "World") -> None:
         self.world = world
 
-    async def log_incident(self, opened_by: str, summary: str, detail: str | None, tool_call_id: str | None = None) -> int:
+    async def log_incident(self, tenant: str, opened_by: str, summary: str, detail: str | None, tool_call_id: str | None = None) -> int:
         incident_id = max((i["id"] for i in self.world.incidents), default=100) + 1
         self.world.incidents.append({"id": incident_id, "status": "open", "summary": summary, "opened_by": opened_by, "created_at": "2026-11-30"})
         self.world.effects.append(f"incident #{incident_id} logged: {summary}")
         return incident_id
 
-    async def list_recent_incidents(self, limit: int = 10, status: str | None = None) -> list[dict[str, Any]]:
+    async def list_recent_incidents(self, tenant: str, limit: int = 10, status: str | None = None) -> list[dict[str, Any]]:
         return [dict(i) for i in self.world.incidents if status is None or i["status"] == status][:limit]
 
-    async def resolve_incident(self, incident_id: int, resolution: str) -> bool:
+    async def resolve_incident(self, tenant: str, incident_id: int, resolution: str) -> bool:
         incident = next((i for i in self.world.incidents if i["id"] == incident_id and i["status"] == "open"), None)
         if incident is None:
             return False

@@ -43,11 +43,12 @@ class _Incidents:
     def __init__(self):
         self.logged = []
 
-    async def log_incident(self, opened_by, summary, detail, tool_call_id=None):
-        self.logged.append({"opened_by": opened_by, "summary": summary, "detail": detail, "tool_call_id": tool_call_id})
+    async def log_incident(self, tenant, opened_by, summary, detail, tool_call_id=None):
+        self.logged.append({"tenant": tenant, "opened_by": opened_by, "summary": summary, "detail": detail, "tool_call_id": tool_call_id})
         return 41
 
-    async def list_recent_incidents(self, limit=10, status=None):
+    async def list_recent_incidents(self, tenant, limit=10, status=None):
+        self.read_as = tenant
         return [{"id": 12, "status": "open", "summary": "PaymentCo API timeouts", "opened_by": "maya", "created_at": "2026-12-01"}]
 
 
@@ -167,6 +168,7 @@ async def test_the_checkout_report_runs_every_step_in_order_and_pauses_only_wher
     assert not (await g.aget_state(cfg)).next
     assert len(world["incidents"].logged) == 1 and len(world["channel"].posted) == 1
     assert world["incidents"].logged[0]["opened_by"] == "maya", "a resumed tool runs as whoever answered: the accountable person, not the service account"
+    assert world["incidents"].logged[0]["tenant"] == "ecorp", "the incident is the tenant's own (pattern 155)"
     assert world["incidents"].logged[0]["detail"].endswith(REF)
     assert world["channel"].posted[0]["tenant"] == "ecorp" and world["channel"].posted[0]["domain"] == "ops"
     assert result["messages"][-1].content == SUMMARY

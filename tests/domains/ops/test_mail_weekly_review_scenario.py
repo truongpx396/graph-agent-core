@@ -48,11 +48,12 @@ class _Incidents:
     def __init__(self):
         self.logged = []
 
-    async def log_incident(self, opened_by, summary, detail, tool_call_id=None):
-        self.logged.append({"opened_by": opened_by, "summary": summary, "detail": detail})
+    async def log_incident(self, tenant, opened_by, summary, detail, tool_call_id=None):
+        self.logged.append({"tenant": tenant, "opened_by": opened_by, "summary": summary, "detail": detail})
         return 52
 
-    async def list_recent_incidents(self, limit=10, status=None):
+    async def list_recent_incidents(self, tenant, limit=10, status=None):
+        self.read_as = tenant
         return [{"id": 12, "status": "open", "summary": "Unrelated: slow search", "opened_by": "maya", "created_at": "2026-12-03"}]
 
 

@@ -5,12 +5,12 @@ real use of the `outward` capability; `log_incident`/`list_recent_incidents`/
 `resolve_incident` give an investigation a durable record (ops/store.py,
 `ops_incidents`) instead of only a one-off channel post.
 
-Ctx is still required (fail-closed, like every tool here) even though the
-data isn't tenant-scoped — it's global operational data about the app
-itself, so `ctx` proves "a legitimate caller," not a row filter. See
-app/domains/shared/policy.py for why `ActionAllowlistPolicy` still fits.
-`log_incident`/`resolve_incident` stamp attribution from
-`ctx["principal"]` even though the incident row has no tenant column.
+Ctx is required (fail-closed, like every tool here). The metrics are the
+app's own and have no tenant, so for them `ctx` proves "a legitimate caller."
+Incidents are each tenant's (docs/ACCESS_PATTERNS.md 155): every incident tool
+passes `ctx["tenant"]`, never an argument, and `log_incident` stamps
+`ctx["principal"]` as who opened it. See app/domains/shared/policy.py for why
+`ActionAllowlistPolicy` still fits.
 
 All tools are `async def`, matching app/agent/tools/builtin.py's async-first
 design (store queries, HTTP clients, and the sandbox MCP session all await
@@ -141,7 +141,7 @@ class LogIncidentArgs(ToolArgs):
 async def _log_incident_impl(
     summary: str, detail: str | None, ctx: SecurityCtx, tool_call_id: str
 ) -> str:
-    incident_id = await incident_store.get().log_incident(ctx["principal"], summary, detail, tool_call_id=tool_call_id)
+    incident_id = await incident_store.get().log_incident(ctx["tenant"], ctx["principal"], summary, detail, tool_call_id=tool_call_id)
     return f"Incident #{incident_id} logged: {summary}"
 
 
@@ -180,7 +180,7 @@ async def list_recent_incidents(config: RunnableConfig, status: str | None = Non
     if ctx is None:
         return NO_CTX_REFUSAL
     # Framed here, not in the use case: the MCP server returns the same text to its own clients. A summary can quote a vendor's page.
-    return frame_untrusted(await arun_with_timeout(list_recent_incidents_impl, status))
+    return frame_untrusted(await arun_with_timeout(list_recent_incidents_impl, ctx["tenant"], status))
 
 
 class ResolveIncidentArgs(BaseModel):
@@ -197,7 +197,7 @@ class ResolveIncidentArgs(BaseModel):
 
 
 async def _resolve_incident_impl(incident_id: int, resolution: str, ctx: SecurityCtx) -> str:
-    updated = await incident_store.get().resolve_incident(incident_id, resolution)
+    updated = await incident_store.get().resolve_incident(ctx["tenant"], incident_id, resolution)
     if not updated:
         return f"No incident #{incident_id} found to resolve. Call list_recent_incidents with status 'open' to find the right number, then resolve that one."
     return f"Incident #{incident_id} resolved: {resolution}"

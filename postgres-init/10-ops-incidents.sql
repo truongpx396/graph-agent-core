@@ -2,6 +2,8 @@
 -- investigation that finds a real anomaly record it durably instead of
 -- only ever posting a one-off team-channel message that scrolls away.
 --
+-- SUPERSEDED by 34-ops-incidents-tenant.sql, which adds `tenant`: the mail incident playbook (specs/033)
+-- writes a tenant's customer mail into an incident (docs/ACCESS_PATTERNS.md 155). The original reasoning:
 -- Deliberately NOT `tenant`-scoped, unlike support_tickets/crm_leads: this
 -- app's own operational metrics have no per-tenant dimension either (see
 -- app/domains/ops/tools.py's module docstring — ctx here proves "a

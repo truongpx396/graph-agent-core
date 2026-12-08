@@ -17,8 +17,8 @@ class _Incidents:
         self._rows = rows
         self.asked_for = []
 
-    async def list_recent_incidents(self, limit=10, status=None):
-        self.asked_for.append(status)
+    async def list_recent_incidents(self, tenant, limit=10, status=None):
+        self.asked_for.append((tenant, status))
         return self._rows
 
 
@@ -71,15 +71,15 @@ async def test_recent_incidents_are_listed_through_the_port_with_the_status_filt
     rows = [{"id": 7, "status": "open", "summary": "db down", "opened_by": "ana", "created_at": "2026-11-05"}]
     store = _Incidents(rows)
     with incident_store.overriding(store):
-        text = await usecases.list_recent_incidents_impl("open")
+        text = await usecases.list_recent_incidents_impl("t1", "open")
 
     assert text == "- #7 [open] db down (opened by ana, 2026-11-05)"
-    assert store.asked_for == ["open"]
+    assert store.asked_for == [("t1", "open")], "the caller's tenant reaches the store: incidents are per tenant (pattern 155)"
 
 
 async def test_no_incidents_is_said_plainly():
     with incident_store.overriding(_Incidents([])):
-        assert await usecases.list_recent_incidents_impl(None) == "No incidents on record."
+        assert await usecases.list_recent_incidents_impl("t1", None) == "No incidents on record."
 
 
 def test_the_policy_permits_the_reads_the_published_server_makes_and_nothing_else():

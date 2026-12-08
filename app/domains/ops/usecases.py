@@ -58,8 +58,9 @@ async def fetch_metrics_summary_impl() -> str:
     return "\n".join(lines)
 
 
-async def list_recent_incidents_impl(status: str | None) -> str:
-    incidents = await incident_store.get().list_recent_incidents(status=status)
+async def list_recent_incidents_impl(tenant: str, status: str | None) -> str:
+    """`tenant` is the caller's, from its verified identity (the tool's ctx, the MCP server's identity), never an argument a model can set."""
+    incidents = await incident_store.get().list_recent_incidents(tenant, status=status)
     if not incidents:
         return "No incidents on record."
     lines = [

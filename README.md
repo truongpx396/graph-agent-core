@@ -774,6 +774,7 @@ hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 | `31-chat-sessions-shared-flag` | `chat_sessions.shared`: the conversation was created as the team's (a system run, spec 032) | A system run cannot create its team conversation (the column is missing). Applied by `up` and a release (`make appdata-migrate`) |
 | `32-mail-items` | `mail_items` and `mail_cursors`: one row per message the mail watcher has seen, and one cursor per mailbox (spec 033) | `make mail-watch` and the two mail tools fail with a 5xx-shaped error. Applied by `up` and a release (`make appdata-migrate`) |
 | `33-mail-items-replies` | `mail_items.thread_id` and `replied_at`: whether the team answered a message from the mailbox (spec 033) | `make mail-watch` fails to store a fetched message, and the weekly review cannot list unanswered mail. Applied by `up` and a release (`make appdata-migrate`) |
+| `34-ops-incidents-tenant` | `ops_incidents.tenant`: an incident belongs to one tenant (spec 034); a row from before has none and is shown to no tenant | Logging, listing and resolving an incident fail. Applied by `up` and a release (`make appdata-migrate`) |
 | `20`, `22`, `24`, `25` | The billing package's wallet, webhook inbox, usage record and export outbox | Billing writes fail (counted, paged); the agent's own meter is unaffected |
 
 </details>
