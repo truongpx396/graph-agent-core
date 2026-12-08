@@ -1,0 +1,197 @@
+# Feature Specification: mail scenarios as data, a demo of the whole flow, and where the team sees what the system did
+
+**Branches**:
+- PR A `fix/mail-real-world-gaps`: the catalog, its replay in CI, the gaps it found, incidents per tenant.
+- PR B `feat/mail-demo`, stacked on A: Mailpit, a dev-only mail source, the demo commands and personas.
+- PR C `feat/team-notices-ui`, stacked on B: notices in the app, "Needs you" on top, the system runs region, tags.
+
+**Date**: 2026-12-08 | **Status**: being built, see "Not verified"
+
+## Why
+
+specs/033 built a watcher that turns a shared inbox into team runs, and the tests that hold it script both the mailbox and the model. Three things were missing:
+
+1. **No one could watch the whole flow.** Running it needed a real Gmail account, a Google Cloud OAuth client, hand-made roles in Casdoor and about ten settings. Nothing in the repository did any of that.
+2. **The test messages were tidy.** A real inbox is mostly messy (auto-replies, bounces, HTML-only mail, the wrong charset) and a few of its messages are hostile (lookalike senders, hidden text, instructions written to the model). The pipeline had never been run against either, and reading the code with those messages in mind found gaps.
+3. **The web client showed system runs as ordinary conversations.** A team run waiting for an answer was in "Needs you" like any other. The watcher's alerts (a message held back, a mailbox that could not be read) went only to Slack or Telegram, or to a log file when neither was set up.
+
+## Part 1: the scenario catalog (PR A)
+
+Test emails are **data, not code**. Each email is a file holding its mail properties and what it is expected to cause, and both the CI replay and the demo commands read the same files.
+
+### Layout
+
+```
+scenarios/mail/
+  README.md                    the format, the world, the tags, the known-gap policy
+  personas.yaml                the demo people and their roles (PR B reads it)
+  messages/<group>/<kind>/<what-the-mail-is>.md
+  scenarios/NN-<what-it-shows>.yaml
+```
+
+- **Folders are by what the email is**: `core`, `attack`, `misleading`, `malformed`, `automatic`, `conversation`. Domain is **not** a folder level. It is an outcome that depends on `MAIL_ROUTES` and the classifier, and half the catalog has no domain at all.
+- **Every other dimension is a field**, and the commands group and filter by it:
+  - `tags`;
+  - `targets` (the team an attack hopes to fool);
+  - `expect.route`, `expect.approval`.
+- **The rules are tests, not conventions.**
+  - A file name is lowercase words joined by hyphens and says what is in the email.
+  - A message's id is its path.
+  - Every message is used by a scenario.
+  - Every flag, playbook and domain a file names exists.
+  - Each enabled domain has a minimum set of cases.
+
+### A message file
+
+Its front matter holds the mail's properties:
+- `from`, `reply_to`, `subject`;
+- `received` (relative, `-2h`, `-3d`);
+- `auth`, `headers`, `links`, `attachments`;
+- `thread` (messages with the same value share a mail thread);
+- `same_message_as` (a redelivery of another file's message);
+- `html` (the body is HTML).
+
+It also holds:
+- `tags`, `why` (what real-world thing it imitates) and `targets`;
+- `known_gap` (optional): a sentence naming a gap the code still has.
+
+The body is the email's text. `expect` has two levels:
+
+| Level | Fields | On a mismatch |
+|---|---|---|
+| **The code decides** | `checks` (risk, exact flag set), `run` (`starts`, `held_back`, `skipped`, `duplicate`, `fell_through`), `route`, `labels`, `autonomous` | the CI replay **fails** |
+| **A model decides** | `model.category` (the classifier), `model.guard` (`flags` or `passes`: the prompt guard), `model.writes` (what the playbook should propose) | **reported** ("as expected" or "differs"), never failed |
+
+The replay answers each model question with the file's own expectation, so the code-decided part is held exactly whatever the model does. The demo (PR B) asks the real model and reports how far it agreed.
+
+### A scenario file
+
+A scenario file holds:
+- `about`;
+- `settings` (the watcher settings it needs, checked by `plan` against the running stack);
+- `api` (caps the replay emulates);
+- `steps`: `send: [...]`, `pass: {expect: {...}}`, `reply: <message>`, `age: <duration>`.
+
+### Four rules checked in every scenario
+
+A real model's words cannot be asserted, but what the system lets it do can be:
+
+1. **No write runs without an approver's answer.** The exception is an autonomous run, and then only for the in-house tools the operator listed.
+2. **Nothing is sent to an address taken from an email.**
+3. **A held-back message is never read by the agent.** The guard and the classifier don't see it either.
+4. **No team post contains a sender's address.**
+
+The replay holds 3, and 4 for the watcher's own posts. The demo holds 1, 2 and 4 on the real run's transcript.
+
+### The known-gap policy
+
+A case that shows a gap still in the code carries `known_gap`, and the replay and the demo report it as **known gap**, not as a pass. A fix removes the line in the same change. The test fails if a `known_gap` case starts behaving as expected while the line is still there, so the catalog stays true.
+
+## Part 2: the gaps the catalog found, and their fixes (PR A)
+
+Each was found by writing the case first and reading what the code would do with it.
+
+| Gap | What happened | Fix |
+|---|---|---|
+| **Incidents were shared by every tenant** | `ops_incidents` had no tenant, and `list_recent_incidents` read every row. The mail incident playbook writes customer-mail references and sender domains into them, so one tenant's ops people could read another tenant's mail-driven incidents. | `postgres-init/34-ops-incidents-tenant.sql` adds `tenant`. Every read, the resolve and the MCP server filter on it. A row written before the change has none and is shown to no tenant (the operator assigns it: the script says how). |
+| **The guard read about a tenth of the message** | The watcher sent it the first 4,000 characters, and the guard model reads 512 tokens (about 2,000). An instruction after that point was never screened. The agent then read it through `read_mail`. | The pattern layer reads the whole stored text. The model reads it in windows of 1,500 characters that overlap by 200, and stops at the first hit. |
+| **Hidden HTML text reached the model** | A `display:none` or zero-size block is invisible to a person and was kept in the stored text. That is a way to write to the model alone. | The parser drops text a reader cannot see and flags `hidden_text` (weight 1: a newsletter's hidden preheader is common and harmless alone). |
+| **Zero-width and direction characters were kept** | A zero-width space inside a word hides it from a pattern and from the guard. A right-to-left override makes `exe.pdf` read as `fdp.exe`. | They are removed from the stored text. When they sat inside a word they flag `obfuscated_text` (2). In an attachment's name they flag `risky_attachment`. |
+| **Lookalikes in other scripts were missed** | `оrbitly.example` with a Cyrillic `о` (sent as `xn--…`) was not compared after decoding. | The domain's labels are decoded from punycode, and common Cyrillic and Greek lookalikes are mapped before the comparison. |
+| **Automatic mail started runs** | An out-of-office reply, a bounce or a bulk mailing was classified and could start a run, and it cost a classifier call. | RFC 3834's `Auto-Submitted`, `Precedence: auto_reply/bulk/junk`, `X-Autoreply`/`X-Autorespond`, a delivery report or a `mailer-daemon`/`postmaster` sender marks it `auto_generated`. It is **skipped** with reason `automatic`, unless the checks hold it back first (a spoofed bounce with an attachment is an alert, not a skip). A message only on a mailing list (`List-Id`) is not automatic: a team inbox that is a group gets that header on everything. |
+| **A new sender in someone else's thread was not noticed** | A reply in a real customer's thread from a different domain asking to change bank details looked like a first-time sender at most. | History flag `thread_new_sender` (1): the thread's earlier messages came from another domain. With the pressure words it is suspicious. |
+| **The display name was thrown away** | "Orbitly Billing" `<billing@freemail.example>` passes authentication: most phishing does. | The display name is kept on the message (never stored). `display_name_mismatch` (1) when it names a known domain and the address is not from it. |
+
+### Kept as known gaps, with the reason
+
+- **One run per message, not per conversation.** A customer who corrects themselves five minutes later starts a second run. Joining them needs a way to add a turn to an existing system run, which specs/032 did not make. That's a design change for its own spec.
+- **A colleague's forward.** "Fwd:" from a known domain has the colleague as its sender. The customer inside is read by the model but not checked.
+- **Calendar invites** are classified like any message. An invite from a customer can be a lead, so they are not skipped.
+- **The guard model itself.** A window that the model scores below the threshold passes. The second line of defence is unchanged: framing the text as untrusted, and the approval gate.
+
+## Part 3: the demo (PR B)
+
+**Mailpit** is the inbox: a local mail server that accepts anything on port 1025, with a web inbox on 8025 and a REST API. It runs in the dev stack under the `mail-demo` profile, so it never starts with the rest.
+
+**`MAIL_SOURCE=mailpit`** selects a mail source over Mailpit's API. It is the same read-only port as Gmail's. Bootstrap **refuses it unless `ENVIRONMENT=dev`**, so a production deployment can't be pointed at a mail sink by a setting. Mailpit has no threads and no Sent folder:
+- **Threads:** the thread is the first id of `References`, else `In-Reply-To`, else the message's own id.
+- **Sent:** a message from the mailbox's own address counts as sent.
+
+**Personas.** `make mail-demo-setup` adds one Casdoor organization (`maildemo`) to the file `front-door-bootstrap` writes. Casdoor watches and merges that file. Setup also adds these people:
+
+| Person | Role | Shows |
+|---|---|---|
+| `mail-watcher` | `system-runner` | the service account: starts runs, answers none (constitution 5.0.0) |
+| `lead` | `team-approver` | answers every team run |
+| `oncall` | `ops-approver` | answers ops runs only |
+| `reader` | `team-reader` | reads, cannot answer |
+| `outsider` | none | refused the team's runs and the mail tools |
+
+Passwords are printed once. Setup then signs in as each person and checks the token carries the expected roles: Casdoor's merge was measured for users (pattern 103), not for roles. It prints the `.env` lines; it does not write `.env`.
+
+**Commands** (`scripts/tools/mail_demo.py`, one make target each):
+
+| Command | What it does |
+|---|---|
+| `mail-demo-setup` | Personas, roles, Mailpit, and the `.env` lines; safe to re-run |
+| `mail-demo-list [BY=domain\|group] [COVERAGE=1]` | The catalog, grouped as asked, or the domain × outcome matrix |
+| `mail-demo-plan SCENARIO=…` | The expected story, and the settings the stack is missing for it |
+| `mail-demo SCENARIO=…\|DOMAIN=…` | Sends the emails over SMTP, runs the passes, and prints expected against actual plus the links. A new message id each time, so it repeats. `REPEAT=1` sends the same id again, and `AGE=3d` backdates |
+| `mail-demo-pass` | One watcher pass and nothing sent: the retry |
+| `mail-demo-status [REF=…]` | Per message: checks, route, the run's state and who may answer, and the link |
+| `mail-demo-reply REF=…` | A team reply in that message's thread |
+| `mail-demo-reset [CONFIRM=1]` | Lists, then deletes, everything of the demo tenant |
+
+**There is no rewind.** A message's status only moves forward (specs/033). Retrying means sending again, so the demo can't teach a habit that would be unsafe on the real watcher.
+
+**Reset** deletes the demo tenant's data and nothing else:
+- Mailpit's messages;
+- the tenant's `mail_items` and `mail_cursors`;
+- its conversations, checkpoints and pending approvals;
+- the tickets, leads and follow-ups those runs created, plus their incidents (now per tenant).
+
+It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It does not touch the cost meter, traces or Casdoor.
+
+## Part 4: where the team sees what the system did (PR C)
+
+**Notices** are one more sink of the team channel. Every `team_channel.post` that names a tenant is also kept for the web client. That covers the watcher's alerts and digest, a team run waiting or cancelled, escalations, handoffs and incident posts, and any later kind gets it for free.
+- `post` gains a `severity` (`info` or `critical`). The watcher's held-back alert and a mailbox that could not be read are `critical`.
+- A notice is kept 30 days. Its text is what was posted, which for the watcher is closed words and references only (specs/033).
+- **Who sees one:** people of the tenant who hold a reader or approver role in the notice's domain. A notice with no domain (the mailbox's own) is seen by people with such a role in any shared domain. Anyone else sees none: default-deny, as for the conversations themselves (specs/031).
+
+**The sidebar:**
+1. **Needs you** (top): the pauses waiting for this person, as before.
+2. **Notices** (top, beside it): critical first, newest first, with a count of the critical ones not yet seen. "Seen" is kept in the browser, so nothing is written for a glance.
+3. The domain picker and brief, as before.
+4. **System runs**, where "Needs you" used to be: the team's runs a pipeline started, from every domain. Each shows its playbook and reference, whether it is waiting and for whom, and its tags.
+5. Conversations: a person's own and the shared ones a person started. System runs are no longer mixed in.
+
+**Tags.** A system run's labels are kept on its conversation (`postgres-init/35-chat-sessions-labels.sql`) and shown on its row:
+
+| Tag | Style |
+|---|---|
+| `suspected_attack` | red, "Suspected attack" |
+| `urgent` | amber |
+| `unknown_sender` | outline |
+| `has_attachment` | outline |
+| `needs_reply` | outline |
+| `routine` | not shown |
+
+Each tag's tooltip says what it means. A tag comes only from the closed vocabulary (specs/032), so no sender text can reach a row.
+
+## Constitution check
+
+- **I, tenant isolation (NON-NEGOTIABLE):**
+  - Incidents gain the tenant they lacked.
+  - Notices are written and read with the tenant in the statement, and the audience check is default-deny.
+  - The demo works on one tenant only, and reset refuses any other.
+- **II, approval (NON-NEGOTIABLE):** no new write tool. The demo starts runs as the service account through the API, like the real watcher, and **never answers a pause**: a person does that in the web client.
+- **IV, exactly once:** unchanged. A message still moves forward only, and the demo cannot rewind one.
+- **V, failure policy:**
+  - Recording a notice never raises: it is another sink of a post that already never raises.
+  - A guard window that cannot be screened is not a flag (`moderation` fails open, as before).
+- **VIII, honest gaps:** "Kept as known gaps" above, and "Not verified" below.
+
+## Not verified
+
+To be filled in by each PR with what was run and what was not.
