@@ -5,7 +5,11 @@ from app.core.config import Settings
 from tests.compose_project import REPO, load
 
 
-@pytest.mark.parametrize("name", ["MAX_TOKENS_PER_TURN", "CONTEXT_WINDOW_TOKENS", "HISTORY_TOKEN_CEILING", "HISTORY_TOKEN_FLOOR"])
+# The turn's time limit and the reclaim idle that must outlast it: before they were passed, REQUEST_TIMEOUT_SECONDS in `.env` changed host processes only, so a
+# team run on the containers still timed out at 60 s (specs/034, Part 5).
+@pytest.mark.parametrize(
+    "name", ["MAX_TOKENS_PER_TURN", "CONTEXT_WINDOW_TOKENS", "HISTORY_TOKEN_CEILING", "HISTORY_TOKEN_FLOOR", "REQUEST_TIMEOUT_SECONDS", "AGENT_WORKER_RECLAIM_IDLE_SECONDS"]
+)
 @pytest.mark.parametrize("environment", ["dev", "prod"])
 def test_the_containers_default_budgets_are_settings_own(environment, name):
     services = load(REPO / "deploy" / environment / "app.yml")["services"]

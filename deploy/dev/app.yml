@@ -64,6 +64,12 @@ x-app-env: &app-env
   MAX_AUTO_APPROVALS_PER_TURN: ${MAX_AUTO_APPROVALS_PER_TURN:-3}
   # `chat-backup` runs the containers on the local model, which needs no key (deploy/dev/litellm-config.yaml, NO FALLBACK).
   CHAT_MODEL: ${CHAT_MODEL:-chat}
+  # The turn's wall-clock limit, and the reclaim idle that must outlast the longest job it allows (Settings refuses one that does not: pattern 99). A
+  # container does not read `.env`, so before these lines REQUEST_TIMEOUT_SECONDS set there reached host processes only. Raise them together.
+  REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-60}
+  AGENT_WORKER_RECLAIM_IDLE_SECONDS: ${AGENT_WORKER_RECLAIM_IDLE_SECONDS:-300}
+  # Blank (the default) follows the turn's limit; 30 suits a hosted model (`.env.example`).
+  LLM_READ_TIMEOUT_SECONDS: ${LLM_READ_TIMEOUT_SECONDS:-}
   MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-100000}
   # Conversation history and the web client's context meter (docs/GRAPH_PATTERNS.md pattern 13).
   CONTEXT_WINDOW_TOKENS: ${CONTEXT_WINDOW_TOKENS:-300000}

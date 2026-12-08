@@ -207,6 +207,8 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **The demo lives in ecorp** (Part 3): its people read ecorp's data, which the people who answer the runs need. Setup and reset were changed so that sharing the tenant is safe.
 
+**The turn's limit can be raised on the containers.** `REQUEST_TIMEOUT_SECONDS` and `AGENT_WORKER_RECLAIM_IDLE_SECONDS` were not passed to the containers, so a longer limit in `.env` reached host processes only. They are passed now (dev and prod, Settings' defaults); raise them together (the reclaim idle must exceed the limit times 1 + `UNATTENDED_MAX_DECLINE_ROUNDS`, plus 30 s).
+
 **A strong model can be capped by the operator:** `ROUTER_MAX_TIER=medium` (with `MEDIUM_CHAT_MODEL` set) routes no turn above the medium model; nothing in this part changes that, but it is what to set when the strong model is unreliable.
 
 ## Constitution check

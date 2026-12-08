@@ -50,6 +50,10 @@ x-app-env: &app-env
   # Blank (the default) follows the turn's limit; deploy/prod/prod.env.example suggests 30 for a hosted model.
   LLM_READ_TIMEOUT_SECONDS: ${LLM_READ_TIMEOUT_SECONDS:-}
   MAX_COST_USD_PER_TURN: ${MAX_COST_USD_PER_TURN:-2.00}
+  # The turn's wall-clock limit, and the reclaim idle that must outlast the longest job it allows (Settings refuses one that does not: pattern 99). A
+  # container does not read `.env`, so before these lines REQUEST_TIMEOUT_SECONDS set there reached host processes only. Raise them together.
+  REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-60}
+  AGENT_WORKER_RECLAIM_IDLE_SECONDS: ${AGENT_WORKER_RECLAIM_IDLE_SECONDS:-300}
   MAX_TOKENS_PER_TURN: ${MAX_TOKENS_PER_TURN:-100000}
   # Conversation history and the web client's context meter (docs/GRAPH_PATTERNS.md pattern 13).
   CONTEXT_WINDOW_TOKENS: ${CONTEXT_WINDOW_TOKENS:-300000}
