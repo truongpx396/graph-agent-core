@@ -257,7 +257,10 @@ def test_a_reader_may_read_the_run_but_neither_a_reader_nor_the_runner_may_answe
     reader_answer = httpx.post(f"{stack.base_url}/chat/resume", json={"thread_id": thread_id, "approved": True}, headers=stack.reader(), timeout=30)
     runner_answer = httpx.post(f"{stack.base_url}/chat/resume", json={"thread_id": thread_id, "approved": True}, headers=stack.runner(), timeout=30)
 
-    assert read.status_code == 200 and any(m["role"] == "user" and m["text"].startswith("System run:") for m in read.json()), "the team's conversation is readable to a role holder"
+    assert read.status_code == 200, "the team's conversation is readable to a role holder"
+    # The opening is the server's instruction to the agent, read back as who started the run (specs/034, Part 5), never as a person's message.
+    opening = read.json()[0]
+    assert (opening["role"], opening["origin"]) == ("system", "system_run") and "Started by the deployment's pipeline" in opening["text"]
     assert reader_answer.status_code == 404, "a reader never answers"
     assert runner_answer.status_code == 404, "the service account owns the run and still never answers it: it would be its own approver"
     assert stack.tickets() == []
