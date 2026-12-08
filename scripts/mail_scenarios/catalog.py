@@ -34,6 +34,8 @@ SETTINGS = ("MAIL_WATCH_MAILBOX", "MAIL_KNOWN_DOMAINS", "MAIL_ROUTES", "SYSTEM_R
 PASS_COUNTS = ("started", "already_started", "held_back", "fell_through", "skipped", "waiting", "replied")
 # What each enabled team needs at least, so a change to the checks or the routes is seen in every domain: runs started there, and among them one the checks doubted.
 MIN_STARTS_PER_DOMAIN = 3
+# A stored message's status as the outcome a file expects (the replay and the demo read the same table); `ready` and `new` are a pass that has not finished with it.
+OUTCOME_OF_STATUS = {"routed": "starts", "alerted": "held_back", "skipped": "skipped", "unplaced": "fell_through", "ready": "waiting", "new": "undecided"}
 MIN_SUSPECTED_STARTS_PER_DOMAIN = 1
 MIN_MESSAGES_PER_GROUP = 2
 

@@ -127,6 +127,30 @@ def application_record(name: str, organization: str, scope: str, description: st
     }
 
 
+def _key(kind: str, record: dict[str, Any]) -> Any:
+    return record["name"] if kind in ("organizations", "applications") else (record["owner"], record["name"])
+
+
+def role_record(organization: str, name: str, users: list[str]) -> dict[str, Any]:
+    return {
+        "owner": organization, "name": name, "displayName": name, "description": "", "users": sorted(users), "groups": [], "roles": [], "domains": [], "isEnabled": True,
+    }
+
+
+def ensure_api_application(casdoor: "Casdoor | InitData", tenant: str, *, api_public: str, redirect_uris: list[str], token_hours: int) -> str:
+    """The chat API's application for one tenant (specs/018): the page signs in at its own root URL, the others at the callbacks given."""
+    return casdoor.ensure_application(
+        f"api-{tenant}",
+        tenant,
+        "api:chat",
+        f"chat API for {tenant}",
+        [f"{api_public}/", *redirect_uris],
+        token_hours,
+        kind="API",
+        client_id=f"api-{tenant}",  # the rule the web page uses to find a tenant's client (app/adapters/inbound/api/web_auth.py::CLIENT_ID_PREFIX)
+    )
+
+
 class InitData:
     """The same `ensure_*` calls as `Casdoor`, collected into the file Casdoor reads itself (`initDataFile`) instead of sent to its admin API.
 
@@ -141,10 +165,19 @@ class InitData:
         self.organizations: dict[str, dict[str, Any]] = {}
         self.applications: dict[str, dict[str, Any]] = {}
         self.users: dict[tuple[str, str], dict[str, Any]] = {}
+        self.roles: dict[tuple[str, str], dict[str, Any]] = {}
+        # What the file already lists, kept in `write`: Casdoor never deletes what the file stops naming, so dropping an entry another command added (the
+        # mail demo's organization, specs/034) would only lose the initial password the file remembers for it, and the next render would invent a new one
+        # Casdoor ignores (merge keeps a person's password).
+        self.previous: dict[str, dict[Any, dict[str, Any]]] = {"organizations": {}, "applications": {}, "users": {}, "roles": {}}
         try:
-            self.known = {(u["owner"], u["name"]): u["password"] for u in json.loads(self.file.read_text(encoding="utf-8")).get("users", []) if u.get("password")}
-        except (OSError, ValueError, KeyError, AttributeError):  # no file yet, or one that is not ours: start over
-            self.known = {}
+            document = json.loads(self.file.read_text(encoding="utf-8"))
+            for kind in self.previous:
+                for record in document.get(kind, []):
+                    self.previous[kind][_key(kind, record)] = record
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):  # no file yet, or one that is not ours: start over
+            self.previous = {kind: {} for kind in self.previous}
+        self.known = {key: u["password"] for key, u in self.previous["users"].items() if u.get("password")}
 
     def ensure_organization(self, name: str) -> None:
         self.organizations[name] = organization_record(name)
@@ -170,13 +203,19 @@ class InitData:
         self.applications[name] = {**application_record(name, organization, scope, description, redirect_uris, token_hours, kind), "clientId": client_id}
         return client_id
 
+    def ensure_role(self, organization: str, name: str, users: list[str]) -> None:
+        """A role of the organization held by `users` (`<organization>/<name>`): what a chat API token's `roles` carries (specs/031)."""
+        self.roles[(organization, name)] = role_record(organization, name, users)
+
     def write(self) -> None:
-        """Atomically (a rename inside the directory the container mounts, never an in-place write it could read half of), mode 0600: it holds passwords."""
-        document = {
-            "organizations": list(self.organizations.values()),
-            "applications": list(self.applications.values()),
-            "users": list(self.users.values()),
+        """Atomically (a rename inside the directory the container mounts, never an in-place write it could read half of), mode 0600: it holds passwords.
+        What this run ensured replaces the file's entry of the same name in place; the rest of the file is kept, so a re-render is byte-identical."""
+        ensured: dict[str, dict[Any, dict[str, Any]]] = {
+            "organizations": self.organizations, "applications": self.applications, "users": self.users, "roles": self.roles,
         }
+        document = {kind: list((self.previous[kind] | ensured[kind]).values()) for kind in ensured}
+        if not document["roles"]:
+            del document["roles"]  # a file without roles stays what it was before roles existed
         text = json.dumps(document, indent=2) + "\n"
         try:
             if self.file.read_text(encoding="utf-8") == text:
@@ -305,7 +344,8 @@ def main(argv: list[str] | None = None) -> None:
         "--init-data-dir",
         default="",
         help="write Casdoor's own init file, DIR/init_data.json, instead of calling its admin API (the development stack: `make front-door-bootstrap`). Casdoor applies it at "
-        "start and within seconds of a change, and no admin password is needed. The file lists exactly what is given: Casdoor never deletes what it no longer names",
+        "start and within seconds of a change, and no admin password is needed. What the file already lists is kept (another command's organization, the mail demo's): "
+        "Casdoor never deletes what the file stops naming",
     )
     args = parser.parse_args(argv)
     if not 1 <= args.token_hours <= 8760:
@@ -339,15 +379,8 @@ def main(argv: list[str] | None = None) -> None:
             user_password = casdoor.ensure_user(tenant, args.demo_user)
             commands.append(("ecorp" if tenant == "ecorp" else f"ecorp-{tenant}", tenant, "/ecorp/mcp", client_id, args.demo_user, user_password))
             # The chat API (specs/018): the page signs in at its own root URL; the smoke check signs in at its own callback.
-            api_client_id = casdoor.ensure_application(
-                f"api-{tenant}",
-                tenant,
-                "api:chat",
-                f"chat API for {tenant}",
-                [f"{api_public}/", API_SMOKE_CALLBACK, cli_callback, *link_callbacks],  # the page, the smoke check, `make chat`, and the bots' login returns
-                args.token_hours,
-                kind="API",
-                client_id=f"api-{tenant}",  # the rule the web page uses to find a tenant's client (app/adapters/inbound/api/web_auth.py::CLIENT_ID_PREFIX)
+            api_client_id = ensure_api_application(  # the smoke check, `make chat`, and the bots' login returns
+                casdoor, tenant, api_public=api_public, redirect_uris=[API_SMOKE_CALLBACK, cli_callback, *link_callbacks], token_hours=args.token_hours
             )
             api_clients.append((tenant, api_client_id))
         casdoor.ensure_organization(args.ops_org)

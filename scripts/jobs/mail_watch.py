@@ -13,6 +13,7 @@ the account, 2 when it is not configured (nothing was done). `--dry-run` lists w
 """
 import argparse
 import asyncio
+import json
 import logging
 import sys
 from collections.abc import Sequence
@@ -118,9 +119,20 @@ def exit_code(report: Report) -> int:
     return 0 if report.outcome == "ok" else 1
 
 
+def counts(report: Report) -> dict[str, object]:
+    """The report as `--json` prints it, for a program (the mail demo compares it with a scenario's expected counts): counts and closed words, like the digest."""
+    return {
+        "outcome": report.outcome, "stored": report.stored, "started": sum(report.routed.values()), "routed": dict(report.routed),
+        "already_started": report.already_started, "held_back": len(report.alerts), "fell_through": report.unplaced, "skipped": report.skipped,
+        "waiting": report.waiting, "start_failed": report.start_failed, "replied": report.replied, "resynced": report.resynced,
+    }
+
+
 def describe(report: Report) -> str:
     """What the operator sees on stdout: counts and closed words only, like the team's digest."""
     if report.outcome == "not_configured":
+        if settings.mail_source == "mailpit":
+            return "The mailbox is not configured: set MAILPIT_URL."
         return "The mailbox is not configured: set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN."
     problem = {
         "source_failed": " The mailbox could not be read: see the `mail_watch_*_failed` log lines.",
@@ -131,7 +143,7 @@ def describe(report: Report) -> str:
     return f"{watch.digest_text(report)}{problem}{cursor_note}"
 
 
-async def run_once(*, dry_run: bool) -> int:
+async def run_once(*, dry_run: bool, as_json: bool = False) -> int:
     absent = missing_settings()
     if absent:
         metrics.agent_mail_watch_runs_total.labels(outcome="not_configured").inc()
@@ -154,7 +166,7 @@ async def run_once(*, dry_run: bool) -> int:
                 "unplaced": report.unplaced, "waiting": report.waiting, "start_failed": report.start_failed, "forgotten": report.forgotten, "replied": report.replied,
             },
         )
-        print(describe(report))
+        print(json.dumps(counts(report)) if as_json else describe(report))
         return exit_code(report)
     except mail.MailNotConfiguredError:
         print(describe(Report(outcome="not_configured")))
@@ -169,9 +181,10 @@ async def run_once(*, dry_run: bool) -> int:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Read the team mailbox and start a system run for each message that belongs to a domain.")
     parser.add_argument("--dry-run", action="store_true", help="list what the mailbox would give; store and start nothing")
+    parser.add_argument("--json", action="store_true", help="print the pass's counts as one JSON object instead of the digest (the mail demo reads it)")
     args = parser.parse_args(argv)
     with scheduled_job("agent-core-mail-watch"):
-        code = asyncio.run(run_once(dry_run=args.dry_run))
+        code = asyncio.run(run_once(dry_run=args.dry_run, as_json=args.json))
     sys.exit(code)
 
 

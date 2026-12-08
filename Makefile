@@ -67,6 +67,7 @@ include make/evals.mk
 include make/web.mk
 include make/security.mk
 include make/admin.mk
+include make/maildemo.mk
 
 # Every rule here is a command, not a file. Computed, so a new target cannot be left out (a hand-kept list had already lost thirteen).
 .PHONY: $(sort $(shell grep -hoE '^[a-zA-Z0-9_-]+:' $(MAKEFILE_LIST) | tr -d :))

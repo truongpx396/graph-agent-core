@@ -140,3 +140,25 @@ def test_what_the_operator_reads_carries_counts_and_never_a_credential_or_a_mess
     text = mail_watch.describe(report)
     assert "service account could not sign in" in text and "3 new" in text
     assert "pw-not-printed" not in text
+
+
+def test_the_json_report_is_counts_and_closed_words_under_the_names_a_scenario_expects():
+    """`--json` is what the mail demo compares with a scenario's `pass` expectations (scenarios/mail/README.md): the same names, nothing a sender wrote."""
+    from collections import Counter
+
+    from app.mailbox.watch import Alert
+    from scripts.mail_scenarios.catalog import PASS_COUNTS
+
+    report = Report(stored=4, routed=Counter({"support": 2}), alerts=[Alert("m1", "evil.example", ("lookalike_domain",))], unplaced=1, replied=1)
+
+    found = mail_watch.counts(report)
+
+    assert set(PASS_COUNTS) <= set(found)
+    assert (found["started"], found["held_back"], found["fell_through"], found["replied"]) == (2, 1, 1, 1)
+    assert "evil.example" not in json.dumps(found)
+
+
+def test_an_unconfigured_mailpit_source_names_its_own_setting_not_gmails(monkeypatch):
+    monkeypatch.setattr(mail_watch.settings, "mail_source", "mailpit")
+
+    assert "MAILPIT_URL" in mail_watch.describe(Report(outcome="not_configured"))

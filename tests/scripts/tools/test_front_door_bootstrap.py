@@ -428,3 +428,29 @@ def test_the_output_says_where_the_file_is_and_that_the_passwords_are_initial_on
     assert f"Wrote {tmp_path / bootstrap.INIT_FILE}" in out
     assert "INITIAL" in out and "keeps the new one" in out
     assert "claude mcp add --transport http --callback-port 33418 --client-id mcp-ecorp ecorp" in out, "an MCP client's id is its application's name, printed"
+
+
+def test_a_render_keeps_what_another_command_added_to_the_file_byte_for_byte(casdoor, tmp_path):
+    """The mail demo adds its organization, people and roles to the same file (specs/034). A later `front-door-bootstrap` that dropped them would lose the
+    initial passwords the file remembers, and the next demo setup would invent new ones Casdoor ignores (merge keeps a person's password)."""
+    render(tmp_path)
+    demo = bootstrap.InitData(tmp_path)
+    demo.ensure_organization("maildemo")
+    password = demo.ensure_user("maildemo", "lead")
+    demo.ensure_role("maildemo", "team-approver", ["maildemo/lead"])
+    demo.write()
+    before = (tmp_path / bootstrap.INIT_FILE).read_bytes()
+
+    document = render(tmp_path)
+
+    assert (tmp_path / bootstrap.INIT_FILE).read_bytes() == before
+    assert ("maildemo", "lead", password) in [(u["owner"], u["name"], u["password"]) for u in document["users"]]
+    assert document["roles"] == [bootstrap.role_record("maildemo", "team-approver", ["maildemo/lead"])]
+
+
+def test_a_role_names_its_holders_as_organization_slash_name_and_a_file_with_none_has_no_roles_key(casdoor, tmp_path):
+    assert "roles" not in render(tmp_path), "a file without roles stays what it was before roles existed"
+
+    record = bootstrap.role_record("maildemo", "ops-approver", ["maildemo/oncall"])
+
+    assert (record["owner"], record["name"], record["users"], record["isEnabled"]) == ("maildemo", "ops-approver", ["maildemo/oncall"], True)

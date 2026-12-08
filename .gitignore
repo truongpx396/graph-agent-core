@@ -90,3 +90,5 @@ deploy/terraform/**/crash.log
 
 # Per-operator routing outcomes (a label is a fact about two specific models, specs/014): produced by `make router-label`, never committed by default.
 evals/datasets/route-domains/*/outcomes/
+# The mail demo's last run (scripts/tools/mail_demo.py): which emails it sent, under which ids
+.mail-demo/

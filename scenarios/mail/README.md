@@ -133,6 +133,22 @@ A case that shows a gap the code still has carries `known_gap`. Its `expect` say
 
 Today there are two: a colleague's forward, whose inner sender is not checked, and a follow-up in a thread, which starts a second run.
 
+## Running the demo
+
+The demo sends these emails to Mailpit, a local mail sink, and runs the real watcher, the front door and the API on the development stack (specs/034, Part 3). Nothing leaves the machine but the model calls.
+
+```
+make mail-demo-setup               Mailpit, the people of personas.yaml in Casdoor (checked by signing in), the .env lines the API needs
+make mail-demo-plan SCENARIO=01    what it sends and expects, and what the stack lacks for it
+make mail-demo SCENARIO=01         send, run the passes, print expected against actual (DOMAIN=support sends one team's mail)
+make mail-demo-status              where each email went, its run, and who may answer it
+make mail-demo-reset CONFIRM=1     delete the demo tenant's data and Mailpit's messages
+```
+
+`personas.yaml` is the people: one Casdoor organization (`maildemo`), one role each. Sign in to the web client as `maildemo/lead` to answer a run's pause: **the demo never answers one**. Each run sends new mail under new ids, so it can be repeated; `REPEAT=1` sends the same ids again (a redelivery) and `AGE=3d` dates every email earlier. A scenario's `age` steps are laid out in the emails' dates, except a wait the API's hourly cap must really see, where the demo stops and says what to run next.
+
+The status line separates what the **code** decided differently from the file (a defect, or a known gap) from what the **model** answered differently (a real model disagreeing with the file, which is what the demo is there to show).
+
 ## Adding a case
 
 1. Write the email under the group that says what it is, with `why` and `expect`.

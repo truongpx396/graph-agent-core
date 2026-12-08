@@ -22,6 +22,7 @@ from app.adapters.outbound.gmail.source import GmailMailSource
 from app.adapters.outbound.litellm.chat_model import OpenAiChatModels
 from app.adapters.outbound.litellm.failures import OpenAiFailures
 from app.adapters.outbound.litellm.model_catalog import LiteLLMModelCatalog
+from app.adapters.outbound.mailpit.source import MailpitMailSource
 from app.adapters.outbound.mcp.connection import close_all_connections
 from app.adapters.outbound.mcp.sandbox_tools import OpenSandboxCatalog
 from app.adapters.outbound.minio.object_store import MinioObjectStore
@@ -52,6 +53,7 @@ from app.adapters.outbound.redis.queue import RedisTurnQueue
 from app.adapters.outbound.redis.semantic_cache import RedisAnswerCache
 from app.adapters.outbound.web.page_fetch import HttpxPageFetcher
 from app.adapters.outbound.web.serper import SerperWebSearch
+from app.core import config
 from app.core.errors import register_store_error
 from app.domains.ecorp import ports as ecorp_ports
 from app.domains.ecorp import store as ecorp_store
@@ -87,6 +89,16 @@ from app.ports.outbound import (
 from app.ports.slot import PortNotBoundError, Slot, unbound
 
 
+def _mail_source() -> mail.MailSource:
+    """Gmail, or Mailpit for the mail demo (specs/034). Mailpit is a mail sink: anyone who can reach it sets a message's date, thread and sender, so a
+    process that is not a development one refuses it at start rather than reading it (docs/ENGINEERING_PATTERNS.md 160)."""
+    if config.settings.mail_source == "mailpit":
+        if config.settings.environment != "dev":
+            raise RuntimeError("MAIL_SOURCE=mailpit is the mail demo's inbox and needs ENVIRONMENT=dev; a deployment reads Gmail.")
+        return MailpitMailSource()
+    return GmailMailSource()
+
+
 def adapters() -> dict[Slot[Any], object]:
     """The production adapter for every port, new instances each call. One table, so `wire()`, `verify_wired()` and the tests that check each
     adapter against its Protocol all read the same list."""
@@ -115,7 +127,7 @@ def adapters() -> dict[Slot[Any], object]:
         approval_hints.approval_hints: RedisApprovalHints(),
         connectors.connector_store: PgConnectorStore(),
         connectors.connector_sink: SlackConnectorSink(),
-        mail.mail_source: GmailMailSource(),
+        mail.mail_source: _mail_source(),
         mail.mail_store: PgMailStore(),
         storage.object_store: MinioObjectStore(),
         jobs.turn_queue: RedisTurnQueue(),

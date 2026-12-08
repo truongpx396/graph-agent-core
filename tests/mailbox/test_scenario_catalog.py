@@ -31,7 +31,7 @@ from tests.fakes.team_channel import RecordingTeamChannel
 CATALOG = cat.load()
 START = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
 TENANT = "catalog"
-_RUN_OF_STATUS = {"routed": "starts", "alerted": "held_back", "skipped": "skipped", "unplaced": "fell_through", "ready": "waiting", "new": "undecided"}
+_RUN_OF_STATUS = cat.OUTCOME_OF_STATUS
 
 
 def config(settings: dict[str, str]) -> WatchConfig:

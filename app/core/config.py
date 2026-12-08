@@ -554,6 +554,13 @@ class Settings(BillingSettings):
     gmail_client_id: str = ""
     gmail_client_secret: str = ""
     gmail_refresh_token: str = ""
+    # Where the watcher reads mail: `gmail`, or `mailpit`, a local mail sink with a REST API that the demo sends to (specs/034, `make mail-demo`). `mailpit` is refused unless
+    # ENVIRONMENT is `dev`, so a production deployment cannot be pointed at a sink by one setting (app/bootstrap.py).
+    mail_source: Literal["gmail", "mailpit"] = "gmail"
+    mailpit_url: str = "http://localhost:8025"  # its REST API and web inbox
+    mailpit_smtp: str = "localhost:1025"  # where the demo sends; the watcher never sends
+    # `dev` turns on what only a developer's stack may have: the Mailpit mail source and the mail demo's reset. Anything else, the default included, is production.
+    environment: Literal["dev", "production"] = "production"
 
     # How long POST /chat/stream/queued's own submission-dedup window stays
     # open (app/adapters/outbound/redis/queue.py::claim_or_get_existing_submission) — an

@@ -44,6 +44,17 @@ services:
       # Overrides server.api_key; current releases refuse to start non-interactively without one.
       OPENSANDBOX_SERVER_API_KEY: ${OPENSANDBOX_API_KEY}
 
+  # --- Mailpit, the mail demo's inbox (specs/034, `make mail-demo-setup`): it accepts any mail on SMTP 1025 and serves an inbox and a REST API on 8025, which
+  # MAIL_SOURCE=mailpit reads (app/adapters/outbound/mailpit/source.py; refused unless ENVIRONMENT=dev). Its own profile, so it never starts with the stack, and
+  # loopback only: an open SMTP port that sets a message's date and sender is a demo's, not a network's. Measured on this version, 2026-12-08. ---
+  mailpit:
+    image: axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    profiles: ["mail-demo"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 # The network the crawler is alone on; app.yml's `x-crawler-network` puts the roles that call it on this one and on `default`.
 # `default` is spelled out because declaring any network here stops compose creating it implicitly only when it is not named; naming it keeps the stack as it was.
 networks:

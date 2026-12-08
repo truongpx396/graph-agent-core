@@ -132,7 +132,7 @@ Each was found by writing the case first and reading what the code would do with
 | `reader` | `team-reader` | reads, cannot answer |
 | `outsider` | none | refused the team's runs and the mail tools |
 
-Passwords are printed once. Setup then signs in as each person and checks the token carries the expected roles: Casdoor's merge was measured for users (pattern 103), not for roles. It prints the `.env` lines; it does not write `.env`.
+Setup prints each person's initial password, except the service account's: the demo reads that one from the init file and hands it to the pass, never to the screen. It then signs in as each person and checks the token carries the expected role (Casdoor's merge was measured for users, pattern 103; it was measured for roles on 2026-12-08, and the check stays because it is the only thing that tells a role that did not arrive from a person without one). The init file keeps what another command added, so `front-door-bootstrap` and the demo can both write it (pattern 103). Setup prints the `.env` lines, added to what `.env` already says; it does not write `.env`.
 
 **Commands** (`scripts/tools/mail_demo.py`, one make target each):
 
@@ -149,13 +149,17 @@ Passwords are printed once. Setup then signs in as each person and checks the to
 
 **There is no rewind.** A message's status only moves forward (specs/033). Retrying means sending again, so the demo can't teach a habit that would be unsafe on the real watcher.
 
+**The pass** is the real job, `scripts/jobs/mail_watch.py --json`, with the scenario's watcher settings and the service account, calling the API **through the front door** (its address is the token's audience; `CHANNEL_API_URL` may name the API's own port, which identity mode refuses). `ENVIRONMENT` is never set by the demo: it comes from `.env`, so bootstrap's refusal still means something.
+
+**Time.** The replay moves a clock at an `age` step. The demo lays the scenario out to end now: each email's `Date` is where its step falls on that clock, so the checks that read dates (a thread's earlier mail, a burst within an hour) see what the file wrote. The API's hourly cap counts real time, so a scenario about it (10) stops at the wait and says to run `make mail-demo-pass` after it.
+
 **Reset** deletes the demo tenant's data and nothing else:
 - Mailpit's messages;
 - the tenant's `mail_items` and `mail_cursors`;
 - its conversations, checkpoints and pending approvals;
 - the tickets, leads and follow-ups those runs created, plus their incidents (now per tenant).
 
-It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It does not touch the cost meter, traces or Casdoor.
+It refuses any other tenant, and refuses to run unless `ENVIRONMENT=dev`. It checks every table has its tenant column before it counts or deletes anything (a database that has not had `make appdata-migrate` is refused, not half-emptied). It does not touch the cost meter, traces, the Redis queue's claims or Casdoor.
 
 ## Part 4: where the team sees what the system did (PR C)
 
@@ -205,3 +209,9 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 - The guard windows were never run against the real ML service: the cost of about 16 scorer calls for a message near the stored limit is unmeasured.
 - The thread check needs the thread id the source gives. Gmail's is real; a source without threads has to derive one (PR B does, for Mailpit).
 - The confusables table is the common Cyrillic and Greek letters, not Unicode's full list.
+
+**PR B** (run: `make lint`, `make typecheck`, the hermetic suite, and on the development stack 2026-12-08: setup, scenarios 01, 08 and 12, a retry pass, status and reset):
+- Measured: Mailpit v1.27's API (listing, search, raw, headers, duplicates); Casdoor's merge applying roles; the five people's tokens each carrying their role; 7 of 7 emails as their files expect, a run in support paused for `lead`, the team's reply marking its email answered; reset listing, deleting, then listing nothing.
+- Not run live: scenarios 02 to 07, 09, 10 (it needs an hour of real time) and 11; a person answering a pause from the web client; `REPEAT=1` and `AGE=` against the stack (both are covered by tests only).
+- The demo's API settings were given to the API and worker containers for the run, not written to `.env`; the stack's own `.env` was not changed.
+- Mailpit was measured on one version. A source id is the `Message-ID` hashed, so two different emails a sender gives the same `Message-ID` are one message to the watcher, as they would be to a mail client that threads by it.
