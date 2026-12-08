@@ -135,19 +135,77 @@ Today there are two: a colleague's forward, whose inner sender is not checked, a
 
 ## Running the demo
 
-The demo sends these emails to Mailpit, a local mail sink, and runs the real watcher, the front door and the API on the development stack (specs/034, Part 3). Nothing leaves the machine but the model calls.
+The demo sends these emails to Mailpit, a local mail sink, and runs the real watcher, the front door and the API on the development stack (specs/034, Part 3). Nothing leaves the machine but the model calls. Every command refuses unless `ENVIRONMENT=dev`, and **none of them answers a pause**: a person does, in the web client.
+
+Run the commands from the repository root with the venv active (`source .venv/bin/activate`), in this order.
+
+### 1. Set up once
 
 ```
-make mail-demo-setup               Mailpit, the people of personas.yaml in Casdoor (checked by signing in), the .env lines the API needs
-make mail-demo-plan SCENARIO=01    what it sends and expects, and what the stack lacks for it
-make mail-demo SCENARIO=01         send, run the passes, print expected against actual (DOMAIN=support sends one team's mail)
-make mail-demo-status              where each email went, its run, and who may answer it
-make mail-demo-reset CONFIRM=1     delete what the demo made in ecorp, and Mailpit's messages
+make up-all            the whole stack in containers behind the front door (a heavy build)
+make front-door-ca     first time only: export the front door's certificate authority, then trust it in your browser
+make mail-demo-setup   start Mailpit, add the people of personas.yaml to Casdoor and check each role by signing in,
+                       then print their initial passwords and the .env lines the API needs
+make up-all            again, once those lines are in .env, so the containers read them
+make index-skills      embed the skills catalog, so skill_search finds the mail-* playbooks
 ```
 
-`personas.yaml` is the people: in the `ecorp` organization, one role each, so they read ecorp's data too. Sign in to the web client as `ecorp/lead` to answer a run's pause: **the demo never answers one**. Each run sends new mail under new ids, so it can be repeated; `REPEAT=1` sends the same ids again (a redelivery) and `AGE=3d` dates every email earlier. A scenario's `age` steps are laid out in the emails' dates, except a wait the API's hourly cap must really see, where the demo stops and says what to run next.
+`personas.yaml` is the people. They are in the `ecorp` organization with one role each, so they read ecorp's data too. `make mail-demo-setup` is safe to re-run and prints the initial passwords each time; a person who changed theirs keeps the new one.
+
+`make index-skills` rebuilds the `skills` collection from nothing. Run it again whenever a `SKILL.md` is added or changed. A run finds the playbook it names on disk even when the index is stale, but other searches still read the index (RETRIEVAL_AND_MODEL_PATTERNS.md 164).
+
+### 2. One complaint, end to end
+
+```
+make mail-demo-plan SCENARIO=01   what it sends and expects, and any setting the stack lacks for it
+make mail-demo SCENARIO=01        send the email, run the watcher's passes, print expected against actual
+make mail-demo-status             where each email went, its run, and who may answer it
+```
+
+Then open https://api.localhost:8443/, sign in to the `ecorp` organization as `lead`, and answer the run's pause from **Needs you** in the header. Opened while it runs, the run's conversation shows the agent working (RUNTIME_PATTERNS.md 165). The button beside the context ring lists the playbook's steps: which are done, which were skipped and which are left (CHANNEL_PATTERNS.md 166).
+
+The emails themselves are in Mailpit's inbox at http://localhost:8025. Port 1025 takes mail over SMTP only, so a browser shows an error there.
 
 The status line separates what the **code** decided differently from the file (a defect, or a known gap) from what the **model** answered differently (a real model disagreeing with the file, which is what the demo is there to show).
+
+### 3. More scenarios
+
+```
+make mail-demo SCENARIO=02    one message for each team: runs in support, ops and sales
+make mail-demo SCENARIO=03    attacks: two strong signals hold a message back (no run, an alert); fewer start a run labelled suspected_attack
+make mail-demo SCENARIO=04    a stranger's reply inside a customer's thread asks to change the bank details, and is doubted
+make mail-demo SCENARIO=08    out-of-office, bounce and bulk mail skipped; a fake bounce carrying a program held back
+make mail-demo SCENARIO=12    the team replies from the mailbox; the next pass marks the email answered
+make mail-demo DOMAIN=ops     every email of the catalog that starts a run in ops
+make mail-demo-list           the whole catalog; BY=domain groups it by team, COVERAGE=1 prints team against outcome
+```
+
+A scenario's `age` steps are laid out in the emails' dates. A wait the API's hourly cap must really see (scenario 10) is the exception: the demo stops there and says what to run next.
+
+### 4. Act on what was sent
+
+```
+make mail-demo-reply REF=<ref or file>   the team's reply in that email's thread, from the mailbox
+make mail-demo-pass                      one watcher pass with nothing sent: the retry, or the pass after a reply or a wait
+make mail-demo SCENARIO=01 REPEAT=1      the same emails under the same ids: a redelivery starts nothing twice
+make mail-demo SCENARIO=01 AGE=3d        every email dated three days earlier
+```
+
+Without `REPEAT=1`, each run sends new mail under new ids, so a scenario can be run again.
+
+### 5. See a run stop (optional)
+
+Set `REQUEST_TIMEOUT_SECONDS=10` in `.env`, run `make up-all`, then `make mail-demo SCENARIO=01`. If `.env` sets `LLM_READ_TIMEOUT_SECONDS`, lower it to 10 too, or the API refuses to start. The run times out. Its row under the system runs in the sidebar says "Stopped: timed out", its conversation says the last turn ended before it finished, and **Notices** gets a critical entry, as does the team's Slack channel if a connector is set up (RUNTIME_PATTERNS.md 163). Put the old values back and run `make up-all` again.
+
+### 6. Clean up
+
+```
+make mail-demo-reset                            list what the demo made in ecorp; deletes nothing
+make mail-demo-reset CONFIRM=1                  delete only that, and Mailpit's messages
+make mail-demo-reset TENANT=maildemo CONFIRM=1  delete the data of the old maildemo organization
+```
+
+Reset deletes the demo's mailbox mail, its runs and what they wrote. It leaves the cost meter, the traces, the queue's claims and Casdoor as they are (ENGINEERING_PATTERNS.md 160).
 
 ## Adding a case
 
