@@ -85,7 +85,7 @@ class InMemoryMailStore:
         return MailItem(
             message_id=row["message_id"], mailbox=row["mailbox"], status=row["status"], received_at=row["received_at"], sender=row["sender"], sender_domain=row["sender_domain"],
             reply_to=row["reply_to"], subject=row["subject"], body=row["body"], body_truncated=row["body_truncated"], attachments=tuple(row["attachments"]), risk=row["risk"],
-            flags=tuple(row["flags"]), category=row["category"], labels=tuple(row["labels"]), fetched=row["fetched"],
+            flags=tuple(row["flags"]), category=row["category"], labels=tuple(row["labels"]), fetched=row["fetched"], thread_id=row["thread_id"],
         )
 
     def _mine(self, tenant: str, mailbox: str) -> list[dict[str, Any]]:
@@ -163,15 +163,20 @@ class InMemoryMailStore:
 
     async def sender_history(self, tenant: str, item: MailItem) -> SenderHistory:
         self._check()
-        before = domain_recent = 0
-        for (t, _, message_id), row in self.rows.items():
+        before = domain_recent = thread_before = thread_from_domain = 0
+        for (t, mailbox, message_id), row in self.rows.items():
             if t != tenant or message_id == item.message_id or not row["fetched"] or item.received_at is None:
                 continue
             if item.sender and row["sender"] == item.sender and row["received_at"] < item.received_at:
                 before += 1
             if item.sender_domain and row["sender_domain"] == item.sender_domain and item.received_at - timedelta(hours=1) < row["received_at"] <= item.received_at:
                 domain_recent += 1
-        return SenderHistory(from_sender_before=before, from_domain_recent=domain_recent)
+            in_thread = mailbox == item.mailbox and item.thread_id is not None and row["thread_id"] == item.thread_id and row["received_at"] < item.received_at
+            if in_thread and row["sender"] and row["sender"] != item.mailbox:
+                thread_before += 1
+                if item.sender_domain and row["sender_domain"] == item.sender_domain:
+                    thread_from_domain += 1
+        return SenderHistory(from_sender_before=before, from_domain_recent=domain_recent, thread_before=thread_before, thread_from_domain=thread_from_domain)
 
     async def decide(
         self, tenant: str, mailbox: str, message_id: str, *, to: Status, risk: Risk, flags: Sequence[str], category: Category | None, labels: Sequence[str],

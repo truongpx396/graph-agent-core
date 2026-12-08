@@ -14,6 +14,7 @@ hit is still refused. There is no default here, because one would make an unscre
 configured, which is worse than none.
 """
 import re
+from collections.abc import Iterable
 
 from app.core import metrics
 from app.ports.outbound.screening import injection_scorer
@@ -78,6 +79,23 @@ async def screen(text: str) -> ModerationResult:
     is reported separately (`agent_moderation_ml_degraded_total`) since
     that's an infra blip, not a bug in this function.
     """
+    verdict = _pattern_verdict(text)
+    return verdict if verdict is not None else await _ml_verdict([text])
+
+
+async def screen_windows(text: str, *, window: int, overlap: int) -> ModerationResult:
+    """`screen` for a text longer than the classifier reads (Prompt Guard 2 reads 512 tokens, about 2,000 characters; the rest was never scored). The pattern layer reads the
+    whole text once; the classifier reads it in windows of `window` characters, each overlapping the one before by `overlap` so an instruction cut by a boundary is whole in
+    one of them, and stops at the first hit. One count per text, not per window. The mail watcher's (specs/034); a chat turn stays on `screen`."""
+    verdict = _pattern_verdict(text)
+    if verdict is not None:
+        return verdict
+    step = max(window - overlap, 1)
+    return await _ml_verdict(text[start : start + window] for start in range(0, max(len(text) - overlap, 1), step))
+
+
+def _pattern_verdict(text: str) -> ModerationResult | None:
+    """The pattern layer's answer, or None when it found nothing and the classifier should be asked."""
     try:
         for pattern in _INJECTION_PATTERNS:
             if pattern.search(text):
@@ -92,19 +110,22 @@ async def screen(text: str) -> ModerationResult:
     except Exception:  # noqa: BLE001
         metrics.agent_moderation_total.labels(outcome="error").inc()
         return ModerationResult(allowed=True)
+    return None
 
-    try:
-        malicious_score = await _ml_malicious_score(text)
-    except Exception:  # noqa: BLE001 - ml-service unreachable must not block the turn; the pattern layer above already ran clean
-        metrics.agent_moderation_ml_degraded_total.inc()
-        metrics.agent_moderation_total.labels(outcome="allowed").inc()
-        return ModerationResult(allowed=True)
 
-    if malicious_score >= ML_INJECTION_THRESHOLD:
-        metrics.agent_moderation_total.labels(outcome="blocked_ml_injection").inc()
-        return ModerationResult(
-            allowed=False, reason="possible prompt-injection or jailbreak attempt detected"
-        )
+async def _ml_verdict(chunks: Iterable[str]) -> ModerationResult:
+    for chunk in chunks:
+        try:
+            malicious_score = await _ml_malicious_score(chunk)
+        except Exception:  # noqa: BLE001 - ml-service unreachable must not block the turn; the pattern layer above already ran clean, and the next window would fail the same way
+            metrics.agent_moderation_ml_degraded_total.inc()
+            metrics.agent_moderation_total.labels(outcome="allowed").inc()
+            return ModerationResult(allowed=True)
+        if malicious_score >= ML_INJECTION_THRESHOLD:
+            metrics.agent_moderation_total.labels(outcome="blocked_ml_injection").inc()
+            return ModerationResult(
+                allowed=False, reason="possible prompt-injection or jailbreak attempt detected"
+            )
 
     metrics.agent_moderation_total.labels(outcome="allowed").inc()
     return ModerationResult(allowed=True)

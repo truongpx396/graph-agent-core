@@ -59,6 +59,10 @@ class MailMessage:
     links: tuple[Link, ...]
     attachments: tuple[Attachment, ...]  # named, never fetched
     auth: Mapping[str, str]  # "spf" | "dkim" | "dmarc" -> the verdict word the receiving server wrote ("pass", "fail", ...); a key it did not write is absent: unknown, not failed
+    # Read for the checks only, never stored (specs/034): the display name is the easiest thing to forge, so it is compared, not kept.
+    sender_name: str = ""
+    hidden_text: bool = False  # the HTML had text a reader cannot see (display:none, zero size, ...); it is NOT in `text`
+    automatic: str | None = None  # why the source thinks no person wrote it (a closed word: `auto_submitted`, `precedence`, `autoreply`, `report`, `daemon`); None for a person's
 
 
 @dataclass(frozen=True)
@@ -109,14 +113,17 @@ class MailItem:
     category: Category | None
     labels: tuple[str, ...]
     fetched: bool
+    thread_id: str | None = None
 
 
 @dataclass(frozen=True)
 class SenderHistory:
-    """What the table already knew when a message arrived, for two checks: a first-time sender, and a spike from one sender domain."""
+    """What the table already knew when a message arrived, for three checks: a first-time sender, a spike from one sender domain, and a new domain in a known thread."""
 
     from_sender_before: int  # earlier fetched messages from this exact address
     from_domain_recent: int  # messages from this domain received in the hour before this one (this one excluded)
+    thread_before: int = 0  # earlier fetched messages in this message's thread from anyone but the mailbox itself
+    thread_from_domain: int = 0  # of those, the ones from this message's sender domain
 
 
 @dataclass(frozen=True)
@@ -192,7 +199,8 @@ class MailStore(Protocol):
 
     async def save_message(self, tenant: str, mailbox: str, message: MailMessage, *, body: str, body_truncated: bool, flags: Sequence[str]) -> None:
         """Fill the row from the fetched message (the sender's domain is derived here, and its thread is kept for the reply check). `flags` are the checks that need the whole message (its authentication results, links
-        and attachments), which the row does not keep; the history checks are added when the message is decided. A row that is not `new` is left alone."""
+        and attachments), which the row does not keep; the history checks are added when the message is decided. A row that is not `new` is left alone. The message's
+        `sender_name`, `hidden_text` and `automatic` are not kept: the flags carry what the checks made of them."""
         ...
 
     async def gone(self, tenant: str, mailbox: str, message_id: str) -> None:

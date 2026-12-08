@@ -174,6 +174,26 @@ async def test_the_sender_checks_count_earlier_mail_by_when_it_was_received_this
     assert first.from_sender_before == 0
 
 
+async def test_the_thread_counts_read_this_mailboxs_earlier_messages_in_the_thread_without_its_own_replies_or_another_tenants(store):
+    t, other = tenant(), tenant()
+    await fetched(
+        store, t,
+        message("cust", sender="ann@customer.com", minutes_ago=300, thread_id="th"),
+        message("ours", sender=MAILBOX, minutes_ago=200, thread_id="th"),
+        message("elsewhere", sender="zed@stranger.io", minutes_ago=100, thread_id="another"),
+        message("stranger", sender="acct@stranger.io", minutes_ago=10, thread_id="th"),
+        message("after", sender="bob@customer.com", minutes_ago=1, thread_id="th"),
+    )
+    await fetched(store, other, message("theirs", sender="x@stranger.io", minutes_ago=50, thread_id="th"))
+    assert (await store.item(t, "stranger")).thread_id == "th"
+    hijack = await store.sender_history(t, await store.item(t, "stranger"))
+    assert (hijack.thread_before, hijack.thread_from_domain) == (1, 0), "only `cust`: not the mailbox's reply, not another thread, not later, not the other tenant's"
+    colleague = await store.sender_history(t, await store.item(t, "after"))
+    assert (colleague.thread_before, colleague.thread_from_domain) == (2, 1), "`cust` (same domain) and `stranger`"
+    first = await store.sender_history(t, await store.item(t, "cust"))
+    assert (first.thread_before, first.thread_from_domain) == (0, 0)
+
+
 async def test_count_similar_is_one_tenants_category_inside_the_window_without_the_asked_about_message(store):
     t, other = tenant(), tenant()
     await fetched(store, t, *[message(f"o{i}", minutes_ago=10 + i) for i in range(3)], message("old", minutes_ago=60 * 30), message("lead", minutes_ago=5))

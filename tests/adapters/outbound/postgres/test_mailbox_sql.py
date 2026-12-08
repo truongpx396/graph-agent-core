@@ -51,7 +51,7 @@ def connection(monkeypatch):
     return use
 
 
-ROW = ("m1", "team@example.com", "new", NOW, "ann@example.com", "example.com", None, "Hi", "body", False, [{"name": "a.zip", "content_type": "application/zip", "size": 5}], None, [], None, [], NOW)
+ROW = ("m1", "team@example.com", "new", NOW, "ann@example.com", "example.com", None, "Hi", "body", False, [{"name": "a.zip", "content_type": "application/zip", "size": 5}], None, [], None, [], NOW, "th-1")
 
 
 def message() -> MailMessage:
@@ -143,20 +143,29 @@ async def test_an_item_read_is_by_the_callers_tenant_so_another_tenants_id_reads
 async def test_a_stored_row_becomes_an_item_with_its_attachments_and_whether_it_was_fetched(connection):
     connection([ROW])
     item = await pg.PgMailStore().item("acme", "m1")
-    assert isinstance(item, MailItem) and item.attachments == (Attachment("a.zip", "application/zip", 5),) and item.fetched is True
+    assert isinstance(item, MailItem) and item.attachments == (Attachment("a.zip", "application/zip", 5),) and item.fetched is True and item.thread_id == "th-1"
     unfetched = list(ROW)
-    unfetched[-1] = None
+    unfetched[15] = None
     connection([tuple(unfetched)])
     assert (await pg.PgMailStore().item("acme", "m1")).fetched is False
 
 
-async def test_the_sender_history_is_by_time_received_and_names_the_tenant_in_both_counts(connection):
-    conn = connection([(2, 7)])
-    item = MailItem("m1", "m", "new", NOW, "ann@example.com", "example.com", None, "s", "b", False, (), None, (), None, (), True)
+async def test_the_sender_history_is_by_time_received_and_names_the_tenant_in_every_count(connection):
+    conn = connection([(2, 7, 3, 0)])
+    item = MailItem("m1", "team@example.com", "new", NOW, "ann@example.com", "example.com", None, "s", "b", False, (), None, (), None, (), True, thread_id="th-1")
     history = await pg.PgMailStore().sender_history("acme", item)
     sql, params = conn.calls[0]
-    assert (history.from_sender_before, history.from_domain_recent) == (2, 7)
-    assert sql.count("tenant = %s") == 2 and params.count("acme") == 2 and "received_at < %s" in sql and "interval '1 hour'" in sql
+    assert (history.from_sender_before, history.from_domain_recent, history.thread_before, history.thread_from_domain) == (2, 7, 3, 0)
+    assert sql.count("tenant = %s") == 4 and params.count("acme") == 4 and "received_at < %s" in sql and "interval '1 hour'" in sql
+
+
+async def test_the_thread_counts_read_only_this_mailboxs_thread_and_leave_out_its_own_replies(connection):
+    conn = connection([(0, 0, 0, 0)])
+    item = MailItem("m1", "team@example.com", "new", NOW, "ann@example.com", "example.com", None, "s", "b", False, (), None, (), None, (), True, thread_id="th-1")
+    await pg.PgMailStore().sender_history("acme", item)
+    sql, params = conn.calls[0]
+    assert sql.count("thread_id = %s") == 2 and sql.count("sender <> %s") == 2 and params.count("th-1") == 2
+    assert params.count("team@example.com") == 4  # each thread count names the mailbox twice: whose rows, and whose replies are left out
 
 
 async def test_the_count_of_similar_names_the_tenant_and_leaves_out_the_message_itself(connection):

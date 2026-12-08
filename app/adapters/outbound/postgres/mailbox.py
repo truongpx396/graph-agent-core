@@ -29,7 +29,8 @@ _DECIDED_TO = ("ready", "alerted", "unplaced", "skipped")
 _SETTLED_TO = ("routed", "unplaced")
 
 _ITEM_COLUMNS = (
-    "message_id, mailbox, status, received_at, sender, sender_domain, reply_to, subject, body, body_truncated, attachments, risk, flags, category, labels, fetched_at"
+    "message_id, mailbox, status, received_at, sender, sender_domain, reply_to, subject, body, body_truncated, attachments, risk, flags, category, labels, fetched_at, "
+    "thread_id"
 )
 
 
@@ -56,6 +57,7 @@ def _item(row: tuple[Any, ...]) -> MailItem:
         category=row[13],
         labels=tuple(row[14] or ()),
         fetched=row[15] is not None,
+        thread_id=row[16],
     )
 
 
@@ -138,20 +140,29 @@ class PgMailStore:
             return [_item(row) for row in await cur.fetchall()]
 
     async def sender_history(self, tenant: str, item: MailItem) -> SenderHistory:
-        # "Before" is by the time it was RECEIVED: a burst fetched together still has a first message from a new sender.
+        # "Before" is by the time it was RECEIVED: a burst fetched together still has a first message from a new sender. The thread counts leave out the mailbox's own
+        # mail (its replies are not a party to the thread), and a message with no thread counts nothing (`thread_id = NULL` matches no row).
         async with get_connection() as conn:
             cur = await conn.execute(
                 "SELECT "
                 "(SELECT count(*) FROM mail_items WHERE tenant = %s AND sender = %s AND sender <> '' AND message_id <> %s AND fetched_at IS NOT NULL AND received_at < %s), "
                 "(SELECT count(*) FROM mail_items WHERE tenant = %s AND sender_domain = %s AND sender_domain <> '' AND message_id <> %s AND fetched_at IS NOT NULL "
-                "AND received_at <= %s AND received_at > %s - interval '1 hour')",
+                "AND received_at <= %s AND received_at > %s - interval '1 hour'), "
+                "(SELECT count(*) FROM mail_items WHERE tenant = %s AND mailbox = %s AND thread_id = %s AND message_id <> %s AND fetched_at IS NOT NULL "
+                "AND received_at < %s AND sender <> '' AND sender <> %s), "
+                "(SELECT count(*) FROM mail_items WHERE tenant = %s AND mailbox = %s AND thread_id = %s AND message_id <> %s AND fetched_at IS NOT NULL "
+                "AND received_at < %s AND sender <> %s AND sender_domain = %s AND sender_domain <> '')",
                 (
                     tenant, item.sender, item.message_id, item.received_at,
                     tenant, item.sender_domain, item.message_id, item.received_at, item.received_at,
+                    tenant, item.mailbox, item.thread_id, item.message_id, item.received_at, item.mailbox,
+                    tenant, item.mailbox, item.thread_id, item.message_id, item.received_at, item.mailbox, item.sender_domain,
                 ),
             )
             row = await cur.fetchone()
-            return SenderHistory(from_sender_before=int(row[0]), from_domain_recent=int(row[1])) if row else SenderHistory(0, 0)
+            if row is None:
+                return SenderHistory(0, 0)
+            return SenderHistory(from_sender_before=int(row[0]), from_domain_recent=int(row[1]), thread_before=int(row[2]), thread_from_domain=int(row[3]))
 
     async def decide(
         self,

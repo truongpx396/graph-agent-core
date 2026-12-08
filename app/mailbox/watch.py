@@ -14,6 +14,7 @@ What is NOT done here, on purpose:
 """
 import logging
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -54,9 +55,12 @@ START_FAILURES_THEN_STOP = 3
 CLEANUP_LIMIT = 1_000
 REPLY_LOOKBACK = timedelta(days=8)  # the review's week and a day: an older message is no longer asked about, and the Sent list stays short
 REPLY_CHECK_LIMIT = 500  # rows looked up per pass, oldest first; the rest next pass
-_SCREEN_CHARS = 4_000  # what the prompt guard reads of a message
+# The prompt guard model reads 512 tokens (about 2,000 characters); it used to get the first 4,000 and never scored the rest (specs/034). Now the whole stored text, in windows.
+_GUARD_WINDOW = 1_500
+_GUARD_OVERLAP = 200
 _OVERLAP = timedelta(minutes=10)  # a time-window scan starts a little before the newest message it has: the table's unique key absorbs the repeat
 REASON_OWN_MAIL = "own_mail"
+REASON_AUTOMATIC = "automatic"
 REASON_BAD_REF = "bad_reference"
 
 StartResult = Literal["started", "already_started", "limit", "forbidden", "rejected", "failed"]
@@ -133,6 +137,10 @@ class Report:
     @property
     def nothing_to_say(self) -> bool:
         return not (self.stored or self.routed or self.already_started or self.alerts or self.unplaced or self.waiting or self.start_failed or self.outcome != "ok")
+
+
+def _domain_of(address: str) -> str:
+    return address.rsplit("@", 1)[1] if "@" in address else ""
 
 
 def clean_domain(domain: str) -> str:
@@ -212,15 +220,18 @@ async def _read(cfg: WatchConfig, report: Report, now: datetime) -> None:
             report.skipped += 1
             metrics.agent_mail_items_total.labels(outcome="skipped").inc()
             continue
-        body, truncated = _stored_text(message, cfg.body_max_chars)
-        flags = checks.message_flags(message, mailbox=cfg.mailbox, known_domains=cfg.known_domains)
-        await store.save_message(cfg.tenant, cfg.mailbox, message, body=body, body_truncated=truncated, flags=flags)
+        flags = checks.message_flags(message, mailbox=cfg.mailbox, known_domains=cfg.known_domains)  # on the message as it came: the invisible characters are a flag
+        cleaned = checks.clean_message(message)  # what is stored, screened, classified and read by the agent
+        body, truncated = _stored_text(cleaned, cfg.body_max_chars)
+        await store.save_message(cfg.tenant, cfg.mailbox, cleaned, body=body, body_truncated=truncated, flags=flags)
         report.fetched += 1
 
 
 async def _prompt_guard_flags(item: mail.MailItem) -> tuple[str, ...]:
-    """The ml-service prompt guard and the pattern layer, on the text a person's agent would read. A check that cannot run is not a flag (`moderation` fails open and counts it)."""
-    result = await moderation.screen(f"{item.subject}\n{item.body}"[:_SCREEN_CHARS])
+    """The pattern layer and the ml-service prompt guard, on all of the text a person's agent would read (NFKC first: full-width letters are an instruction a regex
+    misses). A check that cannot run is not a flag (`moderation` fails open and counts it)."""
+    text = unicodedata.normalize("NFKC", f"{item.subject}\n{item.body}")
+    result = await moderation.screen_windows(text, window=_GUARD_WINDOW, overlap=_GUARD_OVERLAP)
     return () if result.allowed else (checks.INJECTION_TEXT,)
 
 
@@ -238,7 +249,17 @@ async def _decide(cfg: WatchConfig, report: Report) -> None:
             continue
 
         history = await store.sender_history(cfg.tenant, item)
-        flags = checks.merge(item.flags, checks.history_flags(item.subject, item.body, history, spike_threshold=cfg.spike_threshold))
+        own_domain = bool(item.sender_domain) and item.sender_domain == _domain_of(cfg.mailbox)
+        flags = checks.merge(item.flags, checks.history_flags(item.subject, item.body, history, spike_threshold=cfg.spike_threshold, own_domain=own_domain))
+        if checks.AUTO_GENERATED in flags and checks.risk_of(flags) != "hostile":
+            # No person wrote it (an out-of-office, a bounce, a bulk mailing): nothing to start, and not worth a guard or a classifier call. A hostile one (a spoofed bounce
+            # with an executable) is still held back below, so the team hears of it.
+            if await store.decide(
+                cfg.tenant, cfg.mailbox, item.message_id, to="skipped", risk=checks.risk_of(flags), flags=flags, category=None, labels=(), route=None, reason=REASON_AUTOMATIC
+            ):
+                report.skipped += 1
+                metrics.agent_mail_items_total.labels(outcome="skipped").inc()
+            continue
         if checks.risk_of(flags) != "hostile":  # a message already held back is not sent to the guard nor the model
             flags = checks.merge(flags, await _prompt_guard_flags(item))
 
