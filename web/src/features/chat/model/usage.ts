@@ -1,5 +1,19 @@
 // Usage in the words a turn's footer and the context panel show. Unknown is said to be unknown, never shown as zero.
+import type { UsageEvent } from "@/shared/api";
 import type { Usage } from "./entry";
+
+/** A turn's `usage` event, live or kept with the answer in the transcript, as the footer reads it. */
+export function usageFrom(event: UsageEvent): Usage {
+  const { input_tokens: input, output_tokens: output } = event;
+  return {
+    model: event.model,
+    route: event.route,
+    tokens: input === null || output === null ? null : input + output,
+    cachedTokens: event.cached_input_tokens,
+    costUsd: event.cost_usd,
+    calls: event.model_calls,
+  };
+}
 
 const compact = (tokens: number) => (tokens < 1000 ? `${tokens}` : `${(tokens / 1000).toFixed(1)}k`);
 

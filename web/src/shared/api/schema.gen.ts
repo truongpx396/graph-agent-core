@@ -355,7 +355,8 @@ export interface paths {
          *     Postgres checkpointer `get_session_messages` reads has no tenant/
          *     principal/domain of its own to scope by, so skipping this would let any
          *     caller read any thread_id's transcript by guessing ids. `domain` must
-         *     match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one.
+         *     match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one, and its trail: what it showed
+         *     while it ran (CHANNEL_PATTERNS.md 167).
          */
         get: operations["chat_session_messages_chat_sessions__thread_id__messages_get"];
         put?: never;
@@ -717,6 +718,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnswerTrail
+         * @description What an answer showed while it ran, kept when its turn ended (CHANNEL_PATTERNS.md 167): its steps, over any approval pause, and its `usage` event.
+         */
+        AnswerTrail: {
+            /** Steps */
+            steps: components["schemas"]["TrailStep"][];
+            /**
+             * Worked Ms
+             * @description Time the turn spent working, not counting a wait for an approval.
+             */
+            worked_ms: number;
+            /** @description The turn's `usage` event, as it was sent. Absent when it had none. */
+            usage?: components["schemas"]["UsageEvent"] | null;
+        };
         /**
          * ApprovalItem
          * @description What one pending call would do, in words.
@@ -1727,6 +1743,8 @@ export interface components {
              * @description `system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what (specs/034). Absent elsewhere.
              */
             origin?: "system_run" | null;
+            /** @description On an answer: what it showed while it ran. Absent for an answer written before trails were kept, or when they could not be read. */
+            trail?: components["schemas"]["AnswerTrail"] | null;
         };
         /** SessionSummary */
         SessionSummary: {
@@ -1992,6 +2010,46 @@ export interface components {
              * @description True on a write nobody was asked about (autonomous mode). Say so on the step; absent otherwise.
              */
             auto_approved?: boolean | null;
+        };
+        /**
+         * TrailStep
+         * @description One tool call an answer made, as its `tool_start` and `tool_end` events said it. A specialist's call says whose it is.
+         */
+        TrailStep: {
+            /** Call Id */
+            call_id: string;
+            /**
+             * Tool
+             * @description Not for a person: show `label`.
+             */
+            tool: string;
+            /** Label */
+            label: string;
+            /** Subject */
+            subject?: string | null;
+            /** Tier */
+            tier?: ("read_only" | "mutating" | "outward") | null;
+            /** Subagent */
+            subagent?: string | null;
+            /**
+             * Parent Call Id
+             * @description With `subagent`: the call that handed it the work. Show this step under that one.
+             */
+            parent_call_id?: string | null;
+            /**
+             * Auto Approved
+             * @default false
+             */
+            auto_approved: boolean;
+            /**
+             * Outcome
+             * @description `ok`, `error` or `refused`. Ignore a value you do not know.
+             */
+            outcome: string;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Summary */
+            summary?: string | null;
         };
         /**
          * UsageEvent

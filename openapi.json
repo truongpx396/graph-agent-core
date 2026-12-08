@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.16.0"
+    "version": "4.17.0"
   },
   "servers": [
     {
@@ -1503,7 +1503,7 @@
           "sessions"
         ],
         "summary": "Chat Session Messages",
-        "description": "One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `sessions.authorize` (read)\nis checked FIRST and is the entire authorization boundary — the shared\nPostgres checkpointer `get_session_messages` reads has no tenant/\nprincipal/domain of its own to scope by, so skipping this would let any\ncaller read any thread_id's transcript by guessing ids. `domain` must\nmatch too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one.",
+        "description": "One session's transcript, for the switcher to replay (a page of it with `limit` and `before`). `sessions.authorize` (read)\nis checked FIRST and is the entire authorization boundary — the shared\nPostgres checkpointer `get_session_messages` reads has no tenant/\nprincipal/domain of its own to scope by, so skipping this would let any\ncaller read any thread_id's transcript by guessing ids. `domain` must\nmatch too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one, and its trail: what it showed\nwhile it ran (CHANNEL_PATTERNS.md 167).",
         "operationId": "chat_session_messages_chat_sessions__thread_id__messages_get",
         "parameters": [
           {
@@ -3254,6 +3254,41 @@
   },
   "components": {
     "schemas": {
+      "AnswerTrail": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TrailStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "worked_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Worked Ms",
+            "description": "Time the turn spent working, not counting a wait for an approval."
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The turn's `usage` event, as it was sent. Absent when it had none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "steps",
+          "worked_ms"
+        ],
+        "title": "AnswerTrail",
+        "description": "What an answer showed while it ran, kept when its turn ended (CHANNEL_PATTERNS.md 167): its steps, over any approval pause, and its `usage` event."
+      },
       "ApprovalItem": {
         "properties": {
           "call_id": {
@@ -5098,6 +5133,17 @@
             ],
             "title": "Origin",
             "description": "`system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what (specs/034). Absent elsewhere."
+          },
+          "trail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerTrail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On an answer: what it showed while it ran. Absent for an answer written before trails were kept, or when they could not be read."
           }
         },
         "type": "object",
@@ -5620,6 +5666,119 @@
         ],
         "title": "ToolStartEvent",
         "description": "A tool call is starting. `label` and `tier` are the server's: a client shows them and derives nothing from `tool` or `args`."
+      },
+      "TrailStep": {
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "title": "Call Id"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool",
+            "description": "Not for a person: show `label`."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "read_only",
+                  "mutating",
+                  "outward"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          },
+          "subagent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subagent"
+          },
+          "parent_call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Call Id",
+            "description": "With `subagent`: the call that handed it the work. Show this step under that one."
+          },
+          "auto_approved": {
+            "type": "boolean",
+            "title": "Auto Approved",
+            "default": false
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "`ok`, `error` or `refused`. Ignore a value you do not know.",
+            "x-extensible-enum": [
+              "ok",
+              "error",
+              "refused"
+            ]
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "tool",
+          "label",
+          "outcome"
+        ],
+        "title": "TrailStep",
+        "description": "One tool call an answer made, as its `tool_start` and `tool_end` events said it. A specialist's call says whose it is."
       },
       "UsageEvent": {
         "properties": {

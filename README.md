@@ -710,7 +710,7 @@ Full runbook, scaling, backups, rollback and teardown: **[deploy/README.md](depl
 
 - 🔓 **Production runs in identity mode behind the same front door as the dev stack** (`deploy/prod/`: Caddy on three real names, `authlimit`, Casdoor, the MCP gateway; [deploy/README.md](deploy/README.md)). A domain is required, and `AUTH_MODE=headers` is never set there. `AUTH_MODE=headers` trusts `X-Tenant-Id`/`X-Principal-Id` as sent: use it only for local runs, or behind a gateway of your own that sets both and discards client copies.
 - 📦 **The images ship no installer.** Built in stages with uv, the prod `api`, `web`, worker and `ml-service` containers run read-only with all capabilities dropped, so a change that writes to the image filesystem at runtime fails ([ENGINEERING_PATTERNS.md](docs/ENGINEERING_PATTERNS.md) pattern 76).
-- 🗄️ **Only some SQL reaches an existing volume by itself.** `postgres-init/*.sql` runs only on a fresh volume; `up` and a release also apply `18`, `26` and `27`, every other file is yours to apply ([Database migrations](#database-migrations)).
+- 🗄️ **Only some SQL reaches an existing volume by itself.** `postgres-init/*.sql` runs only on a fresh volume; `up` and a release also apply the scripts listed in `deploy/shared/appdata-migrate.sh` (`18`, and `26` onwards), every other file is yours to apply ([Database migrations](#database-migrations)).
 - 🕵️ **The production gateway does not store prompts or answers** (`store_prompts_in_spend_logs: false`; the development file turns it on so the admin UI's log page shows bodies). Its spend log keeps the metadata the caps read. Turning bodies on in production is a deliberate choice with a retention period ([deploy/README.md](deploy/README.md#everyday-operations)).
 - 📒 **Upgrading from a release whose spend caps read `usage_ledger`:** apply `postgres-init/19`, run `make usage-events-carry-over` (`ARGS=--dry-run` first), deploy, then run it once more. Skipping the first makes every cap read fail open; skipping the second makes a monthly cap forget the month so far ([runbook](deploy/README.md#upgrading-carry-the-ledgers-history-into-the-usage-events)).
 
@@ -745,7 +745,7 @@ asks one question per turn ([BILLING_INTEGRATION.md](docs/BILLING_INTEGRATION.md
 
 ### Database migrations
 
-`postgres-init/*.sql` runs on a **fresh** volume only, in dev and prod. An existing volume gets the scripts that are safe to run again (`18`, `26`, `27`) from the
+`postgres-init/*.sql` runs on a **fresh** volume only, in dev and prod. An existing volume gets the scripts that are safe to run again (`18`, and `26` onwards: the list is `deploy/shared/appdata-migrate.sh`) from the
 `appdata-migrate` service: every `up` runs it, the app's containers wait for it, and `release.sh` runs it before a release replaces anything. A stack that is already up:
 `make appdata-migrate`. Every other file you lack, apply by
 hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).

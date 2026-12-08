@@ -20,10 +20,12 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import ValidationError
 
 from app.adapters.inbound.api.deps import get_ctx, get_domain
 from app.adapters.inbound.api.events import ChatEvent, EventStreamResponse
 from app.adapters.inbound.api.schemas import (
+    AnswerTrail,
     CancelRequest,
     ChatRequest,
     CompactRequest,
@@ -42,7 +44,8 @@ from app.agent.runtime import feedback, inbox, sessions
 from app.agent.runtime.context_usage import get_context_usage
 from app.agent.runtime.playbook import get_playbook_progress
 from app.agent.runtime.stream import get_pending_approval, get_session_messages
-from app.core import log_context
+from app.agent.runtime.trails import trails_by_message
+from app.core import log_context, metrics
 from app.core.config import (
     CHAT_FIRST_RESPONSE_DEADLINE_SECONDS,
     CHAT_SUBMIT_DEDUP_TTL_SECONDS,
@@ -477,14 +480,22 @@ async def chat_session_messages(
     Postgres checkpointer `get_session_messages` reads has no tenant/
     principal/domain of its own to scope by, so skipping this would let any
     caller read any thread_id's transcript by guessing ids. `domain` must
-    match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one."""
+    match too, extending the same check to a third axis. An answer carries this person's own rating of it, when they gave one, and its trail: what it showed
+    while it ran (CHANNEL_PATTERNS.md 167)."""
     if not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="session not found")
     messages = await get_session_messages(thread_id, limit=limit, before=before)
     ratings = await feedback.ratings_by_message(ctx, thread_id)
+    trails = await trails_by_message(ctx, thread_id)
     for message in messages:
         if rating := ratings.get(message.get("message_id", "")):
             message["rating"] = rating
+        if (trail := trails.get(message.get("message_id", ""))) is not None:
+            try:
+                message["trail"] = AnswerTrail.model_validate(trail)
+            except ValidationError:
+                # A row an older or newer build wrote in another shape: that answer is shown without its steps, and the transcript still opens.
+                metrics.agent_answer_trail_failed_total.labels(op="read").inc()
     return messages  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
 
 

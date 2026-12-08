@@ -14,6 +14,7 @@ from app.ports.outbound import retrieval as retrieval_ports
 from app.ports.outbound import screening as screening_ports
 from app.ports.outbound import sessions as session_ports
 from app.ports.outbound import storage as storage_ports
+from app.ports.outbound import trails as trail_ports
 from app.ports.outbound.cost import Override
 from tests.fakes.approval_hints import RecordingApprovalHints
 from tests.fakes.conformance import mismatches
@@ -30,6 +31,7 @@ from tests.fakes.mail import InMemoryMailStore, ScriptedMailSource
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
 from tests.fakes.notices import InMemoryNoticeStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
+from tests.fakes.trails import InMemoryAnswerTrailStore
 
 FAKES = [
     (cost_ports.usage_events, InMemoryUsageEventStore),
@@ -42,6 +44,7 @@ FAKES = [
     (storage_ports.object_store, InMemoryObjectStore),
     (session_ports.session_store, InMemorySessionStore),
     (feedback_ports.feedback_store, InMemoryFeedbackStore),
+    (trail_ports.answer_trails, InMemoryAnswerTrailStore),
     (checkpointing_ports.checkpointing, InMemoryCheckpointing),
     (connector_ports.connector_store, InMemoryConnectorStore),
     (connector_ports.connector_sink, RecordingConnectorSink),

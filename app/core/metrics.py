@@ -660,6 +660,13 @@ agent_feedback_ratings_unread_total = Counter(
     "agent_feedback_ratings_unread_total", "A conversation was shown without its ratings because they could not be read"
 )
 
+agent_answer_trail_failed_total = Counter(
+    "agent_answer_trail_failed_total",
+    "An answer's trail (its steps, worked time and usage line) could not be kept when its turn ended, or a conversation was shown without its trails "
+    "(CHANNEL_PATTERNS.md 167). The turn and the conversation are unaffected",
+    ["op"],
+)  # op: keep | read
+
 agent_answer_sample_total = Counter(
     "agent_answer_sample_total",
     "Conversations the daily sampling job read, by what became of each (scripts/jobs/answer_sample.py): judged (the answer had citations and was checked), "

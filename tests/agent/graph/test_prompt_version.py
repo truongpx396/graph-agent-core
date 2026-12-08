@@ -70,7 +70,7 @@ async def test_a_turns_run_carries_the_version_so_every_span_does(monkeypatch):
     monkeypatch.setattr(stream_module, "_open_trace", lambda *a, **k: (None, []))
     graph = SimpleNamespace(prompt_version="abc123abc123")
 
-    events = [e async for e in stream_module._run_turn("chat-turn-stream", graph, "thread", {}, lambda: None, "hi", None)]
+    events = [e async for e in stream_module._run_turn("chat-turn-stream", graph, "thread", {}, lambda: None, "hi", None, continuing=False)]
 
     assert events == [{"type": "done"}]
     assert seen["metadata"] == {"prompt_version": "abc123abc123"}

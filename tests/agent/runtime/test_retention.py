@@ -206,3 +206,16 @@ async def test_a_swept_conversation_takes_its_ratings_with_it(world):
     await _sweep()
 
     assert {key[2] for key in rated.rows} == {"fresh"}
+
+
+async def test_a_swept_conversation_takes_its_answers_trails_with_it(world, answer_trail_sink):
+    sessions, _, _ = world
+    sessions.add("old", last_active_at=_ago(40))
+    sessions.add("fresh", last_active_at=_ago(2))
+    tenant = sessions.rows["old"]["tenant"]
+    for thread in ("old", "fresh"):
+        await answer_trail_sink.keep(tenant, thread, "a1", {"steps": [], "worked_ms": 0, "usage": None})
+
+    await _sweep()
+
+    assert {key[1] for key in answer_trail_sink.rows} == {"fresh"}

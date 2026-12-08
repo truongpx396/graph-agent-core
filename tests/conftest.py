@@ -258,6 +258,7 @@ def mock_appdata_postgres(monkeypatch):
         notices,
         sessions,
         tool_idempotency,
+        trails,
         usage_events,
     )
     from credit_billing import credits
@@ -275,6 +276,7 @@ def mock_appdata_postgres(monkeypatch):
     # Postgres was running on the machine.
     monkeypatch.setattr(feedback, "get_connection", _no_postgres_in_tests)
     monkeypatch.setattr(notices, "get_connection", _no_postgres_in_tests)
+    monkeypatch.setattr(trails, "get_connection", _no_postgres_in_tests)
     # tool_idempotency.idempotent() degrades the SAME way (see its own
     # module docstring) — every mutating/outward tool test in this suite
     # exercises that real fail-open path by default, same guarantee as the
@@ -309,6 +311,18 @@ def notice_sink():
 
     store = InMemoryNoticeStore()
     with notice_store.overriding(store):
+        yield store
+
+
+@pytest.fixture(autouse=True)
+def answer_trail_sink():
+    """Every turn that ends keeps its answer's trail (CHANNEL_PATTERNS.md 167, `app/ports/outbound/trails.py`). Bound to memory here, so no hermetic turn reaches a
+    Postgres for it; yields the store, for a test that reads what was kept."""
+    from app.ports.outbound.trails import answer_trails
+    from tests.fakes.trails import InMemoryAnswerTrailStore
+
+    store = InMemoryAnswerTrailStore()
+    with answer_trails.overriding(store):
         yield store
 
 

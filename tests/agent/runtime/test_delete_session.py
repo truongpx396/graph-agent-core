@@ -137,3 +137,13 @@ async def test_the_owners_ratings_and_comments_go_with_the_conversation_and_nobo
     assert await sessions.delete_session(ALICE, "mine") is True
 
     assert {(key[1], key[2]) for key in rated.rows} == {("alice", "kept"), ("bob", "mine")}
+
+
+async def test_the_answers_trails_go_with_the_conversation_and_no_other_conversations(world, answer_trail_sink):
+    for tenant, thread in (("acme", "mine"), ("acme", "kept"), ("other-tenant", "mine")):
+        await answer_trail_sink.keep(tenant, thread, "a1", {"steps": [], "worked_ms": 0, "usage": None})
+    await answer_trail_sink.keep_open("acme", "mine", {"steps": [], "worked_ms": 0, "usage": None})
+
+    assert await sessions.delete_session(ALICE, "mine") is True
+
+    assert set(answer_trail_sink.rows) == {("acme", "kept", "a1"), ("other-tenant", "mine", "a1")}, "the open turn's trail went too"

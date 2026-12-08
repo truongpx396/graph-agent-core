@@ -39,6 +39,7 @@ from app.agent.runtime import cancelled_turn
 from app.agent.runtime import core as runtime_module
 from app.agent.runtime.check_scores import CheckScores
 from app.agent.runtime.held_answer import HeldAnswer
+from app.agent.runtime.trails import TurnTrail, keep_trail
 from app.agent.runtime.transcript import answer_id, text_content, visible_messages
 from app.agent.runtime.usage import usage_event
 from app.core import gateway, llm_tracing, log_context, metrics, spans
@@ -742,7 +743,7 @@ async def astream_events_turn(
             asked = autonomous and may_ask_for_autonomy(ctx, require_approval=require_approval, read_only=read_only)
             return {"messages": [question], "require_approval": require_approval, "read_only": read_only, "autonomous_message_id": question.id if asked else None}
 
-        async with aclosing(_run_turn("chat-turn-stream", graph, thread_id, ctx, build_input, text, cancel_check)) as events:
+        async with aclosing(_run_turn("chat-turn-stream", graph, thread_id, ctx, build_input, text, cancel_check, continuing=False)) as events:
             async for event in events:
                 yield event
 
@@ -795,8 +796,12 @@ async def _run_turn(
     build_input: Callable[[], dict[str, Any] | Command[Any] | None],
     trace_input: str,
     cancel_check: CancelCheck | None,
+    *,
+    continuing: bool,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """What every entry point does once its own checks have passed: open the turn's trace, build the run's config and stream the graph.
+
+    `continuing`: a resume or a crash's continuation, part of a turn an earlier run began; its trail adds to that run's (`trails.py`).
 
     `build_input` is called INSIDE the trace, as the entry points always did: a failure while building a turn's input (an image that cannot be assembled)
     must still finish the trace as an error and not leave it open with an input and nothing else.
@@ -822,10 +827,14 @@ async def _run_turn(
             cfg["metadata"] = {"prompt_version": version}
         if trace.trace_id:
             cfg["configurable"][ANSWER_TRACE_KEY] = trace.trace_id  # noted on the answers this run writes (graph/utils.py::keeping_the_trace)
+        trail = TurnTrail()
         async with aclosing(_run_graph_stream(graph, build_input(), cfg, trace, cancel_check=cancel_check)) as events:
             async for event in events:
+                trail.see(event)
                 if event["type"] in ("approval_required", "done", "error"):
-                    await _settle_turn_end(graph, cfg, ctx, thread_id, event)  # before the yield: a consumer may stop at the last event
+                    # Before the yield: a consumer may stop at the last event, and a client re-reads the transcript as soon as it sees it.
+                    waiting = await _settle_turn_end(graph, cfg, ctx, thread_id, event)
+                    await keep_trail(ctx, thread_id, event, trail, continuing=continuing, waiting=waiting)
                 yield event
 
 
@@ -835,21 +844,22 @@ def stop_reason(event: dict[str, Any]) -> str:
     return code if code in (ErrorCode.TIMEOUT.value, ErrorCode.CANCELLED.value) else "error"
 
 
-async def _settle_turn_end(graph: AgentGraph, cfg: RunnableConfig, ctx: SecurityCtx, thread_id: str, event: dict[str, Any]) -> None:
+async def _settle_turn_end(graph: AgentGraph, cfg: RunnableConfig, ctx: SecurityCtx, thread_id: str, event: dict[str, Any]) -> bool | None:
     """Records what a run's last event says: whether it is paused, and why it stopped when it did not finish (RUNTIME_PATTERNS.md 123 and 163). An error says
     nothing either way about a pause (a timeout, a stop, a model failure), so the checkpoint is asked; if it cannot be read, the mark stays set and nothing
-    is recorded. A turn that paused or answered clears what an earlier one left."""
+    is recorded. A turn that paused or answered clears what an earlier one left. Returns whether the conversation is paused now, None when unknown."""
     stopped: str | None = None
     if event["type"] == "error":
         try:
             waiting = await asyncio.wait_for(paused_approval_async(graph, cfg), timeout=2.0) is not None
         except Exception as exc:  # noqa: BLE001 - a set mark costs one checkpoint read later; the turn's own error must still reach the person
             logger.warning("approval_mark_not_settled", extra={"error_class": type(exc).__name__})
-            return
+            return None
         stopped = None if waiting else stop_reason(event)  # a pause is waiting, not stopped
     else:
         waiting = event["type"] == "approval_required"
     await runtime_module.mark_turn_end(ctx, thread_id, waiting=waiting, stopped=stopped)
+    return waiting
 
 
 def _log_if_release_task_failed(task: asyncio.Task[Any]) -> None:
@@ -1026,7 +1036,7 @@ async def astream_events_resume(
                 return
 
         async with aclosing(
-            _run_turn("chat-turn-stream-resume", graph, thread_id, ctx, lambda: Command(resume=approved), f"resume(approved={approved})", cancel_check)
+            _run_turn("chat-turn-stream-resume", graph, thread_id, ctx, lambda: Command(resume=approved), f"resume(approved={approved})", cancel_check, continuing=True)
         ) as events:
             async for event in events:
                 yield event
@@ -1076,7 +1086,7 @@ async def astream_events_continue_turn(thread_id: str, ctx: SecurityCtx, cancel_
             return
 
         async with aclosing(
-            _run_turn("chat-turn-stream-continue", graph, thread_id, ctx, lambda: None, "continue(crash-recovery)", cancel_check)
+            _run_turn("chat-turn-stream-continue", graph, thread_id, ctx, lambda: None, "continue(crash-recovery)", cancel_check, continuing=True)
         ) as events:
             async for event in events:
                 yield event

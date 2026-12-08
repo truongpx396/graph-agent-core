@@ -40,6 +40,7 @@ from app.adapters.outbound.postgres.mailbox import PgMailStore
 from app.adapters.outbound.postgres.notices import PgNoticeStore
 from app.adapters.outbound.postgres.sessions import PgSessionStore
 from app.adapters.outbound.postgres.tool_idempotency import PgToolCallLedger
+from app.adapters.outbound.postgres.trails import PgAnswerTrailStore
 from app.adapters.outbound.postgres.usage_events import PgUsageEventStore
 from app.adapters.outbound.qdrant.qdrant_store import (
     QdrantDocumentIndex,
@@ -86,6 +87,7 @@ from app.ports.outbound import (
     screening,
     sessions,
     storage,
+    trails,
     web,
 )
 from app.ports.slot import PortNotBoundError, Slot, unbound
@@ -111,6 +113,7 @@ def adapters() -> dict[Slot[Any], object]:
         models.model_catalog: LiteLLMModelCatalog(),
         sessions.session_store: PgSessionStore(),
         feedback.feedback_store: PgFeedbackStore(),
+        trails.answer_trails: PgAnswerTrailStore(),
         idempotency.tool_call_ledger: PgToolCallLedger(),
         checkpointing.checkpointing: PgCheckpointing(),
         domains.domain_catalog: RegistryDomainCatalog(),

@@ -1,4 +1,5 @@
-import type { ApprovalItem, Citation, SessionMessage, Tier, ToolCall } from "@/shared/api";
+import type { ApprovalItem, Citation, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
+import { usageFrom } from "./usage";
 
 /** One tool call of a turn, in the server's words. */
 export interface Step {
@@ -112,12 +113,32 @@ export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): 
   };
 }
 
-/** A message replayed from `GET /chat/sessions/{id}/messages`: text only, no record of which tools ran. */
+function keptStep(step: TrailStep): Step {
+  return {
+    callId: step.call_id,
+    tool: step.tool,
+    label: step.label,
+    subject: step.subject ?? null,
+    tier: step.tier ?? null,
+    subagent: step.subagent ?? null,
+    parentCallId: step.parent_call_id ?? null,
+    autoApproved: step.auto_approved,
+    // A kept step finished: one the server could not say more about is shown as having failed, never as running.
+    outcome: step.outcome === "ok" || step.outcome === "refused" ? step.outcome : "error",
+    durationMs: step.duration_ms ?? null,
+    summary: step.summary ?? null,
+  };
+}
+
+/** A message replayed from `GET /chat/sessions/{id}/messages`. An answer brings back what it showed while it ran (its `trail`) when the server kept one: its
+ * steps folded under "Worked for", and its usage line (CHANNEL_PATTERNS.md 167). */
 export function replayedEntry(message: SessionMessage): Entry {
   const id = `history-${message.index}`;
   if (message.role === "user" || message.role === "system") {
     return { kind: message.role, id, text: message.text, ...(message.author ? { author: message.author } : {}), ...(message.origin ? { origin: message.origin } : {}) };
   }
   const answer = { answer: message.text, messageId: message.message_id ?? null, rating: message.rating ?? null };
-  return assistantEntry(id, { status: null, started: true, done: true, ...answer });
+  const { trail } = message;
+  const kept = trail ? { steps: trail.steps.map(keptStep), workedMs: trail.worked_ms, usage: trail.usage ? usageFrom(trail.usage) : null } : {};
+  return assistantEntry(id, { status: null, started: true, done: true, ...answer, ...kept });
 }

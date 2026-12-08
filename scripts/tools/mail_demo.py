@@ -49,7 +49,7 @@ STATE = Path(__file__).resolve().parents[2] / ".mail-demo" / "state.json"
 # thread ids derive from that mail) and what those runs wrote, found by the exactly-once key of each write (`tool_call_id`, recorded per thread in
 # tool_call_dedup). Every statement names the tenant too (constitution Principle I). Child tables first.
 RUN_MADE_TABLES = ("support_ticket_comments", "support_tickets", "crm_lead_notes", "crm_followups", "ops_incidents")
-RESET_TABLES = (*RUN_MADE_TABLES, "tool_call_dedup", "team_notices", "chat_sessions", "mail_items", "mail_cursors")
+RESET_TABLES = (*RUN_MADE_TABLES, "tool_call_dedup", "team_notices", "answer_trails", "chat_sessions", "mail_items", "mail_cursors")
 
 
 def fail(text: str, code: int = 2) -> NoReturn:
@@ -366,6 +366,7 @@ def reset_scope(tenant: str, mailbox: str, threads: list[str], calls: list[str])
         *((table, by_call, (tenant, calls)) for table in RUN_MADE_TABLES[1:]),
         ("tool_call_dedup", by_thread, (tenant, threads)),
         ("team_notices", by_thread, (tenant, threads)),
+        ("answer_trails", by_thread, (tenant, threads)),
         ("chat_sessions", by_thread, (tenant, threads)),
         ("mail_items", by_mailbox, (tenant, mailbox)),
         ("mail_cursors", by_mailbox, (tenant, mailbox)),

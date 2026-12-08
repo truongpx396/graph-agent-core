@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.adapters.inbound.api.events import ApprovalItem, Tier
+from app.adapters.inbound.api.events import ApprovalItem, Tier, UsageEvent
 from app.core.config import (
     CHAT_IMAGE_MAX_CHARS,
     CHAT_MAX_IMAGES,
@@ -248,6 +248,30 @@ class SessionSummary(BaseModel):
     )
 
 
+class TrailStep(BaseModel):
+    """One tool call an answer made, as its `tool_start` and `tool_end` events said it. A specialist's call says whose it is."""
+
+    call_id: str
+    tool: str = Field(description="Not for a person: show `label`.")
+    label: str
+    subject: str | None = None
+    tier: Tier | None = None
+    subagent: str | None = None
+    parent_call_id: str | None = Field(default=None, description="With `subagent`: the call that handed it the work. Show this step under that one.")
+    auto_approved: bool = False
+    outcome: str = Field(description="`ok`, `error` or `refused`. Ignore a value you do not know.", json_schema_extra={"x-extensible-enum": ["ok", "error", "refused"]})
+    duration_ms: int | None = None
+    summary: str | None = None
+
+
+class AnswerTrail(BaseModel):
+    """What an answer showed while it ran, kept when its turn ended (CHANNEL_PATTERNS.md 167): its steps, over any approval pause, and its `usage` event."""
+
+    steps: list[TrailStep]
+    worked_ms: int = Field(..., ge=0, description="Time the turn spent working, not counting a wait for an approval.")
+    usage: UsageEvent | None = Field(default=None, description="The turn's `usage` event, as it was sent. Absent when it had none.")
+
+
 class SessionMessage(BaseModel):
     index: int = Field(
         ...,
@@ -268,6 +292,9 @@ class SessionMessage(BaseModel):
         default=None,
         description="`system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what "
         "(specs/034). Absent elsewhere.",
+    )
+    trail: AnswerTrail | None = Field(
+        default=None, description="On an answer: what it showed while it ran. Absent for an answer written before trails were kept, or when they could not be read."
     )
 
 

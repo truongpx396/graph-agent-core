@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Citation } from "@/shared/api";
-import { assistantEntry } from "../model/entry";
+import { type AssistantEntry, assistantEntry, replayedEntry } from "../model/entry";
 import { AssistantMessage } from "./AssistantMessage";
 
 const nothing = () => undefined;
@@ -55,5 +56,48 @@ describe("an answer as it streams", () => {
   it("does not animate a message replayed from history", () => {
     const { container } = render(message({ answer: "An old answer." }));
     expect(container.querySelector(".streamed, .fade-in")).toBeNull();
+  });
+});
+
+describe("an answer reopened from the transcript", () => {
+  const usage = {
+    type: "usage" as const,
+    model: "gemini/gemini-3-flash-preview",
+    route: "medium",
+    input_tokens: 60_000,
+    output_tokens: 5_700,
+    cached_input_tokens: 18_000,
+    cost_usd: 0.03,
+    model_calls: 4,
+  };
+  const step = {
+    call_id: "c1",
+    tool: "create_ticket",
+    label: "Create a support ticket",
+    subject: "Order 5521 never arrived",
+    tier: "mutating" as const,
+    auto_approved: false,
+    outcome: "ok",
+    duration_ms: 600,
+    summary: "Ticket #88 created",
+  };
+  const reopened = (trail?: { steps: (typeof step)[]; worked_ms: number; usage?: typeof usage }) =>
+    replayedEntry({ index: 1, role: "assistant", text: "I opened ticket #88.", message_id: "a1", ...(trail ? { trail } : {}) }) as AssistantEntry;
+
+  it("shows the steps, the time it worked and the usage line the live page showed", async () => {
+    const { container } = render(<AssistantMessage entry={reopened({ steps: [step], worked_ms: 17_000, usage })} onAsk={nothing} threadId="t1" />);
+
+    const summary = container.querySelector(".activity-summary")!;
+    expect(summary.textContent).toContain("Worked for 17 s · 1 step");
+    expect(container.querySelector(".usage")?.textContent).toBe("gemini-3-flash-preview · medium tier · 65.7k tokens (18.0k cached) · $0.03");
+    await userEvent.click(summary);
+    expect(container.querySelector(".tool-activity")?.textContent).toContain("Create a support ticket");
+    expect(container.querySelector(".tool-activity")?.textContent).toContain("Ticket #88 created");
+  });
+
+  it("shows only its text when the server kept no trail for it", () => {
+    const { container } = render(<AssistantMessage entry={reopened()} onAsk={nothing} threadId="t1" />);
+    expect(container.querySelector(".tool-activity")).toBeNull();
+    expect(container.querySelector(".usage")).toBeNull();
   });
 });

@@ -2,6 +2,7 @@
 import type { ChatEvent } from "@/shared/api";
 import type { AssistantEntry, Notice, Step } from "./entry";
 import { noticeFor } from "./notice";
+import { usageFrom } from "./usage";
 
 /**
  * Commits the draft. It APPENDS: text streamed before an approval pause is committed at the pause, and the answer that follows the
@@ -52,18 +53,6 @@ function finish(steps: Step[], event: Of<"tool_end">): Step[] {
     : steps.findLastIndex((step) => step.tool === event.tool && step.outcome === "running");
   const outcome = event.outcome === "error" || event.outcome === "refused" ? event.outcome : "ok";
   return steps.map((step, i) => (i === index ? { ...step, outcome, durationMs: event.duration_ms ?? null, summary: event.summary ?? null } : step));
-}
-
-function usageFrom(event: Of<"usage">): AssistantEntry["usage"] {
-  const { input_tokens: input, output_tokens: output } = event;
-  return {
-    model: event.model,
-    route: event.route,
-    tokens: input === null || output === null ? null : input + output,
-    cachedTokens: event.cached_input_tokens,
-    costUsd: event.cost_usd,
-    calls: event.model_calls,
-  };
 }
 
 export function applyEvent(entry: AssistantEntry, event: ChatEvent): AssistantEntry {
