@@ -219,7 +219,7 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **A run's opening is not a question.** Nothing searches the documents with it, and the answer cache neither reads nor writes it: two runs of one playbook differ only in their reference, so a cached answer would have been another item's (164).
 
-**Someone who did not start a turn can watch it.** `GET /chat/sessions/{thread_id}/live` names the turn a worker is running in a conversation, for anyone who may read it, and the web client follows its events from the first, on opening a conversation and every five seconds while a team conversation is open and quiet. A job still in the queue is not named, so a reader never withdraws it (RUNTIME_PATTERNS.md 165).
+**Someone who did not start a turn can watch it.** `GET /chat/sessions/{thread_id}/live` names the turn a worker is running in a conversation, for anyone who may read it, and the web client follows its events from the first, on opening a conversation and, while a team conversation is open and quiet, after 5 s and then less often (up to once a minute) for as long as nothing starts. A job still in the queue is not named, so a reader never withdraws it (RUNTIME_PATTERNS.md 165).
 
 **A playbook's steps are shown beside the context ring.** `GET /chat/sessions/{thread_id}/steps` returns the playbook's numbered steps, read from the skill on disk, each with the domain's tools it names and what the calls so far show: done (one ran), waiting (in the pause), declined, skipped (the turn ended and none ran), not yet, or not tracked (it names no tool). A run that loaded another playbook says so. A call answered without running is marked (`NOT_RUN`) so a declined one is never counted as done (CHANNEL_PATTERNS.md 166).
 
