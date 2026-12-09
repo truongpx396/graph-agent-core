@@ -237,3 +237,40 @@ class IngestErrorEvent(BaseModel):
 
 
 IngestEvent = Annotated[IngestStartedEvent | IngestProgressEvent | IngestDoneEvent | IngestErrorEvent, Field(discriminator="type")]
+
+
+# --- what happened in a conversation the caller may read: GET /chat/events ------------------------------------------------------------
+
+
+class HintsHelloEvent(BaseModel):
+    """The first frame, sent once the stream is listening: hints from here on are not missed. A client refetches what it shows when it sees this one (the
+    gap before the connection opened, or since the last one dropped, is unknown)."""
+
+    type: Literal["hello"]
+    max_age_seconds: int = Field(description="The server ends the stream after this long, with `bye`. Reconnect after a wait with jitter.")
+    keepalive_seconds: int = Field(description="A silent stream sends the SSE comment `: keepalive` this often.")
+
+
+class HintEvent(BaseModel):
+    """A signal, never state: something happened in a conversation the caller may read. Ask the API what changed, as yourself (`GET /chat/sessions/{thread_id}/live`
+    after `started`, the lists after `settled`). Delivery is at most once: a hint can be lost, and a page keeps a slow safety poll for that."""
+
+    type: Literal["hint"]
+    kind: str = Field(
+        description="`started`: a worker began a turn, resume or summary in the conversation, and its events can be read. `settled`: it ended or paused. `resync`: hints may "
+        "have been lost (this reader fell behind, or the server's connection to its broker dropped): refetch everything shown. Ignore a value you do not know.",
+        json_schema_extra={"x-extensible-enum": ["started", "settled", "resync"]},
+    )
+    thread_id: str = Field(description="Empty for `resync`.")
+    domain: str = Field(description="Empty for `resync`.")
+
+
+class HintsByeEvent(BaseModel):
+    """Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again) or `drain` (the API is
+    stopping). Reconnect; do not treat it as an error."""
+
+    type: Literal["bye"]
+    reason: str = Field(description="`age` or `drain`. Ignore a value you do not know.", json_schema_extra={"x-extensible-enum": ["age", "drain"]})
+
+
+HintStreamEvent = Annotated[HintsHelloEvent | HintEvent | HintsByeEvent, Field(discriminator="type")]

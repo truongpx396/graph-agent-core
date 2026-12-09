@@ -53,6 +53,7 @@ EXPECTED_CLASS = {
     # The web client polls these two every few seconds while a team conversation is open (RUNTIME_PATTERNS.md 165,
     # CHANNEL_PATTERNS.md 166): left to the fallback they would be charged as turns and empty the person's bucket.
     ("GET", "/chat/sessions/{thread_id}/live"): "read",
+    ("GET", "/chat/events"): "read",
     ("GET", "/chat/sessions/{thread_id}/steps"): "read",
     ("GET", "/usage"): "read",
     ("GET", "/chat/stream/{request_id}"): "read",  # re-reading a turn that was already charged when it started
