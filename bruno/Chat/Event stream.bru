@@ -1,0 +1,25 @@
+meta {
+  name: Event stream
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/chat/events
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+docs {
+  A server-sent event stream that says when a turn started or ended in a conversation the caller may read: `hello` once it is listening, `hint` frames (`started`, `settled`, `resync`, each with a `thread_id` and a `domain`), and `bye` when the server ends it.
+
+  A signal, never state: ask the API for anything else (`Live turn` after `started`, the lists after `settled`). At most once: a client keeps a slow poll and refetches on every `hello` and `resync`.
+
+  404 while the deployment has turn hints off (`HINTS_ENABLED`): a client polls `Live turn` instead. 429 when the caller holds too many open streams (`HINTS_MAX_PER_PERSON`).
+
+  Bruno waits for a response to end and this one lasts up to `HINTS_MAX_AGE_SECONDS` (ten minutes), so cancel the request once the frames have arrived.
+}

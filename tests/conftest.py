@@ -315,6 +315,18 @@ def notice_sink():
 
 
 @pytest.fixture(autouse=True)
+def hint_bus():
+    """Turn hints (specs/035, `app/ports/outbound/hints.py`) go to an in-process bus here, never to a Redis a developer may have running; yields it, for a test that reads
+    what was published or listens. Hints are also off unless a test turns them on (`HINTS_ENABLED`)."""
+    from app.ports.outbound.hints import hint_bus as slot
+    from tests.fakes.hints import InMemoryHintBus
+
+    bus = InMemoryHintBus()
+    with slot.overriding(bus):
+        yield bus
+
+
+@pytest.fixture(autouse=True)
 def answer_trail_sink():
     """Every turn that ends keeps its answer's trail (CHANNEL_PATTERNS.md 167, `app/ports/outbound/trails.py`). Bound to memory here, so no hermetic turn reaches a
     Postgres for it; yields the store, for a test that reads what was kept."""

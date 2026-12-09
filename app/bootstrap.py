@@ -50,6 +50,7 @@ from app.adapters.outbound.qdrant.qdrant_store import (
     close_client as close_qdrant_client,
 )
 from app.adapters.outbound.redis.approval_hints import RedisApprovalHints
+from app.adapters.outbound.redis.hints import RedisHintBus
 from app.adapters.outbound.redis.ingest_queue import RedisIngestQueue
 from app.adapters.outbound.redis.queue import RedisTurnQueue
 from app.adapters.outbound.redis.semantic_cache import RedisAnswerCache
@@ -75,6 +76,7 @@ from app.ports.outbound import (
     cost,
     domains,
     feedback,
+    hints,
     idempotency,
     jobs,
     llm,
@@ -91,6 +93,9 @@ from app.ports.outbound import (
     web,
 )
 from app.ports.slot import PortNotBoundError, Slot, unbound
+
+# One per process, not one per `adapters()` call: it holds the process's single Pub/Sub connection and the queues of the pages listening through it.
+_hint_bus = RedisHintBus()
 
 
 def _mail_source() -> mail.MailSource:
@@ -130,6 +135,7 @@ def adapters() -> dict[Slot[Any], object]:
         web.page_fetcher: HttpxPageFetcher(),
         notify.team_channel: LocalAndSlackTeamChannel(),
         approval_hints.approval_hints: RedisApprovalHints(),
+        hints.hint_bus: _hint_bus,
         connectors.connector_store: PgConnectorStore(),
         connectors.connector_sink: SlackConnectorSink(),
         mail.mail_source: _mail_source(),
@@ -166,8 +172,9 @@ def verify_wired() -> None:
 
 async def close_adapters() -> None:
     """Ends what the adapters hold open on the running loop: the MCP connections, each a child process (the sandbox bridge), and the Qdrant
-    client and the ML service's. Call it where a process stops, on the loop that served the requests, before it closes the pools the application opened. A no-op if
+    client and the ML service's, and the hint bus's Redis connection. Call it where a process stops, on the loop that served the requests, before it closes the pools the application opened. A no-op if
     nothing was opened."""
     await close_all_connections()
     await close_qdrant_client()
     await close_ml_client()
+    await _hint_bus.aclose()

@@ -44,6 +44,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.inbound.api import identity, openapi, web_auth
+from app.adapters.inbound.api.drain import drain
 from app.adapters.inbound.api.openapi import (
     API_DESCRIPTION,
     API_TITLE,
@@ -56,6 +57,7 @@ from app.adapters.inbound.api.routers import (
     chat,
     connectors,
     discovery,
+    hints,
     ingest,
     notices,
     system,
@@ -112,7 +114,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Started last, so a startup that fails above leaves no task behind. The gauge is re-set every minute for as long as the process runs: the
     # collector forgets a series five minutes after its last update.
     announce_task = asyncio.create_task(identity.keep_announcing_auth_mode(settings.auth_mode))
+    # Chains the process's stop signals so the hint streams end the moment the API is told to stop: uvicorn waits for open connections before it runs the code below
+    # (adapters/inbound/api/drain.py). A no-op outside the main thread.
+    drain.install(asyncio.get_running_loop())
     yield
+    drain.begin()
     announce_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await announce_task
@@ -157,6 +163,7 @@ app.add_middleware(RequestLogMiddleware)
 
 app.include_router(system.router)
 app.include_router(chat.router)
+app.include_router(hints.router)
 app.include_router(discovery.router)
 app.include_router(usage.router)
 app.include_router(connectors.router)
