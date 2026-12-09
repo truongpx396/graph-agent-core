@@ -352,8 +352,8 @@ Every example needs `make agent-worker` running. The web UI offers these and mor
 | `POST /chat/feedback` | Rate one answer, thumbs up or down, with an optional comment (`message_index` or `request_id` says which). Advisory: counted and stored for a reviewer; nothing the agent does depends on it. The caller's own conversations only |
 | `DELETE /chat/sessions/{id}` | Delete one of the caller's own conversations (its saved state and its list entry). 404 for anyone else's or an unknown one; 409 `thread_busy` while a turn runs on it |
 | `GET /usage` | The tenant's cost, `budgets` (each limit with spent, remaining, `resets_at`) and `credits` (the wallet, or `null` when off or none) |
-| `POST /ingest/upload` · `GET /ingest/stream/{job_id}` | Upload PDF/DOCX/text to the ingest worker · follow its progress. Uploading a file name again **replaces** the earlier upload of that name |
-| `DELETE /ingest/documents` | Delete an uploaded document by file name: its chunks and its stored files, for the caller's tenant only |
+| `POST /ingest/upload` · `GET /ingest/stream/{job_id}` | Upload PDF/DOCX/text to the ingest worker · follow its progress. Uploading a file name again **replaces** the earlier upload of that name. Upload needs a role in `KNOWLEDGE_EDITOR_ROLES` (below) |
+| `DELETE /ingest/documents` | Delete an uploaded document by file name: its chunks and its stored files, for the caller's tenant only. Needs the same role |
 
 Interactive docs at `/docs`. The caller is stamped into a `SecurityCtx` that scopes everything the request can see or touch;
 `AUTH_MODE` decides where it comes from:
@@ -421,6 +421,9 @@ A file name identifies a document within a tenant: uploading it again writes the
 re-upload leaves the old version serving), and `DELETE /ingest/documents` removes a document and its stored files. Two people in one tenant who upload different files
 under one name replace each other. An answer the semantic cache already holds may quote the old text for up to `SEMANTIC_CACHE_TTL_SECONDS` (an hour); it is not invalidated
 by content. There is no route that lists a tenant's documents.
+**Who may change the knowledge base:** upload and delete need one of the roles named in `KNOWLEDGE_EDITOR_ROLES`, read from the person's verified sign-in token like the shared-conversation roles
+(docs/ACCESS_PATTERNS.md 169). Empty means nobody, so set it before the web client's upload is used behind the front door; a refused person gets a 403 and nothing is stored or queued. `AUTH_MODE=headers`,
+which has no verified identity, is not gated. The documents are the tenant's, not a domain's: Ecorp, Support and Sales (the three domains with `search_docs`) read the same ones, filtered by tenant and, when the model passes one, `topic`.
 
 **What a citation shows.** The document's title, linked to the original when ingestion recorded one (`ingest_url` records the address it fetched and uses the page's
 own `<title>`; `ingest_text` takes `source_url=`; an uploaded file has none, since no route serves it back). The link is shown to the person and never put in the
@@ -674,12 +677,17 @@ requester + subject", since what counts as the same ticket is a product decision
 `AgentManifest` + `DomainPlugin` (`app/ports/outbound/domains.py`) mean a new use case is a manifest and a plugin, never a fork of
 `build_graph()`. Four domains run on the one unmodified graph, the default included:
 
-| Domain | What it does | Run |
-|---|---|---|
-| 🏠 **Ecorp** `app/domains/ecorp/` | The default demo: cited answers from the knowledge base, calculator, staff directory, notes and memory (writes need approval) | `make serve` · `make chat` |
-| 🎧 **Support** `app/domains/support/` | Tier-1 copilot: searches the knowledge base, opens/checks/escalates tickets, adds comments, reads a customer-linked page, parses pasted logs in the sandbox | `make telegram-support` |
-| 📟 **Ops** `app/domains/ops/` | Reads this repo's own Prometheus metrics, flags thresholds matching the alert rules, logs and resolves incidents, checks vendor status pages | `make ops-digest` (cron) · `python -m scripts.tools.ops_investigate "…"` |
-| 💼 **Sales** `app/domains/sales/` | Logs leads, drafts replies (never sends), schedules follow-ups, hands hot leads to a human, researches a lead's site, computes deal economics | `make telegram-sales` · `make followup-sweep` (cron) |
+| Domain | Built for | What it does | Writes (a person approves) | Reaches outside (approval every time) | Run |
+|---|---|---|---|---|---|
+| 🏠 **Ecorp** · General Assistant `app/domains/ecorp/` | Employees: the default demo | Cited answers from the knowledge base, calculator, staff directory, notes and memory | `add_note`, `remember` | none | `make serve` · `make chat` |
+| 🎧 **Support** · Tier-1 Support Copilot `app/domains/support/` | A customer asking for help, behind a chat gateway such as Telegram; the support team in its mail runs | Searches the knowledge base, checks and lists tickets, reads a customer-linked page, parses pasted logs in the sandbox. **Never** refunds or changes an account: it has no tool for that, so it escalates | `create_ticket`, `escalate_to_human`, `add_ticket_comment` | `fetch_external_reference`, `web_search`, the sandbox | `make telegram-support` |
+| 📟 **Ops** · Internal Ops Assistant `app/domains/ops/` | On-call engineers | Reads this repo's own Prometheus metrics, flags thresholds matching the alert rules, lists incidents, checks vendor status pages. Has no `search_docs` | `log_incident`, `resolve_incident` | `check_vendor_status_page`, `post_to_team_channel`, `web_search`, the sandbox | `make ops-digest` (cron) · `python -m scripts.tools.ops_investigate "…"` |
+| 💼 **Sales** · Sales / CRM Concierge `app/domains/sales/` | A sales rep working leads | Logs leads, drafts replies, schedules follow-ups, packages a lead's brief, computes deal economics. **Never** sends anything to a lead: every reply is a draft a person sends | `log_lead_interaction`, `schedule_followup`, `handoff_to_human`, `mark_lead_lost` | `enrich_lead_from_website`, `web_search`, the sandbox | `make telegram-sales` · `make followup-sweep` (cron) |
+
+**"Built for" is a design, not a gate.** `X-Domain` only has to name a domain that exists (`get_domain`, `app/adapters/inbound/api/deps.py`), so any person of a tenant can open any of the four. What bounds a caller is the
+domain's exact tool list; the approval gate (a write waits for the person chatting, except what a domain lists as `auto_approvable` in autonomous mode: `add_ticket_comment`, `log_lead_interaction`); the roles that guard
+the team's own tools (the mailbox, `list_team_tickets`); and who may change the knowledge base (`KNOWLEDGE_EDITOR_ROLES`). **Not built:** a rule tying a person to the domains they may open, and documents scoped to a domain, so a
+domain meant for customers has no knowledge base apart from the staff's.
 
 Each is a module: `prompt.md` (its system prompt) + `domain.py` + `tools.py` + `display.py` + `store.py` + `ports.py`, importing no other module (`docs/ARCHITECTURE.md`). Its `AgentManifest.allowed_tools` is an exact list, and that omission, not a
 policy check, is what "sandboxed" means. Skills (`app/domains/<domain>/skills/*/SKILL.md`, or `shared/` for all) and subagents

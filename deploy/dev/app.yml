@@ -50,6 +50,8 @@ x-app-env: &app-env
   SHARED_SESSION_READER_ROLES: ${SHARED_SESSION_READER_ROLES:-}
   SHARED_SESSION_APPROVER_ROLES: ${SHARED_SESSION_APPROVER_ROLES:-}
   SHARED_SESSION_READERS_CAN_CONTINUE: ${SHARED_SESSION_READERS_CAN_CONTINUE:-false}
+  # Who may upload or delete a document (docs/ACCESS_PATTERNS.md 169). Empty = nobody, so the web client's upload is refused behind the front door until a role is named.
+  KNOWLEDGE_EDITOR_ROLES: ${KNOWLEDGE_EDITOR_ROLES:-}
   # System runs (specs/032): off until both the roles and the domains are named.
   SYSTEM_RUN_ROLES: ${SYSTEM_RUN_ROLES:-}
   SYSTEM_RUN_DOMAINS: ${SYSTEM_RUN_DOMAINS:-}

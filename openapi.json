@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.17.0"
+    "version": "4.18.0"
   },
   "servers": [
     {
@@ -2977,7 +2977,7 @@
           "ingest"
         ],
         "summary": "Ingest Upload",
-        "description": "Upload documents to build this tenant's corpus — PDF/DOCX only today\n(app/ingestion/extractors.py); `.txt`/`.md` have their own path\n(ingestor.py::ingest_file, the CLI/script-driven one).\n\nFire-and-forget per file: this handler only gets bytes into MinIO and a\njob onto the queue — parsing/embedding happens in ingest_worker.py, on a\nSEPARATE queue from chat turns (see ingest_queue.py). Each file's\noutcome tracks independently via its own `job_id`\n(`GET /ingest/stream/{job_id}`), so one slow/failing file never blocks\nthe others — including a FAILING one: every per-file problem (bad\nextension, too-large, a MinIO/Redis error) is caught and reported back\nas that file's own `IngestUploadResult.error`, rather than raising and\nlosing whatever earlier files in the SAME request already succeeded.\n\nOnly \"too many files\" is rejected synchronously, before touching any\nfile — a UX/abuse guard on this one call, distinct from\nINGEST_WORKER_MAX_CONCURRENCY (it limits how many jobs one submission\ncreates, not how many a worker runs at once), and genuinely\nrequest-wide rather than per-file.\n\nA file that uploads to MinIO but then fails to publish its own job is\ncleaned up (`ObjectStore.delete_object`) rather than left as an\norphaned blob nothing will ever ingest or remove.",
+        "description": "Upload documents to build this tenant's corpus — PDF/DOCX only today\n(app/ingestion/extractors.py); `.txt`/`.md` have their own path\n(ingestor.py::ingest_file, the CLI/script-driven one).\n\nFire-and-forget per file: this handler only gets bytes into MinIO and a\njob onto the queue — parsing/embedding happens in ingest_worker.py, on a\nSEPARATE queue from chat turns (see ingest_queue.py). Each file's\noutcome tracks independently via its own `job_id`\n(`GET /ingest/stream/{job_id}`), so one slow/failing file never blocks\nthe others — including a FAILING one: every per-file problem (bad\nextension, too-large, a MinIO/Redis error) is caught and reported back\nas that file's own `IngestUploadResult.error`, rather than raising and\nlosing whatever earlier files in the SAME request already succeeded.\n\nOnly \"too many files\" is rejected synchronously, before touching any\nfile — a UX/abuse guard on this one call, distinct from\nINGEST_WORKER_MAX_CONCURRENCY (it limits how many jobs one submission\ncreates, not how many a worker runs at once), and genuinely\nrequest-wide rather than per-file.\n\nA file that uploads to MinIO but then fails to publish its own job is\ncleaned up (`ObjectStore.delete_object`) rather than left as an\norphaned blob nothing will ever ingest or remove.\n\nOnly a knowledge-base editor may call this: the caller's verified roles must include one named in `KNOWLEDGE_EDITOR_ROLES` (403 otherwise; with none named, nobody).",
         "operationId": "ingest_upload_ingest_upload_post",
         "parameters": [
           {
@@ -3059,6 +3059,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The caller holds none of the roles the operator named in `KNOWLEDGE_EDITOR_ROLES`. Not applied in header mode (development and tests only)."
           },
           "422": {
             "description": "Validation Error",
@@ -3156,7 +3159,7 @@
           "ingest"
         ],
         "summary": "Ingest Delete Document",
-        "description": "Delete an uploaded document from the tenant's knowledge base: every chunk retrieval could return, and the stored copies of the file.\n\nThe document is named by the file name it was uploaded under. The tenant is the signed-in caller's (never a field of the request), and both what is deleted\nfrom the vector store and which stored files are matched are derived from it by code (Principle I, Principle III). A file name identifies a document\nwithin a tenant: anyone in the tenant who uploads a name replaces, and can delete, the one before it.\n\nRepeating the request is safe: a second one finds nothing and answers 404. A 502 means the chunks are gone but the stored files could not be listed;\nsend it again. An answer already cached for up to an hour (`SEMANTIC_CACHE_TTL_SECONDS`) may still quote the document; it is not invalidated by content.\nThis is a route for a signed-in person, deliberately not an agent tool.",
+        "description": "Delete an uploaded document from the tenant's knowledge base: every chunk retrieval could return, and the stored copies of the file.\n\nThe document is named by the file name it was uploaded under. The tenant is the signed-in caller's (never a field of the request), and both what is deleted\nfrom the vector store and which stored files are matched are derived from it by code (Principle I, Principle III). A file name identifies a document\nwithin a tenant: anyone who may edit the knowledge base and uploads a name replaces, and can delete, the one before it. Only a knowledge-base editor may call this\n(`KNOWLEDGE_EDITOR_ROLES`; 403 otherwise, and with none named, nobody).\n\nRepeating the request is safe: a second one finds nothing and answers 404. A 502 means the chunks are gone but the stored files could not be listed;\nsend it again. An answer already cached for up to an hour (`SEMANTIC_CACHE_TTL_SECONDS`) may still quote the document; it is not invalidated by content.\nThis is a route for a signed-in person, deliberately not an agent tool.",
         "operationId": "ingest_delete_document_ingest_documents_delete",
         "parameters": [
           {
@@ -3237,6 +3240,9 @@
           },
           "404": {
             "description": "This tenant has no document, and no stored upload, under that file name."
+          },
+          "403": {
+            "description": "The caller holds none of the roles the operator named in `KNOWLEDGE_EDITOR_ROLES`. Not applied in header mode (development and tests only)."
           },
           "422": {
             "description": "Validation Error",

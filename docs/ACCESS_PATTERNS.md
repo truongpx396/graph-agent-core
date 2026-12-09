@@ -15,6 +15,7 @@ The edge service (`services/authlimit/`, specs/018), the API's identity, the MCP
 | 140 | A role comes from the verified token and nowhere else, and is cleaned in both services |
 | 141 | One pure default-deny function decides who may do what to someone else's conversation, and a refusal is the same 404 |
 | 142 | A teammate's turn runs as the teammate and leaves its marks where every list reads them; sharing is asked for, never default |
+| 169 | Changing the knowledge base is a role, not a membership of the tenant |
 
 ### 82. The same two MCP servers over HTTP take the identity from a verified token on every request, and neither the audience nor the scope is the boundary alone
 `app/adapters/inbound/mcp/gateway.py` (specs/017) serves `query_employees` and the ops tools over Streamable HTTP. Same rule as TOOL_PATTERNS.md 78 with a new source: the identity is the token's `owner` (tenant) and `sub` (principal), never an argument or the launcher's environment.
@@ -148,3 +149,14 @@ Specs/031 shared a domain. A routed run lands in support, ops or sales, where pe
 - **A row from before has no tenant and is shown to no tenant**: fail closed. The script's header says how an operator assigns one.
 - **Held by** `tests/domains/ops/test_store.py` (the statements) and `tests/integration/test_ops_incidents_real_postgres.py` (a real Postgres: the leak, the resolve, the legacy row, the repeated call).
 - **Gap:** the ops metrics stay deployment-wide by design (they are the app's own), so `metrics-researcher` reads the same numbers for every tenant.
+
+### 169. Changing the knowledge base is a role, not a membership of the tenant
+`POST /ingest/upload` and `DELETE /ingest/documents` checked that the caller was a person of the tenant and nothing more, and a file name identifies a document within a tenant (R18), so anyone who could sign in could replace or delete any document, or add one the agents then quote as company policy. Ecorp's `add_note` is the same write through an agent: `X-Domain` only has to name a domain that exists, so every person of a tenant can open Ecorp and approve their own note. Found on 2026-12-09 reviewing what a customer-facing support agent would need.
+- **One pure rule, `may_edit_knowledge(ctx, settings)`** (`app/core/knowledge_access.py`): the roles the front door verified (pattern 140) must include one named in `KNOWLEDGE_EDITOR_ROLES`. Default-deny: with none named, nobody; read from the settings on every call, so a changed role takes effect at the person's next token. A team role (an approver, the mail runner) is not an editor role.
+- **Both routes and `add_note` ask it first.** A refused person costs no storage write, no queued job and no deletion; the routes answer one 403 (`KNOWLEDGE_EDITOR_ONLY`, in the OpenAPI document since 4.18.0) and count an upload in `agent_upload_rejected_total{reason="not_an_editor"}`. `add_note` returns the same sentence as its result, before the idempotency claim.
+- **Header mode is the exception, on purpose:** it has no verified identity (the caller names their own tenant and no role ever arrives), so there is nothing to gate on and the whole API is open there. It is a development and test mode, never one a customer can be let into.
+- **Following an upload (`GET /ingest/stream/{job_id}`) is not gated:** it only relays a job's progress, and a job id is a random 32-character id given to the person who queued it.
+- **Held by** `tests/core/test_knowledge_access.py` (the rule), `tests/adapters/inbound/api/test_ingest_knowledge_editors.py` (both routes, over HTTP: nothing stored, queued or deleted for a refused person) and `tests/domains/ecorp/test_add_note_needs_an_editor.py`.
+- **Changes what a running deployment does:** behind the front door, upload, delete and `add_note` are refused for everyone until `KNOWLEDGE_EDITOR_ROLES` names a role and the people who maintain the documents hold it in their token (`.env.example`, `prod.env.example`, both `app.yml`). Header mode is unchanged.
+- **Gaps:** a person without the role is still shown the approval card for `add_note` and refused when it runs: the tool is not hidden from them. The operator's own scripts (`ingest_file`, `make reembed`) write without a caller and are not gated, by design. Documents are still the tenant's, not a domain's: Ecorp, Support and Sales read the same ones (ops has no `search_docs`), so a document a customer-facing agent may quote cannot yet be told apart from one only staff should see.
+
