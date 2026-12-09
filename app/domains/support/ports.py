@@ -2,7 +2,7 @@
 
 Every method takes the tenant and scopes its statement by it; the tenant comes from the caller's `SecurityCtx`, never from the model. A method that takes a ticket
 number (`get_ticket`, `escalate_ticket`, `add_comment`) also takes `requester`, a keyword with no default: a number is a reference the model passes, so without it any person
-of the tenant could read or write another's ticket by counting (pattern 168). `requester=None` means every requester's tickets, and only a caller the team role vouches for
+of the tenant could read or write another's ticket by counting (pattern 170). `requester=None` means every requester's tickets, and only a caller the team role vouches for
 passes it. The two writes
 (`create_ticket`, `add_comment`) take the provider's `tool_call_id` and the store makes them exactly-once at the ROW level (`tool_call_id UNIQUE` +
 `ON CONFLICT DO NOTHING`), one layer below the tool-level `idempotent()` claim (constitution Principle IV). A comment is its own row, never text

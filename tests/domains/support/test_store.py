@@ -163,7 +163,7 @@ async def test_escalate_ticket_returns_true_and_scopes_to_tenant(monkeypatch):
     assert fake.captured["params"] == ["billing issue", "ecorp", 1]
 
 
-# A ticket number is a reference the model passes: for a customer every statement that takes one also names the requester (pattern 168).
+# A ticket number is a reference the model passes: for a customer every statement that takes one also names the requester (pattern 170).
 async def test_a_customers_get_ticket_also_filters_on_the_requester(monkeypatch):
     fake = _FakeConnection(row=None)
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))

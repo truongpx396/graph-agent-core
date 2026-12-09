@@ -63,7 +63,7 @@ def _own(requester: str | None, column: str) -> tuple[str, list[str]]:
 
 async def get_ticket(tenant: str, ticket_id: int, *, requester: str | None) -> dict[str, Any] | None:
     """One ticket, scoped to `tenant` and, unless `requester` is None, to the person who opened it: a ticket id from another tenant or another
-    requester returns None, never that row, and the caller cannot tell which (pattern 168).
+    requester returns None, never that row, and the caller cannot tell which (pattern 170).
 
     `notes` is computed here, not stored: `STRING_AGG` flattens every
     `support_ticket_comments` row for this ticket into the SAME single

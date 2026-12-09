@@ -70,7 +70,7 @@ def ctx_or_refuse(config: RunnableConfig | None, action: str) -> SecurityCtx | N
 def tickets_of(ctx: SecurityCtx) -> str | None:
     """Whose tickets this caller may reach by number: their own, or (None) everyone's for the team (the runner and the domain's approvers: the people who work
     the tickets). A ticket number is only a reference the model passes, so without this any person of the tenant could read, comment on or escalate another's
-    ticket by counting (pattern 168). Default-deny, like `read_mail`: with no role named, nobody is the team."""
+    ticket by counting (pattern 170). Default-deny, like `read_mail`: with no role named, nobody is the team."""
     return None if team_may_work_mail("support", ctx) else ctx["principal"]
 
 

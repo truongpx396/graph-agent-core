@@ -1,4 +1,4 @@
-"""A ticket number is a reference the model passes (pattern 168; the same guard as `read_mail`'s, pattern 150).
+"""A ticket number is a reference the model passes (pattern 170; the same guard as `read_mail`'s, pattern 150).
 
 Before: `get_ticket`, `escalate_ticket` and `add_comment` filtered by tenant only, so any person of a tenant could read another person's ticket (its notes and escalation
 reason too), comment on it or escalate it by counting up from their own number. Harmless while a tenant held one company's staff; not once customers are people of it.

@@ -15,7 +15,7 @@ The edge service (`services/authlimit/`, specs/018), the API's identity, the MCP
 | 140 | A role comes from the verified token and nowhere else, and is cleaned in both services |
 | 141 | One pure default-deny function decides who may do what to someone else's conversation, and a refusal is the same 404 |
 | 142 | A teammate's turn runs as the teammate and leaves its marks where every list reads them; sharing is asked for, never default |
-| 168 | A ticket number reaches its requester's ticket; only the team's role reaches the rest |
+| 170 | A ticket number reaches its requester's ticket; only the team's role reaches the rest |
 
 ### 82. The same two MCP servers over HTTP take the identity from a verified token on every request, and neither the audience nor the scope is the boundary alone
 `app/adapters/inbound/mcp/gateway.py` (specs/017) serves `query_employees` and the ops tools over Streamable HTTP. Same rule as TOOL_PATTERNS.md 78 with a new source: the identity is the token's `owner` (tenant) and `sub` (principal), never an argument or the launcher's environment.
@@ -150,7 +150,7 @@ Specs/031 shared a domain. A routed run lands in support, ops or sales, where pe
 - **Held by** `tests/domains/ops/test_store.py` (the statements) and `tests/integration/test_ops_incidents_real_postgres.py` (a real Postgres: the leak, the resolve, the legacy row, the repeated call).
 - **Gap:** the ops metrics stay deployment-wide by design (they are the app's own), so `metrics-researcher` reads the same numbers for every tenant.
 
-### 168. A ticket number reaches its requester's ticket; only the team's role reaches the rest
+### 170. A ticket number reaches its requester's ticket; only the team's role reaches the rest
 `check_ticket_status`, `add_ticket_comment` and `escalate_to_human` take a ticket number the MODEL passes, and the store filtered it by tenant only. While a tenant held one company's staff that was a convenience; once customers are people of the tenant, any one of them could read another's ticket (its follow-up notes and escalation reason too), comment on it, or escalate it and page the team, by counting up from their own number. Found on 2026-12-09 reviewing what a customer-facing support agent would need; `list_my_tickets` already filtered by requester, the three tools that take a number did not.
 - **The store takes `requester` on every statement that takes a number** (`get_ticket`, `escalate_ticket`, `add_comment`; `app/domains/support/store.py`). It is a keyword with NO default, so a caller says `None` (every requester's) out loud and an unscoped read is never what happens by omission.
 - **The tools decide it in one place, `tickets_of(ctx)`** (`app/domains/support/tools.py`): the caller's own principal, or `None` when `team_may_work_mail("support", ctx)` holds (the runner and the domain's approvers, pattern 150). Default-deny: with no role named, nobody is the team and everyone is held to their own tickets.

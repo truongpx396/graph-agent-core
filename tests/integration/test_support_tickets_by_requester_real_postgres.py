@@ -1,4 +1,4 @@
-"""A ticket number reaches only its requester's ticket (pattern 168), against a REAL Postgres (app/domains/support/store.py).
+"""A ticket number reaches only its requester's ticket (pattern 170), against a REAL Postgres (app/domains/support/store.py).
 
 The fake-cursor tests pin the statement's text; this runs it, so the predicate is shown to stop a read, a comment and an escalation of another person's ticket in the same
 tenant, and to leave all three to the team (`requester=None`). Self-skips (never fails) without Docker, like every `integration` test."""
