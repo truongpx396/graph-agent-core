@@ -29,5 +29,6 @@ tests {
 docs {
   Removes what `Upload a document` added: every chunk of that file name in the signed-in tenant's knowledge base, and the stored copies of the file. Run it once the
   upload's job has finished (`Follow an upload` shows `done`); before that there is nothing to delete and the answer is 404. The tenant is the caller's own, never
-  a field of the request. An answer already cached may still quote the document for up to an hour.
+  a field of the request. An answer already cached may still quote the document for up to an hour. The signed-in person must hold a role named in
+  `KNOWLEDGE_EDITOR_ROLES`, or the answer is 403 and nothing is deleted (not applied in header mode).
 }

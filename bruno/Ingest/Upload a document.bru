@@ -33,5 +33,6 @@ tests {
 
 docs {
   PDF or DOCX only; each file is its own job on the ingest queue (`make ingest-worker`). A file that fails is
-  reported in its own `error`, with the request still 200. This adds a page to the tenant's corpus.
+  reported in its own `error`, with the request still 200. This adds a page to the tenant's corpus. The signed-in person must hold a role named in
+  `KNOWLEDGE_EDITOR_ROLES`, or the answer is 403 and nothing is stored (not applied in header mode).
 }

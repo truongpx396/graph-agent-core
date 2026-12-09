@@ -523,6 +523,10 @@ class Settings(BillingSettings):
     shared_session_reader_roles: str = ""
     shared_session_approver_roles: str = ""
     shared_session_readers_can_continue: bool = False
+    # Who may change a tenant's knowledge base through the API (docs/ACCESS_PATTERNS.md 169): `POST /ingest/upload` and `DELETE /ingest/documents`. Comma-separated role
+    # names, compared character for character with the `roles` claim the front door verified. Empty (the default) means nobody, so a person of the tenant who holds no
+    # role cannot add or delete a document. Not applied in header mode, which has no verified identity at all.
+    knowledge_editor_roles: str = ""
 
     # System runs (specs/032, docs/ACCESS_PATTERNS.md 143 to 145): a deployment's own pipeline (a mail watcher) starts an agent turn through the API with no person
     # asking. Off until BOTH are named: the roles a service account's verified token must carry, and the domains it may start runs in. A run PAUSES at a write for

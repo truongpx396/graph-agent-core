@@ -970,7 +970,7 @@ agent_upload_rejected_total = Counter(
     "agent_upload_rejected_total",
     "POST /ingest/upload files rejected before any MinIO write",
     ["reason"],
-)  # reason: bad_file_type | too_large | too_many_files
+)  # reason: bad_file_type | too_large | too_many_files | not_an_editor
 
 agent_upload_failed_total = Counter(
     "agent_upload_failed_total",

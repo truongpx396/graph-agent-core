@@ -204,7 +204,7 @@ class TestMandatoryApprovalGate:
         assert result["messages"][-1].content == "I've opened ticket #7 for you."
 
     async def test_check_ticket_status_is_read_only_and_never_pauses(self, monkeypatch):
-        async def fake_get_ticket(tenant, ticket_id):
+        async def fake_get_ticket(tenant, ticket_id, *, requester):
             return {
                 "id": ticket_id,
                 "status": "open",
@@ -244,7 +244,7 @@ class TestMandatoryApprovalGate:
         assert result["messages"][-1].content == "You have no open tickets."
 
     async def test_add_ticket_comment_pauses_for_approval_and_runs_once_approved(self, monkeypatch):
-        async def fake_add_comment(tenant, ticket_id, comment, tool_call_id=None):
+        async def fake_add_comment(tenant, ticket_id, comment, tool_call_id=None, *, requester):
             return True
 
         monkeypatch.setattr(store, "add_comment", fake_add_comment)
@@ -308,7 +308,7 @@ async def test_escalate_to_human_notifies_the_team_channel(monkeypatch):
     from app.adapters.outbound.notify import team_channel as notify
     from app.domains.support.tools import _escalate_to_human_impl
 
-    async def fake_escalate_ticket(tenant, ticket_id, reason):
+    async def fake_escalate_ticket(tenant, ticket_id, reason, *, requester):
         return True
 
     monkeypatch.setattr(store, "escalate_ticket", fake_escalate_ticket)

@@ -673,6 +673,8 @@ export interface paths {
          *     A file that uploads to MinIO but then fails to publish its own job is
          *     cleaned up (`ObjectStore.delete_object`) rather than left as an
          *     orphaned blob nothing will ever ingest or remove.
+         *
+         *     Only a knowledge-base editor may call this: the caller's verified roles must include one named in `KNOWLEDGE_EDITOR_ROLES` (403 otherwise; with none named, nobody).
          */
         post: operations["ingest_upload_ingest_upload_post"];
         delete?: never;
@@ -723,7 +725,8 @@ export interface paths {
          *
          *     The document is named by the file name it was uploaded under. The tenant is the signed-in caller's (never a field of the request), and both what is deleted
          *     from the vector store and which stored files are matched are derived from it by code (Principle I, Principle III). A file name identifies a document
-         *     within a tenant: anyone in the tenant who uploads a name replaces, and can delete, the one before it.
+         *     within a tenant: anyone who may edit the knowledge base and uploads a name replaces, and can delete, the one before it. Only a knowledge-base editor may call this
+         *     (`KNOWLEDGE_EDITOR_ROLES`; 403 otherwise, and with none named, nobody).
          *
          *     Repeating the request is safe: a second one finds nothing and answers 404. A 502 means the chunks are gone but the stored files could not be listed;
          *     send it again. An answer already cached for up to an hour (`SEMANTIC_CACHE_TTL_SECONDS`) may still quote the document; it is not invalidated by content.
@@ -3444,6 +3447,13 @@ export interface operations {
                     "application/json": components["schemas"]["IngestUploadResult"][];
                 };
             };
+            /** @description The caller holds none of the roles the operator named in `KNOWLEDGE_EDITOR_ROLES`. Not applied in header mode (development and tests only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3514,6 +3524,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IngestDeleteResult"];
                 };
+            };
+            /** @description The caller holds none of the roles the operator named in `KNOWLEDGE_EDITOR_ROLES`. Not applied in header mode (development and tests only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description This tenant has no document, and no stored upload, under that file name. */
             404: {

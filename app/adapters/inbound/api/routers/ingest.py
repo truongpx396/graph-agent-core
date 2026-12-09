@@ -12,6 +12,7 @@ import re
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
@@ -28,7 +29,9 @@ from app.core.config import (
     INGEST_FIRST_RESPONSE_DEADLINE_SECONDS,
     MAX_UPLOAD_FILES_PER_REQUEST,
     MAX_UPLOAD_SIZE_MB,
+    settings,
 )
+from app.core.knowledge_access import KNOWLEDGE_EDITOR_ONLY, may_edit_knowledge
 from app.core.security import SecurityCtx
 from app.ingestion.extractors import EXTRACTORS_BY_SUFFIX
 from app.ingestion.ingestor import upload_source
@@ -38,6 +41,11 @@ from app.ports.outbound.storage import object_store
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["ingest"])
+
+# One answer for every writer who is not an editor: what the route says tells nothing about the knowledge base.
+_NOT_AN_EDITOR: dict[int | str, dict[str, Any]] = {
+    403: {"description": "The caller holds none of the roles the operator named in `KNOWLEDGE_EDITOR_ROLES`. Not applied in header mode (development and tests only)."}
+}
 
 _UPLOAD_READ_CHUNK_BYTES = 1024 * 1024  # 1 MB per read() call
 _MAX_UPLOAD_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
@@ -76,7 +84,16 @@ async def _read_bounded(upload: UploadFile, filename: str) -> bytes:
     return b"".join(chunks)
 
 
-@router.post("/ingest/upload", response_model=list[IngestUploadResult])
+def _refuse_unless_editor(ctx: SecurityCtx, route: str) -> None:
+    """Before anything is read from the request body: a refused person costs no upload, no queue entry and no storage write (pattern 169)."""
+    if not may_edit_knowledge(ctx, settings):
+        if route == "upload":
+            metrics.agent_upload_rejected_total.labels(reason="not_an_editor").inc()
+        logger.warning("knowledge_edit_refused", extra={"route": route})
+        raise HTTPException(status_code=403, detail=KNOWLEDGE_EDITOR_ONLY)
+
+
+@router.post("/ingest/upload", response_model=list[IngestUploadResult], responses=_NOT_AN_EDITOR)
 async def ingest_upload(
     files: list[UploadFile] = File(...),
     topic: str | None = Form(None),
@@ -105,7 +122,10 @@ async def ingest_upload(
     A file that uploads to MinIO but then fails to publish its own job is
     cleaned up (`ObjectStore.delete_object`) rather than left as an
     orphaned blob nothing will ever ingest or remove.
+
+    Only a knowledge-base editor may call this: the caller's verified roles must include one named in `KNOWLEDGE_EDITOR_ROLES` (403 otherwise; with none named, nobody).
     """
+    _refuse_unless_editor(ctx, "upload")
     if len(files) > MAX_UPLOAD_FILES_PER_REQUEST:
         metrics.agent_upload_rejected_total.labels(reason="too_many_files").inc()
         raise HTTPException(
@@ -225,19 +245,21 @@ async def ingest_stream(job_id: str) -> StreamingResponse:
 @router.delete(
     "/ingest/documents",
     response_model=IngestDeleteResult,
-    responses={404: {"description": "This tenant has no document, and no stored upload, under that file name."}},
+    responses={404: {"description": "This tenant has no document, and no stored upload, under that file name."}, **_NOT_AN_EDITOR},
 )
 async def ingest_delete_document(body: IngestDeleteRequest, ctx: SecurityCtx = Depends(get_ctx)) -> IngestDeleteResult:
     """Delete an uploaded document from the tenant's knowledge base: every chunk retrieval could return, and the stored copies of the file.
 
     The document is named by the file name it was uploaded under. The tenant is the signed-in caller's (never a field of the request), and both what is deleted
     from the vector store and which stored files are matched are derived from it by code (Principle I, Principle III). A file name identifies a document
-    within a tenant: anyone in the tenant who uploads a name replaces, and can delete, the one before it.
+    within a tenant: anyone who may edit the knowledge base and uploads a name replaces, and can delete, the one before it. Only a knowledge-base editor may call this
+    (`KNOWLEDGE_EDITOR_ROLES`; 403 otherwise, and with none named, nobody).
 
     Repeating the request is safe: a second one finds nothing and answers 404. A 502 means the chunks are gone but the stored files could not be listed;
     send it again. An answer already cached for up to an hour (`SEMANTIC_CACHE_TTL_SECONDS`) may still quote the document; it is not invalidated by content.
     This is a route for a signed-in person, deliberately not an agent tool.
     """
+    _refuse_unless_editor(ctx, "delete")
     filename = Path(body.filename).name  # the same normalisation an upload applies, so a name that was uploaded can be deleted
     if not filename:
         raise HTTPException(status_code=422, detail="filename must name a file")

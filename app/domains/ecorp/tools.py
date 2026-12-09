@@ -23,6 +23,8 @@ from langchain_core.tools import InjectedToolCallId, tool
 from pydantic import BaseModel, Field, field_validator
 
 from app.agent.tools.builtin import ToolCapability, Topic
+from app.core.config import settings
+from app.core.knowledge_access import KNOWLEDGE_EDITOR_ONLY, may_edit_knowledge
 from app.core.tool_idempotency import idempotent
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout, ctx_or_refuse
 from app.core.tool_schema import ToolArgs
@@ -76,6 +78,9 @@ async def add_note(
     ctx = ctx_or_refuse(config, "write_note")
     if ctx is None:
         return NO_CTX_REFUSAL
+    # The same rule as the upload and delete routes (pattern 169): a note is a document the support and sales agents then quote, and `X-Domain: ecorp` is open to every person.
+    if not may_edit_knowledge(ctx, settings):
+        return KNOWLEDGE_EDITOR_ONLY
     return await idempotent(
         tool_call_id=tool_call_id,
         ctx=ctx,
