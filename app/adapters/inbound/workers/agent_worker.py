@@ -123,7 +123,7 @@ from app.adapters.inbound.workers.streams import (
     take_cancel_flag,
     trim_stale_entries,
 )
-from app.agent.runtime import approval_hints, reclaimed_turn
+from app.agent.runtime import approval_hints, hints, reclaimed_turn
 from app.agent.runtime.compact import astream_events_compact
 from app.agent.runtime.core import (
     AgentGraph,
@@ -289,6 +289,8 @@ async def _take_job(client: redis.Redis, request_id: str, payload: dict[str, Any
     publish fails the job fails with nothing run."""
     stopped = await take_cancel_flag(client, payload["thread_id"], payload.get("enqueued_at"))
     await publish_result(client, request_id, status_event("started", worker=WORKER_LABEL))
+    # After that event, which is what `GET /chat/sessions/{id}/live` waits for: a page told first would ask, be answered "nothing yet" and wait for its safety poll.
+    await hints.announce(payload.get("ctx"), payload["thread_id"], "started")
     return stopped
 
 
@@ -508,6 +510,7 @@ async def process_request(client: redis.Redis, entry_id: str, fields: dict[str, 
     with traced as job, log_context.scope(request_id=request_id, domain=domain, **ids), bind_domain(domain):
         started = time.monotonic()
         logger.info("agent_job_started", extra={"kind": kind})
+        ran = False  # a job that was withdrawn or found its conversation busy ran nothing, so it has nothing to say ended
         try:
             thread_id = payload["thread_id"]
             if handler is None:
@@ -528,6 +531,7 @@ async def process_request(client: redis.Redis, entry_id: str, fields: dict[str, 
                 return
             renewal = asyncio.create_task(_keep_lock_alive(client, thread_id, lock_token))
             try:
+                ran = True
                 await handler(client, request_id, payload, release_lock)
             finally:
                 await release_lock()
@@ -551,6 +555,9 @@ async def process_request(client: redis.Redis, entry_id: str, fields: dict[str, 
                 client, request_id, {"type": "error", "content": envelope.message, **envelope.to_dict()}
             )
         finally:
+            if ran:
+                # After the terminal event (the error one too: it is published above) and the lock's release, so a page that hears it finds the conversation as it will stay.
+                await hints.announce(payload.get("ctx"), str(payload.get("thread_id") or ""), "settled")
             await ack_and_delete(client, requests_stream_key(domain), CONSUMER_GROUP, entry_id)
             logger.info("agent_job_finished", extra={"kind": kind, "duration_ms": int((time.monotonic() - started) * 1000)})
 

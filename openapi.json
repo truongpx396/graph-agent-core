@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.17.0"
+    "version": "4.18.0"
   },
   "servers": [
     {
@@ -2095,6 +2095,133 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/events": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Chat Events",
+        "description": "Tells the page when a turn started or ended in a conversation the caller may read, so it need not ask. A signal, never state: ids and a kind only, and the page asks the\nAPI, as itself, for anything else. At most once, and best effort: keep a slow poll for what a lost hint would have shown.",
+        "operationId": "chat_events_chat_events_get",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A server-sent event stream of `data: <event>` frames, with `: keepalive` comments while it is silent: `hello` once it is listening, a `hint` for each turn that started or ended in a conversation the caller may read, and `bye` when the server ends it (`age`, `drain`, or `unavailable`). Reconnect after `bye` or a dropped connection, with a wait that has jitter, and refetch what is shown on every `hello`. The schema is that of one event.",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/HintsHelloEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/HintEvent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/HintsByeEvent"
+                          }
+                        ],
+                        "discriminator": {
+                          "propertyName": "type",
+                          "mapping": {
+                            "hello": "#/components/schemas/HintsHelloEvent",
+                            "hint": "#/components/schemas/HintEvent",
+                            "bye": "#/components/schemas/HintsByeEvent"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Turn hints are not enabled on this deployment: poll `GET /chat/sessions/{thread_id}/live` instead."
+          },
+          "429": {
+            "description": "The caller already holds as many of these streams as the server allows. `Retry-After` says when to try again."
+          },
+          "503": {
+            "description": "The server is stopping. Reconnect after the `Retry-After` wait."
           },
           "422": {
             "description": "Validation Error",
@@ -4310,6 +4437,96 @@
         },
         "type": "object",
         "title": "HealthResponse"
+      },
+      "HintEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "hint",
+            "title": "Type"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`started`: a worker began a turn, resume or summary in the conversation, and its events can be read. `settled`: it ended or paused. `resync`: hints may have been lost (this reader fell behind, or the server's connection to its broker dropped): refetch everything shown. Ignore a value you do not know.",
+            "x-extensible-enum": [
+              "started",
+              "settled",
+              "resync"
+            ]
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id",
+            "description": "Empty for `resync`."
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "description": "Empty for `resync`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "kind",
+          "thread_id",
+          "domain"
+        ],
+        "title": "HintEvent",
+        "description": "A signal, never state: something happened in a conversation the caller may read. Ask the API what changed, as yourself (`GET /chat/sessions/{thread_id}/live`\nafter `started`, the lists after `settled`). Delivery is at most once: a hint can be lost, and a page keeps a slow safety poll for that."
+      },
+      "HintsByeEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "bye",
+            "title": "Type"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "`age` or `drain`. Ignore a value you do not know.",
+            "x-extensible-enum": [
+              "age",
+              "drain"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "reason"
+        ],
+        "title": "HintsByeEvent",
+        "description": "Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again) or `drain` (the API is\nstopping). Reconnect; do not treat it as an error."
+      },
+      "HintsHelloEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "hello",
+            "title": "Type"
+          },
+          "max_age_seconds": {
+            "type": "integer",
+            "title": "Max Age Seconds",
+            "description": "The server ends the stream after this long, with `bye`. Reconnect after a wait with jitter."
+          },
+          "keepalive_seconds": {
+            "type": "integer",
+            "title": "Keepalive Seconds",
+            "description": "A silent stream sends the SSE comment `: keepalive` this often."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "max_age_seconds",
+          "keepalive_seconds"
+        ],
+        "title": "HintsHelloEvent",
+        "description": "The first frame, sent once the stream is listening: hints from here on are not missed. A client refetches what it shows when it sees this one (the\ngap before the connection opened, or since the last one dropped, is unknown)."
       },
       "IngestDeleteRequest": {
         "properties": {

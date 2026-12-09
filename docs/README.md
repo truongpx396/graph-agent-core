@@ -43,7 +43,7 @@ Code and tests cite a pattern by number ("pattern 43"), so a number is **never r
 
 - A bare number means the document you are reading. Cite another document's pattern with its file: `COST_GOVERNANCE.md 74`, `ENGINEERING_PATTERNS.md 86`.
 - Three numbers were each used twice before this rule existed and cannot be changed now: **74** (strict tool schemas, and the gateway's view of spend), **86** (the API's identity, and smoke checks) and **87** (web search, and live tests).
-- The next free number is **168**.
+- The next free number is **169**.
 
 ## Elsewhere
 

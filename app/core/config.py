@@ -591,6 +591,16 @@ class Settings(BillingSettings):
     # (PRODUCTION_REVIEW.md R13). It must be shorter than the shortest idle timeout in front of the API.
     sse_keepalive_seconds: int = Field(default=15, ge=1)
 
+    # Turn hints (specs/035, RUNTIME_PATTERNS.md 168): `GET /chat/events` tells an open page that a turn started or ended in a conversation it may read, so it
+    # stops asking. Off until the operator turns it on: with it off the endpoint is a 404 and no worker publishes, and the web client polls as before.
+    hints_enabled: bool = False
+    hints_max_per_person: int = Field(default=5, ge=1, le=50)  # open streams for one person in one tenant (tabs); one over is a 429
+    # How long one stream lives before the server ends it and the client reconnects. This is what re-checks a person's roles (the front door verified them once,
+    # at connect), what spreads load after a deploy, and the longest a revoked person keeps hearing hints.
+    hints_max_age_seconds: int = Field(default=600, ge=30)
+    hints_keepalive_seconds: int = Field(default=20, ge=1)  # an idle stream gets an SSE comment this often; below the shortest idle timeout in front of the API
+    hints_queue_size: int = Field(default=64, ge=4)  # hints held for one slow reader; past it they are replaced by one "resync" (a page that refetches everything)
+
     # Same idea as chat_first_response_deadline_seconds above, against
     # app/adapters/outbound/redis/ingest_queue.py's own results stream — but ingest jobs
     # publish a `started` event almost immediately after picking up a job
@@ -1053,6 +1063,11 @@ CHAT_SUBMIT_DEDUP_TTL_SECONDS = settings.chat_submit_dedup_ttl_seconds
 CHAT_APPROVALS_SCAN_LIMIT = settings.chat_approvals_scan_limit
 CHAT_FIRST_RESPONSE_DEADLINE_SECONDS = settings.chat_first_response_deadline_seconds
 SSE_KEEPALIVE_SECONDS = settings.sse_keepalive_seconds
+HINTS_ENABLED = settings.hints_enabled
+HINTS_MAX_PER_PERSON = settings.hints_max_per_person
+HINTS_MAX_AGE_SECONDS = settings.hints_max_age_seconds
+HINTS_KEEPALIVE_SECONDS = settings.hints_keepalive_seconds
+HINTS_QUEUE_SIZE = settings.hints_queue_size
 INGEST_FIRST_RESPONSE_DEADLINE_SECONDS = settings.ingest_first_response_deadline_seconds
 AGENT_WORKER_MAX_CONCURRENCY = settings.agent_worker_max_concurrency
 CHECKPOINTER_POOL_MAX_SIZE = settings.checkpointer_pool_max_size

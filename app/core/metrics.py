@@ -517,6 +517,37 @@ agent_approval_hint_total = Counter(
     ["outcome"],
 )  # outcome: sent | failed
 
+agent_hint_published_total = Counter(
+    "agent_hint_published_total",
+    "Turn hints a worker published (app/agent/runtime/hints.py), by kind and outcome. A failed or skipped one costs a page nothing but a wait for its slow safety poll: "
+    "the turn and its events are exactly as before",
+    ["kind", "outcome"],
+)  # kind: started | settled; outcome: sent | no_session | no_audience | failed
+
+agent_hint_streams_opened_total = Counter(
+    "agent_hint_streams_opened_total",
+    "Hint streams (`GET /chat/events`) opened. Open now = this minus agent_hint_streams_closed_total, summed over the API replicas",
+)
+
+agent_hint_streams_closed_total = Counter(
+    "agent_hint_streams_closed_total",
+    "Hint streams that ended, by why: client (it went away), age (hints_max_age_seconds), drain (the API is stopping), error",
+    ["reason"],
+)
+
+agent_hint_stream_refused_total = Counter(
+    "agent_hint_stream_refused_total",
+    "Hint streams refused: disabled, or too_many (hints_max_per_person)",
+    ["reason"],
+)
+
+agent_hint_resync_total = Counter(
+    "agent_hint_resync_total",
+    "Times a reader was told to refetch everything because hints may have been lost, by why: slow_reader (its queue filled) or broker_reconnected (the "
+    "connection to Redis dropped and came back)",
+    ["reason"],
+)
+
 agent_session_access_total = Counter(
     "agent_session_access_total",
     "A person who is NOT a conversation's owner asked to read, continue, answer or delete it in a domain the operator declared shared (specs/031, app/core/session_access.py), "

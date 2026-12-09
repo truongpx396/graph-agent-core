@@ -457,6 +457,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Events
+         * @description Tells the page when a turn started or ended in a conversation the caller may read, so it need not ask. A signal, never state: ids and a kind only, and the page asks the
+         *     API, as itself, for anything else. At most once, and best effort: keep a slow poll for what a lost hint would have shown.
+         */
+        get: operations["chat_events_chat_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runtime": {
         parameters: {
             query?: never;
@@ -1293,6 +1314,72 @@ export interface components {
              * @default ok
              */
             status: string;
+        };
+        /**
+         * HintEvent
+         * @description A signal, never state: something happened in a conversation the caller may read. Ask the API what changed, as yourself (`GET /chat/sessions/{thread_id}/live`
+         *     after `started`, the lists after `settled`). Delivery is at most once: a hint can be lost, and a page keeps a slow safety poll for that.
+         */
+        HintEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hint";
+            /**
+             * Kind
+             * @description `started`: a worker began a turn, resume or summary in the conversation, and its events can be read. `settled`: it ended or paused. `resync`: hints may have been lost (this reader fell behind, or the server's connection to its broker dropped): refetch everything shown. Ignore a value you do not know.
+             */
+            kind: string;
+            /**
+             * Thread Id
+             * @description Empty for `resync`.
+             */
+            thread_id: string;
+            /**
+             * Domain
+             * @description Empty for `resync`.
+             */
+            domain: string;
+        };
+        /**
+         * HintsByeEvent
+         * @description Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again) or `drain` (the API is
+         *     stopping). Reconnect; do not treat it as an error.
+         */
+        HintsByeEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "bye";
+            /**
+             * Reason
+             * @description `age` or `drain`. Ignore a value you do not know.
+             */
+            reason: string;
+        };
+        /**
+         * HintsHelloEvent
+         * @description The first frame, sent once the stream is listening: hints from here on are not missed. A client refetches what it shows when it sees this one (the
+         *     gap before the connection opened, or since the last one dropped, is unknown).
+         */
+        HintsHelloEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hello";
+            /**
+             * Max Age Seconds
+             * @description The server ends the stream after this long, with `bye`. Reconnect after a wait with jitter.
+             */
+            max_age_seconds: number;
+            /**
+             * Keepalive Seconds
+             * @description A silent stream sends the SSE comment `: keepalive` this often.
+             */
+            keepalive_seconds: number;
         };
         /** IngestDeleteRequest */
         IngestDeleteRequest: {
@@ -2855,6 +2942,63 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    chat_events_chat_events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A server-sent event stream of `data: <event>` frames, with `: keepalive` comments while it is silent: `hello` once it is listening, a `hint` for each turn that started or ended in a conversation the caller may read, and `bye` when the server ends it (`age`, `drain`, or `unavailable`). Reconnect after `bye` or a dropped connection, with a wait that has jitter, and refetch what is shown on every `hello`. The schema is that of one event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Turn hints are not enabled on this deployment: poll `GET /chat/sessions/{thread_id}/live` instead. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The caller already holds as many of these streams as the server allows. `Retry-After` says when to try again. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The server is stopping. Reconnect after the `Retry-After` wait. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
