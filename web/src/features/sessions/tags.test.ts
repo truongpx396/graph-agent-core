@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { isCritical, tagsOf } from "@/features/chat";
 import { ago } from "./ago";
 import { parseLink } from "./link";
-import { isCritical, tagsOf } from "./tags";
 
 describe("a run's tags", () => {
   it("put the serious ones first and say nothing for a routine one", () => {

@@ -1143,7 +1143,8 @@ async def get_session_messages(thread_id: str, *, limit: int | None = None, befo
         start = parse_first_message(text) if role == "user" and not messages and thread_id.startswith(THREAD_PREFIX) else None
         if start is not None:
             # A system run's opening is the server's instruction to the agent, not something a person said: shown as who started it and for what (specs/034, Part 5).
-            messages.append({"index": 0, "role": "system", "text": describe_start(start), "origin": "system_run"})
+            parts = {"playbook": start.playbook, "reference": start.ref, "labels": list(start.labels)}
+            messages.append({"index": 0, "role": "system", "text": describe_start(start), "origin": "system_run", "start": parts})
             continue
         messages.append({"index": len(messages), "role": role, "text": text, **({"message_id": rateable} if rateable else {}), **({"author": author} if isinstance(author, str) and author else {})})
     page = messages if before is None else messages[:before]

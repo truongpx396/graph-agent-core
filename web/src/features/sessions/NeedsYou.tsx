@@ -1,11 +1,10 @@
 // What is waiting for the person, in any domain: a page of its own in the header (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
 // class name `needs-you-item` are what the tests find it by; the count is the header's (`needs-you-count`).
-import { useChat } from "@/features/chat";
+import { RunTags, useChat } from "@/features/chat";
 import { label, retryLine } from "@/shared/lib/classes";
 import type { Inbox } from "./inbox";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
-import { RunTags } from "./tags";
 
 const item =
   "needs-you-item block w-full cursor-pointer rounded-xl border border-line px-3.5 py-2.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";

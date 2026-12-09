@@ -1,4 +1,4 @@
-import type { ApprovalItem, Citation, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
+import type { ApprovalItem, Citation, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
 import { usageFrom } from "./usage";
 
 /** One tool call of a turn, in the server's words. */
@@ -84,8 +84,10 @@ export interface AssistantEntry {
 }
 
 /** `autonomous`: the person sent this message in autonomous mode, and it says so. `author`: who wrote it, in a conversation the team shares (specs/031).
- * `origin`: a system line that is a system run's opening, shown as who started the conversation and for what (specs/034, Part 5). */
-export type Entry = AssistantEntry | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean; author?: string; origin?: "system_run" };
+ * `origin`: a system line that is a system run's opening, shown as who started the conversation and for what (specs/034, Part 5); `start` is that opening in parts. */
+export type Entry =
+  | AssistantEntry
+  | { kind: "user" | "system"; id: string; text: string; autonomous?: boolean; author?: string; origin?: "system_run"; start?: RunStartView };
 
 export function assistantEntry(id: string, over: Partial<AssistantEntry> = {}): AssistantEntry {
   return {
@@ -135,7 +137,7 @@ function keptStep(step: TrailStep): Step {
 export function replayedEntry(message: SessionMessage): Entry {
   const id = `history-${message.index}`;
   if (message.role === "user" || message.role === "system") {
-    return { kind: message.role, id, text: message.text, ...(message.author ? { author: message.author } : {}), ...(message.origin ? { origin: message.origin } : {}) };
+    return { kind: message.role, id, text: message.text, ...(message.author ? { author: message.author } : {}), ...(message.origin ? { origin: message.origin } : {}), ...(message.start ? { start: message.start } : {}) };
   }
   const answer = { answer: message.text, messageId: message.message_id ?? null, rating: message.rating ?? null };
   const { trail } = message;

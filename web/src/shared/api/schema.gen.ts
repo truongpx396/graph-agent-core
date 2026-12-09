@@ -1688,6 +1688,27 @@ export interface components {
              */
             type: "retry";
         };
+        /**
+         * RunStartView
+         * @description What a system run's opening says, in parts, for a client to lay out (the sentence in `text` stays for one that does not).
+         */
+        RunStartView: {
+            /**
+             * Playbook
+             * @description The playbook the run follows: a skill of the domain.
+             */
+            playbook: string;
+            /**
+             * Reference
+             * @description The item it is about: a cleaned id the pipeline chose, never anything the event's source wrote.
+             */
+            reference: string;
+            /**
+             * Labels
+             * @description What the event was flagged with, from a vocabulary that only grows (`needs_reply`, `urgent`, ...). Ignore one you do not know.
+             */
+            labels?: string[];
+        };
         /** RuntimeAgent */
         RuntimeAgent: {
             /**
@@ -1833,6 +1854,8 @@ export interface components {
              * @description `system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what (specs/034). Absent elsewhere.
              */
             origin?: "system_run" | null;
+            /** @description On that same line: the playbook, the item and the labels the sentence in `text` is made of, so a client can show them as parts. Absent elsewhere. */
+            start?: components["schemas"]["RunStartView"] | null;
             /** @description On an answer: what it showed while it ran. Absent for an answer written before trails were kept, or when they could not be read. */
             trail?: components["schemas"]["AnswerTrail"] | null;
         };

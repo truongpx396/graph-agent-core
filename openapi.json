@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.19.1"
+    "version": "4.20.0"
   },
   "servers": [
     {
@@ -5048,6 +5048,35 @@
         "title": "RetryEvent",
         "description": "Not terminal. Discard everything streamed so far: the answer was rejected or replaced, or the model's stream broke and was started again, and fresh tokens (or a corrected one) follow."
       },
+      "RunStartView": {
+        "properties": {
+          "playbook": {
+            "type": "string",
+            "title": "Playbook",
+            "description": "The playbook the run follows: a skill of the domain."
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference",
+            "description": "The item it is about: a cleaned id the pipeline chose, never anything the event's source wrote."
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels",
+            "description": "What the event was flagged with, from a vocabulary that only grows (`needs_reply`, `urgent`, ...). Ignore one you do not know."
+          }
+        },
+        "type": "object",
+        "required": [
+          "playbook",
+          "reference"
+        ],
+        "title": "RunStartView",
+        "description": "What a system run's opening says, in parts, for a client to lay out (the sentence in `text` stays for one that does not)."
+      },
       "RuntimeAgent": {
         "properties": {
           "id": {
@@ -5357,6 +5386,17 @@
             ],
             "title": "Origin",
             "description": "`system_run` on a system run's opening line (role `system`): the server's instruction to the agent, shown as who started the conversation and for what (specs/034). Absent elsewhere."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStartView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On that same line: the playbook, the item and the labels the sentence in `text` is made of, so a client can show them as parts. Absent elsewhere."
           },
           "trail": {
             "anyOf": [

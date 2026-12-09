@@ -40,13 +40,14 @@ export function tagsOf(labels: readonly string[] | undefined): Tag[] {
 /** True when a label calls for a person's attention before anything else on the row. */
 export const isCritical = (labels: readonly string[] | undefined) => (labels ?? []).includes("suspected_attack");
 
-export function RunTags({ labels, className }: { labels: readonly string[] | undefined; className?: string }) {
+/** `md`: for a card with room (a run's opening); the default is for a row of a list. */
+export function RunTags({ labels, className, size = "sm" }: { labels: readonly string[] | undefined; className?: string; size?: "sm" | "md" }) {
   const tags = tagsOf(labels);
   if (tags.length === 0) return null;
   return (
     <span className={cx("run-tags flex flex-wrap gap-1", className)}>
       {tags.map((tag) => (
-        <span key={tag.text} className={cx("run-tag rounded-full border px-1.5 text-[0.62rem] leading-4", TONE[tag.tone])} data-tone={tag.tone} title={tag.hint}>
+        <span key={tag.text} className={cx("run-tag rounded-full border", size === "md" ? "px-2 text-xs leading-5" : "px-1.5 text-[0.62rem] leading-4", TONE[tag.tone])} data-tone={tag.tone} title={tag.hint}>
           {tag.text}
         </span>
       ))}

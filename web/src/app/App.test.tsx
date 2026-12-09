@@ -315,6 +315,22 @@ describe("the page", () => {
     expect(element("#runStopped").textContent).toContain("send a message to continue it");
   });
 
+  it("lays a run's opening out as the playbook, the item and the flags when the server sends the parts", async () => {
+    const sentence = "Started by the deployment's pipeline, not a person: the mail-customer-complaint playbook for item mp39. Flagged: needs reply.";
+    const { user } = start({
+      "GET /chat/sessions": () => json([run("sysrun:p", "mail-customer-complaint · mp39", ["needs_reply"], false)]),
+      "GET /chat/sessions/sysrun%3Ap/messages": () =>
+        json([{ ...message(0, "system", sentence), origin: "system_run", start: { playbook: "mail-customer-complaint", reference: "mp39", labels: ["needs_reply"] } }]),
+      "GET /chat/sessions/sysrun%3Ap/pending_approval": () => json(null),
+    });
+    await user.click(await screen.findByText("mail-customer-complaint · mp39"));
+
+    const opening = (await screen.findByText("mail-customer-complaint")).closest(".run-start");
+    expect(opening?.querySelector(".run-start-playbook")?.textContent).toBe("mail-customer-complaint");
+    expect(opening?.querySelector(".run-tag")?.textContent).toBe("Needs reply");
+    expect(opening?.textContent).not.toContain("Started by the deployment's pipeline");
+  });
+
   it("tells a reader of a stopped run that an approver can continue it", async () => {
     const { user, element } = start({
       "GET /chat/sessions": () => json([run("sysrun:s", "support-tier1-triage · late", [], false, "error")]),

@@ -1,14 +1,13 @@
 // The conversations a deployment's pipeline started (system runs, specs/032), in every domain, apart from the person's own (specs/034, Part 4): each with the
 // playbook and reference it ran for, whether it waits for an answer or stopped before it finished (Part 5), and the tags of what the event was flagged with. The id
 // `systemRuns` and the class names `system-run-item`, `system-run-waiting` and `system-run-stopped` are what the tests find it by.
-import { useChat } from "@/features/chat";
+import { isCritical, RunTags, useChat } from "@/features/chat";
 import type { SessionSummary } from "@/shared/api";
 import { label } from "@/shared/lib/classes";
 import { useNow } from "@/shared/lib/useNow";
 import { ago } from "./ago";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
-import { isCritical, RunTags } from "./tags";
 
 /** Why a run's last turn ended before it finished, as its row says (RUNTIME_PATTERNS.md 163). */
 export const STOPPED: Record<NonNullable<SessionSummary["stopped"]>, string> = { timeout: "timed out", cancelled: "stopped by a person", error: "failed" };
