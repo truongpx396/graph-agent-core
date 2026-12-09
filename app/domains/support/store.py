@@ -56,9 +56,14 @@ async def create_ticket(
         return int(ticket_id)
 
 
-async def get_ticket(tenant: str, ticket_id: int) -> dict[str, Any] | None:
-    """One ticket, scoped to `tenant` — a ticket id from another tenant
-    returns None, never that tenant's row.
+def _own(requester: str | None, column: str) -> tuple[str, list[str]]:
+    """The predicate that keeps a ticket number from reaching another person's ticket: a fixed fragment and its one parameter, or nothing for the team (`requester=None`)."""
+    return ("", []) if requester is None else (f" AND {column} = %s", [requester])
+
+
+async def get_ticket(tenant: str, ticket_id: int, *, requester: str | None) -> dict[str, Any] | None:
+    """One ticket, scoped to `tenant` and, unless `requester` is None, to the person who opened it: a ticket id from another tenant or another
+    requester returns None, never that row, and the caller cannot tell which (pattern 170).
 
     `notes` is computed here, not stored: `STRING_AGG` flattens every
     `support_ticket_comments` row for this ticket into the SAME single
@@ -72,25 +77,25 @@ async def get_ticket(tenant: str, ticket_id: int) -> dict[str, Any] | None:
     (not `INNER`) is what lets a ticket with zero comments still return a
     row, with `notes` coming back `NULL` — same as the old column's
     default."""
+    own, own_params = _own(requester, "t.requester")
     sql = (
         "SELECT t.id, t.tenant, t.requester, t.subject, t.description, t.priority, "
         "t.status, t.escalation_reason, t.created_at, t.updated_at, "
         "STRING_AGG(c.comment, E'\\n' ORDER BY c.created_at) AS notes "
         "FROM support_tickets t "
         "LEFT JOIN support_ticket_comments c ON c.ticket_id = t.id AND c.tenant = t.tenant "
-        "WHERE t.tenant = %s AND t.id = %s "
+        f"WHERE t.tenant = %s AND t.id = %s{own} "
         "GROUP BY t.id"
     )
     async with get_connection() as conn:
-        cur = await conn.execute(sql, [tenant, ticket_id])
+        cur = await conn.execute(sql, [tenant, ticket_id, *own_params])
         return await fetch_dict(cur)
 
 
 async def list_tickets_for_requester(tenant: str, requester: str, limit: int = 10) -> list[dict[str, Any]]:
     """A customer's own tickets, most recent first, so they don't need to
     already know a ticket number. Scoped to `tenant` AND `requester` —
-    narrower than `get_ticket`'s tenant-only scoping, since there's no
-    caller-supplied ticket id to trust here."""
+    the same scope `get_ticket` now has for a customer."""
     sql = (
         "SELECT id, subject, priority, status, created_at FROM support_tickets "
         "WHERE tenant = %s AND requester = %s ORDER BY created_at DESC LIMIT %s"
@@ -109,24 +114,26 @@ async def list_team_tickets(tenant: str, limit: int = 25) -> list[dict[str, Any]
         return await fetch_dicts(cur)
 
 
-async def escalate_ticket(tenant: str, ticket_id: int, reason: str) -> bool:
+async def escalate_ticket(tenant: str, ticket_id: int, reason: str, *, requester: str | None) -> bool:
     """Marks a ticket escalated. Returns False if no ticket with that id
-    exists for this tenant, so the tool impl can tell the model "no such
-    ticket" instead of silently no-op-ing."""
+    exists for this tenant and requester (None: any), so the tool impl can
+    tell the model "no such ticket" instead of silently no-op-ing."""
+    own, own_params = _own(requester, "requester")
     sql = (
         "UPDATE support_tickets SET status = 'escalated', escalation_reason = %s, "
-        "updated_at = now() WHERE tenant = %s AND id = %s"
+        f"updated_at = now() WHERE tenant = %s AND id = %s{own}"
     )
     async with get_connection() as conn:
-        cur = await conn.execute(sql, [reason, tenant, ticket_id])
+        cur = await conn.execute(sql, [reason, tenant, ticket_id, *own_params])
         return cur.rowcount > 0
 
 
 async def add_comment(
-    tenant: str, ticket_id: int, comment: str, tool_call_id: str | None = None
+    tenant: str, ticket_id: int, comment: str, tool_call_id: str | None = None, *, requester: str | None
 ) -> bool:
-    """Inserts one new comment row for `ticket_id`, scoped to `tenant`.
-    Returns False if no ticket with that id exists for this tenant —
+    """Inserts one new comment row for `ticket_id`, scoped to `tenant` and,
+    unless `requester` is None, to the person who opened the ticket.
+    Returns False if no ticket with that id exists for them —
     checked explicitly, rather than relying on the FK, so a bad id never
     even attempts the insert.
 
@@ -142,9 +149,10 @@ async def add_comment(
     `async with get_connection()` block on purpose — that block IS a
     transaction (see get_connection's own docstring), so the two commit
     or roll back together with no explicit `BEGIN`/`COMMIT` needed."""
+    own, own_params = _own(requester, "requester")
     async with get_connection() as conn:
         cur = await conn.execute(
-            "SELECT id FROM support_tickets WHERE tenant = %s AND id = %s", [tenant, ticket_id]
+            f"SELECT id FROM support_tickets WHERE tenant = %s AND id = %s{own}", [tenant, ticket_id, *own_params]
         )
         if await cur.fetchone() is None:
             return False

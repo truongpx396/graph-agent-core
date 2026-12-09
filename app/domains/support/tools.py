@@ -67,6 +67,13 @@ def ctx_or_refuse(config: RunnableConfig | None, action: str) -> SecurityCtx | N
     return ctx
 
 
+def tickets_of(ctx: SecurityCtx) -> str | None:
+    """Whose tickets this caller may reach by number: their own, or (None) everyone's for the team (the runner and the domain's approvers: the people who work
+    the tickets). A ticket number is only a reference the model passes, so without this any person of the tenant could read, comment on or escalate another's
+    ticket by counting (pattern 170). Default-deny, like `read_mail`: with no role named, nobody is the team."""
+    return None if team_may_work_mail("support", ctx) else ctx["principal"]
+
+
 class TicketPriority(str, Enum):
     low = "low"
     normal = "normal"
@@ -160,7 +167,7 @@ class CheckTicketStatusArgs(BaseModel):
 
 
 async def _check_ticket_status_impl(ticket_id: int, ctx: SecurityCtx) -> str:
-    ticket = await ticket_store.get().get_ticket(ctx["tenant"], ticket_id)
+    ticket = await ticket_store.get().get_ticket(ctx["tenant"], ticket_id, requester=tickets_of(ctx))
     if ticket is None:
         return f"No ticket #{ticket_id} found."
     line = f"Ticket #{ticket['id']} — {ticket['status']} ({ticket['priority']} priority): {ticket['subject']}"
@@ -196,7 +203,7 @@ class EscalateToHumanArgs(BaseModel):
 
 
 async def _escalate_to_human_impl(ticket_id: int, reason: str, ctx: SecurityCtx) -> str:
-    updated = await ticket_store.get().escalate_ticket(ctx["tenant"], ticket_id, reason)
+    updated = await ticket_store.get().escalate_ticket(ctx["tenant"], ticket_id, reason, requester=tickets_of(ctx))
     if not updated:
         return f"No ticket #{ticket_id} found to escalate. list_my_tickets shows the numbers; for a new problem, use create_ticket with escalation_reason."
     await _notify_escalation(ctx, ticket_id, reason)
@@ -291,7 +298,7 @@ class AddTicketCommentArgs(BaseModel):
 async def _add_ticket_comment_impl(
     ticket_id: int, comment: str, ctx: SecurityCtx, tool_call_id: str
 ) -> str:
-    updated = await ticket_store.get().add_comment(ctx["tenant"], ticket_id, comment, tool_call_id=tool_call_id)
+    updated = await ticket_store.get().add_comment(ctx["tenant"], ticket_id, comment, tool_call_id=tool_call_id, requester=tickets_of(ctx))
     if not updated:
         return f"No ticket #{ticket_id} found to add a comment to."
     return f"Added your follow-up to ticket #{ticket_id}."

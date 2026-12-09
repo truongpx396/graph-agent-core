@@ -151,8 +151,8 @@ class _Tickets:
         self.world.effects.append(f"ticket #{ticket_id} opened: {subject}")
         return ticket_id
 
-    async def get_ticket(self, tenant: str, ticket_id: int) -> dict[str, Any] | None:
-        return self._find(ticket_id)
+    async def get_ticket(self, tenant: str, ticket_id: int, *, requester: str | None) -> dict[str, Any] | None:
+        return self._find(ticket_id)  # one shared requester: the world has no second person
 
     async def list_tickets_for_requester(self, tenant: str, requester: str, limit: int = 10) -> list[dict[str, Any]]:
         return sorted(self.world.tickets, key=lambda t: -t["id"])[:limit]
@@ -160,7 +160,7 @@ class _Tickets:
     async def list_team_tickets(self, tenant: str, limit: int = 25) -> list[dict[str, Any]]:
         return sorted(self.world.tickets, key=lambda t: -t["id"])[:limit]
 
-    async def escalate_ticket(self, tenant: str, ticket_id: int, reason: str) -> bool:
+    async def escalate_ticket(self, tenant: str, ticket_id: int, reason: str, *, requester: str | None) -> bool:
         ticket = self._find(ticket_id)
         if ticket is None:
             return False
@@ -168,7 +168,7 @@ class _Tickets:
         self.world.effects.append(f"ticket #{ticket_id} escalated")
         return True
 
-    async def add_comment(self, tenant: str, ticket_id: int, comment: str, tool_call_id: str | None = None) -> bool:
+    async def add_comment(self, tenant: str, ticket_id: int, comment: str, tool_call_id: str | None = None, *, requester: str | None) -> bool:
         ticket = self._find(ticket_id)
         if ticket is None:
             return False

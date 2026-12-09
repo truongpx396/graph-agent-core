@@ -77,7 +77,7 @@ class _Fakes:
     async def search(self, query: str, **_kwargs: Any) -> list[SearchHit]:
         return [SearchHit(1, 1.0, {"text": self.data, "title": "doc"})] if self.data else []  # "" is a search that found nothing
 
-    async def get_ticket(self, tenant: str, ticket_id: int) -> dict[str, Any]:
+    async def get_ticket(self, tenant: str, ticket_id: int, *, requester: str | None) -> dict[str, Any]:
         return {"id": ticket_id, "status": "open", "priority": "normal", "subject": "Login fails", "escalation_reason": None, "notes": self.data}
 
     async def list_recent_incidents(self, limit: int = 10, status: str | None = None) -> list[dict[str, Any]]:

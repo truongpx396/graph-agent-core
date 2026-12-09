@@ -129,7 +129,7 @@ async def test_get_ticket_scopes_to_tenant_and_id(monkeypatch):
     )
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    ticket = await store.get_ticket("ecorp", 1)
+    ticket = await store.get_ticket("ecorp", 1, requester=None)
 
     assert ticket["id"] == 1
     # notes now comes back from STRING_AGG over support_ticket_comments
@@ -145,22 +145,70 @@ async def test_get_ticket_returns_none_for_no_match(monkeypatch):
     fake = _FakeConnection(row=None)
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    assert await store.get_ticket("ecorp", 999) is None
+    assert await store.get_ticket("ecorp", 999, requester=None) is None
 
 
 async def test_escalate_ticket_returns_false_when_no_row_updated(monkeypatch):
     fake = _FakeConnection(rowcount=0)
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    assert await store.escalate_ticket("ecorp", 999, "reason") is False
+    assert await store.escalate_ticket("ecorp", 999, "reason", requester=None) is False
 
 
 async def test_escalate_ticket_returns_true_and_scopes_to_tenant(monkeypatch):
     fake = _FakeConnection(rowcount=1)
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    assert await store.escalate_ticket("ecorp", 1, "billing issue") is True
+    assert await store.escalate_ticket("ecorp", 1, "billing issue", requester=None) is True
     assert fake.captured["params"] == ["billing issue", "ecorp", 1]
+
+
+# A ticket number is a reference the model passes: for a customer every statement that takes one also names the requester (pattern 170).
+async def test_a_customers_get_ticket_also_filters_on_the_requester(monkeypatch):
+    fake = _FakeConnection(row=None)
+    monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
+
+    assert await store.get_ticket("ecorp", 5, requester="cust-1") is None
+    assert "t.requester = %s" in fake.captured["sql"]
+    assert fake.captured["params"] == ["ecorp", 5, "cust-1"]
+
+
+async def test_the_teams_get_ticket_has_no_requester_predicate(monkeypatch):
+    fake = _FakeConnection(row=None)
+    monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
+
+    await store.get_ticket("ecorp", 5, requester=None)
+
+    assert "requester" not in fake.captured["sql"].split("WHERE")[1]
+    assert fake.captured["params"] == ["ecorp", 5]
+
+
+async def test_a_customers_escalation_only_updates_their_own_ticket(monkeypatch):
+    fake = _FakeConnection(rowcount=0)
+    monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
+
+    assert await store.escalate_ticket("ecorp", 5, "refund", requester="cust-1") is False
+    assert fake.captured["sql"].endswith("WHERE tenant = %s AND id = %s AND requester = %s")
+    assert fake.captured["params"] == ["refund", "ecorp", 5, "cust-1"]
+
+
+async def test_a_customers_comment_finds_only_their_own_ticket_and_never_reaches_the_insert(monkeypatch):
+    fake = _SequencedConnection(rows=[None])  # the ownership check finds nothing: the ticket is someone else's
+    monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
+
+    assert await store.add_comment("ecorp", 5, "me too", requester="cust-1") is False
+    assert "AND requester = %s" in fake.captured_sqls[0]
+    assert fake.captured_params[0] == ["ecorp", 5, "cust-1"]
+    assert len(fake.captured_sqls) == 1
+
+
+def test_a_caller_cannot_leave_the_requester_out_by_forgetting_it():
+    """No default on purpose: a new caller must say `None` (the team) out loud, so an unscoped read is never the thing that happens by omission."""
+    import inspect
+
+    for fn in (store.get_ticket, store.escalate_ticket, store.add_comment):
+        param = inspect.signature(fn).parameters["requester"]
+        assert param.default is inspect.Parameter.empty and param.kind is inspect.Parameter.KEYWORD_ONLY
 
 
 async def test_list_tickets_for_requester_scopes_to_tenant_and_requester(monkeypatch):
@@ -206,7 +254,7 @@ async def test_add_comment_returns_false_when_no_ticket_exists(monkeypatch):
     fake = _SequencedConnection(rows=[None])  # the existence check finds nothing
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    assert await store.add_comment("ecorp", 999, "still broken") is False
+    assert await store.add_comment("ecorp", 999, "still broken", requester=None) is False
     assert len(fake.captured_sqls) == 1  # never reached the INSERT
 
 
@@ -214,7 +262,7 @@ async def test_add_comment_inserts_a_comment_row_scoped_to_tenant(monkeypatch):
     fake = _SequencedConnection(rows=[(1,), None, None])  # exists, insert, updated_at bump
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    assert await store.add_comment("ecorp", 1, "still broken") is True
+    assert await store.add_comment("ecorp", 1, "still broken", requester=None) is True
     insert_sql, insert_params = fake.captured_sqls[1], fake.captured_params[1]
     assert "INSERT INTO support_ticket_comments" in insert_sql
     assert "ON CONFLICT (tool_call_id) DO NOTHING" in insert_sql
@@ -225,7 +273,7 @@ async def test_add_comment_passes_the_tool_call_id_through(monkeypatch):
     fake = _SequencedConnection(rows=[(1,), None, None])
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    await store.add_comment("ecorp", 1, "still broken", tool_call_id="call-1")
+    await store.add_comment("ecorp", 1, "still broken", tool_call_id="call-1", requester=None)
 
     assert fake.captured_params[1] == ["ecorp", 1, "still broken", "call-1"]
 
@@ -237,7 +285,7 @@ async def test_add_comment_a_repeated_tool_call_id_is_a_no_op_not_a_duplicate(mo
     fake = _SequencedConnection(rows=[(1,), None, None])
     monkeypatch.setattr(store, "get_connection", _fake_get_connection(fake))
 
-    result = await store.add_comment("ecorp", 1, "still broken", tool_call_id="call-1")
+    result = await store.add_comment("ecorp", 1, "still broken", tool_call_id="call-1", requester=None)
 
     assert result is True  # still reports success — the comment IS recorded, just not twice
     assert len(fake.captured_sqls) == 3  # exists-check, insert (no-ops), updated_at bump — never a second insert
