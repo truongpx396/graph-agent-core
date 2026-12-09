@@ -81,6 +81,7 @@ def priced(monkeypatch):
 
 @pytest.fixture
 def routed(monkeypatch):
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "strong")  # the developer's .env may cap it; the cap has its own tests below
     monkeypatch.setattr(model_route, "MEDIUM_CHAT_MODEL", MEDIUM)
     monkeypatch.setattr(model_route, "STRONG_CHAT_MODEL", STRONG)
     counter = Counted()
@@ -169,6 +170,54 @@ async def test_a_routed_turn_with_the_alias_since_removed_runs_local(priced, mon
     await node(llm)(turn(tier), CONFIG)
 
     assert "model" not in llm.kwargs[0] and ledger_aliases(usage_event_sink) == [LOCAL]
+
+
+# ---- a saved route is held to the cap when it is read (Langfuse trace 399de3f8) -----------------------------------------------------
+# `route_model` applies ROUTER_MAX_TIER once, at the start of a turn, and the checkpoint keeps the alias it chose. A turn that began before the
+# cap was set and resumes after it must not call the tier the operator has since ruled out.
+@pytest.mark.parametrize(
+    ("saved", "cap", "called"),
+    [
+        ("strong", "medium", MEDIUM),
+        ("strong", "local", None),
+        ("medium", "local", None),
+        ("strong", "strong", STRONG),
+        ("medium", "medium", MEDIUM),
+        ("medium", "strong", MEDIUM),
+        ("local", "local", None),
+    ],
+)
+async def test_a_turn_resumed_under_a_lower_cap_calls_the_highest_tier_the_cap_allows(priced, routed, monkeypatch, usage_event_sink, saved, cap, called):
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", cap)
+    llm = ScriptedLLM(answer())
+
+    await node(llm)(turn(saved), CONFIG)
+
+    assert llm.kwargs[0].get("model") == called
+    assert ledger_aliases(usage_event_sink) == [called or LOCAL] and priced == [called or LOCAL]  # the call, the price and the record still agree
+
+
+async def test_a_cap_with_no_alias_for_the_tier_it_names_steps_down_to_the_next_configured_one(priced, routed, monkeypatch, usage_event_sink):
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "medium")
+    monkeypatch.setattr(model_route, "MEDIUM_CHAT_MODEL", "")  # no medium alias: the cap lands on the default model, never above it
+    llm = ScriptedLLM(answer())
+
+    await node(llm)(turn("strong"), CONFIG)
+
+    assert "model" not in llm.kwargs[0] and ledger_aliases(usage_event_sink) == [LOCAL]
+
+
+@pytest.mark.parametrize(("saved", "cap", "tier"), [("strong", "medium", "medium"), ("strong", "local", "local"), ("medium", "strong", "medium")])
+def test_the_output_checks_see_the_tier_that_answered_not_the_one_saved(routed, monkeypatch, saved, cap, tier):
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", cap)
+
+    assert model_route.turn_tier({"local": LOCAL, **ALIAS}[saved]) == tier
+
+
+def test_a_usage_events_route_is_the_alias_that_answered_whatever_the_cap(routed, monkeypatch):
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "local")
+
+    assert model_route.tier_of(STRONG) == "strong"  # the ledger reads the alias it was served by
 
 
 async def test_metered_invoke_adds_a_model_keyword_only_when_asked(priced):
@@ -407,6 +456,7 @@ async def _mutating_turn(monkeypatch, label: str):
     monkeypatch.setattr(qdrant_store, "upsert", fake_upsert)
     monkeypatch.setattr(ecorp_tools, "idempotent", spying_idempotent)
     monkeypatch.setattr(model_route, "ROUTER_MODE", "on")
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "strong")
     monkeypatch.setattr(model_route, "MEDIUM_CHAT_MODEL", MEDIUM)
     monkeypatch.setattr(model_route, "STRONG_CHAT_MODEL", STRONG)
 
@@ -457,6 +507,7 @@ async def test_an_unpriced_alias_under_the_block_policy_steps_the_turn_down_and_
 
     use_classifier(monkeypatch, classify)
     monkeypatch.setattr(model_route, "ROUTER_MODE", "on")
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "strong")
     monkeypatch.setattr(model_route, "MEDIUM_CHAT_MODEL", MEDIUM)
     monkeypatch.setattr(model_route, "STRONG_CHAT_MODEL", STRONG)
     kwargs_seen: list = []
@@ -484,6 +535,7 @@ async def test_a_shadow_router_changes_no_gateway_call_and_no_ledger_row_compare
         return Labelled("labelled", "reasoning", "reasoning", 0.9, 0.1, "primary", "v1")
 
     use_classifier(monkeypatch, classify)
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "strong")  # not the developer's .env: a medium cap there would decide "medium" here
     monkeypatch.setattr(model_route.metrics, "agent_model_route_tier_total", _Tiers())
     monkeypatch.setattr(model_route, "MEDIUM_CHAT_MODEL", MEDIUM)
     monkeypatch.setattr(model_route, "STRONG_CHAT_MODEL", STRONG)

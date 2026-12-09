@@ -38,7 +38,7 @@ from app.agent.graph.messages import (
     last_human_message,
     tool_ran_this_turn,
 )
-from app.agent.graph.model_route import tier_of
+from app.agent.graph.model_route import turn_tier
 from app.agent.graph.output_checks import ROUTED_TIERS, CheckContext, run_checks
 from app.agent.graph.output_guardrails import (
     strip_closing_offer,
@@ -187,7 +187,7 @@ def graph_node_check_output(
     answer it replaced is put back: the re-ask exists to give a tool a chance, and must never end worse than not asking. Its pre-fetched sources are
     gone, so unless what it looked up numbered sources of its own (pattern 130) no `[n]` marker is shown.
     """
-    tier = tier_of(state.get("model_route"))
+    tier = turn_tier(state.get("model_route"))
     # No check may demand a call this turn was not offered: "remember this" in a read-only turn is answered by saying it cannot.
     offered = offered_tools(state, tool_names, read_only_tool_names)
     if state.get("read_only") and read_only_tool_names is not None:

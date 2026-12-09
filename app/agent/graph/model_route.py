@@ -85,8 +85,25 @@ def tier_of(route: object) -> Tier:
     return next((tier for tier in escalated if route and route == alias_of(tier)), "local")
 
 
+def held_to_cap(route: object) -> object:
+    """A saved route lowered to `ROUTER_MAX_TIER`. `route_model` applies the cap once, at the start of a turn, and the checkpoint keeps what it
+    chose, so a turn that began before the cap was set (or lowered) and resumes after it (an approval, a crash reclaim) would run on the tier the
+    operator has since ruled out: found live, a `chat-strong` call with `ROUTER_MAX_TIER=medium` (Langfuse trace `399de3f8`, 2026-12-09). The
+    highest configured tier at or below the cap answers instead; a route already within it is returned unchanged. Only what a turn CALLS is held to
+    the cap: a usage event keeps the alias that really answered (`tier_of` on it)."""
+    if routing_policy.RANK[tier_of(route)] <= routing_policy.RANK[ROUTER_MAX_TIER]:
+        return route
+    return alias_of(routing_policy.highest_at_or_below(ROUTER_MAX_TIER, configured_tiers()))
+
+
+def turn_tier(route: object) -> Tier:
+    """The tier that answers a turn with this saved route: `tier_of` after the cap."""
+    return tier_of(held_to_cap(route))
+
+
 def routed_alias(route: object) -> str | None:
     """The alias a routed turn calls instead of the default, or None when the default model answers."""
+    route = held_to_cap(route)
     return str(route) if tier_of(route) != "local" else None
 
 

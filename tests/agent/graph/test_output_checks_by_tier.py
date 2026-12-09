@@ -25,6 +25,7 @@ MEDIUM, STRONG = "chat-medium", "chat-strong"
 
 @pytest.fixture(autouse=True)
 def _escalation_aliases(monkeypatch):
+    monkeypatch.setattr(model_route, "ROUTER_MAX_TIER", "strong")  # the saved route is read through the cap; the developer's .env must not lower it here
     monkeypatch.setattr(model_route, "MEDIUM_CHAT_MODEL", MEDIUM)
     monkeypatch.setattr(model_route, "STRONG_CHAT_MODEL", STRONG)
 
