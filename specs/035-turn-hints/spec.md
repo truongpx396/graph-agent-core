@@ -2,9 +2,9 @@
 
 **Branches**:
 - PR A `feat/turn-hints-stream`: the audience rule, the bus, the publisher in the worker, `GET /chat/events`, the front door's route entry, the drain on stop. Off by default.
-- PR B `feat/turn-hints-web`, after A: the web client reads the stream and keeps a slow poll behind it.
+- PR B `feat/turn-hints-web`: the web client reads the stream and keeps its polls behind it, and `stream.cancel_run` publishes `settled` (found while building it, below).
 
-**Date**: 2026-12-09 | **Status**: Part 1 built, Part 2 not started, see "Not verified"
+**Date**: 2026-12-09 | **Status**: Part 1 merged (#372), Part 2 built (this change); see "Not verified"
 
 ## Why
 
@@ -82,21 +82,33 @@ What a stream acquires (its place in the per-person count, its subscription) is 
 - **VII, tests:** the pure rule exhaustively; the publisher, the worker (the order against the results stream, a failing bus, a withdrawn job); the bus against a fake, and again against a real Redis including the dropped connection; the route's frames, who hears what end to end, every bound and every leak.
 - **VIII, honest gaps:** below.
 
-## Part 2 (PR B, not in this change)
+## Part 2: the web client (PR B)
 
-The web client opens the stream when signed in and reconnects after `bye` or an error with exponential backoff and jitter (a deploy ends every stream at once). On `hello` and `resync` it refetches what it shows; on `started` for the open conversation it asks `live` and follows (`useLiveTurn`, `web/src/features/chat/model/live.ts`); on `settled` it invalidates the conversations and approvals queries. The slow poll of 165 stays behind it as the safety net (five minutes while the stream is up, the backoff of 165 while it is down or 404), so a deployment with hints off behaves as today. The stream is opened by one module and read by the features along the edges `web/src/test/architecture.test.ts` allows.
+`web/src/shared/api/hints.ts` is the reader (no React; the link's state is a small store the features read), `web/src/app/hints.ts` is the one place that maps a hint to what the page refetches, and `web/src/app/refresh.ts` is the list a settled turn refreshes, shared with `app/wiring.ts` so a turn of this page's own and one heard from the server cannot drift apart.
+
+- **At `hello`** it refetches everything it shows (the gap before the stream was listening is unknown). **`started`**: `GET /chat/sessions/{id}/live` for the conversation that is open (the store then follows the turn, as in 165) and the conversation list (a run a pipeline started is new there). **`settled`**: what a turn of its own would refresh. **`resync`**: all of it, `live` included.
+- **Connecting again.** After `bye age`, a spread of up to 2 s. After a failure a wait that doubles from 2 s to a cap of 30 s, half fixed and half random (never at once, and a deploy's herd is spread); a `Retry-After` is honoured. A stream that never said hello, said `unavailable` or died within 20 s counts as a failure; one that lived longer starts over. A 404 (hints off, or an API older than hints) and a 401 stop it for good: the page polls as it did. A different person is a different stream, because the server reads who they are only at connect.
+- **What slows.** Only the `live` poll, to five minutes while the stream is up (and back to the backoff of 165 the moment it is not): it is the one poll a `started` hint replaces completely. The conversation list, the approvals and the notices keep their 60 s. The first draft of this spec slowed all of them; that would have left a deleted conversation, a notice written outside a turn and an expired pause stale for five minutes, because none of those is a hint.
+- **Found while building it:** the stop button and the expiry sweep end a paused run through `stream.cancel_run`, with no worker job, so no `settled` was ever published for them: every other page's approvals list kept the pause until its poll. `cancel_run` now announces `settled` (regression test: it fails without the line). The contract also did not say that `bye` can carry `unavailable`, which the route has sent since 4.18.0; documented in 4.18.1.
 
 ## Rollout
 
-`HINTS_ENABLED=false` by default: the route is a 404 and nothing is looked up or published. Turn it on in dev with Part 2 and watch `agent_hint_published_total` (a rising `failed` or `no_session`), `agent_hint_resync_total`, and opened minus closed streams per replica. Production follows once a deploy has been watched to drain.
+`HINTS_ENABLED=false` by default: the route is a 404 and nothing is looked up or published. Turn it on in dev (`HINTS_ENABLED=true`, then recreate the API and the workers: the dev containers predate Part 1) and watch `agent_hint_published_total` (a rising `failed` or `no_session`), `agent_hint_resync_total`, and opened minus closed streams per replica. Production follows once a deploy has been watched to drain.
 
-## Not verified
+## Verified, and not
 
-- **A real browser through Caddy and the front door.** The route is tested as a function and the bus on a real Redis; nothing here has had a page hold the stream through `caddy-gateway` and `authlimit` (Caddy's `flush_interval -1` is set on the API proxy and was read, not exercised).
-- **The drain was shown with the real uvicorn 0.52.4 on a stand-in app** (SIGTERM with a stream open: `bye` and exit in 0.3 s with the hook; still running after 15 s without it), not on this API container.
+**Verified in a real browser** (headless Chromium, the built web client, a real API process on the host with `HINTS_ENABLED=true` and header auth, the dev Redis and Postgres; the worker's own `announce()` publishing; a synthetic conversation, removed after):
+- the page opens `/chat/events` 0.1 s after loading;
+- a `started` hint made the page's `GET .../live` begin 26 ms after the publish began, and a `settled` one its conversation-list refetch 29 ms after (the browser's own request start times, not the test driver's: a first reading of 0.5 s was the driver's, which blocked while a helper process exited and stamped each event when it caught up). The server's share, on a plain HTTP client, is about 1 ms after the publish returns (four samples);
+- SIGTERM with a page holding a stream: the real API exited in 0.2 s (with `bye drain`, unit-tested; checked on a stand-in uvicorn app in Part 1, and now on the real app);
+- with the API down, the page retried at 0.2, 1.3, 4.0, 8.6 and 23.4 s (the schedule above), reconnected 10.9 s after the API returned, and asked `live` again at `hello`.
+
+**Not verified:**
+- **The front door.** Nothing here went through Caddy and authlimit (`flush_interval -1` is set on the API proxy and was read, not exercised), nor identity mode with real roles: header mode carries no roles, so the browser check used the person's own conversation, which the page never polls. The slowed `live` poll is therefore proved by tests with timers (`live.test.tsx`), not seen in a browser, and a team conversation's audience (the domain channel) is proved by the pure rule and the route's tests, not by a browser.
 - **Many open pages.** One reader task fans out to every queue in its process; its cost per message grows with the listeners on that channel. Unmeasured past a handful.
 - **The per-person cap is per API process.** N replicas allow N times as many.
 - **A role change reaches a stream only at its next reconnect** (up to `HINTS_MAX_AGE_SECONDS`).
 - **A worker that dies between its terminal event and its hint** leaves the page to its safety poll.
-- **Notices** still ride their own 60 s poll.
+- **A conversation that is deleted, and a notice written outside a turn,** have no hint; the 60 s polls are what show them.
+- **The open conversation's transcript** is still not refetched when a teammate's turn settles that this page did not follow (as before: what is said after opening is kept by the chat store, and reading it again would show it twice).
 - **No dashboard or alert** beyond the counters.

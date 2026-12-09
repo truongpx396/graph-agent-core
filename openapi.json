@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.18.0"
+    "version": "4.18.1"
   },
   "servers": [
     {
@@ -4486,10 +4486,11 @@
           "reason": {
             "type": "string",
             "title": "Reason",
-            "description": "`age` or `drain`. Ignore a value you do not know.",
+            "description": "`age`, `drain` or `unavailable`. Ignore a value you do not know.",
             "x-extensible-enum": [
               "age",
-              "drain"
+              "drain",
+              "unavailable"
             ]
           }
         },
@@ -4499,7 +4500,7 @@
           "reason"
         ],
         "title": "HintsByeEvent",
-        "description": "Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again) or `drain` (the API is\nstopping). Reconnect; do not treat it as an error."
+        "description": "Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again), `drain` (the API is\nstopping) or `unavailable` (it could not listen: its broker is down, and no `hello` was sent). Reconnect; after `unavailable` wait longer each time."
       },
       "HintsHelloEvent": {
         "properties": {

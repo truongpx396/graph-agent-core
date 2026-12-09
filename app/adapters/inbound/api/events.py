@@ -266,11 +266,13 @@ class HintEvent(BaseModel):
 
 
 class HintsByeEvent(BaseModel):
-    """Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again) or `drain` (the API is
-    stopping). Reconnect; do not treat it as an error."""
+    """Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again), `drain` (the API is
+    stopping) or `unavailable` (it could not listen: its broker is down, and no `hello` was sent). Reconnect; after `unavailable` wait longer each time."""
 
     type: Literal["bye"]
-    reason: str = Field(description="`age` or `drain`. Ignore a value you do not know.", json_schema_extra={"x-extensible-enum": ["age", "drain"]})
+    reason: str = Field(
+        description="`age`, `drain` or `unavailable`. Ignore a value you do not know.", json_schema_extra={"x-extensible-enum": ["age", "drain", "unavailable"]}
+    )
 
 
 HintStreamEvent = Annotated[HintsHelloEvent | HintEvent | HintsByeEvent, Field(discriminator="type")]

@@ -35,7 +35,7 @@ from app.agent.graph.hitl import (
 from app.agent.graph.messages import ANSWER_TRACE_KEY
 from app.agent.graph.state import AgentGraph
 from app.agent.graph.stream_events import STREAM_EVENT
-from app.agent.runtime import cancelled_turn
+from app.agent.runtime import cancelled_turn, hints
 from app.agent.runtime import core as runtime_module
 from app.agent.runtime.check_scores import CheckScores
 from app.agent.runtime.held_answer import HeldAnswer
@@ -1113,6 +1113,8 @@ async def cancel_run(thread_id: str, ctx: SecurityCtx) -> bool:
     await graph.ainvoke(Command(resume=CANCEL_SENTINEL), config=cfg)
     await runtime_module.mark_approval_waiting(ctx, thread_id, waiting=False)
     metrics.agent_cancellation_total.inc()
+    # No worker job ran, so nothing else tells the pages that may read this conversation that the pause is over (specs/035).
+    await hints.announce(ctx, thread_id, "settled")
     return True
 
 

@@ -9,9 +9,12 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 
 from app.agent.graph.build import GraphDeps
+from app.agent.runtime import hints
 from app.agent.runtime import stream as stream_module
+from app.agent.runtime.core import current_domain
 from app.core import metrics
 from app.ports.outbound.domains import AgentManifest
+from app.ports.outbound.hints import Hint
 from app.ports.outbound.sessions import session_store
 from tests.agent.fakes import Domain, queue_llm
 from tests.conftest import TEST_CTX, metric_value
@@ -126,6 +129,27 @@ async def test_a_cancelled_pause_clears_the_mark(store, monkeypatch):
     assert await stream_module.cancel_run(THREAD, TEST_CTX) is True
 
     assert _mark(store) is False
+
+
+async def test_a_cancelled_pause_tells_the_pages_that_may_read_it(store, monkeypatch, hint_bus):
+    """The stop button and the expiry sweep end a pause without a worker job, so the worker's `settled` never comes (specs/035): an approvals list left to its poll."""
+    monkeypatch.setattr(hints, "HINTS_ENABLED", True)
+    _graph(monkeypatch, WRITE)
+    await _types(_turn())
+
+    assert await stream_module.cancel_run(THREAD, TEST_CTX) is True
+
+    assert [hint for _channels, hint in hint_bus.published] == [Hint("settled", THREAD, current_domain())]
+
+
+async def test_a_cancel_with_nothing_paused_tells_nobody(store, monkeypatch, hint_bus):
+    monkeypatch.setattr(hints, "HINTS_ENABLED", True)
+    _graph(monkeypatch, AIMessage(content=ANSWER))
+    await _types(_turn())
+
+    assert await stream_module.cancel_run(THREAD, TEST_CTX) is False
+
+    assert hint_bus.published == []
 
 
 async def test_a_run_that_fails_without_pausing_clears_the_mark(store, monkeypatch):

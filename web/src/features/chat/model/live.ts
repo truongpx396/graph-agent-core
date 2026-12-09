@@ -2,8 +2,12 @@
 // team saw nothing until it ended. The server names the turn running in the open conversation and the store follows it.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { safetyPoll, useHintsUp } from "@/shared/api";
 import { readLiveTurn } from "../api";
 import { useChat } from "./store";
+
+/** The query's key: a hint that a turn started refetches it at once (app/hints.ts). */
+export const LIVE_KEY = "live";
 
 /** How soon an open team conversation is asked again after a first answer that named no turn. One of the person's own is asked once, when it is opened. */
 export const LIVE_EVERY_MS = 5_000;
@@ -19,6 +23,8 @@ export function useLiveTurn(enabled: boolean): void {
   // Paused counts as quiet: an approver may answer from another page or from Slack, and what runs then is the pause's outcome.
   const quiet = useChat((state) => state.turn === null || state.turn.phase === "paused");
   const team = useChat((state) => state.access !== null);
+  // While the server's hint stream is up it says when a turn starts, and this is only the net for a hint that was lost (specs/035).
+  const hinted = useHintsUp();
   const misses = useRef(0);
   // Back to the short wait when something may have changed: another conversation, a turn of this page's own that just ended, or the person coming back to the tab.
   useEffect(() => {
@@ -32,14 +38,14 @@ export function useLiveTurn(enabled: boolean): void {
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
   const { data } = useQuery({
-    queryKey: ["live", threadId],
+    queryKey: [LIVE_KEY, threadId],
     queryFn: async () => {
       const live = await readLiveTurn(threadId ?? "");
       misses.current = live ? 0 : misses.current + 1;
       return live;
     },
     enabled: enabled && threadId !== null && quiet,
-    refetchInterval: team ? () => liveDelay(misses.current) : false,
+    refetchInterval: team ? () => safetyPoll(liveDelay(misses.current), hinted) : false,
     staleTime: 0,
     gcTime: 0,
   });

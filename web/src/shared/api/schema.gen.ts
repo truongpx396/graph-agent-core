@@ -1344,8 +1344,8 @@ export interface components {
         };
         /**
          * HintsByeEvent
-         * @description Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again) or `drain` (the API is
-         *     stopping). Reconnect; do not treat it as an error.
+         * @description Terminal. The server is ending the stream: `age` (it reached `max_age_seconds`, which is also when the person's roles are read again), `drain` (the API is
+         *     stopping) or `unavailable` (it could not listen: its broker is down, and no `hello` was sent). Reconnect; after `unavailable` wait longer each time.
          */
         HintsByeEvent: {
             /**
@@ -1355,7 +1355,7 @@ export interface components {
             type: "bye";
             /**
              * Reason
-             * @description `age` or `drain`. Ignore a value you do not know.
+             * @description `age`, `drain` or `unavailable`. Ignore a value you do not know.
              */
             reason: string;
         };

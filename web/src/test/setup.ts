@@ -4,6 +4,7 @@ import { useAuth } from "@/features/auth";
 import { useChat } from "@/features/chat";
 import { useUploads } from "@/features/uploads/store";
 import { useWorkspace } from "@/features/workspace";
+import { useHintLink } from "@/shared/api";
 
 // jsdom has <dialog> and its `open`, not its methods. These do what the app relies on; the real ones were checked in a browser.
 Object.assign(HTMLDialogElement.prototype, {
@@ -21,7 +22,7 @@ function restorer<S>(store: { getState: () => S; setState: (state: S, replace: t
   const initial = store.getState();
   return () => store.setState(initial, true);
 }
-const restore = [restorer(useAuth), restorer(useChat), restorer(useUploads), restorer(useWorkspace)];
+const restore = [restorer(useAuth), restorer(useChat), restorer(useUploads), restorer(useWorkspace), restorer(useHintLink)];
 
 afterEach(() => {
   cleanup();

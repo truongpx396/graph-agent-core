@@ -41,6 +41,8 @@ export type ChatEvent =
   | Schemas["DoneEvent"]
   | Schemas["ErrorEvent"];
 
+export type HintFrame = Schemas["HintsHelloEvent"] | Schemas["HintEvent"] | Schemas["HintsByeEvent"];
+
 export type IngestEvent =
   | Schemas["IngestStartedEvent"]
   | Schemas["IngestProgressEvent"]

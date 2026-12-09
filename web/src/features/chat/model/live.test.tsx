@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useHintLink } from "@/shared/api";
 import { fakeApi, json, openStream, sse } from "@/test/fakeApi";
 import { liveDelay, useLiveTurn } from "./live";
 import { useChat } from "./store";
@@ -121,5 +122,41 @@ describe("asking whether a turn started", () => {
 
     expect(api.sent("GET /chat/stream/r-9")).toHaveLength(1);
     expect(useChat.getState().entries.at(-1)).toMatchObject({ kind: "assistant", answer: "Opened." });
+  });
+});
+
+// While the server's hint stream is up it says when a turn starts (specs/035), and the ask is only the net for a hint that was lost.
+describe("asking behind the hint stream", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("asks once when the conversation opens, then only every five minutes, while the stream is up", async () => {
+    useHintLink.setState({ link: "up" });
+    const api = fakeApi(live(null));
+    useChat.getState().open("t-team", { canSend: false, canApprove: false });
+    renderHook(() => useLiveTurn(true), { wrapper: withClient() });
+    await wait(0);
+    expect(asks(api)).toBe(1);
+
+    await wait(299_999);
+    expect(asks(api)).toBe(1);
+    await wait(1);
+    expect(asks(api)).toBe(2);
+    await wait(300_000);
+    expect(asks(api)).toBe(3);
+  });
+
+  it("goes back to the short waits as soon as the stream is down, without waiting out the five minutes", async () => {
+    useHintLink.setState({ link: "up" });
+    const api = fakeApi(live(null));
+    useChat.getState().open("t-team", { canSend: false, canApprove: false });
+    renderHook(() => useLiveTurn(true), { wrapper: withClient() });
+    await wait(0);
+    await wait(60_000);
+    expect(asks(api)).toBe(1);
+
+    act(() => useHintLink.setState({ link: "down" }));
+    await wait(5_000);
+    expect(asks(api)).toBe(2);
   });
 });

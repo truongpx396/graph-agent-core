@@ -6,6 +6,7 @@ import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
 import { DomainBrief, DomainSelect, IdentityPickers, useRuntime, useWorkspace, Welcome } from "@/features/workspace";
 import { cx } from "@/shared/lib/classes";
+import { useTurnHints } from "./hints";
 import { showView, useView, type View } from "./view";
 
 const PAGES: { view: View; name: string }[] = [
@@ -44,6 +45,8 @@ export function App() {
   const inbox = useInbox(signedIn);
   // A turn this page did not start, in the open conversation (a system run, a teammate's), followed as it happens.
   useLiveTurn(signedIn);
+  // The server says when one starts or ends, so the page does not have to keep asking (the poll stays behind it, slower).
+  useTurnHints(signedIn);
   // What a page's name carries: how many pauses wait for the person, how many notices are new (red when one is critical).
   const counts: Partial<Record<View, { n: number; className: string; title: string }>> = {
     "needs-you": { n: inbox.waiting.length, className: "needs-you-count bg-accent text-accent-contrast", title: "waiting for your answer" },
