@@ -93,7 +93,7 @@ What a stream acquires (its place in the per-person count, its subscription) is 
 
 ## Rollout
 
-`HINTS_ENABLED=false` by default: the route is a 404 and nothing is looked up or published. Turn it on in dev (`HINTS_ENABLED=true`, then recreate the API and the workers: the dev containers predate Part 1) and watch `agent_hint_published_total` (a rising `failed` or `no_session`), `agent_hint_resync_total`, and opened minus closed streams per replica. Production follows once a deploy has been watched to drain.
+`HINTS_ENABLED=false` by default: the route is a 404 and nothing is looked up or published. Turn it on in dev (`HINTS_ENABLED=true` in `.env`, then recreate the API and the workers with `up -d`: `restart` does not read the environment again, and a container does not read `.env` at all, only what `deploy/dev/app.yml` passes) and watch `agent_hint_published_total` (a rising `failed` or `no_session`), `agent_hint_resync_total`, and opened minus closed streams per replica. Production follows once a deploy has been watched to drain.
 
 ## Verified, and not
 
