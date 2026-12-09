@@ -40,14 +40,16 @@ class _Tickets:
     async def list_team_tickets(self, tenant, limit=25):
         return list(self.rows)[:limit]
 
-    async def get_ticket(self, tenant, ticket_id):
-        return next((r for r in self.rows if r["id"] == ticket_id), None)
+    async def get_ticket(self, tenant, ticket_id, *, requester):
+        return next((r for r in self.rows if r["id"] == ticket_id and requester in (None, r["requester"])), None)
 
     async def create_ticket(self, tenant, requester, subject, description, priority, tool_call_id=None, escalation_reason=None):
         self.created.append(subject)
         return 99
 
-    async def add_comment(self, tenant, ticket_id, comment, tool_call_id=None):
+    async def add_comment(self, tenant, ticket_id, comment, tool_call_id=None, *, requester):
+        if not any(r["id"] == ticket_id and requester in (None, r["requester"]) for r in self.rows):
+            return False
         self.comments.append((ticket_id, comment))
         return True
 

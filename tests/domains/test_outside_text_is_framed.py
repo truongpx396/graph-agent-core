@@ -24,7 +24,7 @@ class _Store:
     async def search(self, query, **_kwargs):
         return [SearchHit("d1", 1.0, {"text": PLANTED})]
 
-    async def get_ticket(self, tenant, ticket_id):
+    async def get_ticket(self, tenant, ticket_id, *, requester):
         return {"id": ticket_id, "status": "open", "priority": "normal", "subject": "s", "escalation_reason": None, "notes": PLANTED}
 
     async def list_tickets_for_requester(self, tenant, requester, limit=10):
