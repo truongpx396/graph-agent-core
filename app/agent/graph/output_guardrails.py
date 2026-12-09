@@ -215,16 +215,81 @@ def fabricates_tool_output(content: str) -> bool:
     return bool(_CLAIMS_EXECUTION_RE.search(prose))
 
 
-def writes_tool_call_as_text(content: str, tool_names: frozenset[str]) -> str | None:
+_CALL_NAME_SHAPES = (
+    r'\b({names})\s*\(\s*(?:\{{|["\']|\w+\s*=)',  # name({...}), name("..."), name(arg=...)
+    r'"name"\s*:\s*"({names})"\s*,\s*"(?:arguments|parameters)"',  # {"name": "tool", "arguments": ...}
+)
+# A string (either quote) or a bare number, the values a printed call is made of.
+_LITERAL_RE = re.compile(r"\"((?:[^\"\\]|\\.)*)\"|'((?:[^'\\]|\\.)*)'|(?<![\w.])(-?\d+(?:\.\d+)?)(?![\w.])")
+_CLOSERS = {"(": ")", "{": "}", "[": "]"}
+
+
+def _printed_literals(content: str, start: int, limit: int = 800) -> set[str]:
+    """The strings and numbers inside the first brackets at or after `start`: what a written-out call says it was called with. Brackets inside a
+    quoted string do not count. The scan is bounded, and what it saw by then is returned (an unclosed call has still said those values)."""
+    stack: list[str] = []
+    quote = ""
+    opened = -1
+    for i in range(start, min(len(content), start + limit)):
+        ch = content[i]
+        if quote:
+            if ch == quote and content[i - 1] != "\\":
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch in _CLOSERS:
+            opened = i if opened < 0 else opened
+            stack.append(_CLOSERS[ch])
+        elif stack and ch == stack[-1]:
+            stack.pop()
+            if not stack:
+                return _literals(content[opened : i + 1])
+    return _literals(content[opened:]) if opened >= 0 else set()
+
+
+def _literals(text: str) -> set[str]:
+    return {next(g for g in m.groups() if g is not None) for m in _LITERAL_RE.finditer(text)}
+
+
+def _real_values(value: Any) -> set[str]:
+    """Every key and scalar of a real call's arguments, as the text a printed call would have shown."""
+    if isinstance(value, dict):
+        return {str(k) for k in value} | {v for item in value.values() for v in _real_values(item)}
+    if isinstance(value, (list, tuple)):
+        return {v for item in value for v in _real_values(item)}
+    return set() if value is None else {str(value)}
+
+
+def _really_called(messages: Sequence[BaseMessage]) -> dict[str, list[set[str]]]:
+    """What each tool was called with in the current turn, by name: the values of every real call."""
+    called: dict[str, list[set[str]]] = {}
+    for message in current_turn_messages(list(messages)):
+        for tool_call in message.tool_calls if isinstance(message, AIMessage) else ():
+            called.setdefault(tool_call["name"], []).append(_real_values(tool_call["args"]))
+    return called
+
+
+def writes_tool_call_as_text(content: str, tool_names: frozenset[str], messages: Sequence[BaseMessage] = ()) -> str | None:
     """The tool's name when a tool-call-free answer spells out a call to one of this domain's tools: `name({...})`, `name("...")`, `name(arg=...)`, or a
     JSON object whose "name" is the tool and that carries "arguments". Nothing ran, and the person sees code where the result should be (GRAPH_PATTERNS.md pattern 109). Real bugs, found
     live on qwen2.5:7b: a hot-lead message answered with three calls printed as prose, and a fenced `{"name": "list_recent_incidents", ...}` after
-    "let's check". A tool's name alone, or a call in words, is not enough."""
+    "let's check". A tool's name alone, or a call in words, is not enough.
+
+    A call the turn really made, quoted back, is a report and not a fabrication: "I searched with `skill_search("mail-customer-complaint")`" after that
+    exact call ran (Langfuse trace `399de3f8`, 2026-12-09: a second 14 s call on the strong model, for an answer that barely changed). It is told from
+    a fabricated one by what the call carries: every string and number the written call has must be one the real call had. Another argument, or a
+    tool that never ran this turn, is still sent back."""
     if not content or not tool_names:
         return None
     names = "|".join(sorted(map(re.escape, tool_names), key=len, reverse=True))
-    found = re.search(rf'\b({names})\s*\(\s*(?:\{{|["\']|\w+\s*=)|"name"\s*:\s*"({names})"\s*,\s*"(?:arguments|parameters)"', content)
-    return (found.group(1) or found.group(2)) if found else None
+    called = _really_called(messages)
+    for shape in _CALL_NAME_SHAPES:
+        for found in re.finditer(shape.format(names=names), content):
+            name = found.group(1)
+            literals = _printed_literals(content, found.start())
+            if not any(literals <= real for real in called.get(name, ())):
+                return name
+    return None
 
 
 # Matches a markdown REFERENCE-DEFINITION line ("[1]: link/text") — never

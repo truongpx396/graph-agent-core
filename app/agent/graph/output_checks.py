@@ -115,7 +115,7 @@ def _fabricated(ctx: CheckContext) -> Any:
 
 
 def _call_as_text(ctx: CheckContext) -> Any:
-    return writes_tool_call_as_text(ctx.content, ctx.tool_names)
+    return writes_tool_call_as_text(ctx.content, ctx.tool_names, ctx.messages)
 
 
 def _skipped_tool(ctx: CheckContext) -> Any:
