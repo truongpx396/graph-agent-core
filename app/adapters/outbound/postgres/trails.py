@@ -20,6 +20,12 @@ class PgAnswerTrailStore:
             row = await cur.fetchone()
             return dict(row[0]) if row else None
 
+    async def peek_open(self, tenant: str, thread_id: str) -> dict[str, Any] | None:
+        async with get_connection() as conn:
+            cur = await conn.execute("SELECT trail FROM answer_trails WHERE tenant = %s AND thread_id = %s AND message_id = %s", (tenant, thread_id, OPEN))
+            row = await cur.fetchone()
+            return dict(row[0]) if row else None
+
     async def keep_open(self, tenant: str, thread_id: str, trail: dict[str, Any]) -> None:
         await self.keep(tenant, thread_id, OPEN, trail)
 

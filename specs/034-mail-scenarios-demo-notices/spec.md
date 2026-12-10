@@ -223,6 +223,14 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **A playbook's steps are shown beside the context ring.** `GET /chat/sessions/{thread_id}/steps` returns the playbook's numbered steps, read from the skill on disk, each with the domain's tools it names and what the calls so far show: done (one ran), waiting (in the pause), declined, skipped (the turn ended and none ran), not yet, or not tracked (it names no tool). A run that loaded another playbook says so. A call answered without running is marked (`NOT_RUN`) so a declined one is never counted as done (CHANNEL_PATTERNS.md 166).
 
+## Part 7: a paused run shows its steps, its card says which mail it is about, and its approval and list rows can be read (PR F)
+
+**Found on the dev stack, 2026-12-10** (a Langfuse trace of a mail-incident-report run). The run took several steps and paused for an approval; the team's page showed the start card and "Waiting for your approval" and nothing between. The steps were in the database (an open `answer_trails` row of 3 to 11 steps for each paused `sysrun:` conversation); no route returned them. The card named its item as `mp9a55f457d16755c507d5c61cdd3f7b`, which tells a person nothing about the message.
+
+**The open trail comes with the pause** (`pending_approval.trail`, read without removing it) and **the card names the mail** (`start.mail`: subject, sender, `received_at`) for a person who may read the team's mail (the rule `read_mail` applies). Both optional, API 4.22.0; the rules and the gaps are docs/CHANNEL_PATTERNS.md 173.
+
+**Decisions.** The mail text is shown, which the mail module had kept out of every notice, log and count (`app/mailbox/watch.py`: a report holds no subject, sender address or body); the card is the exception, only to the people `read_mail` already serves, only at read time, as cleaned text said to be the sender's, and never in anything the agent or a notice carries. The approval card lays a call's free text out as labelled rows (`ApprovalItem.fields`, for the nine tools of ops, support and sales that carry a message or a reason), and the "System runs" list shows each run as a card with a state edge and a pill. Only the run's own message is shown, not a list of related ones: a thread or similar-mail list is a new store query and a new decision about what a card may show.
+
 ## Constitution check
 
 - **I, tenant isolation (NON-NEGOTIABLE):**
@@ -270,3 +278,7 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 - The playbook found by name was not re-run live; the dev stack's skills index is still the old one until `make index-skills` is run.
 - Following a live turn and the steps panel were checked in jsdom by the web client's tests and against a fake queue, not yet in a real browser or against real Redis.
 - A step's status is read from tool names: what a subagent did inside `run_subagent`, and a step that names a tool only to say not to use it, are read as the panel says (CHANNEL_PATTERNS.md 166).
+
+**PR F** (run: `make lint`, `make typecheck`, the hermetic suite, `make web-check`, `make openapi-version`):
+- Not opened in a browser (the card, the rows and the list were laid out in jsdom tests, not looked at), and not run with a real Casdoor token carrying the approver role: the role rule is proved with the identity installed through the dependency.
+- The open trail's SELECT is proved by statement shape only (fake cursors), as the other trail statements are; the rows it reads were seen in the dev database, not through the route.

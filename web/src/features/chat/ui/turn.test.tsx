@@ -156,4 +156,51 @@ describe("the approval card", () => {
     await user.keyboard("{Enter}{Escape}");
     expect(onDecide).not.toHaveBeenCalled();
   });
+  it("lays out what a call carries as labelled rows, each on its own lines, instead of the one-line sentence", () => {
+    const withRows: Approval = {
+      id: "apr_2",
+      calls: [{ name: "log_incident", args: {} }],
+      items: [
+        {
+          call_id: "c9",
+          tier: "mutating",
+          title: "Log an incident",
+          effect: 'Records the incident "Checkout 502s": Mail reference: mp1. Sender reports: 502 since 09:10.',
+          fields: [
+            { label: "Incident", value: "Checkout 502s" },
+            { label: "Details", value: "Mail reference: mp1.\nSender reports: 502 since 09:10." },
+          ],
+          target: "Incident log",
+          visible_to: "Operations team",
+          reversible: false,
+        },
+      ],
+    };
+    const { container } = render(<ApprovalCard approval={withRows} onDecide={vi.fn<(approved: boolean) => void>()} />);
+
+    const rows = [...container.querySelectorAll(".approval-fields > div")].map((row) => [row.querySelector("dt")?.textContent, row.querySelector("dd")?.textContent]);
+    expect(rows).toEqual([
+      ["Incident", "Checkout 502s"],
+      ["Details", "Mail reference: mp1.\nSender reports: 502 since 09:10."],
+    ]);
+    expect(container.querySelector(".approval-field-value")?.className).toContain("whitespace-pre-line");
+    expect(container.textContent).not.toContain("Records the incident"); // the sentence is not said again beside its rows
+  });
+
+  it("shows the sentence when the server sent no rows, and says plainly that it cannot be undone", () => {
+    const { container } = card();
+
+    expect(container.querySelector(".approval-fields")).toBeNull();
+    expect(container.querySelector(".approval-item p")?.textContent).toBe('Opens ticket "VPN down"');
+    expect(container.querySelector(".approval-where")?.textContent).toBe("Support queue· Seen by Support teamCan't be undone");
+  });
+
+  it("names the mail the run is about, as text, above what it asks to do", () => {
+    const { container } = render(
+      <ApprovalCard approval={approval} onDecide={vi.fn<(approved: boolean) => void>()} mail={{ subject: "Checkout is down <b>now</b>", sender: "ann@customer.com" }} />,
+    );
+
+    expect(container.querySelector(".approval-about")?.textContent).toBe("About the mail “Checkout is down <b>now</b>” from ann@customer.com");
+    expect(container.querySelector(".approval-about b")).toBeNull();
+  });
 });

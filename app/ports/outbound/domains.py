@@ -37,6 +37,9 @@ class Effect:
     target: str | None = None
     visible_to: str | None = None
     reversible: bool = False  # err toward caution: True only for a call that changes nothing or can be taken back in this app
+    # What the call carries that a sentence runs together (a message, a description, a reason), as `(label, value)` rows a card can lay out one under another. `text` stays the
+    # whole thing in one line: it is what a channel without a card (Telegram, Slack, the CLI) says, and what a client that predates `fields` shows.
+    fields: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

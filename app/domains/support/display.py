@@ -12,7 +12,10 @@ _QUEUE, _TEAM = "Support queue", "Support team"
 
 def _new_ticket(args: Mapping[str, Any]) -> Effect:
     also = f", and escalates it to a person: {arg(args, 'escalation_reason')}" if args.get("escalation_reason") else ""
-    return Effect(f'Opens ticket "{arg(args, "subject")}" at {arg(args, "priority")} priority{also}', target=_QUEUE, visible_to=_TEAM)
+    rows: tuple[tuple[str, str], ...] = (("Subject", arg(args, "subject")), ("Priority", arg(args, "priority")))
+    if args.get("escalation_reason"):
+        rows += (("Escalate to a person because", arg(args, "escalation_reason")),)
+    return Effect(f'Opens ticket "{arg(args, "subject")}" at {arg(args, "priority")} priority{also}', target=_QUEUE, visible_to=_TEAM, fields=rows)
 
 
 TOOL_DISPLAY: dict[str, ToolDisplay] = {
@@ -21,13 +24,23 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
     ),
     "escalate_to_human": ToolDisplay(
         "Escalate a ticket to a person",
-        describe=lambda args: Effect(f"Escalates ticket #{arg(args, 'ticket_id')}: {arg(args, 'reason')}", target=_QUEUE, visible_to=_TEAM),
+        describe=lambda args: Effect(
+            f"Escalates ticket #{arg(args, 'ticket_id')}: {arg(args, 'reason')}",
+            target=_QUEUE,
+            visible_to=_TEAM,
+            fields=(("Ticket", f"#{arg(args, 'ticket_id')}"), ("Reason", arg(args, "reason"))),
+        ),
         summarize=matched(r"^Ticket #(\d+) escalated", "Ticket #{} escalated"),
         subject=numbered("ticket_id"),
     ),
     "add_ticket_comment": ToolDisplay(
         "Add a comment to a ticket",
-        describe=lambda args: Effect(f'Adds to ticket #{arg(args, "ticket_id")}: "{arg(args, "comment")}"', target=_QUEUE, visible_to=_TEAM),
+        describe=lambda args: Effect(
+            f'Adds to ticket #{arg(args, "ticket_id")}: "{arg(args, "comment")}"',
+            target=_QUEUE,
+            visible_to=_TEAM,
+            fields=(("Ticket", f"#{arg(args, 'ticket_id')}"), ("Comment", arg(args, "comment"))),
+        ),
         summarize=matched(r"^Added your follow-up to ticket #(\d+)", "Comment added to ticket #{}"),
         subject=numbered("ticket_id"),
     ),

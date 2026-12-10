@@ -85,6 +85,17 @@ async def keep_trail(ctx: SecurityCtx, thread_id: str, event: Mapping[str, Any],
         logger.warning("answer_trail_not_kept", extra={"error_class": type(exc).__name__})
 
 
+async def open_trail(ctx: SecurityCtx, thread_id: str) -> dict[str, Any] | None:
+    """What the turn paused at an approval did before it paused, for a page that opens the conversation while it waits (without it the pause looked like a turn that did
+    nothing). Not removed: the resume still adds to it. None when there is none or it cannot be read: the pause must still show. Whether the caller may read the conversation is the caller's to check first."""
+    try:
+        return await answer_trails.get().peek_open(ctx["tenant"], thread_id)
+    except Exception as exc:  # noqa: BLE001 - a pause shown without its steps is a small loss; one that will not show is not
+        metrics.agent_answer_trail_failed_total.labels(op="read").inc()
+        logger.warning("open_trail_unread", extra={"error_class": type(exc).__name__})
+        return None
+
+
 async def trails_by_message(ctx: SecurityCtx, thread_id: str) -> dict[str, dict[str, Any]]:
     """Every answer's trail in one conversation, `{message_id: trail}`. Empty when they cannot be read: the conversation itself must still open.
     Whether the caller may read the conversation is the caller's to check first."""

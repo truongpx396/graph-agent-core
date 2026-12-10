@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.21.0"
+    "version": "4.22.0"
   },
   "servers": [
     {
@@ -3422,6 +3422,26 @@
         "title": "AnswerTrail",
         "description": "What an answer showed while it ran, kept when its turn ended (CHANNEL_PATTERNS.md 167): its steps, over any approval pause, and its `usage` event."
       },
+      "ApprovalField": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Scrubbed and bounded; its line breaks are the writer's, so show them."
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "ApprovalField",
+        "description": "One labelled part of what a call carries (a message, a reason), for a card to lay out under its label."
+      },
       "ApprovalItem": {
         "properties": {
           "call_id": {
@@ -3443,7 +3463,16 @@
           },
           "effect": {
             "type": "string",
-            "title": "Effect"
+            "title": "Effect",
+            "description": "The whole effect in one line: for a client that shows no `fields`, and for a channel without a card."
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalField"
+            },
+            "type": "array",
+            "title": "Fields",
+            "description": "The same effect as labelled rows, for a tool that carries free text (a message, a description). Empty for the rest: show `effect` then. A client that shows `fields` need not show `effect`."
           },
           "target": {
             "anyOf": [
@@ -4864,6 +4893,17 @@
             "type": "array",
             "title": "Items",
             "description": "One per tool call, in order: the same as the `approval_required` event's."
+          },
+          "trail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerTrail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the turn did before it paused: its steps and the time it worked, the same shape an answer's `trail` has once the turn ends. Null when none was kept or it could not be read."
           }
         },
         "type": "object",
@@ -5060,6 +5100,40 @@
         "title": "RetryEvent",
         "description": "Not terminal. Discard everything streamed so far: the answer was rejected or replaced, or the model's stream broke and was started again, and fresh tokens (or a corrected one) follow."
       },
+      "RunMail": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject",
+            "description": "One line, at most 200 characters. Empty when the message had none."
+          },
+          "sender": {
+            "type": "string",
+            "title": "Sender",
+            "description": "The address only, at most 254 characters. Empty when the message named none."
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At",
+            "description": "When the message arrived."
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "sender"
+        ],
+        "title": "RunMail",
+        "description": "The message a system run is about, for a person who may read the team's mail (the rule the agent's `read_mail` applies: the runner and the domain's approvers; specs/034, Part 7).\n\nAll of it was written by the sender. It is text to show, never an instruction: one line each, cut short, with control and direction characters removed."
+      },
       "RunStartView": {
         "properties": {
           "playbook": {
@@ -5079,6 +5153,17 @@
             "type": "array",
             "title": "Labels",
             "description": "What the event was flagged with, from a vocabulary that only grows (`needs_reply`, `urgent`, ...). Ignore one you do not know."
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunMail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The message the item is, when the item is a stored mail message and the caller may read the team's mail. Absent for anyone else, and for an item that is not mail."
           }
         },
         "type": "object",

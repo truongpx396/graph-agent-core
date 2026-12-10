@@ -27,6 +27,11 @@ export function App() {
   const send = useChat((state) => state.send);
   const decide = useChat((state) => state.decide);
   const approval = useChat(pendingApproval);
+  // The mail a system run is about, from its start card: said on the approval it pauses for, where the words may carry only its reference.
+  const mail = useChat((state) => {
+    const opening = state.entries.find((entry) => entry.kind === "system");
+    return opening?.kind === "system" ? (opening.start?.mail ?? null) : null;
+  });
   // The team's conversation, and this person may read it only: the card is shown without the two answers.
   const canDecide = useChat((state) => state.access?.canApprove !== false);
   const history = useHistory();
@@ -117,7 +122,7 @@ export function App() {
           <Transcript history={history} welcome={<Welcome agent={agent} onAsk={ask} />} />
           {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
           {!history.loading && <StoppedNote enabled={signedIn} />}
-          {approval && !history.loading && <ApprovalCard approval={approval} canDecide={canDecide} onDecide={(approved) => void decide(approved)} />}
+          {approval && !history.loading && <ApprovalCard approval={approval} canDecide={canDecide} mail={mail} onDecide={(approved) => void decide(approved)} />}
           <Composer domainName={agent?.display_name ?? domain} automatic={agent?.tools.filter((tool) => tool.auto_approve).map((tool) => tool.label)} />
         </div>
         {signedIn && view === "needs-you" && <NeedsYou inbox={inbox} names={names} onOpen={toChat} />}

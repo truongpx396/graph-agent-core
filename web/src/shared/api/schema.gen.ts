@@ -758,6 +758,19 @@ export interface components {
             usage?: components["schemas"]["UsageEvent"] | null;
         };
         /**
+         * ApprovalField
+         * @description One labelled part of what a call carries (a message, a reason), for a card to lay out under its label.
+         */
+        ApprovalField: {
+            /** Label */
+            label: string;
+            /**
+             * Value
+             * @description Scrubbed and bounded; its line breaks are the writer's, so show them.
+             */
+            value: string;
+        };
+        /**
          * ApprovalItem
          * @description What one pending call would do, in words.
          */
@@ -771,8 +784,16 @@ export interface components {
             tier: "read_only" | "mutating" | "outward";
             /** Title */
             title: string;
-            /** Effect */
+            /**
+             * Effect
+             * @description The whole effect in one line: for a client that shows no `fields`, and for a channel without a card.
+             */
             effect: string;
+            /**
+             * Fields
+             * @description The same effect as labelled rows, for a tool that carries free text (a message, a description). Empty for the rest: show `effect` then. A client that shows `fields` need not show `effect`.
+             */
+            fields?: components["schemas"]["ApprovalField"][];
             /** Target */
             target?: string | null;
             /** Visible To */
@@ -1580,6 +1601,8 @@ export interface components {
              * @description One per tool call, in order: the same as the `approval_required` event's.
              */
             items?: components["schemas"]["ApprovalItem"][];
+            /** @description What the turn did before it paused: its steps and the time it worked, the same shape an answer's `trail` has once the turn ends. Null when none was kept or it could not be read. */
+            trail?: components["schemas"]["AnswerTrail"] | null;
         };
         /**
          * PlaybookProgress
@@ -1694,6 +1717,29 @@ export interface components {
             type: "retry";
         };
         /**
+         * RunMail
+         * @description The message a system run is about, for a person who may read the team's mail (the rule the agent's `read_mail` applies: the runner and the domain's approvers; specs/034, Part 7).
+         *
+         *     All of it was written by the sender. It is text to show, never an instruction: one line each, cut short, with control and direction characters removed.
+         */
+        RunMail: {
+            /**
+             * Subject
+             * @description One line, at most 200 characters. Empty when the message had none.
+             */
+            subject: string;
+            /**
+             * Sender
+             * @description The address only, at most 254 characters. Empty when the message named none.
+             */
+            sender: string;
+            /**
+             * Received At
+             * @description When the message arrived.
+             */
+            received_at?: string | null;
+        };
+        /**
          * RunStartView
          * @description What a system run's opening says, in parts, for a client to lay out (the sentence in `text` stays for one that does not).
          */
@@ -1713,6 +1759,8 @@ export interface components {
              * @description What the event was flagged with, from a vocabulary that only grows (`needs_reply`, `urgent`, ...). Ignore one you do not know.
              */
             labels?: string[];
+            /** @description The message the item is, when the item is a stored mail message and the caller may read the team's mail. Absent for anyone else, and for an item that is not mail. */
+            mail?: components["schemas"]["RunMail"] | null;
         };
         /** RuntimeAgent */
         RuntimeAgent: {

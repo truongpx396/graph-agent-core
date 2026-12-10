@@ -17,6 +17,10 @@ class InMemoryAnswerTrailStore:
         self._check()
         return self.rows.pop((tenant, thread_id, OPEN), None)
 
+    async def peek_open(self, tenant: str, thread_id: str) -> dict[str, Any] | None:
+        self._check()
+        return self.rows.get((tenant, thread_id, OPEN))
+
     async def keep_open(self, tenant: str, thread_id: str, trail: dict[str, Any]) -> None:
         self._check()
         self.rows[(tenant, thread_id, OPEN)] = trail

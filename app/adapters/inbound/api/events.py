@@ -123,13 +123,24 @@ class ToolEndEvent(BaseModel):
     summary: str | None = Field(default=None, description='One line about the result ("6 results"), when the tool has one to give.')
 
 
+class ApprovalField(BaseModel):
+    """One labelled part of what a call carries (a message, a reason), for a card to lay out under its label."""
+
+    label: str
+    value: str = Field(description="Scrubbed and bounded; its line breaks are the writer's, so show them.")
+
+
 class ApprovalItem(BaseModel):
     """What one pending call would do, in words."""
 
     call_id: str
     tier: Tier
     title: str
-    effect: str
+    effect: str = Field(description="The whole effect in one line: for a client that shows no `fields`, and for a channel without a card.")
+    fields: list[ApprovalField] = Field(
+        default_factory=list,
+        description="The same effect as labelled rows, for a tool that carries free text (a message, a description). Empty for the rest: show `effect` then. A client that shows `fields` need not show `effect`.",
+    )
     target: str | None = None
     visible_to: str | None = None
     reversible: bool = Field(description="False unless the call changes nothing or can be taken back.")

@@ -6,7 +6,11 @@
 //
 // A person who may only read the team's conversation (`canDecide` false) is shown what is waiting, in the same words, and no way to answer it: the
 // server refuses their answer (404), so the buttons were a promise the page could not keep.
+//
+// What a call carries is laid out as labelled rows when the server sent them (`items[].fields`: a message, a reason, a description), each on its own lines as the writer
+// wrote them, so what a person is asked to approve can be read, not decoded from one run-on sentence. A call with none shows the sentence, as before.
 import type { KeyboardEvent } from "react";
+import type { RunMail } from "@/shared/api";
 import { button, cx } from "@/shared/lib/classes";
 import type { Approval } from "../model/entry";
 import { Icon, TIER_NAMES } from "./icons";
@@ -15,6 +19,7 @@ interface ItemView {
   key: string;
   title: string;
   effect: string;
+  fields: { label: string; value: string }[];
   tier: keyof typeof TIER_NAMES | null;
   target: string | null;
   visibleTo: string | null;
@@ -29,6 +34,7 @@ function rows(approval: Approval): ItemView[] {
       key: item?.call_id ?? String(index),
       title: item?.title ?? "Run an action",
       effect: item?.effect ?? "Runs with the details below",
+      fields: item?.fields ?? [],
       tier: item?.tier ?? null,
       target: item?.target ?? null,
       visibleTo: item?.visible_to ?? null,
@@ -37,9 +43,11 @@ function rows(approval: Approval): ItemView[] {
   });
 }
 
+const caption = "text-[0.68rem] font-semibold tracking-wide text-muted uppercase";
+
 function Item({ item }: { item: ItemView }) {
   return (
-    <li className="approval-item py-2">
+    <li className="approval-item py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{item.title}</span>
         {item.tier && (
@@ -49,15 +57,52 @@ function Item({ item }: { item: ItemView }) {
           </span>
         )}
       </div>
-      <p className="text-sm text-ink-2">{item.effect}</p>
-      <p className="text-xs text-muted">
-        {[item.target, item.visibleTo ? `Seen by: ${item.visibleTo}` : null, item.reversible ? "Can be undone" : "Can't be undone"].filter(Boolean).join(" · ")}
+      {item.fields.length > 0 ? (
+        <dl className="approval-fields mt-1.5 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-sm">
+          {item.fields.map((field) => (
+            <div key={field.label} className="contents">
+              <dt className={caption}>{field.label}</dt>
+              {/* The writer's own line breaks, never markup: a value is text. */}
+              <dd className="approval-field-value min-w-0 whitespace-pre-line text-ink-2 wrap-anywhere">{field.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="mt-0.5 text-sm text-ink-2">{item.effect}</p>
+      )}
+      <p className="approval-where mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+        {item.target && <span>{item.target}</span>}
+        {item.visibleTo && <span>· Seen by {item.visibleTo}</span>}
+        <span className={cx("rounded-full border px-1.5 text-[0.65rem] leading-4", item.reversible ? "border-line" : "border-warning bg-warning-soft font-semibold text-warning")}>
+          {item.reversible ? "Can be undone" : "Can't be undone"}
+        </span>
       </p>
     </li>
   );
 }
 
-export function ApprovalCard({ approval, onDecide, canDecide = true }: { approval: Approval; onDecide: (approved: boolean) => void; canDecide?: boolean }) {
+/** Which mail the run is about, for a pause in a system run the person may read the mail of: the subject says more than the reference the words may still carry. */
+function About({ mail }: { mail: RunMail }) {
+  return (
+    <p className="approval-about mb-1 text-xs text-muted wrap-anywhere">
+      About the mail <span className="font-medium text-ink-2">{mail.subject ? `“${mail.subject}”` : "(no subject)"}</span>
+      {mail.sender && <> from <span className="font-mono">{mail.sender}</span></>}
+    </p>
+  );
+}
+
+export function ApprovalCard({
+  approval,
+  onDecide,
+  canDecide = true,
+  mail = null,
+}: {
+  approval: Approval;
+  onDecide: (approved: boolean) => void;
+  canDecide?: boolean;
+  /** The mail the conversation's run is about, when its start card names one. */
+  mail?: RunMail | null;
+}) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (!canDecide) return;
     if (event.key === "Escape") {
@@ -88,6 +133,7 @@ export function ApprovalCard({ approval, onDecide, canDecide = true }: { approva
             ? "This action is waiting for an approver"
             : `These ${items.length} actions are waiting for an approver`}
       </h2>
+      {mail && <About mail={mail} />}
       <ul className="divide-y divide-line">
         {items.map((item) => (
           <Item key={item.key} item={item} />

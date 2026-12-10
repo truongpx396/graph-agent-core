@@ -87,7 +87,8 @@ describe("the page", () => {
     await user.type(element("#input"), "remember coffee{Enter}");
     await screen.findByRole("button", { name: "Approve" });
     expect(element(".approval-question").textContent).toBe("Approve this action?");
-    expect(element(".approval-item").textContent).toContain('Saves to your memory: "coffee"Your memory · Seen by: Only you · Can\'t be undone');
+    expect(element(".approval-item").textContent).toContain('Saves to your memory: "coffee"');
+    expect(element(".approval-where").textContent).toBe("Your memory· Seen by Only youCan't be undone");
     // Outside the transcript, so it does not scroll away; the person can still type, but not send.
     expect(element("#messages .approval")).toBeNull();
     expect(element("#input").disabled).toBe(false);
@@ -282,9 +283,14 @@ describe("the page", () => {
     const { element, container } = start({
       "GET /chat/sessions": () => json([run("sysrun:q", "support-tier1-triage · quiet", ["routine"], false), run("sysrun:w", "support-tier1-triage · bad", ["urgent", "suspected_attack"], true), session]),
     });
-    await screen.findByText("support-tier1-triage · bad");
+    await screen.findByText("bad");
     const runs = [...container.querySelectorAll("#systemRuns .system-run-item")];
-    expect(runs.map((node) => node.querySelector(".font-medium")?.textContent)).toEqual(["support-tier1-triage · bad", "support-tier1-triage · quiet"]);
+    // The playbook is the name and the item's reference sits under it, no longer glued into one line.
+    expect(runs.map((node) => [node.querySelector(".font-medium")?.textContent, node.querySelector(".system-run-ref")?.textContent])).toEqual([
+      ["support-tier1-triage", "bad"],
+      ["support-tier1-triage", "quiet"],
+    ]);
+    expect(runs.map((node) => node.querySelector('[data-icon="robot"]') !== null)).toEqual([true, true]); // every row says a pipeline started it
     expect([...(runs[0]?.querySelectorAll(".run-tag") ?? [])].map((node) => [node.textContent, node.getAttribute("data-tone")])).toEqual([
       ["Suspected attack", "danger"],
       ["Urgent", "warning"],
@@ -295,6 +301,33 @@ describe("the page", () => {
     expect([...container.querySelectorAll("#sessionList .session-item")].map((node) => node.textContent)).toEqual(["An older chat"]);
   });
 
+  it("marks a run's state on the edge of its card: needs an answer, stopped or flagged as an attack, or nothing asked", async () => {
+    const { container } = start({
+      "GET /chat/sessions": () =>
+        json([
+          run("sysrun:q", "support-tier1-triage · quiet", ["routine"], false),
+          run("sysrun:w", "support-tier1-triage · asks", [], true),
+          run("sysrun:a", "support-tier1-triage · attack", ["suspected_attack"], false),
+          run("sysrun:s", "support-tier1-triage · late", [], false, "error"),
+        ]),
+    });
+    await screen.findByText("quiet");
+    const edge = (reference: string) =>
+      [...container.querySelectorAll("#systemRuns .system-run-item")].find((node) => node.querySelector(".system-run-ref")?.textContent === reference)?.className ?? "";
+
+    expect(edge("asks")).toContain("border-l-accent");
+    expect(edge("late")).toContain("border-l-danger");
+    expect(edge("attack")).toContain("border-l-danger");
+    expect(edge("quiet")).toContain("border-l-line-strong");
+  });
+
+  it("shows a title that is not `playbook · reference` whole, as it was", async () => {
+    const { container } = start({ "GET /chat/sessions": () => json([run("sysrun:o", "An older run's title", [], false)]) });
+    await screen.findByText("An older run's title");
+
+    expect(container.querySelector("#systemRuns .system-run-ref")).toBeNull();
+  });
+
   it("says a run stopped before it finished, after the waiting ones, and in the conversation itself with what can be done", async () => {
     const stopped = { ...run("sysrun:s", "support-tier1-triage · late", [], false, "timeout"), can_send: true, can_approve: true };
     const { user, element, container } = start({
@@ -303,10 +336,10 @@ describe("the page", () => {
         json([{ ...message(0, "system", "Started by the deployment's pipeline, not a person: the support-tier1-triage playbook for item late."), origin: "system_run" }]),
       "GET /chat/sessions/sysrun%3As/pending_approval": () => json(null),
     });
-    await screen.findByText("support-tier1-triage · late");
+    await screen.findByText("late");
     const runs = [...container.querySelectorAll("#systemRuns .system-run-item")];
-    expect(runs.map((node) => node.querySelector(".font-medium")?.textContent)).toEqual(["support-tier1-triage · asks", "support-tier1-triage · late", "support-tier1-triage · quiet"]);
-    expect(runs[1]?.querySelector(".system-run-stopped")?.textContent).toBe(" · Stopped: timed out");
+    expect(runs.map((node) => node.querySelector(".system-run-ref")?.textContent)).toEqual(["asks", "late", "quiet"]);
+    expect(runs[1]?.querySelector(".system-run-stopped")?.textContent).toBe("Stopped: timed out");
     expect(element("#systemRuns h2 + span").textContent).toBe("1 waiting · 1 stopped");
     await user.click(runs[1] as HTMLElement);
     expect((await screen.findByText(/the support-tier1-triage playbook for item late/)).closest(".run-start")?.textContent).toContain("Started by the pipeline");
@@ -323,12 +356,17 @@ describe("the page", () => {
         json([{ ...message(0, "system", sentence), origin: "system_run", start: { playbook: "mail-customer-complaint", reference: "mp39", labels: ["needs_reply"] } }]),
       "GET /chat/sessions/sysrun%3Ap/pending_approval": () => json(null),
     });
-    await user.click(await screen.findByText("mail-customer-complaint · mp39"));
+    await user.click(await screen.findByText("mp39"));
 
-    const opening = (await screen.findByText("mail-customer-complaint")).closest(".run-start");
-    expect(opening?.querySelector(".run-start-playbook")?.textContent).toBe("mail-customer-complaint");
-    expect(opening?.querySelector(".run-tag")?.textContent).toBe("Needs reply");
-    expect(opening?.textContent).not.toContain("Started by the deployment's pipeline");
+    // The playbook is now named in the list's row as well as on the start card: the card is the one with the `run-start` class.
+    const opening = (await waitFor(() => {
+      const found = document.querySelector(".run-start");
+      expect(found).not.toBeNull();
+      return found;
+    })) as HTMLElement;
+    expect(opening.querySelector(".run-start-playbook")?.textContent).toBe("mail-customer-complaint");
+    expect(opening.querySelector(".run-tag")?.textContent).toBe("Needs reply");
+    expect(opening.textContent).not.toContain("Started by the deployment's pipeline");
   });
 
   it("tells a reader of a stopped run that an approver can continue it", async () => {
@@ -337,7 +375,7 @@ describe("the page", () => {
       "GET /chat/sessions/sysrun%3As/messages": () => json([]),
       "GET /chat/sessions/sysrun%3As/pending_approval": () => json(null),
     });
-    await user.click(await screen.findByRole("button", { name: /support-tier1-triage · late/ }));
+    await user.click(await screen.findByRole("button", { name: /support-tier1-triage.*late/ }));
     await waitFor(() => expect(element("#runStopped")?.textContent).toContain("Stopped: failed."));
     expect(element("#runStopped").textContent).toContain("an approver can send a message to continue it");
   });
@@ -359,7 +397,7 @@ describe("the page", () => {
           { type: "done" },
         ),
     });
-    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint · m1/ }));
+    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint.*m1/ }));
     await waitFor(() => expect(element("#messages").textContent).toContain("A ticket is proposed."));
     // Read from its first event: what it did before this page opened it is there too.
     expect(api.sent("GET /chat/stream/r-live")[0]?.headers["Last-Event-ID"]).toBeUndefined();
@@ -387,7 +425,7 @@ describe("the page", () => {
       "GET /chat/sessions/t-old/pending_approval": () => json(null),
       "GET /chat/sessions/t-old/steps": () => json(null),
     });
-    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint · m2/ }));
+    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint.*m2/ }));
     await user.click(await screen.findByRole("button", { name: "Playbook steps: 1 of 2 tracked steps done" }));
     expect(element("#playbookSteps").textContent).toContain("mail-customer-complaint");
     expect(element("#playbookPhase").textContent).toBe("Finished");

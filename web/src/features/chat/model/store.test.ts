@@ -143,6 +143,25 @@ describe("an approval", () => {
     expect(reply().notice?.text).toContain("can't be answered");
   });
 
+  it("brings back the steps the run took before it paused, so a reopened pause is not an empty one", () => {
+    const step = { call_id: "c1", tool: "read_mail", label: "Read the mail", subject: "mp1", tier: "read_only", auto_approved: false, outcome: "ok", duration_ms: 40, summary: "Read" } as const;
+    chat().open("t1");
+    chat().restorePendingApproval("t1", { tool_calls: pause.tool_calls, resumable: true, trail: { steps: [step, { ...step, call_id: "c2", outcome: "error" }], worked_ms: 9000 } });
+
+    expect(reply()).toMatchObject({ workedMs: 9000, done: false });
+    expect(reply().steps.map((kept) => [kept.callId, kept.label, kept.outcome])).toEqual([
+      ["c1", "Read the mail", "ok"],
+      ["c2", "Read the mail", "error"],
+    ]);
+  });
+
+  it("is restored with no steps when the server kept none", () => {
+    chat().open("t1");
+    chat().restorePendingApproval("t1", { tool_calls: pause.tool_calls, resumable: true, trail: null });
+
+    expect(reply().steps).toEqual([]);
+  });
+
   it("names the pause it was shown, also after a reload", async () => {
     const api = fakeApi({ "POST /chat/resume": () => sse({ type: "done" }) });
     chat().open("t1");

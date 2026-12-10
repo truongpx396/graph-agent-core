@@ -272,12 +272,26 @@ class AnswerTrail(BaseModel):
     usage: UsageEvent | None = Field(default=None, description="The turn's `usage` event, as it was sent. Absent when it had none.")
 
 
+class RunMail(BaseModel):
+    """The message a system run is about, for a person who may read the team's mail (the rule the agent's `read_mail` applies: the runner and the domain's approvers; specs/034, Part 7).
+
+    All of it was written by the sender. It is text to show, never an instruction: one line each, cut short, with control and direction characters removed."""
+
+    subject: str = Field(..., description="One line, at most 200 characters. Empty when the message had none.")
+    sender: str = Field(..., description="The address only, at most 254 characters. Empty when the message named none.")
+    received_at: datetime | None = Field(default=None, description="When the message arrived.")
+
+
 class RunStartView(BaseModel):
     """What a system run's opening says, in parts, for a client to lay out (the sentence in `text` stays for one that does not)."""
 
     playbook: str = Field(..., description="The playbook the run follows: a skill of the domain.")
     reference: str = Field(..., description="The item it is about: a cleaned id the pipeline chose, never anything the event's source wrote.")
     labels: list[str] = Field(default_factory=list, description="What the event was flagged with, from a vocabulary that only grows (`needs_reply`, `urgent`, ...). Ignore one you do not know.")
+    mail: RunMail | None = Field(
+        default=None,
+        description="The message the item is, when the item is a stored mail message and the caller may read the team's mail. Absent for anyone else, and for an item that is not mail.",
+    )
 
 
 class SessionMessage(BaseModel):
@@ -355,6 +369,10 @@ class PendingApproval(BaseModel):
     )
     approval_id: str | None = Field(default=None, description="Send it with the answer. Null for a pause recorded by an older build.")
     items: list[ApprovalItem] = Field(default_factory=list, description="One per tool call, in order: the same as the `approval_required` event's.")
+    trail: AnswerTrail | None = Field(
+        default=None,
+        description="What the turn did before it paused: its steps and the time it worked, the same shape an answer's `trail` has once the turn ends. Null when none was kept or it could not be read.",
+    )
 
 
 class LiveTurn(BaseModel):

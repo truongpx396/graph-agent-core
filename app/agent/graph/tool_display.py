@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 EFFECT_CHARS = 400  # enough to see what will happen, not enough for a pasted document to fill the card
 FIELD_CHARS = 120  # a target, an audience, a summary line
 SUBJECT_CHARS = 80  # what a call is about, on its one row
+FIELD_VALUE_CHARS = 800  # one labelled row of a card: a message or a description, in full unless it is a document
+MAX_FIELDS = 6
 
 _UNDESCRIBED = Effect("Runs with the details below")
 _UNDESCRIBED_READ = Effect("Looks something up. Nothing is changed", reversible=True)
@@ -32,6 +34,18 @@ def bounded(text: str, limit: int) -> str:
     """Scrubbed, one line, at most `limit` characters."""
     flat = " ".join(scrub(text).split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def bounded_lines(text: str, limit: int) -> str:
+    """Scrubbed and at most `limit` characters, keeping the lines the writer chose: spaces folded within a line, blank lines dropped. A card shows it as written, so a
+    reply of three short paragraphs does not become one wall of words."""
+    lines = [" ".join(line.split()) for line in scrub(text).splitlines()]
+    flat = "\n".join(line for line in lines if line)
+    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
+
+def _fields(effect: Effect) -> list[dict[str, str]]:
+    return [{"label": bounded(label, FIELD_CHARS), "value": bounded_lines(value, FIELD_VALUE_CHARS)} for label, value in effect.fields[:MAX_FIELDS]]
 
 
 def label_of(name: str, display: Mapping[str, ToolDisplay]) -> str:
@@ -72,6 +86,8 @@ def approval_items(tool_calls: list[ToolCall], capabilities: Mapping[str, str], 
                 "target": bounded(effect.target, FIELD_CHARS) if effect.target else None,
                 "visible_to": bounded(effect.visible_to, FIELD_CHARS) if effect.visible_to else None,
                 "reversible": effect.reversible,
+                # Only when there are some: a pause that carries none looks as it always did.
+                **({"fields": _fields(effect)} if effect.fields else {}),
             }
         )
     return items

@@ -16,6 +16,10 @@ class AnswerTrailStore(Protocol):
         """Removes and returns the trail of the conversation's turn left open at an approval pause, or None."""
         ...
 
+    async def peek_open(self, tenant: str, thread_id: str) -> dict[str, Any] | None:
+        """The same trail as `take_open`, left where it is: what a page shows of a turn that is waiting for an approval, while it waits."""
+        ...
+
     async def keep_open(self, tenant: str, thread_id: str, trail: dict[str, Any]) -> None:
         """Keeps the trail of a turn that paused, replacing any earlier open one: there is one open turn per conversation."""
         ...

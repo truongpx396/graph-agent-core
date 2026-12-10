@@ -8,14 +8,22 @@ _CRM, _TEAM = "CRM", "Sales team"
 TOOL_DISPLAY: dict[str, ToolDisplay] = {
     "log_lead_interaction": ToolDisplay(
         "Log a lead interaction",
-        describe=lambda args: Effect(f"Records for {arg(args, 'name')} ({arg(args, 'contact')}): {arg(args, 'notes')}", target=_CRM, visible_to=_TEAM),
+        describe=lambda args: Effect(
+            f"Records for {arg(args, 'name')} ({arg(args, 'contact')}): {arg(args, 'notes')}",
+            target=_CRM,
+            visible_to=_TEAM,
+            fields=(("Lead", f"{arg(args, 'name')} ({arg(args, 'contact')})"), ("Notes", arg(args, "notes"))),
+        ),
         summarize=matched(r"^Logged interaction for lead #(\d+)", "Logged for lead #{}"),
         subject=about("name"),
     ),
     "schedule_followup": ToolDisplay(
         "Schedule a follow-up",
         describe=lambda args: Effect(
-            f"Schedules a follow-up with {arg(args, 'contact')} in {arg(args, 'due_in_days')} days: {arg(args, 'note')}", target=_CRM, visible_to=_TEAM
+            f"Schedules a follow-up with {arg(args, 'contact')} in {arg(args, 'due_in_days')} days: {arg(args, 'note')}",
+            target=_CRM,
+            visible_to=_TEAM,
+            fields=(("With", arg(args, "contact")), ("In", f"{arg(args, 'due_in_days')} days"), ("Note", arg(args, "note"))),
         ),
         summarize=matched(r"^Follow-up #\d+ scheduled for (\d{4}-\d{2}-\d{2})", "Follow-up scheduled for {}"),
         subject=about("contact"),
@@ -23,7 +31,10 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
     "handoff_to_human": ToolDisplay(
         "Hand a lead to a sales rep",
         describe=lambda args: Effect(
-            f"Hands {arg(args, 'contact')} to a person ({arg(args, 'reason')}): {arg(args, 'brief_summary')}", target="Sales team channel", visible_to=_TEAM
+            f"Hands {arg(args, 'contact')} to a person ({arg(args, 'reason')}): {arg(args, 'brief_summary')}",
+            target="Sales team channel",
+            visible_to=_TEAM,
+            fields=(("Lead", arg(args, "contact")), ("Why a person", arg(args, "reason")), ("Summary", arg(args, "brief_summary"))),
         ),
         subject=about("contact"),
     ),

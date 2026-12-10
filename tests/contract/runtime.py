@@ -332,7 +332,7 @@ class Normaliser:
         if key == "message_id" and value:
             self._number(self.messages, value, "message-{}")
             return self.messages[value]
-        if key == "duration_ms":
+        if key in ("duration_ms", "worked_ms"):  # real elapsed time: a step's, and a paused turn's `trail` over its steps
             return 5
         if key == "cost_usd" and value is not None:
             return round(value, 6)  # the sum of floats, without its last digits

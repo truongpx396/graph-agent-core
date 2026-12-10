@@ -91,11 +91,17 @@
             "tier": "mutating",
             "title": "Create a support ticket",
             "effect": "Opens a ticket titled \"VPN down\"",
+            "fields": [],
             "target": "Support queue",
             "visible_to": "Support team",
             "reversible": false
           }
-        ]
+        ],
+        "trail": {
+          "steps": [],
+          "worked_ms": 5,
+          "usage": null
+        }
       }
     },
     {
@@ -120,6 +126,7 @@
               "tier": "mutating",
               "title": "Create a support ticket",
               "effect": "Opens a ticket titled \"VPN down\"",
+              "fields": [],
               "target": "Support queue",
               "visible_to": "Support team",
               "reversible": false

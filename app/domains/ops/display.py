@@ -8,18 +8,30 @@ _LOG, _TEAM = "Incident log", "Operations team"
 TOOL_DISPLAY: dict[str, ToolDisplay] = {
     "post_to_team_channel": ToolDisplay(
         "Post to a team channel",
-        describe=lambda args: Effect(f'Posts: "{arg(args, "message")}"', target=arg(args, "channel"), visible_to="Everyone in the channel"),
+        describe=lambda args: Effect(
+            f'Posts: "{arg(args, "message")}"', target=arg(args, "channel"), visible_to="Everyone in the channel", fields=(("Message", arg(args, "message")),)
+        ),
         subject=about("channel"),
     ),
     "log_incident": ToolDisplay(
         "Log an incident",
-        describe=lambda args: Effect(f'Records the incident "{arg(args, "summary")}": {arg(args, "detail")}', target=_LOG, visible_to=_TEAM),
+        describe=lambda args: Effect(
+            f'Records the incident "{arg(args, "summary")}": {arg(args, "detail")}',
+            target=_LOG,
+            visible_to=_TEAM,
+            fields=(("Incident", arg(args, "summary")), ("Details", arg(args, "detail"))),
+        ),
         summarize=matched(r"^Incident #(\d+) logged", "Incident #{} logged"),
         subject=quoted("summary"),
     ),
     "resolve_incident": ToolDisplay(
         "Resolve an incident",
-        describe=lambda args: Effect(f"Marks incident #{arg(args, 'incident_id')} resolved: {arg(args, 'resolution')}", target=_LOG, visible_to=_TEAM),
+        describe=lambda args: Effect(
+            f"Marks incident #{arg(args, 'incident_id')} resolved: {arg(args, 'resolution')}",
+            target=_LOG,
+            visible_to=_TEAM,
+            fields=(("Incident", f"#{arg(args, 'incident_id')}"), ("Resolution", arg(args, "resolution"))),
+        ),
         summarize=matched(r"^Incident #(\d+) resolved", "Incident #{} resolved"),
         subject=numbered("incident_id"),
     ),

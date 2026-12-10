@@ -48,4 +48,26 @@ describe("a system run's opening", () => {
     expect(entry).toMatchObject({ kind: "system", origin: "system_run", start });
     expect(replayedEntry({ index: 0, role: "system", text: SENTENCE, origin: "system_run" })).not.toHaveProperty("start");
   });
+  it("names the mail the run is about, as text, and says the sender wrote it", () => {
+    const mail = { subject: "Checkout is down <b>for everyone</b>", sender: "ann@customer.com", received_at: "2026-12-10T09:53:00Z" };
+    const { container } = render(<RunStartCard text={SENTENCE} start={{ ...start, mail }} />);
+
+    expect(container.querySelector(".run-start-subject")?.textContent).toBe("Checkout is down <b>for everyone</b>");
+    expect(container.querySelector(".run-start-subject b")).toBeNull(); // markup the sender wrote is text, never elements
+    expect(container.querySelector(".run-start-sender")?.textContent).toContain("ann@customer.com");
+    expect(container.textContent).toContain("Written by the sender, not by us.");
+    expect(screen.getByText("mp3905121eed056fc910ec0fbcc854ae").tagName).toBe("CODE"); // the item id stays, for finding it
+  });
+
+  it("shows no mail row when the server sent none, and copes with a mail that has no subject, sender or date", () => {
+    const { container, rerender } = render(<RunStartCard text={SENTENCE} start={start} />);
+    expect(container.querySelector(".run-start-mail")).toBeNull();
+
+    rerender(<RunStartCard text={SENTENCE} start={{ ...start, mail: { subject: "", sender: "" } }} />);
+    expect(container.querySelector(".run-start-subject")?.textContent).toBe("(no subject)");
+    expect(container.querySelector(".run-start-sender")?.textContent).toBe("from an unknown sender");
+
+    rerender(<RunStartCard text={SENTENCE} start={{ ...start, mail: { subject: "s", sender: "a@b.c", received_at: "not a date" } }} />);
+    expect(container.querySelector(".run-start-sender")?.textContent).toBe("from a@b.c");
+  });
 });

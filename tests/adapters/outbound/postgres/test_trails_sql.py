@@ -69,3 +69,13 @@ async def test_deleting_a_conversations_trails_is_scoped_to_its_tenant(connectio
 
     ((sql, params),) = connection.calls
     assert sql == "DELETE FROM answer_trails WHERE tenant = %s AND thread_id = %s" and params == ("acme", "t1")
+
+
+async def test_looking_at_the_open_turn_reads_it_and_removes_nothing(connection):
+    connection.rows = [(TRAIL,)]
+
+    assert await pg_trails.PgAnswerTrailStore().peek_open("acme", "t1") == TRAIL
+
+    ((sql, params),) = connection.calls
+    assert sql.startswith("SELECT trail FROM answer_trails") and "DELETE" not in sql
+    assert "tenant = %s" in sql and params == ("acme", "t1", "")

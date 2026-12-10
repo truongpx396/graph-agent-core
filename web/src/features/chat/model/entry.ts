@@ -1,4 +1,4 @@
-import type { ApprovalItem, Citation, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
+import type { ApprovalItem, Citation, PendingApproval, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
 import { usageFrom } from "./usage";
 
 /** One tool call of a turn, in the server's words. */
@@ -130,6 +130,12 @@ function keptStep(step: TrailStep): Step {
     durationMs: step.duration_ms ?? null,
     summary: step.summary ?? null,
   };
+}
+
+/** What a turn that paused for an approval did before it paused (`PendingApproval.trail`), shown as it was while it ran: the steps and the time. Nothing when the server kept none. */
+export function pausedTrail(pending: PendingApproval): Pick<AssistantEntry, "steps" | "workedMs"> | Record<string, never> {
+  const { trail } = pending;
+  return trail ? { steps: trail.steps.map(keptStep), workedMs: trail.worked_ms } : {};
 }
 
 /** A message replayed from `GET /chat/sessions/{id}/messages`. An answer brings back what it showed while it ran (its `trail`) when the server kept one: its

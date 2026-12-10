@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { ApiError, type ChatEvent, type PendingApproval, readEventStream, type ToolCall } from "@/shared/api";
 import { randomId } from "@/shared/lib/id";
 import { cancelTurn, compactThread, readPendingApproval, rereadTurn, resumeTurn, startTurn } from "../api";
-import { type AssistantEntry, assistantEntry, type Entry } from "./entry";
+import { type AssistantEntry, assistantEntry, type Entry, pausedTrail } from "./entry";
 import { noticeFor } from "./notice";
 import { applyEvent, interrupted, promote } from "./reducer";
 import { follow } from "./stream";
@@ -278,7 +278,7 @@ export const useChat = create<ChatState>((set, get) => {
         items: pending.items ?? [],
       };
       set((state) => ({
-        entries: [...state.entries, assistantEntry(entryId, { ...shown, approval })],
+        entries: [...state.entries, assistantEntry(entryId, { ...shown, ...pausedTrail(pending), approval })],
         turn: begin(entryId, "paused"),
       }));
     },
