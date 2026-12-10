@@ -71,4 +71,4 @@ Nothing changes until an operator acts. To serve customers: (1) set `STAFF_ROLES
 
 ## Size
 
-This is one change by the requester's choice and exceeds the 1,000-line ceiling of CLAUDE.md. It is built in commits that can each be a PR: (1) the constitution, spec and patterns; (2) the tag and the scoped retrieval; (3) the audience rule and domain access; (4) `support-public`; (5) the contract, deploy and web files.
+This is one change by the requester's choice and exceeds the 1,000-line ceiling of CLAUDE.md. The commits read in three themes: (1) the constitution, spec and patterns; (2) the tag, the scoped retrieval, the audience rule and domain access, with the contract, deploy and web files they change; (3) `support-public`. They are an order to read in, not three changes that each pass: the docs name files that arrive later, and the tests of (2) use the `support-public` domain from (3), so measured on their own the first fails one test and the second fourteen. A real split would first move those tests to a customer-facing fixture domain.
