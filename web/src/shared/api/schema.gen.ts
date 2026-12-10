@@ -1812,6 +1812,16 @@ export interface components {
             labels?: string[];
             /** @description The message the item is, when the item is a stored mail message and the caller may read the team's mail. Absent for anyone else, and for an item that is not mail. */
             mail?: components["schemas"]["RunMail"] | null;
+            /**
+             * Trace Id
+             * @description The Langfuse trace of the run's first model turn (32 hex characters), to find the run there; absent when the run was not traced. Not a credential: Langfuse's own sign-in decides who may open it.
+             */
+            trace_id?: string | null;
+            /**
+             * Trace Url
+             * @description A link a browser can open to that trace, only when the operator set `LANGFUSE_PUBLIC_URL`; absent otherwise (show the id).
+             */
+            trace_url?: string | null;
         };
         /** RuntimeAgent */
         RuntimeAgent: {

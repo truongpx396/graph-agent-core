@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from app.adapters.inbound.api.deps import get_ctx, get_domain
 from app.adapters.inbound.api.events import ChatEvent, EventStreamResponse
-from app.adapters.inbound.api.run_card import mail_of_run, mail_subjects
+from app.adapters.inbound.api.run_card import mail_of_run, mail_subjects, trace_url
 from app.adapters.inbound.api.schemas import (
     AnswerTrail,
     CancelRequest,
@@ -51,6 +51,7 @@ from app.core.config import (
     CHAT_FIRST_RESPONSE_DEADLINE_SECONDS,
     CHAT_SUBMIT_DEDUP_TTL_SECONDS,
     SSE_KEEPALIVE_SECONDS,
+    settings,
 )
 from app.core.errors import ErrorCode, ErrorEnvelope
 from app.core.security import SecurityCtx
@@ -496,6 +497,8 @@ async def chat_session_messages(
             message["rating"] = rating
         if (start := message.get("start")) is not None and (item := await mail_of_run(ctx, domain, start["reference"])) is not None:
             start["mail"] = item
+        if start is not None and start.get("trace_id") and (link := trace_url(settings.langfuse_public_url, start["trace_id"])):
+            start["trace_url"] = link
         if (trail := trails.get(message.get("message_id", ""))) is not None:
             try:
                 message["trail"] = AnswerTrail.model_validate(trail)

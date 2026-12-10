@@ -56,6 +56,13 @@ async def mail_of_run(ctx: SecurityCtx, domain: str, reference: str) -> RunMail 
     return RunMail(subject=one_line(scrub(item.subject), SUBJECT_LIMIT), sender=one_line(item.sender, SENDER_LIMIT), received_at=item.received_at)
 
 
+def trace_url(base: str, trace_id: str) -> str | None:
+    """A link to a run's trace in Langfuse, or None: `base` is the operator's `LANGFUSE_PUBLIC_URL` (where a browser reaches it), and only an http(s) one makes a link.
+    `<base>/trace/<id>` is Langfuse's own short form, which redirects to the trace's project."""
+    base = base.strip().rstrip("/")
+    return f"{base}/trace/{trace_id}" if base.startswith(("http://", "https://")) else None
+
+
 async def mail_subjects(ctx: SecurityCtx, runs: Iterable[tuple[str, str, str]]) -> dict[str, str]:
     """The subject of the mail each system run in a list is about, by thread id, for the lists that name a run (the System runs list, Needs you; docs/CHANNEL_PATTERNS.md 178).
 

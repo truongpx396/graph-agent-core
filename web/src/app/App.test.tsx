@@ -394,6 +394,21 @@ describe("the page", () => {
     expect(second?.querySelector(".system-run-ref")?.textContent).toBe("other");
   });
 
+  it("puts a run's state on a row of its own, so it never takes the title's room", async () => {
+    const { container } = start({ "GET /chat/sessions": () => json([run("sysrun:w", `mail-incident-report · ${REF}`, ["urgent"], true), run("sysrun:s", "mail-incident-report · late", [], false, "timeout")]) });
+    await screen.findByText(REF);
+    const [waiting, stopped] = [...container.querySelectorAll("#systemRuns .system-run-item")];
+
+    for (const item of [waiting, stopped]) {
+      const titleRow = item?.querySelector(".font-medium")?.parentElement;
+      expect(titleRow?.querySelector(".system-run-waiting, .system-run-stopped")).toBeNull();
+    }
+    // With the domain and the event's tags, in the row under the title.
+    const row = waiting?.querySelector(".system-run-waiting")?.parentElement;
+    expect([...(row?.children ?? [])].map((node) => node.className.split(" ")[0])).toEqual(["system-run-waiting", "system-run-domain", "run-tags"]);
+    expect(stopped?.querySelector(".system-run-stopped")?.textContent).toBe("Stopped: timed out");
+  });
+
   it("tags each run with the domain it belongs to, apart from what its event was flagged with", async () => {
     const { container } = start({
       "GET /chat/sessions": () => json([{ ...run("sysrun:o", "mail-incident-report · a", ["urgent"], false), domain: "ops" }, run("sysrun:s", "mail-customer-complaint · b", [], false)]),
@@ -514,8 +529,15 @@ describe("the page", () => {
       "GET /chat/sessions/t-old/steps": () => json(null),
     });
     await user.click(await screen.findByRole("button", { name: /mail-customer-complaint.*m2/ }));
-    await user.click(await screen.findByRole("button", { name: "Playbook steps: 1 of 2 tracked steps ran" }));
+    await user.click(await screen.findByRole("button", { name: "Playbook steps: 2 of 3 steps done · 1 verified by a tool, 1 judgment, unverified" }));
     expect(element("#playbookSteps").textContent).toContain("mail-customer-complaint");
+    // The run ended, so the step with no tool is one it moved past: counted, with a mark of its own, and said to be unverified.
+    expect(element("#playbookSummary").textContent).toBe("2 of 3 steps done · 1 verified by a tool, 1 judgment, unverified");
+    expect(element("#stepsButton").getAttribute("title")).toBe("2 of 3 steps done · 1 verified by a tool, 1 judgment, unverified");
+    expect(element("#stepsButton").textContent).toBe("2/3");
+    expect(container.querySelector("#playbookSteps .playbook-untracked")?.textContent).toBe("Judgment: passed, not verifiable");
+    expect(container.querySelector('#playbookSteps [data-status="untracked"]')?.getAttribute("data-judged")).toBe("true");
+    expect(container.querySelector('#playbookSteps [data-status="done"]')?.getAttribute("data-judged")).toBeNull();
     expect(element("#playbookPhase").textContent).toBe("Finished");
     expect(element("#playbookNotLoaded").textContent).toBe("The agent loaded support-tier1-triage instead of this playbook.");
     const items = [...container.querySelectorAll("#playbookSteps .playbook-step")];
@@ -571,7 +593,7 @@ describe("the page", () => {
     });
     await user.click(await screen.findByRole("button", { name: /mail-incident-report.*m3/ }));
     // Two steps ran a tool, one with a condition did not: it is not what the button flags (the border stays the quiet one).
-    const button = await screen.findByRole("button", { name: "Playbook steps: 2 of 3 tracked steps ran" });
+    const button = await screen.findByRole("button", { name: "Playbook steps: 2 of 3 steps done" });
     expect(button.className).not.toContain("border-warning");
     await user.click(button);
     const items = [...container.querySelectorAll("#playbookSteps .playbook-step")];

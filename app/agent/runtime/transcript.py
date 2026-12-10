@@ -2,12 +2,17 @@
 
 Moved out of `stream.py` when ratings needed the same filtering: the transcript a person is shown and the answer their rating names must agree.
 """
+import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
-from app.agent.graph.messages import COMPACTION_MARKER_KEY, is_retry_artifact
+from app.agent.graph.messages import (
+    ANSWER_TRACE_KEY,
+    COMPACTION_MARKER_KEY,
+    is_retry_artifact,
+)
 
 
 def text_content(content: str | list[Any]) -> str:
@@ -48,4 +53,17 @@ def answer_id(message: object) -> str | None:
     messages are compacted away. Only a whole answer has one: text beside tool calls is the model on its way to an answer."""
     if isinstance(message, AIMessage) and not message.tool_calls and not is_retry_artifact(message) and text_content(message.content):
         return message.id
+    return None
+
+
+_TRACE_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def first_trace_id(stored: Sequence[BaseMessage]) -> str | None:
+    """The trace the conversation's first model turn was written in (`messages.ANSWER_TRACE_KEY`), for a person looking for a run in Langfuse (specs/034, Part 8). Only a
+    whole 32-character hex id is returned, so nothing else a message carries can reach a link built from it. None for a conversation that was not traced."""
+    for message in stored:
+        found = message.additional_kwargs.get(ANSWER_TRACE_KEY) if isinstance(message, AIMessage) else None
+        if isinstance(found, str) and _TRACE_ID.fullmatch(found):
+            return found
     return None

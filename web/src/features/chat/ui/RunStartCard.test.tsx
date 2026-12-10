@@ -70,4 +70,33 @@ describe("a system run's opening", () => {
     rerender(<RunStartCard text={SENTENCE} start={{ ...start, mail: { subject: "s", sender: "a@b.c", received_at: "not a date" } }} />);
     expect(container.querySelector(".run-start-sender")?.textContent).toBe("from a@b.c");
   });
+
+  describe("the run's trace", () => {
+    const TRACE = "23ebba5b149f3f95e9d3183e713d24fe";
+
+    it("is at the bottom of the card, as an id to copy and a link to open when the server gave one", async () => {
+      const written: string[] = [];
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text: string) => (written.push(text), Promise.resolve()) } });
+      const { container } = render(<RunStartCard text={SENTENCE} start={{ ...start, trace_id: TRACE, trace_url: `http://localhost:3000/trace/${TRACE}` }} />);
+
+      const trace = container.querySelector(".run-start-trace") as HTMLElement;
+      expect(trace.querySelector(".run-start-trace-id")?.textContent).toBe(TRACE);
+      expect(trace.parentElement?.lastElementChild).toBe(trace); // the last thing on the card
+      const link = screen.getByRole("link", { name: "Open in Langfuse" });
+      expect(link.getAttribute("href")).toBe(`http://localhost:3000/trace/${TRACE}`);
+      expect(link.getAttribute("rel")).toContain("noreferrer");
+      screen.getByRole("button", { name: "Copy" }).click();
+      expect(written).toEqual([TRACE]);
+      expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    });
+
+    it("is the id alone when there is no link, and nothing at all when the run was not traced", () => {
+      const { container, rerender } = render(<RunStartCard text={SENTENCE} start={{ ...start, trace_id: TRACE }} />);
+      expect(container.querySelector(".run-start-trace-id")?.textContent).toBe(TRACE);
+      expect(screen.queryByRole("link", { name: "Open in Langfuse" })).toBeNull();
+
+      rerender(<RunStartCard text={SENTENCE} start={start} />);
+      expect(container.querySelector(".run-start-trace")).toBeNull();
+    });
+  });
 });

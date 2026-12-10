@@ -239,6 +239,14 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **Decision.** The subject is added at read time, never written into a title, a notice or anything an agent reads: a stored title is visible to every reader of a shared conversation, and the notice text goes to Slack. Rejected: putting the subject in the run's title (it would reach readers who may not read the mail), and a subject on the notice row (the same, plus the team channel).
 
+## Part 9: the board counts every step, a run's card carries its trace, and the lists keep the title whole (PR H)
+
+**Asked by the team after Part 8** (2026-12-10): the board's button said "3/4" over six steps, the steps with no tool had no mark, the System runs list lost its title to a state pill, and a run's trace took a search to find.
+
+**What it is.** A count over every step, said in one sentence ("4 of 6 steps done · 3 verified by a tool, 1 judgment, unverified") with its own mark for a judgment step the run is past; the trace id of the run's first turn on its start card, with a link when `LANGFUSE_PUBLIC_URL` is set (`trace_id`, `trace_url`, API 4.25.0, optional); a run's state on its own row in the list. Rules and gaps: docs/CHANNEL_PATTERNS.md 179.
+
+**Decision.** `LANGFUSE_PUBLIC_URL` is its own setting: `LANGFUSE_HOST` is the address the app reaches Langfuse at, which in a container is not one a browser can open. Rejected: counting only tracked steps (the confusing "3/4"), and ticking a judgment step as verified (nothing can verify it).
+
 ## Constitution check
 
 - **I, tenant isolation (NON-NEGOTIABLE):**
@@ -290,3 +298,9 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 **PR F** (run: `make lint`, `make typecheck`, the hermetic suite, `make web-check`, `make openapi-version`):
 - Not opened in a browser (the card, the rows and the list were laid out in jsdom tests, not looked at), and not run with a real Casdoor token carrying the approver role: the role rule is proved with the identity installed through the dependency.
 - The open trail's SELECT is proved by statement shape only (fake cursors), as the other trail statements are; the rows it reads were seen in the dev database, not through the route.
+
+**PR H** (run: `make lint`, `make typecheck`, the hermetic suite, `make web-check`, `make openapi-version`, `oasdiff breaking`):
+- Not opened in a browser: the trace line, the pills row and the board's new mark were laid out in jsdom tests, not looked at.
+- The Langfuse link was not clicked from the page. A read-only request to the local Langfuse showed `<base>/trace/<id>` redirecting to the project, and the id's shape is held by a test.
+- `LANGFUSE_PUBLIC_URL` is new: an existing `.env` needs the line (dev's compose defaults it for containers), and prod shows the id only until it is set.
+- Only the first turn's trace is shown; a resumed turn's is not, and a run that began before the id was kept has none.

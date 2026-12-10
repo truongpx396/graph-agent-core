@@ -63,10 +63,6 @@ export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signed
                 <span className="flex items-center gap-1.5">
                   <Icon name="robot" label="Started by the pipeline" className="size-3.5 text-muted" />
                   <span className="min-w-0 flex-1 truncate font-medium text-ink">{title.name}</span>
-                  {run.waiting && <span className="system-run-waiting shrink-0 rounded-full bg-accent-soft px-1.5 text-[0.68rem] leading-4 font-semibold text-accent">Waiting for an answer</span>}
-                  {run.stopped && (
-                    <span className="system-run-stopped shrink-0 rounded-full bg-danger-soft px-1.5 text-[0.68rem] leading-4 font-semibold text-danger">Stopped: {STOPPED[run.stopped]}</span>
-                  )}
                 </span>
                 {/* The mail it is about, for who may work the team's mail; the reference is all there is for anyone else, and stays in the tooltip for the rest. */}
                 {run.mail_subject && <span className="system-run-subject mt-0.5 block truncate text-[0.82rem] text-ink-2">{run.mail_subject}</span>}
@@ -75,8 +71,11 @@ export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signed
                   {!run.mail_subject && title.reference && " · "}
                   {ago(run.last_active_at, now)}
                 </span>
-                {/* Which team's assistant the run belongs to, as a tag of its own beside what the event was flagged with: a run is opened in its domain. */}
+                {/* What state it is in, which team's assistant it belongs to (a run is opened in its domain) and what the event was flagged with: one wrapping row under the
+                    title, so a state never takes the title's room. */}
                 <span className="mt-1 flex flex-wrap items-center gap-1">
+                  {run.waiting && <span className="system-run-waiting rounded-full bg-accent-soft px-1.5 text-[0.68rem] leading-4 font-semibold text-accent">Waiting for an answer</span>}
+                  {run.stopped && <span className="system-run-stopped rounded-full bg-danger-soft px-1.5 text-[0.68rem] leading-4 font-semibold text-danger">Stopped: {STOPPED[run.stopped]}</span>}
                   {domain && (
                     <span
                       className="system-run-domain rounded-full border border-line-strong px-1.5 text-[0.62rem] leading-4 font-medium text-ink-2"

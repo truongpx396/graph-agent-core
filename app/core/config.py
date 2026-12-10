@@ -88,6 +88,9 @@ class Settings(BillingSettings):
     langfuse_host: str = "http://localhost:3000"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
+    # Where a BROWSER reaches Langfuse (`langfuse_host` is where this process does: a container's name for it is no address a person can open). With it, a system run's
+    # start card links to its trace (`/trace/<id>` redirects to the project); empty shows the trace id only (specs/034, Part 8).
+    langfuse_public_url: str = ""
     # How long process exit waits for the tracing client to flush its queue (app/core/llm_tracing.py). The flush joins the
     # queue, which retries a batch it cannot deliver, so with Langfuse unreachable it took about 90 seconds: longer than
     # a container is given to stop, so the worker was killed instead of exiting. Past this the flush is abandoned.

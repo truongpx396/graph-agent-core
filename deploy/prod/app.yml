@@ -84,6 +84,7 @@ x-app-env: &app-env
   MAX_AUTO_APPROVALS_PER_TURN: ${MAX_AUTO_APPROVALS_PER_TURN:-3}
   # Unset (empty) unless you opt in; each degrades as app/core/config.py documents: no Langfuse tracing, no crawl4ai or OpenSandbox tools, no Slack, no Telegram.
   LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+  LANGFUSE_PUBLIC_URL: ${LANGFUSE_PUBLIC_URL:-}
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
   SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}

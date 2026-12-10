@@ -93,6 +93,9 @@ DELIBERATELY_NOT_THE_DEFAULT = {
     # no front door in front of the API, so the copy must work as it is: header mode, chosen explicitly (specs/018, assumption A9). The production
     # example says `identity` (tests/core/test_config_auth_mode.py pins that).
     "AUTH_MODE": "headers",
+    # The default is empty: a deployment that does not say where a browser reaches its Langfuse gets the trace id on a run's start card and no link, never a link to a
+    # host that is not there. A developer who copies this file runs Langfuse on localhost (`make up`), so the copy links to it as it is (specs/034, Part 8).
+    "LANGFUSE_PUBLIC_URL": "http://localhost:3000",
 }
 
 

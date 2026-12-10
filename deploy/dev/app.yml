@@ -30,6 +30,8 @@ x-app-env: &app-env
   REDIS_URL: redis://redis:6379
   MINIO_ENDPOINT: minio:9000
   LANGFUSE_HOST: http://langfuse-web:3000
+  # What a browser opens for a trace (the start card's link), not the container's name for it.
+  LANGFUSE_PUBLIC_URL: ${LANGFUSE_PUBLIC_URL:-http://localhost:3000}
   # What the ops agent's fetch_metrics_summary reads. Without it the default, localhost, is the container itself and every metric is unread.
   PROMETHEUS_URL: http://host.docker.internal:9090
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}

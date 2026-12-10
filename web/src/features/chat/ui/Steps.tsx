@@ -1,6 +1,7 @@
 // How far the open conversation's playbook has got (CHANNEL_PATTERNS.md 166): a button beside the context ring, and behind it the playbook's numbered
-// steps with what the tool calls so far show of each. The server reads the steps from the skill on disk; a step that names no tool is not tracked,
-// because the app sees calls, not judgment. A tick says a tool ran, never that the step was done well, so each step also says which of its tools ran, what
+// steps with what the tool calls so far show of each. The server reads the steps from the skill on disk; a step that names no tool cannot be tracked, because
+// the app sees calls, not judgment: once the run has moved past it, it counts as done with a mark of its own (a dashed ring) and is always said to be unverified.
+// A tick says a tool ran, never that the step was done well, so each step also says which of its tools ran, what
 // the calls that ran were about, and (when its skill says so) that it applies only sometimes (specs/037).
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
@@ -44,6 +45,39 @@ function toolCount(step: PlaybookStep): string | null {
   return ran > 0 ? `${ran} of ${tools.length} tools ran` : null;
 }
 
+/** The indexes of the judgment steps (they name no tool) the run has moved past: a later step ran, or the run ended with its answer. A step the app cannot see is never
+ * "verified", but one the run is past is not "not yet" either. A step the run has not reached stays open, and so does one after the point a stopped run got to. */
+export function passedJudgment(progress: Pick<PlaybookProgress, "steps" | "phase">): ReadonlySet<number> {
+  const lastRan = progress.steps.findLastIndex((step) => step.status === "done");
+  const passed = new Set<number>();
+  progress.steps.forEach((step, index) => {
+    if (step.status === "untracked" && (progress.phase === "ended" || index < lastRan)) passed.add(index);
+  });
+  return passed;
+}
+
+/** How far the playbook has got, over ALL its steps, and how much of that a tool shows: one sentence for the button and the panel, so the two never disagree. A step done
+ * by judgment counts, with its own mark, and is always said to be unverified. */
+export function progressCounts(progress: Pick<PlaybookProgress, "steps" | "phase">) {
+  const verified = progress.steps.filter((step) => step.status === "done").length;
+  const judged = passedJudgment(progress).size;
+  const hasJudgment = progress.steps.some((step) => step.status === "untracked");
+  return { verified, judged, done: verified + judged, total: progress.steps.length, hasJudgment };
+}
+
+export function progressWords(progress: Pick<PlaybookProgress, "steps" | "phase">): string {
+  const { verified, judged, done, total, hasJudgment } = progressCounts(progress);
+  const how = [hasJudgment && `${verified} verified by a tool`, judged > 0 && `${judged} judgment, unverified`].filter(Boolean).join(", ");
+  return `${done} of ${total} steps done${how ? ` · ${how}` : ""}`;
+}
+
+// A step with no tool the run has moved past: done by judgment, which nothing can verify. Its own mark (a ring, dashed) beside the tick of a step a tool ran for.
+const JUDGED = {
+  mark: "✓",
+  text: "Passed by judgment: it names no tool, so nothing can verify it. The run moved past it",
+  className: "rounded-full border border-dashed border-muted text-muted",
+};
+
 const PHASES: Record<PlaybookProgress["phase"], string> = {
   running: "Working",
   waiting: "Waiting for an approver",
@@ -72,6 +106,7 @@ function NotLoaded({ progress }: { progress: PlaybookProgress }) {
 }
 
 function Panel({ progress }: { progress: PlaybookProgress }) {
+  const passed = passedJudgment(progress);
   return (
     // `left-auto m-0`: a dialog centres itself by default.
     <dialog open id="playbookSteps" aria-label="Playbook steps" className="absolute right-0 bottom-full left-auto z-10 m-0 mb-2 w-88 rounded-xl border border-line bg-elevated p-3 text-xs text-ink-2 shadow-card">
@@ -81,17 +116,21 @@ function Panel({ progress }: { progress: PlaybookProgress }) {
           {PHASES[progress.phase]}
         </span>
       </div>
+      <p id="playbookSummary" className="mt-1 text-ink">
+        {progressWords(progress)}
+      </p>
       <NotLoaded progress={progress} />
       <ol className="relative mt-2 flex max-h-[50vh] flex-col gap-1.5 overflow-y-auto">
         {progress.steps.map((step, index) => {
-          const mark = markOf(step);
+          const judged = passed.has(index);
+          const mark = judged ? JUDGED : markOf(step);
           const tools = step.tools ?? [];
           const several = tools.length > 1;
           const count = toolCount(step);
           return (
             // The step's title and tools come from the skill on disk, never from the conversation.
-            <li key={step.title} className="playbook-step flex gap-2" data-status={step.status} title={mark.text}>
-              <span className={cx("w-4 shrink-0 text-center font-bold", mark.className)} aria-hidden="true">
+            <li key={step.title} className="playbook-step flex gap-2" data-status={step.status} data-judged={judged || undefined} title={mark.text}>
+              <span className={cx("size-4 shrink-0 text-center leading-[0.9rem] font-bold", mark.className)} aria-hidden="true">
                 {mark.mark}
               </span>
               <div className="min-w-0">
@@ -99,6 +138,9 @@ function Panel({ progress }: { progress: PlaybookProgress }) {
                   {index + 1}. {step.title}
                 </div>
                 {step.when && <div className="playbook-when text-muted italic">Only when {step.when}</div>}
+                {step.status === "untracked" && (
+                  <div className="playbook-untracked text-muted italic">{judged ? "Judgment: passed, not verifiable" : "Judgment: not tracked, not yet reached"}</div>
+                )}
                 {tools.length > 0 && (
                   <div className="playbook-tools text-muted">
                     {tools.map((tool, at) => {
@@ -155,8 +197,8 @@ export function Steps() {
 
   // No playbook, or the steps could not be read: there is nothing to show, and the context ring beside it already offers a retry.
   if (!data) return null;
-  const ran = data.steps.filter((step) => step.status === "done").length;
-  const tracked = data.steps.filter((step) => step.status !== "untracked").length;
+  const { done, total } = progressCounts(data);
+  // The button says the same as the panel's first line (`progressWords`), in the short form: "4/6".
   // A step with a condition that did not run is not a miss.
   const attention = !data.loaded || data.steps.some((step) => (step.status === "skipped" && !step.when) || step.status === "declined");
   return (
@@ -168,13 +210,13 @@ export function Steps() {
           "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[0.7rem] text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent",
           attention ? "border-warning" : "border-line",
         )}
-        title="Playbook steps"
-        aria-label={`Playbook steps: ${ran} of ${tracked} tracked steps ran`}
+        title={progressWords(data)}
+        aria-label={`Playbook steps: ${progressWords(data)}`}
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
       >
         <ListIcon />
-        {ran}/{tracked}
+        {done}/{total}
       </button>
       {open && <Panel progress={data} />}
     </div>

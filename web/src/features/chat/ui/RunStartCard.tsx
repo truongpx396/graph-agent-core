@@ -1,6 +1,8 @@
 // A system run's opening, laid out (specs/034, Part 5): who started it, which playbook, for which item, and what the event was flagged with.
 // The server sends the parts (`SessionMessage.start`); a server that predates them sends only the sentence, which is shown as it was. For a person who may read the team's
-// mail it also names the message (`start.mail`: specs/034, Part 7): its words are the sender's, shown as plain text and said to be theirs.
+// mail it also names the message (`start.mail`: specs/034, Part 7): its words are the sender's, shown as plain text and said to be theirs. At the bottom is the
+// run's Langfuse trace (Part 8), so the team can find what the model was shown without searching by time.
+import { useEffect, useState } from "react";
 import type { RunStartView } from "@/shared/api";
 import { RunTags, tagsOf } from "./RunTags";
 
@@ -11,6 +13,34 @@ function received(iso: string | null | undefined): string {
   if (!iso) return "";
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? "" : at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** The run's Langfuse trace, to find it there: its id (select it, or Copy) and, when the operator says where a browser reaches Langfuse, a link. */
+function Trace({ id, url }: { id: string; url: string | null | undefined }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const timer = copied ? setTimeout(() => setCopied(false), 2000) : undefined;
+    return () => clearTimeout(timer);
+  }, [copied]);
+  // Absent on a page served over plain http from another host: no button then, rather than one that does nothing.
+  const clipboard = "clipboard" in navigator ? navigator.clipboard : undefined;
+  const action = "cursor-pointer font-semibold text-accent focus-visible:outline-2 focus-visible:outline-accent";
+  return (
+    <p className="run-start-trace mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line pt-2 text-[0.7rem] text-muted">
+      <span className="font-semibold tracking-wide uppercase">Trace</span>
+      <code className="run-start-trace-id font-mono break-all text-ink-2 select-all">{id}</code>
+      {clipboard && (
+        <button type="button" className={action} onClick={() => void clipboard.writeText(id).then(() => setCopied(true), () => setCopied(false))}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      )}
+      {url && (
+        <a className={action} href={url} target="_blank" rel="noreferrer noopener">
+          Open in Langfuse
+        </a>
+      )}
+    </p>
+  );
 }
 
 export function RunStartCard({ text, start }: { text: string; start: RunStartView | undefined }) {
@@ -52,6 +82,7 @@ export function RunStartCard({ text, start }: { text: string; start: RunStartVie
             )}
           </dl>
           <p className="mt-2 text-[0.7rem] text-muted">The deployment's own pipeline began this run, not a person.</p>
+          {start.trace_id && <Trace id={start.trace_id} url={start.trace_url} />}
         </>
       ) : (
         text

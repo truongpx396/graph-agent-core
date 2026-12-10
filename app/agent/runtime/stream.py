@@ -40,7 +40,12 @@ from app.agent.runtime import core as runtime_module
 from app.agent.runtime.check_scores import CheckScores
 from app.agent.runtime.held_answer import HeldAnswer
 from app.agent.runtime.trails import TurnTrail, keep_trail
-from app.agent.runtime.transcript import answer_id, text_content, visible_messages
+from app.agent.runtime.transcript import (
+    answer_id,
+    first_trace_id,
+    text_content,
+    visible_messages,
+)
 from app.agent.runtime.usage import usage_event
 from app.core import gateway, llm_tracing, log_context, metrics, spans
 from app.core.config import (
@@ -1144,6 +1149,8 @@ async def get_session_messages(thread_id: str, *, limit: int | None = None, befo
         if start is not None:
             # A system run's opening is the server's instruction to the agent, not something a person said: shown as who started it and for what (specs/034, Part 5).
             parts = {"playbook": start.playbook, "reference": start.ref, "labels": list(start.labels)}
+            if trace_id := first_trace_id(state.values.get("messages", [])):
+                parts["trace_id"] = trace_id
             messages.append({"index": 0, "role": "system", "text": describe_start(start), "origin": "system_run", "start": parts})
             continue
         messages.append({"index": len(messages), "role": role, "text": text, **({"message_id": rateable} if rateable else {}), **({"author": author} if isinstance(author, str) and author else {})})
