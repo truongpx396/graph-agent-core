@@ -155,6 +155,28 @@ describe("an approval", () => {
     ]);
   });
 
+  it("keeps the steps from before the pause when the run goes on after it is approved: one list, in order, over the whole run", async () => {
+    const before = { call_id: "c1", tool: "read_mail", label: "Read a mail item", subject: null, tier: "read_only", auto_approved: false, outcome: "ok", duration_ms: 40, summary: "Read" } as const;
+    fakeApi({
+      "POST /chat/resume": () =>
+        sse(
+          { type: "tool_start", tool: "log_lead_interaction", call_id: "c2", label: "Log a lead interaction", tier: "mutating" },
+          { type: "tool_end", tool: "log_lead_interaction", call_id: "c2", outcome: "ok", duration_ms: 20, summary: "Logged for lead #131" },
+          { type: "done" },
+        ),
+    });
+    chat().open("t1");
+    chat().restorePendingApproval("t1", { tool_calls: bound.tool_calls, resumable: true, approval_id: "apr_9", items: [], trail: { steps: [before], worked_ms: 13000 } });
+
+    await chat().decide(true);
+
+    expect(reply().steps.map((step) => [step.callId, step.outcome, step.summary])).toEqual([
+      ["c1", "ok", "Read"],
+      ["c2", "ok", "Logged for lead #131"],
+    ]);
+    expect(reply().workedMs).toBeGreaterThanOrEqual(13000); // the time before the pause is kept, and the stretch after it is added
+  });
+
   it("is restored with no steps when the server kept none", () => {
     chat().open("t1");
     chat().restorePendingApproval("t1", { tool_calls: pause.tool_calls, resumable: true, trail: null });
