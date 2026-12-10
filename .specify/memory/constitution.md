@@ -14,6 +14,12 @@ Every read and write MUST be scoped to the caller's tenant (and, for personal da
   having already checked.
 - A child table MUST carry its own `tenant` column rather than inherit it solely via a join.
 - Unknown or missing security state MUST resolve to refusal, never to a default tenant.
+- A document MAY say which domains it is for (`domains` on its point). A domain's retrieval is then
+  narrowed by that tag, in the same store-native pre-filter and never by a post-filter, and the
+  narrowing only ever adds to the tenant predicate. A domain built for customers (Principle II)
+  reads only documents that list it: an untagged document is the team's, so forgetting to tag
+  leaks nothing. A scope that would match nothing MUST be refused where it is made, never lowered
+  to a filter that matches everything (specs/036).
 
 Rationale: a buggy post-filter and a correct one look identical until a cross-tenant leak
 appears on an untested query; a store-native predicate fails loudly instead.
@@ -109,6 +115,25 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
     raise it. This replaces, for a system run alone, the condition that a person asked for it.
   - Every start MUST be logged with the tenant, service account, domain, playbook, reference and
     thread, and counted.
+- **Customer-facing domains** (specs/036). A domain MAY declare its audience `public`: an assistant a
+  customer of the deployment talks to, not its staff. Anything unknown or missing MUST mean `staff`.
+  Mandatory approval asks the conversation's owner, who here is the customer, so the domain is built
+  by exclusion:
+  - Its manifest MUST list no `outward` tool (one missing from the capability mapping counts as
+    `outward`) and no `auto_approvable` tool, and it MUST read documents only through a `search_docs`
+    bound to its own knowledge scope. `build_graph` refuses a manifest that does not. The customer
+    approves only what stays in their own scope, as a person submits a form (a ticket of their own, a
+    comment on it); nothing that costs the operator or reaches outside is theirs to approve, and
+    autonomous mode never applies to them.
+  - None of its tools MAY notify, page or post to a team channel: a customer cannot make the
+    operator's channel ring.
+  - A person MAY open a `public` domain by being signed in to the tenant. A `staff` domain is opened
+    only by a person whose verified `roles` claim holds a role the operator named (`STAFF_ROLES`);
+    with none named the check is off, so a deployment that lets a customer sign in MUST name it
+    first. The role comes only from the verified sign-in token. A domain a person may not open MUST
+    be answered as one that does not exist. Header mode and a registered platform's user (specs/026,
+    whose domains the front door limits) are not decided here.
+  - What it creates for the team (a ticket) MUST be bounded per customer.
 - Subagents MUST be restricted to `read_only` tools, enforced at catalog-build time, and MUST
   NOT be able to spawn subagents.
 - Cron or other unattended jobs that need a write MUST call the domain's `_impl` functions
@@ -397,4 +422,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 5.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-06
+**Version**: 5.1.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-10

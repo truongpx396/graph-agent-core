@@ -675,19 +675,21 @@ requester + subject", since what counts as the same ticket is a product decision
 ## 🏢 Example domains
 
 `AgentManifest` + `DomainPlugin` (`app/ports/outbound/domains.py`) mean a new use case is a manifest and a plugin, never a fork of
-`build_graph()`. Four domains run on the one unmodified graph, the default included:
+`build_graph()`. Five domains run on the one unmodified graph, the default included:
 
 | Domain | Built for | What it does | Writes (a person approves) | Reaches outside (approval every time) | Run |
 |---|---|---|---|---|---|
 | 🏠 **Ecorp** · General Assistant `app/domains/ecorp/` | Employees: the default demo | Cited answers from the knowledge base, calculator, staff directory, notes and memory | `add_note`, `remember` | none | `make serve` · `make chat` |
-| 🎧 **Support** · Tier-1 Support Copilot `app/domains/support/` | A customer asking for help, behind a chat gateway such as Telegram; the support team in its mail runs | Searches the knowledge base, checks and lists tickets, reads a customer-linked page, parses pasted logs in the sandbox. **Never** refunds or changes an account: it has no tool for that, so it escalates | `create_ticket`, `escalate_to_human`, `add_ticket_comment` | `fetch_external_reference`, `web_search`, the sandbox | `make telegram-support` |
+| 🎧 **Support** · Tier-1 Support Copilot `app/domains/support/` | The team that answers customers, and its mail runs (a customer talks to `support-public` below) | Searches the knowledge base, checks and lists tickets, reads a customer-linked page, parses pasted logs in the sandbox. **Never** refunds or changes an account: it has no tool for that, so it escalates | `create_ticket`, `escalate_to_human`, `add_ticket_comment` | `fetch_external_reference`, `web_search`, the sandbox | `make telegram-support` |
+| 🙋 **Support-public** · Customer Help `app/domains/support/public.py`, data in `app/domains/support-public/` | **A customer of the deployment**: any signed-in person, `audience="public"` | Answers only from the pages published for customers (documents uploaded with `domains=support-public`), and checks and lists the caller's own tickets. **Never** refunds or changes an account: it opens a ticket so the team can | `open_ticket`, `add_ticket_comment` (the customer approves: their own ticket) | **none, by construction** (the graph does not build with one), and it never notifies the team | `X-Domain: support-public` |
 | 📟 **Ops** · Internal Ops Assistant `app/domains/ops/` | On-call engineers | Reads this repo's own Prometheus metrics, flags thresholds matching the alert rules, lists incidents, checks vendor status pages. Has no `search_docs` | `log_incident`, `resolve_incident` | `check_vendor_status_page`, `post_to_team_channel`, `web_search`, the sandbox | `make ops-digest` (cron) · `python -m scripts.tools.ops_investigate "…"` |
 | 💼 **Sales** · Sales / CRM Concierge `app/domains/sales/` | A sales rep working leads | Logs leads, drafts replies, schedules follow-ups, packages a lead's brief, computes deal economics. **Never** sends anything to a lead: every reply is a draft a person sends | `log_lead_interaction`, `schedule_followup`, `handoff_to_human`, `mark_lead_lost` | `enrich_lead_from_website`, `web_search`, the sandbox | `make telegram-sales` · `make followup-sweep` (cron) |
 
-**"Built for" is a design, not a gate.** `X-Domain` only has to name a domain that exists (`get_domain`, `app/adapters/inbound/api/deps.py`), so any person of a tenant can open any of the four. What bounds a caller is the
-domain's exact tool list; the approval gate (a write waits for the person chatting, except what a domain lists as `auto_approvable` in autonomous mode: `add_ticket_comment`, `log_lead_interaction`); the roles that guard
-the team's own tools (the mailbox, `list_team_tickets`); and who may change the knowledge base (`KNOWLEDGE_EDITOR_ROLES`). **Not built:** a rule tying a person to the domains they may open, and documents scoped to a domain, so a
-domain meant for customers has no knowledge base apart from the staff's.
+**"Built for" is now partly a gate.** A domain declares its `audience` (`app/ports/outbound/domains.py`). A **public** one (`support-public`) is open to any signed-in person and is built by exclusion: no `outward` tool, nothing
+auto-approvable, and documents only from what was tagged for it (patterns 171, 172). A **staff** one is opened by a person whose verified token holds a `STAFF_ROLES` role; **with `STAFF_ROLES` empty, as shipped, there is no check and
+any person of a tenant can open any staff domain, so name the role before a customer can sign in.** What else bounds a caller is the domain's exact tool list; the approval gate (a write waits for the person chatting, except what a
+domain lists as `auto_approvable` in autonomous mode: `add_ticket_comment`, `log_lead_interaction`); the roles that guard the team's own tools (the mailbox, `list_team_tickets`); and who may change the knowledge base
+(`KNOWLEDGE_EDITOR_ROLES`). A document is read by the domains it lists (`domains` at upload) and, if untagged, by every staff domain.
 
 Each is a module: `prompt.md` (its system prompt) + `domain.py` + `tools.py` + `display.py` + `store.py` + `ports.py`, importing no other module (`docs/ARCHITECTURE.md`). Its `AgentManifest.allowed_tools` is an exact list, and that omission, not a
 policy check, is what "sandboxed" means. Skills (`app/domains/<domain>/skills/*/SKILL.md`, or `shared/` for all) and subagents
