@@ -5,6 +5,7 @@ export type Citation = Schemas["Citation"];
 export type ToolCall = Schemas["ToolCall"];
 export type SessionSummary = Schemas["SessionSummary"];
 export type SessionMessage = Schemas["SessionMessage"];
+export type RunStartView = Schemas["RunStartView"];
 export type TrailStep = Schemas["TrailStep"];
 export type PendingApproval = Schemas["PendingApproval"];
 export type ContextUsage = Schemas["ContextUsage"];

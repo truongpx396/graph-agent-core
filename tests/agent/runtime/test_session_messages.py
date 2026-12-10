@@ -224,6 +224,7 @@ async def test_a_system_runs_opening_is_shown_as_who_started_it_not_as_a_persons
 
     assert result[0]["role"] == "system" and result[0]["origin"] == "system_run" and result[0]["index"] == 0
     assert "mail-customer-complaint" in result[0]["text"] and "skill_search" not in result[0]["text"]
+    assert result[0]["start"] == {"playbook": "mail-customer-complaint", "reference": "ref1", "labels": ["needs_reply"]}  # the parts, so a client can lay them out
     assert result[1] == {"index": 1, "role": "assistant", "text": "Done."}
 
 
