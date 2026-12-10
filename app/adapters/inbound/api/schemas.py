@@ -384,16 +384,39 @@ class LiveTurn(BaseModel):
 class PlaybookTool(BaseModel):
     name: str
     label: str = Field(..., description="What a person is told the tool is called, as on the runtime card.")
+    state: Literal["ran", "waiting", "declined", "not_run"] = Field(
+        default="not_run",
+        description="This tool's own part in the step: `ran` (a call ran), `waiting` (one is in the pause), `declined` (a person said no to it, or a stop cancelled it) or "
+        "`not_run`. A step that names several tools is `done` when one ran, so this says which.",
+    )
+    count: int = Field(default=0, ge=0, description="How many calls of it ran in the playbook's span.")
+
+
+class PlaybookCall(BaseModel):
+    """One call that ran for a step: what it was about and what it found, as the answer trail words them."""
+
+    call_id: str = Field(..., description="The call's id, as on its `tool_start` event: unique, so a list of calls has a key.")
+    tool: str
+    label: str = Field(..., description="What a person is told the tool is called.")
+    subject: str | None = Field(default=None, description="What the call was about, in a few words: a search's words, a page's address, a person's name.")
+    summary: str | None = Field(default=None, description="What it found or did, in one line, when the tool says.")
 
 
 class PlaybookStep(BaseModel):
     title: str = Field(..., description="The step's lead, as plain text.")
+    when: str | None = Field(
+        default=None,
+        description="The skill's own words for when this step applies, set only for a step that does not always (its frontmatter's `when`). A `skipped` step with one is not a miss.",
+    )
     tools: list[PlaybookTool] = Field(default_factory=list, description="The tools of this domain the step names. None: the step is `untracked`.")
+    calls: list[PlaybookCall] = Field(
+        default_factory=list, description="The calls of those tools that ran, in order, at most the latest six: the evidence behind a `done`, so a tick is never all there is."
+    )
     status: Literal["done", "waiting", "declined", "skipped", "todo", "untracked"] = Field(
         ...,
-        description="`done`: a tool it names ran. `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop "
-        "cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool). `todo`: not "
-        "yet. `untracked`: it names no tool, so the app cannot tell.",
+        description="`done`: a tool it names ran (see `tools` for which). `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop "
+        "cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool, and a step with a `when` may not "
+        "have applied). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell.",
     )
 
 

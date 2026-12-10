@@ -26,7 +26,8 @@ instructions can't drift from what's on disk.
 
 Skills are bundled app capabilities, not tenant data: no `SecurityCtx`, like `builtin.py::calculator`.
 """
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.agent.tools import frontmatter as fm
@@ -48,6 +49,9 @@ class SkillRecord:
     body: str
     domains: tuple[str, ...] | None  # None = shared: visible to every domain (Ecorp too)
     path: Path
+    # A step that applies only sometimes, by its number in the body's list: `when: {6: a vendor is named}`. The model reads the step's own words; this is
+    # what the playbook board says so a step that did not run for want of its condition is not shown as one that was skipped (specs/037).
+    when: Mapping[int, str] = field(default_factory=dict)
 
 
 def _parse_skill_file(path: Path) -> SkillRecord:
@@ -61,6 +65,7 @@ def _parse_skill_file(path: Path) -> SkillRecord:
         body=fm.required_body(body, path, "skill", SkillLoadError),
         domains=None if owner == fm.SHARED else (owner,),
         path=path,
+        when=fm.optional_step_notes(frontmatter, "when", path, SkillLoadError),
     )
 
 

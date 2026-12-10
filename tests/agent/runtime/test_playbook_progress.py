@@ -7,10 +7,11 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.graph.messages import NOT_RUN, REJECTED_BY_REVIEWER, reject_tool_calls
 from app.agent.runtime import playbook
-from app.agent.runtime.playbook import Step, playbook_progress, playbook_steps
+from app.agent.runtime.playbook import MAX_CALLS_SHOWN, Step, playbook_progress, playbook_steps
 from app.agent.tools import skill_catalog
 from app.agent.tools.skill_catalog import SkillRecord
 from app.core.system_runs import first_message
+from app.ports.outbound.domains import ToolDisplay
 
 BODY = """# Mail: complaint
 
@@ -86,7 +87,7 @@ def test_a_run_that_loaded_another_skill_shows_its_own_playbook_and_says_so():
     assert progress is not None
     assert (progress["skill"], progress["loaded"], progress["also_loaded"], progress["phase"]) == ("mail-complaint", False, ["tier1-triage"], "ended")
     assert [step["status"] for step in progress["steps"]] == ["done", "untracked", "skipped", "skipped"]
-    assert progress["steps"][0]["tools"] == [{"name": "read_mail", "label": "Read mail"}]
+    assert progress["steps"][0]["tools"] == [{"name": "read_mail", "label": "Read mail", "state": "ran", "count": 1}]
 
 
 def test_a_step_in_the_pause_is_waiting_and_the_rest_are_not_yet():
@@ -156,4 +157,109 @@ def test_the_domain_tools_are_the_runtime_cards(monkeypatch):
 
     card = {tool["name"]: tool["label"] for tool in discovery._agent("support")["tools"]}
 
-    assert playbook._domain_tools("support") == card
+    labels, display = playbook._domain_tools("support")
+
+    assert labels == card
+    assert display["create_ticket"].label == labels["create_ticket"], "the display table is the one the approval card is built from"
+
+
+# --- what a tick cannot say (specs/037) -------------------------------------------------------------------------------------------------------------------
+
+DISPLAY = {
+    "read_mail": ToolDisplay("Read mail", subject=lambda args: args.get("ref")),
+    "create_ticket": ToolDisplay("Create ticket", subject=lambda args: f'"{args["title"]}"', summarize=lambda text: text.split(":")[0]),
+}
+
+
+def test_a_step_that_names_several_tools_says_which_of_them_ran():
+    messages = [OPENING, *_ran("use_skill", "u1", name="mail-complaint"), *_ran("add_ticket_comment", "c1"), AIMessage(content="Done.")]
+
+    progress = _progress(messages)
+
+    assert progress is not None
+    decide = progress["steps"][3]
+    assert decide["status"] == "done", "one of its alternatives ran: the step's status is as it was"
+    assert [(t["name"], t["state"], t["count"]) for t in decide["tools"]] == [("add_ticket_comment", "ran", 1), ("create_ticket", "not_run", 0)]
+
+
+def test_each_tool_has_its_own_state_when_one_ran_one_waits_and_one_was_declined():
+    ask = AIMessage(content="", tool_calls=[_call("create_ticket", "c2"), _call("add_ticket_comment", "c3")])
+    declined = reject_tool_calls([_call("add_ticket_comment", "c3")], REJECTED_BY_REVIEWER)
+
+    progress = _progress([OPENING, ask, *declined], pending={"create_ticket"})
+
+    assert progress is not None
+    assert [(t["name"], t["state"]) for t in progress["steps"][3]["tools"]] == [("add_ticket_comment", "declined"), ("create_ticket", "waiting")]
+
+
+def test_a_step_lists_the_calls_that_ran_with_what_each_was_about_and_found():
+    messages = [
+        OPENING,
+        *_ran("read_mail", "c1", ref="mp123"),
+        AIMessage(content="", tool_calls=[_call("create_ticket", "c2", title="Order late")]),
+        ToolMessage(content="Ticket #7: opened", tool_call_id="c2", name="create_ticket"),
+        AIMessage(content="Done."),
+    ]
+
+    progress = _progress(messages, in_flight=False)  # no display: nothing to say beyond the tool
+
+    assert progress is not None
+    assert progress["steps"][0]["calls"] == [{"call_id": "c1", "tool": "read_mail", "label": "Read mail", "subject": None, "summary": None}]
+    told = playbook_progress(messages, domain="support", system_run=True, pending=None, in_flight=False, tools=TOOLS, display=DISPLAY)
+    assert told is not None
+    assert told["steps"][0]["calls"] == [{"call_id": "c1", "tool": "read_mail", "label": "Read mail", "subject": "mp123", "summary": None}]
+    assert told["steps"][3]["calls"] == [{"call_id": "c2", "tool": "create_ticket", "label": "Create ticket", "subject": '"Order late"', "summary": "Ticket #7"}]
+
+
+def test_a_declined_or_failed_call_is_not_listed_as_one_that_ran():
+    ask = AIMessage(content="", tool_calls=[_call("create_ticket", "c2", title="x"), _call("read_mail", "c4")])
+    declined = reject_tool_calls([_call("create_ticket", "c2")], REJECTED_BY_REVIEWER)
+    failed = ToolMessage(content="Error: timed out", tool_call_id="c4", name="read_mail", status="error")
+
+    progress = _progress([OPENING, ask, *declined, failed])
+
+    assert progress is not None
+    assert [step["calls"] for step in progress["steps"]] == [[], [], [], []]
+
+
+def test_a_step_lists_only_the_latest_calls_and_counts_them_all():
+    messages = [OPENING]
+    for number in range(MAX_CALLS_SHOWN + 3):
+        messages += _ran("read_mail", f"r{number}", ref=f"m{number}")
+
+    progress = playbook_progress(messages, domain="support", system_run=True, pending=None, in_flight=True, tools=TOOLS, display=DISPLAY)
+
+    assert progress is not None
+    step = progress["steps"][0]
+    assert [call["subject"] for call in step["calls"]] == [f"m{n}" for n in range(3, MAX_CALLS_SHOWN + 3)]
+    assert step["tools"][0]["count"] == MAX_CALLS_SHOWN + 3
+
+
+def test_a_steps_condition_comes_from_the_skills_frontmatter_by_its_number():
+    assert [step.when for step in playbook_steps(BODY, list(TOOLS), {3: "more than one report arrived"})] == [None, None, "more than one report arrived", None]
+
+
+def test_a_conditional_step_that_did_not_run_is_still_skipped_but_says_why_it_may_not_have_applied(monkeypatch):
+    records = skill_catalog.get_skills()
+    monkeypatch.setattr(skill_catalog, "get_skills", lambda: {**records, "mail-complaint": SkillRecord("mail-complaint", "d", BODY, ("support",), Path("a"), {3: "several reports"})})
+
+    progress = _progress([OPENING, *_ran("read_mail", "c1"), AIMessage(content="Done.")])
+
+    assert progress is not None
+    assert [(step["status"], step["when"]) for step in progress["steps"]] == [("done", None), ("untracked", None), ("skipped", "several reports"), ("skipped", None)]
+
+
+@pytest.mark.parametrize("bad", ["x", {"a": "b"}, {0: "b"}, {1: ""}, {1: 5}, {True: "b"}])
+def test_a_malformed_when_is_refused_at_load(bad, tmp_path):
+    from app.agent.tools.skill_catalog import SkillLoadError, _parse_skill_file
+
+    path = tmp_path / "support" / "skills" / "s" / "SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"---\nname: s\ndescription: d\nwhen: {bad!r}\n---\n1. x\n")
+
+    with pytest.raises(SkillLoadError, match="'when'"):
+        _parse_skill_file(path)
+
+
+def test_a_skill_without_when_has_none():
+    assert all(isinstance(record.when, dict) for record in skill_catalog.load_skills().values())

@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.22.0"
+    "version": "4.23.0"
   },
   "servers": [
     {
@@ -4913,6 +4913,56 @@
         ],
         "title": "PendingApproval"
       },
+      "PlaybookCall": {
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "title": "Call Id",
+            "description": "The call's id, as on its `tool_start` event: unique, so a list of calls has a key."
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "What a person is told the tool is called."
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject",
+            "description": "What the call was about, in a few words: a search's words, a page's address, a person's name."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "What it found or did, in one line, when the tool says."
+          }
+        },
+        "type": "object",
+        "required": [
+          "call_id",
+          "tool",
+          "label"
+        ],
+        "title": "PlaybookCall",
+        "description": "One call that ran for a step: what it was about and what it found, as the answer trail words them."
+      },
       "PlaybookProgress": {
         "properties": {
           "skill": {
@@ -4969,6 +5019,18 @@
             "title": "Title",
             "description": "The step's lead, as plain text."
           },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When",
+            "description": "The skill's own words for when this step applies, set only for a step that does not always (its frontmatter's `when`). A `skipped` step with one is not a miss."
+          },
           "tools": {
             "items": {
               "$ref": "#/components/schemas/PlaybookTool"
@@ -4976,6 +5038,14 @@
             "type": "array",
             "title": "Tools",
             "description": "The tools of this domain the step names. None: the step is `untracked`."
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybookCall"
+            },
+            "type": "array",
+            "title": "Calls",
+            "description": "The calls of those tools that ran, in order, at most the latest six: the evidence behind a `done`, so a tick is never all there is."
           },
           "status": {
             "type": "string",
@@ -4988,7 +5058,7 @@
               "untracked"
             ],
             "title": "Status",
-            "description": "`done`: a tool it names ran. `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell."
+            "description": "`done`: a tool it names ran (see `tools` for which). `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool, and a step with a `when` may not have applied). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell."
           }
         },
         "type": "object",
@@ -5008,6 +5078,25 @@
             "type": "string",
             "title": "Label",
             "description": "What a person is told the tool is called, as on the runtime card."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ran",
+              "waiting",
+              "declined",
+              "not_run"
+            ],
+            "title": "State",
+            "description": "This tool's own part in the step: `ran` (a call ran), `waiting` (one is in the pause), `declined` (a person said no to it, or a stop cancelled it) or `not_run`. A step that names several tools is `done` when one ran, so this says which.",
+            "default": "not_run"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count",
+            "description": "How many calls of it ran in the playbook's span.",
+            "default": 0
           }
         },
         "type": "object",

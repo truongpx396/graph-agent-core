@@ -426,7 +426,7 @@ describe("the page", () => {
       "GET /chat/sessions/t-old/steps": () => json(null),
     });
     await user.click(await screen.findByRole("button", { name: /mail-customer-complaint.*m2/ }));
-    await user.click(await screen.findByRole("button", { name: "Playbook steps: 1 of 2 tracked steps done" }));
+    await user.click(await screen.findByRole("button", { name: "Playbook steps: 1 of 2 tracked steps ran" }));
     expect(element("#playbookSteps").textContent).toContain("mail-customer-complaint");
     expect(element("#playbookPhase").textContent).toBe("Finished");
     expect(element("#playbookNotLoaded").textContent).toBe("The agent loaded support-tier1-triage instead of this playbook.");
@@ -439,6 +439,64 @@ describe("the page", () => {
     // A conversation that follows no playbook has no button.
     await user.click(screen.getByRole("button", { name: /An older chat/ }));
     await waitFor(() => expect(container.querySelector("#stepsButton")).toBeNull());
+  });
+
+  it("says which of a step's tools ran, what each call was about, and that a step with a condition that did not run is not a miss", async () => {
+    const steps = {
+      skill: "mail-incident-report",
+      loaded: true,
+      also_loaded: [],
+      phase: "ended",
+      steps: [
+        {
+          title: "Look it up",
+          status: "done",
+          tools: [
+            { name: "run_subagent", label: "Ask a specialist", state: "ran", count: 2 },
+            { name: "fetch_metrics_summary", label: "Read the system metrics", state: "not_run", count: 0 },
+          ],
+          calls: [{ call_id: "c1", tool: "run_subagent", label: "Ask a specialist", subject: "metrics-researcher: Check current telemetry", summary: null }],
+        },
+        {
+          title: "Check the vendor's own word",
+          when: "a vendor or dependency is named",
+          status: "skipped",
+          tools: [{ name: "check_vendor_status_page", label: "Check a vendor's status page", state: "not_run", count: 0 }],
+          calls: [],
+        },
+        {
+          title: "Check the vendor again",
+          status: "done",
+          tools: [{ name: "check_vendor_status_page", label: "Check a vendor's status page", state: "ran", count: 1 }],
+          calls: [{ call_id: "c2", tool: "check_vendor_status_page", label: "Check a vendor's status page", subject: "snugdot.com", summary: "page read" }],
+        },
+      ],
+    };
+    const { user, element, container } = start({
+      "GET /chat/sessions": () => json([run("sysrun:q", "mail-incident-report · m3", [], false), session]),
+      "GET /chat/sessions/sysrun%3Aq/messages": () => json([]),
+      "GET /chat/sessions/sysrun%3Aq/pending_approval": () => json(null),
+      "GET /chat/sessions/sysrun%3Aq/steps": () => json(steps),
+      "GET /chat/sessions/t-old/messages": () => json([]),
+      "GET /chat/sessions/t-old/pending_approval": () => json(null),
+      "GET /chat/sessions/t-old/steps": () => json(null),
+    });
+    await user.click(await screen.findByRole("button", { name: /mail-incident-report.*m3/ }));
+    // Two steps ran a tool, one with a condition did not: it is not what the button flags (the border stays the quiet one).
+    const button = await screen.findByRole("button", { name: "Playbook steps: 2 of 3 tracked steps ran" });
+    expect(button.className).not.toContain("border-warning");
+    await user.click(button);
+    const items = [...container.querySelectorAll("#playbookSteps .playbook-step")];
+    // Which of the two tools ran, said in words and not only by a mark.
+    expect(items[0]?.querySelector(".playbook-count")?.textContent).toBe(" — 1 of 2 tools ran");
+    expect([...items[0]!.querySelectorAll("[data-state]")].map((node) => node.getAttribute("data-state"))).toEqual(["ran", "not_run"]);
+    expect(items[0]?.textContent).toContain("Ask a specialist · metrics-researcher: Check current telemetry");
+    // The condition is the skill's own words, and the step is not marked as a miss.
+    expect(items[1]?.querySelector(".playbook-when")?.textContent).toBe("Only when a vendor or dependency is named");
+    expect(items[1]?.getAttribute("title")).toBe("Not run: it applies only when its condition holds");
+    // What a call was about is on the step, so a page that is not the one the step meant can be seen.
+    expect(items[2]?.querySelector(".playbook-call")?.textContent).toBe("Check a vendor's status page · snugdot.com — page read");
+    expect(element("#playbookSteps").textContent).toContain("not that the step was done well");
   });
 
   it("opens a conversation from its own address, as a Slack notice links to it, and then forgets the address", async () => {

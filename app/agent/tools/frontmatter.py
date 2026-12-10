@@ -78,6 +78,18 @@ def optional_string_list(
     raise error(f"{path}: '{key}', if set, must be a list of non-empty strings.")
 
 
+def optional_step_notes(frontmatter: dict[str, Any], key: str, path: Path, error: type[ValueError]) -> dict[int, str]:
+    """`{step number: text}` of a mapping like `when: {6: a vendor is named}`; empty when the key is absent. A number is a whole number from 1."""
+    value = frontmatter.get(key)
+    if value is None:
+        return {}
+    if isinstance(value, dict) and all(
+        isinstance(number, int) and not isinstance(number, bool) and number >= 1 and isinstance(text, str) and text.strip() for number, text in value.items()
+    ):
+        return {number: text.strip() for number, text in value.items()}
+    raise error(f"{path}: '{key}', if set, must map a step number (1 or more) to a non-empty string.")
+
+
 def required_body(body: str, path: Path, label: str, error: type[ValueError]) -> str:
     if not body:
         raise error(f"{path}: {label} body (markdown after frontmatter) must not be empty.")

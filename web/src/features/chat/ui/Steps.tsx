@@ -1,9 +1,12 @@
 // How far the open conversation's playbook has got (CHANNEL_PATTERNS.md 166): a button beside the context ring, and behind it the playbook's numbered
 // steps with what the tool calls so far show of each. The server reads the steps from the skill on disk; a step that names no tool is not tracked,
-// because the app sees calls, not judgment.
+// because the app sees calls, not judgment. A tick says a tool ran, never that the step was done well, so each step also says which of its tools ran, what
+// the calls that ran were about, and (when its skill says so) that it applies only sometimes (specs/037).
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import type { PlaybookProgress, PlaybookStep } from "@/shared/api";
+
+type PlaybookTool = NonNullable<PlaybookStep["tools"]>[number];
 import { cx } from "@/shared/lib/classes";
 import { readSteps, STEPS_KEY } from "../api";
 import { useChat } from "../model/store";
@@ -13,13 +16,33 @@ import { useDismiss } from "./useDismiss";
 export const STEPS_EVERY_MS = 4_000;
 
 export const MARKS: Record<PlaybookStep["status"], { mark: string; text: string; className: string }> = {
-  done: { mark: "✓", text: "Done: a tool it names ran", className: "text-success" },
+  done: { mark: "✓", text: "A tool it names ran", className: "text-success" },
   waiting: { mark: "…", text: "Waiting for an approver", className: "text-accent" },
   declined: { mark: "✕", text: "Declined by a person", className: "text-danger" },
-  skipped: { mark: "!", text: "Not done: none of its tools ran before the turn ended (a step answered in words needs none)", className: "text-warning" },
+  skipped: { mark: "!", text: "Not run: none of its tools ran before the turn ended (a step answered in words needs none)", className: "text-warning" },
   todo: { mark: "○", text: "Not yet", className: "text-muted" },
   untracked: { mark: "·", text: "Not tracked: it names no tool", className: "text-muted" },
 };
+
+// A step with a condition that did not run is not a miss: the skill says it applies only sometimes.
+const CONDITIONAL = { mark: "–", text: "Not run: it applies only when its condition holds", className: "text-muted" };
+
+const TOOL_MARKS: Record<NonNullable<PlaybookTool["state"]>, { mark: string; text: string }> = {
+  ran: { mark: "✓", text: "ran" },
+  waiting: { mark: "…", text: "waiting for an approver" },
+  declined: { mark: "✕", text: "declined" },
+  not_run: { mark: "○", text: "did not run" },
+};
+
+export const markOf = (step: PlaybookStep) => (step.status === "skipped" && step.when ? CONDITIONAL : MARKS[step.status]);
+
+/** How many of a step's tools ran, when it names more than one: "1 of 5 tools ran" is not what a lone tick says. */
+function toolCount(step: PlaybookStep): string | null {
+  const tools = step.tools ?? [];
+  if (tools.length < 2) return null;
+  const ran = tools.filter((tool) => tool.state === "ran").length;
+  return ran > 0 ? `${ran} of ${tools.length} tools ran` : null;
+}
 
 const PHASES: Record<PlaybookProgress["phase"], string> = {
   running: "Working",
@@ -61,7 +84,10 @@ function Panel({ progress }: { progress: PlaybookProgress }) {
       <NotLoaded progress={progress} />
       <ol className="relative mt-2 flex max-h-[50vh] flex-col gap-1.5 overflow-y-auto">
         {progress.steps.map((step, index) => {
-          const mark = MARKS[step.status];
+          const mark = markOf(step);
+          const tools = step.tools ?? [];
+          const several = tools.length > 1;
+          const count = toolCount(step);
           return (
             // The step's title and tools come from the skill on disk, never from the conversation.
             <li key={step.title} className="playbook-step flex gap-2" data-status={step.status} title={mark.text}>
@@ -72,14 +98,40 @@ function Panel({ progress }: { progress: PlaybookProgress }) {
                 <div className="text-ink">
                   {index + 1}. {step.title}
                 </div>
-                {(step.tools ?? []).length > 0 && <div className="text-muted">{(step.tools ?? []).map((tool) => tool.label).join(" · ")}</div>}
+                {step.when && <div className="playbook-when text-muted italic">Only when {step.when}</div>}
+                {tools.length > 0 && (
+                  <div className="playbook-tools text-muted">
+                    {tools.map((tool, at) => {
+                      const state = TOOL_MARKS[tool.state ?? "not_run"];
+                      return (
+                        <span key={tool.name} data-state={tool.state ?? "not_run"} title={`${tool.label}: ${state.text}`}>
+                          {at > 0 && " · "}
+                          {several && <span aria-hidden="true">{state.mark} </span>}
+                          {tool.label}
+                          {several && <span className="sr-only"> ({state.text})</span>}
+                        </span>
+                      );
+                    })}
+                    {count && <span className="playbook-count text-ink-2"> — {count}</span>}
+                  </div>
+                )}
+                {(step.calls ?? []).map((call) => (
+                  // What the call was about is the model's own argument, shown as the answer trail shows it: a reader checks it against the step.
+                  <div key={call.call_id} className="playbook-call truncate font-mono text-[0.68rem] text-ink-2" title={[call.label, call.subject, call.summary].filter(Boolean).join(" · ")}>
+                    {call.label}
+                    {call.subject ? ` · ${call.subject}` : ""}
+                    {call.summary ? ` — ${call.summary}` : ""}
+                  </div>
+                ))}
                 <span className="sr-only">{mark.text}</span>
               </div>
             </li>
           );
         })}
       </ol>
-      <div className="mt-2 border-t border-line pt-2 text-muted">A step counts as done when a tool it names ran. The app cannot see a step that is only judgment.</div>
+      <div className="mt-2 border-t border-line pt-2 text-muted">
+        A tick means a tool the step names ran, not that the step was done well: read what each call was about. The app cannot see a step that is only judgment.
+      </div>
     </dialog>
   );
 }
@@ -103,9 +155,10 @@ export function Steps() {
 
   // No playbook, or the steps could not be read: there is nothing to show, and the context ring beside it already offers a retry.
   if (!data) return null;
-  const done = data.steps.filter((step) => step.status === "done").length;
+  const ran = data.steps.filter((step) => step.status === "done").length;
   const tracked = data.steps.filter((step) => step.status !== "untracked").length;
-  const attention = !data.loaded || data.steps.some((step) => step.status === "skipped" || step.status === "declined");
+  // A step with a condition that did not run is not a miss.
+  const attention = !data.loaded || data.steps.some((step) => (step.status === "skipped" && !step.when) || step.status === "declined");
   return (
     <div ref={box} className="relative flex items-center">
       <button
@@ -116,12 +169,12 @@ export function Steps() {
           attention ? "border-warning" : "border-line",
         )}
         title="Playbook steps"
-        aria-label={`Playbook steps: ${done} of ${tracked} tracked steps done`}
+        aria-label={`Playbook steps: ${ran} of ${tracked} tracked steps ran`}
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
       >
         <ListIcon />
-        {done}/{tracked}
+        {ran}/{tracked}
       </button>
       {open && <Panel progress={data} />}
     </div>

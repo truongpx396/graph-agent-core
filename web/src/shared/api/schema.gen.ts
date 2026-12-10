@@ -1605,6 +1605,34 @@ export interface components {
             trail?: components["schemas"]["AnswerTrail"] | null;
         };
         /**
+         * PlaybookCall
+         * @description One call that ran for a step: what it was about and what it found, as the answer trail words them.
+         */
+        PlaybookCall: {
+            /**
+             * Call Id
+             * @description The call's id, as on its `tool_start` event: unique, so a list of calls has a key.
+             */
+            call_id: string;
+            /** Tool */
+            tool: string;
+            /**
+             * Label
+             * @description What a person is told the tool is called.
+             */
+            label: string;
+            /**
+             * Subject
+             * @description What the call was about, in a few words: a search's words, a page's address, a person's name.
+             */
+            subject?: string | null;
+            /**
+             * Summary
+             * @description What it found or did, in one line, when the tool says.
+             */
+            summary?: string | null;
+        };
+        /**
          * PlaybookProgress
          * @description How far the conversation's playbook has got (`GET /chat/sessions/{thread_id}/steps`): its numbered steps, read from the skill on disk, and what
          *     the tool calls so far show of each (docs/CHANNEL_PATTERNS.md 166).
@@ -1642,13 +1670,23 @@ export interface components {
              */
             title: string;
             /**
+             * When
+             * @description The skill's own words for when this step applies, set only for a step that does not always (its frontmatter's `when`). A `skipped` step with one is not a miss.
+             */
+            when?: string | null;
+            /**
              * Tools
              * @description The tools of this domain the step names. None: the step is `untracked`.
              */
             tools?: components["schemas"]["PlaybookTool"][];
             /**
+             * Calls
+             * @description The calls of those tools that ran, in order, at most the latest six: the evidence behind a `done`, so a tick is never all there is.
+             */
+            calls?: components["schemas"]["PlaybookCall"][];
+            /**
              * Status
-             * @description `done`: a tool it names ran. `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell.
+             * @description `done`: a tool it names ran (see `tools` for which). `waiting`: one is in the pause waiting for an approver. `declined`: a person said no to it (or a stop cancelled it). `skipped`: the turn ended and none of them ran, which is not proof the step was ignored (a draft reply needs no tool, and a step with a `when` may not have applied). `todo`: not yet. `untracked`: it names no tool, so the app cannot tell.
              * @enum {string}
              */
             status: "done" | "waiting" | "declined" | "skipped" | "todo" | "untracked";
@@ -1662,6 +1700,19 @@ export interface components {
              * @description What a person is told the tool is called, as on the runtime card.
              */
             label: string;
+            /**
+             * State
+             * @description This tool's own part in the step: `ran` (a call ran), `waiting` (one is in the pause), `declined` (a person said no to it, or a stop cancelled it) or `not_run`. A step that names several tools is `done` when one ran, so this says which.
+             * @default not_run
+             * @enum {string}
+             */
+            state: "ran" | "waiting" | "declined" | "not_run";
+            /**
+             * Count
+             * @description How many calls of it ran in the playbook's span.
+             * @default 0
+             */
+            count: number;
         };
         /**
          * ReadinessResponse
