@@ -2038,6 +2038,11 @@ export interface components {
              * @description Why the last turn ended before it finished, as last recorded; null when it answered or paused. A system run has nobody watching its stream, so this is how a person learns it stopped (specs/034).
              */
             stopped?: ("timeout" | "cancelled" | "error") | null;
+            /**
+             * Mail Subject
+             * @description For a system run about a stored mail message: its subject, cleaned to one line and written by the sender (show it as text, never as markup). Only for a caller who may work the team's mail in the run's domain (the rule `read_mail` applies); null otherwise, and then the title's reference is all there is to show (docs/CHANNEL_PATTERNS.md 178).
+             */
+            mail_subject?: string | null;
         };
         /**
          * StatusEvent
@@ -2402,6 +2407,11 @@ export interface components {
              * @default false
              */
             shared: boolean;
+            /**
+             * Mail Subject
+             * @description As `SessionSummary.mail_subject`: the subject of the mail a system run is about, for a caller who may work the team's mail; otherwise null.
+             */
+            mail_subject?: string | null;
         };
     };
     responses: never;

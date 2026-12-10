@@ -5,6 +5,7 @@ import { label, retryLine } from "@/shared/lib/classes";
 import type { Inbox } from "./inbox";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
+import { isSystemRun, titleParts } from "./runTitle";
 
 const item =
   "needs-you-item block w-full cursor-pointer rounded-xl border border-line px-3.5 py-2.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";
@@ -37,7 +38,9 @@ export function NeedsYou({ inbox, names, onOpen }: { inbox: Inbox; names: Record
       )}
       {!waitingFailed && waiting.length === 0 && <p className="needs-you-empty mt-6 text-center text-sm text-muted">Nothing is waiting for you.</p>}
       <ul className="flex flex-col gap-2">
-        {waiting.map(({ items = [], ...approval }) => (
+        {waiting.map(({ items = [], ...approval }) => {
+          const run = titleParts(approval.session_title);
+          return (
           <li key={approval.thread_id}>
             <button
               type="button"
@@ -53,14 +56,24 @@ export function NeedsYou({ inbox, names, onOpen }: { inbox: Inbox; names: Record
                 {items[0]?.title ?? "Run an action"}
                 {items.length > 1 && ` and ${items.length - 1} more`}
               </span>
+              {/* A run is told by the mail it is about, then by its playbook and reference: an id alone does not say which message it is. */}
+              {approval.mail_subject && <span className="needs-you-subject block truncate text-sm text-ink-2">{approval.mail_subject}</span>}
               <span className="block truncate text-xs text-muted">
-                {names[approval.domain] ?? approval.domain} · {approval.session_title}
+                {names[approval.domain] ?? approval.domain} ·{" "}
+                {isSystemRun(approval.thread_id) && run.reference ? (
+                  <>
+                    {run.name} · <code className="needs-you-ref font-mono">{run.reference}</code>
+                  </>
+                ) : (
+                  approval.session_title
+                )}
                 {approval.shared && " · Team"}
               </span>
               <RunTags labels={labelsOf(approval.thread_id)} className="mt-1" />
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );

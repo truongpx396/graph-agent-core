@@ -182,6 +182,62 @@ describe("the page", () => {
     expect(api.sent("GET /chat/approvals")[0]?.url).toBe("/chat/approvals?domain=*&shared=true");
   });
 
+  it("tells a waiting run by its mail's subject, then its playbook and reference, and a person's own chat by its title as before", async () => {
+    const REF2 = "mpbd9b88297cf29dcdc66f2164b416a9";
+    const run1 = { thread_id: "sysrun:w", session_title: `mail-incident-report · ${REF2}`, domain: "support", approval_id: "apr_1", items: [], resumable: true, shared: true };
+    const { container } = start({
+      "GET /chat/approvals": () =>
+        json([
+          { ...run1, mail_subject: "Checkout API returning 502 since 09:10 UTC" },
+          { ...run1, thread_id: "sysrun:n", session_title: "mail-incident-report · nomail", approval_id: "apr_2" },
+          { thread_id: "t-own", session_title: "Why is my VPN down? · urgent", domain: "support", approval_id: "apr_3", items: [], resumable: true },
+        ]),
+    });
+    await waitFor(() => expect(container.querySelector("#nav-needs-you .needs-you-count")?.textContent).toBe("3"));
+    await userEvent.setup().click(container.querySelector("#nav-needs-you") as HTMLElement);
+    await screen.findByText("Checkout API returning 502 since 09:10 UTC");
+    const [known, unknown, own] = [...container.querySelectorAll("#needsYou .needs-you-item")];
+
+    expect(known?.querySelector(".needs-you-subject")?.textContent).toBe("Checkout API returning 502 since 09:10 UTC");
+    expect(known?.querySelector(".needs-you-ref")?.textContent).toBe(REF2);
+    expect(known?.textContent).toContain("mail-incident-report");
+    expect(unknown?.querySelector(".needs-you-subject")).toBeNull();
+    expect(unknown?.querySelector(".needs-you-ref")?.textContent).toBe("nomail");
+    expect(own?.querySelector(".needs-you-ref")).toBeNull();
+    expect(own?.textContent).toContain("Why is my VPN down? · urgent");
+  });
+
+  it("lays a notice out by what it says: what happened, which mail it is about with its id, and the words that matter picked out", async () => {
+    const REF3 = "mpbd9b88297cf29dcdc66f2164b416a9";
+    const at = "2026-01-01T00:00:00Z";
+    const notices = [
+      { id: 4, domain: "ops", channel: "team-approvals", severity: "info", text: `A team run is waiting for an approver in ops: mail-incident-report · ${REF3}. Open it in the web client, under Needs you, to read what it wants to do and answer.`, thread_id: "sysrun:w", created_at: at },
+      { id: 3, domain: "support", channel: "support-escalations", severity: "info", text: "[ecorp] Ticket #89 escalated by lead (f5d13509): Customer is requesting a refund.", thread_id: null, created_at: at },
+      { id: 2, domain: "ops", channel: "ops-alerts", severity: "info", text: `Urgent outage report received from Northwind Retail (ref ${REF3}): Checkout API returning 502.`, thread_id: null, created_at: at },
+      { id: 1, domain: null, channel: "team-mailbox", severity: "info", text: "Something we do not know how to lay out", thread_id: null, created_at: at },
+    ];
+    const known = { ...run("sysrun:w", `mail-incident-report · ${REF3}`, [], true), domain: "ops", mail_subject: "Checkout API returning 502 since 09:10 UTC" };
+    const { container } = start({ "GET /v1/notices": () => json({ notices }), "GET /chat/sessions": () => json([session, known]) });
+    await waitFor(() => expect(container.querySelector("#nav-notices .notices-count")?.textContent).toBe("4"));
+    await userEvent.setup().click(container.querySelector("#nav-notices") as HTMLElement);
+    await screen.findByText("Waiting for an approver");
+    const [waiting, ticket, post, plain] = [...container.querySelectorAll("#notices .notice-item")];
+
+    // The run: what happened, the mail's subject, then the playbook and its id; the standing invitation stays but is muted.
+    expect(waiting?.querySelector(".notice-run .notice-strong")?.textContent).toBe("Waiting for an approver");
+    expect(waiting?.querySelector(".notice-subject")?.textContent).toBe("Checkout API returning 502 since 09:10 UTC");
+    expect(waiting?.querySelector(".notice-playbook")?.textContent).toBe("mail-incident-report");
+    expect(waiting?.querySelector(".notice-ref")?.textContent).toBe(REF3);
+    expect(waiting?.querySelector(".notice-detail")?.className).toContain("text-muted");
+    // Another notice that names a mail by its reference gets the subject too, and a ticket and a reference stand out of the sentence.
+    expect([...(ticket?.querySelectorAll(".notice-strong") ?? [])].map((node) => node.textContent).join("")).toBe("Ticket #89 escalated by lead (f5d13509)");
+    expect(post?.querySelector(".notice-ref")?.textContent).toBe(REF3);
+    expect(post?.querySelector(".notice-subject")?.textContent).toBe("About the mail: Checkout API returning 502 since 09:10 UTC");
+    // A wording it does not know is the notice as it was.
+    expect(plain?.textContent).toContain("Something we do not know how to lay out");
+    expect(plain?.querySelector(".notice-subject")).toBeNull();
+  });
+
   it("opens a conversation of the team's that this person may only read, and says so instead of offering a message box", async () => {
     const team = { ...session, thread_id: "t-team", title: "Mail review", shared: true, can_send: false, can_approve: false };
     const { api, user, element, container } = start({
@@ -249,7 +305,7 @@ describe("the page", () => {
     // A critical one among the new: the count says so in red.
     expect(element("#nav-notices .notices-count").className).toContain("bg-danger");
     await user.click(element("#nav-notices"));
-    await screen.findByText(/Held back: auth_failed/);
+    await waitFor(() => expect(container.querySelector("#notices")?.textContent).toContain("Held back: auth_failed from evil.example"));
     const items = [...container.querySelectorAll("#notices li")];
     expect(items.map((node) => node.getAttribute("data-severity"))).toEqual(["critical", "info"]);
     expect(items[0]?.querySelector("button")).toBeNull();
@@ -319,6 +375,38 @@ describe("the page", () => {
     expect(edge("late")).toContain("border-l-danger");
     expect(edge("attack")).toContain("border-l-danger");
     expect(edge("quiet")).toContain("border-l-line-strong");
+  });
+
+  const REF = "mpbd9b88297cf29dcdc66f2164b416a9";
+  const SUBJECT = "Checkout API returning 502 since 09:10 UTC";
+
+  it("names a run by the mail it is about when the server says which, and keeps the reference where it can still be found", async () => {
+    const known = { ...run("sysrun:k", `mail-incident-report · ${REF}`, ["urgent"], true), mail_subject: SUBJECT };
+    const { container } = start({ "GET /chat/sessions": () => json([known, run("sysrun:u", "mail-incident-report · other", [], false)]) });
+    await screen.findByText(SUBJECT);
+    const [first, second] = [...container.querySelectorAll("#systemRuns .system-run-item")];
+
+    expect(first?.querySelector(".system-run-subject")?.textContent).toBe(SUBJECT);
+    expect(first?.querySelector(".system-run-ref")).toBeNull();
+    expect(first?.getAttribute("title")).toBe(`${SUBJECT} (mail-incident-report · ${REF})`);
+    // Not allowed to read the team's mail, or not a stored message: the reference is all there is, as before.
+    expect(second?.querySelector(".system-run-subject")).toBeNull();
+    expect(second?.querySelector(".system-run-ref")?.textContent).toBe("other");
+  });
+
+  it("tags each run with the domain it belongs to, apart from what its event was flagged with", async () => {
+    const { container } = start({
+      "GET /chat/sessions": () => json([{ ...run("sysrun:o", "mail-incident-report · a", ["urgent"], false), domain: "ops" }, run("sysrun:s", "mail-customer-complaint · b", [], false)]),
+    });
+    await screen.findByText("a");
+    const cards = [...container.querySelectorAll("#systemRuns .system-run-item")];
+
+    expect(cards.map((node) => [node.querySelector(".system-run-domain")?.textContent, node.querySelector(".system-run-domain")?.getAttribute("data-domain")])).toEqual([
+      ["ops", "ops"],
+      ["Tier-1 Support Copilot", "support"],
+    ]);
+    expect([...(cards[0]?.querySelectorAll(".run-tag") ?? [])].map((node) => node.textContent)).toEqual(["Urgent"]);
+    expect(cards[1]?.querySelectorAll(".run-tag")).toHaveLength(0);
   });
 
   it("shows a title that is not `playbook · reference` whole, as it was", async () => {

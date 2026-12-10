@@ -1,5 +1,5 @@
 // The conversations a deployment's pipeline started (system runs, specs/032), in every domain, apart from the person's own (specs/034, Part 4): each with the
-// playbook and reference it ran for, whether it waits for an answer or stopped before it finished (Part 5), and the tags of what the event was flagged with. The id
+// playbook and the mail it ran for (its subject when the person may read the team's mail, else its reference; Part 8), whether it waits for an answer or stopped before it finished (Part 5), and the tags of what the event was flagged with. The id
 // `systemRuns` and the class names `system-run-item`, `system-run-waiting` and `system-run-stopped` are what the tests find it by.
 import { Icon, isCritical, RunTags, useChat } from "@/features/chat";
 import type { SessionSummary } from "@/shared/api";
@@ -8,6 +8,7 @@ import { useNow } from "@/shared/lib/useNow";
 import { ago } from "./ago";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
+import { titleParts } from "./runTitle";
 
 /** Why a run's last turn ended before it finished, as its row says (RUNTIME_PATTERNS.md 163). */
 export const STOPPED: Record<NonNullable<SessionSummary["stopped"]>, string> = { timeout: "timed out", cancelled: "stopped by a person", error: "failed" };
@@ -15,12 +16,6 @@ export const STOPPED: Record<NonNullable<SessionSummary["stopped"]>, string> = {
 // A card, not a line of text like the person's own conversations above: a pipeline's run is somebody else's work waiting to be looked at, and its left edge says what state it is in.
 const item =
   "system-run-item block w-full cursor-pointer rounded-lg border border-l-[3px] border-line bg-surface px-2.5 py-2 text-left text-[0.82rem] text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default aria-[current=page]:bg-surface-hover";
-
-/** `playbook · reference`, as the server builds a run's title (`title_for`). A title in any other shape is shown whole. */
-function titleParts(title: string): { name: string; reference: string | null } {
-  const at = title.indexOf(" · ");
-  return at === -1 ? { name: title, reference: null } : { name: title.slice(0, at), reference: title.slice(at + 3) };
-}
 
 /** Where a run stands, as the colour of its left edge: it needs an answer, it failed, it was flagged as an attack, or nothing is asked of anyone. */
 function edgeOf(run: SessionSummary): string {
@@ -60,7 +55,7 @@ export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signed
               <button
                 type="button"
                 className={cx(item, edgeOf(run))}
-                title={run.title}
+                title={run.mail_subject ? `${run.mail_subject} (${run.title})` : run.title}
                 aria-current={run.thread_id === threadId ? "page" : undefined}
                 disabled={streaming || domain === ""}
                 onClick={() => void openIn(domain, run.thread_id, accessOf(run))}
@@ -73,12 +68,26 @@ export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signed
                     <span className="system-run-stopped shrink-0 rounded-full bg-danger-soft px-1.5 text-[0.68rem] leading-4 font-semibold text-danger">Stopped: {STOPPED[run.stopped]}</span>
                   )}
                 </span>
+                {/* The mail it is about, for who may work the team's mail; the reference is all there is for anyone else, and stays in the tooltip for the rest. */}
+                {run.mail_subject && <span className="system-run-subject mt-0.5 block truncate text-[0.82rem] text-ink-2">{run.mail_subject}</span>}
                 <span className="mt-0.5 block truncate text-xs text-muted">
-                  {title.reference && <code className="system-run-ref font-mono">{title.reference}</code>}
-                  {title.reference && " · "}
-                  {names[domain] ?? domain} · {ago(run.last_active_at, now)}
+                  {!run.mail_subject && title.reference && <code className="system-run-ref font-mono">{title.reference}</code>}
+                  {!run.mail_subject && title.reference && " · "}
+                  {ago(run.last_active_at, now)}
                 </span>
-                <RunTags labels={run.labels} className="mt-1" />
+                {/* Which team's assistant the run belongs to, as a tag of its own beside what the event was flagged with: a run is opened in its domain. */}
+                <span className="mt-1 flex flex-wrap items-center gap-1">
+                  {domain && (
+                    <span
+                      className="system-run-domain rounded-full border border-line-strong px-1.5 text-[0.62rem] leading-4 font-medium text-ink-2"
+                      data-domain={domain}
+                      title={`Runs in ${names[domain] ?? domain}`}
+                    >
+                      {names[domain] ?? domain}
+                    </span>
+                  )}
+                  <RunTags labels={run.labels} />
+                </span>
               </button>
             </li>
           );
