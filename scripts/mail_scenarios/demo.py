@@ -16,6 +16,7 @@ from app.core.session_access import AccessRules, split_names
 from scripts.mail_scenarios.catalog import (
     OUTCOME_OF_STATUS,
     ROOT,
+    Calls,
     Catalog,
     CatalogError,
     Message,
@@ -152,7 +153,18 @@ def grouped(catalog: Catalog, by: Literal["group", "domain"]) -> dict[str, list[
     return dict(sorted(found.items()))
 
 
-def compare(message: Message, row: dict[str, Any] | None) -> tuple[list[str], list[str]]:
+def call_differences(want: Calls, called: list[str]) -> list[str]:
+    """How the tools a run called (in the order it first called them) differ from what the file says a good run calls: one line each, none when they agree."""
+    lines = [f"calls: never called {name}, which the file says a good run does" for name in want.must if name not in called]
+    lines += [f"calls: called {name}, which the file says a good run does not" for name in want.never if name in called]
+    seen = [name for name in dict.fromkeys(called) if name in want.order]
+    expected = [name for name in want.order if name in seen]
+    if seen != expected:
+        lines.append(f"calls: in the order {', '.join(seen)}, the file says {', '.join(expected)}")
+    return lines
+
+
+def compare(message: Message, row: dict[str, Any] | None, called: list[str] | None = None) -> tuple[list[str], list[str]]:
     """(what the CODE decided differently from the file, what the MODEL answered differently). The first is a defect or a known gap; the second is a real
     model disagreeing with the file, which is what the demo is there to show."""
     want = message.expect
@@ -176,4 +188,6 @@ def compare(message: Message, row: dict[str, Any] | None) -> tuple[list[str], li
     for label, expected in (("urgent", want.model.urgent), ("needs_reply", want.model.needs_reply)):
         if row["category"] is not None and (label in labels) != expected:
             model.append(f"{label}: {'yes' if label in labels else 'no'}, the file says {'yes' if expected else 'no'}")
+    if called is not None:  # None: the run has not stopped yet (it has no trail), so there is nothing to compare
+        model += call_differences(want.model.calls, called)
     return code, model

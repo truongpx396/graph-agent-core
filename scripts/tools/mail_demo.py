@@ -322,6 +322,16 @@ async def rows(tenant: str, refs: list[str]) -> dict[str, dict[str, Any]]:
             cur = await conn.execute("SELECT thread_id, approval_waiting FROM chat_sessions WHERE tenant = %s AND thread_id = ANY(%s)", (tenant, list(threads)))
             for thread, waiting in await cur.fetchall():
                 found[threads[thread]] |= {"thread": thread, "waiting": waiting}
+            # What each run had called when it last stopped (a pause or its answer): the trail with the most steps, so one that was merged after an approval wins.
+            cur = await conn.execute("SELECT thread_id, trail FROM answer_trails WHERE tenant = %s AND thread_id = ANY(%s)", (tenant, list(threads)))
+            trails: dict[str, list[str]] = {}
+            for thread, trail in await cur.fetchall():
+                # A specialist's own calls are its, not the run's.
+                tools = [step["tool"] for step in trail.get("steps", []) if not step.get("subagent")]
+                if len(tools) >= len(trails.get(thread, [])):
+                    trails[thread] = tools
+            for thread, tools in trails.items():
+                found[threads[thread]]["called"] = tools
             return found
     finally:
         await sql_store.close_pool()
@@ -336,7 +346,7 @@ def status(ref: str | None) -> None:
     agree = 0
     for s in sent:
         message, row = catalog.messages[s["file"]], found.get(s["ref"])
-        code, model = demo.compare(message, row)
+        code, model = demo.compare(message, row, row.get("called") if row else None)
         agree += not code
         mark = "ok " if not code else ("gap" if message.known_gap else "!! ")
         print(f"{mark} {s['file']}  ref {s['ref']}")

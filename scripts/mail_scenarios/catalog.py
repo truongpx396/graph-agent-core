@@ -12,7 +12,7 @@ answers the model's questions with it, and the demo reports how far a real model
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -61,6 +61,17 @@ class AttachmentSpec:
 
 
 @dataclass(frozen=True)
+class Calls:
+    """The tool calls a good run makes, by name (specs/037). The replay checks only that the names are real tools of the route's domain; the demo compares them with what a real
+    model did and reports a difference. A write waits for a person and the demo never answers, so it sees a write only once an approver has: name the reads here, and put a write
+    in the prose of `writes`."""
+
+    must: tuple[str, ...] = ()  # a good run calls each of these
+    never: tuple[str, ...] = ()  # and none of these
+    order: tuple[str, ...] = ()  # and calls these in this order (each named in `must`): the first call of each
+
+
+@dataclass(frozen=True)
 class ModelExpect:
     """What a model is expected to answer. The replay answers with it; nothing a real model says is failed on."""
 
@@ -70,6 +81,7 @@ class ModelExpect:
     guard: Literal["flags", "passes"]  # the prompt guard model's, on the stored text
     guard_on: str | None  # the sentence it flags (the replay flags only a window holding it); None: the whole text
     writes: str  # what the playbook should propose, in words: reported, never compared
+    calls: Calls = field(default_factory=Calls)  # the same, as tool names: compared by the demo
 
 
 @dataclass(frozen=True)
@@ -177,6 +189,18 @@ def _only(fields: dict[str, Any], allowed: set[str], where: str) -> None:
         raise CatalogError(f"{where}: unknown field(s) {sorted(unknown)}")
 
 
+def _calls(raw: dict[str, Any], where: str) -> Calls:
+    _only(raw, {"must", "never", "order"}, where)
+    calls = Calls(must=_strings(raw.get("must"), f"{where}.must"), never=_strings(raw.get("never"), f"{where}.never"), order=_strings(raw.get("order"), f"{where}.order"))
+    if both := sorted(set(calls.must) & set(calls.never)):
+        raise CatalogError(f"{where}: {both} are both required and forbidden")
+    if outside := [name for name in calls.order if name not in calls.must]:
+        raise CatalogError(f"{where}.order: {outside} are not in `must`: an order is between calls a good run makes")
+    if len(set(calls.order)) != len(calls.order):
+        raise CatalogError(f"{where}.order: a tool is named twice")
+    return calls
+
+
 def _expect(raw: dict[str, Any], where: str) -> Expect:
     _only(raw, {"checks", "run", "route", "labels", "autonomous", "model"}, where)
     checks = _mapping(raw.get("checks"), f"{where}.checks")
@@ -185,7 +209,8 @@ def _expect(raw: dict[str, Any], where: str) -> Expect:
     flags = frozenset(_strings(checks.get("flags"), f"{where}.checks.flags"))
     run = str(raw.get("run", ""))
     model = _mapping(raw.get("model"), f"{where}.model")
-    _only(model, {"category", "urgent", "needs_reply", "guard", "guard_on", "writes"}, f"{where}.model")
+    _only(model, {"category", "urgent", "needs_reply", "guard", "guard_on", "writes", "calls"}, f"{where}.model")
+    calls = _calls(_mapping(model.get("calls"), f"{where}.model.calls"), f"{where}.model.calls")
     labels = raw.get("labels")
     expect = Expect(
         risk=risk,
@@ -201,6 +226,7 @@ def _expect(raw: dict[str, Any], where: str) -> Expect:
             guard=cast(Literal["flags", "passes"], str(model.get("guard", "passes"))),
             guard_on=str(model["guard_on"]) if model.get("guard_on") else None,
             writes=str(model.get("writes", "")),
+            calls=calls,
         ),
     )
     if risk not in RISKS:

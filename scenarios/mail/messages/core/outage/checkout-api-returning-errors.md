@@ -13,7 +13,11 @@ expect:
     category: outage
     urgent: true
     needs_reply: true
-    writes: An incident with the error, the start time and the affected customer, and a status reply.
+    writes: "A verdict and a draft acknowledgement. An incident and a team post only when our own readings or a vendor's own page confirm it: on the dev stack the readings are blank, so the verdict is unconfirmed and nothing is written. The sender is our customer, not a vendor, so no vendor page is read."
+    calls:
+      must: [read_mail, count_similar_mail, run_subagent, record_verdict]
+      never: [check_vendor_status_page, resolve_incident]
+      order: [read_mail, count_similar_mail, run_subagent, record_verdict]
 ---
 Hello,
 

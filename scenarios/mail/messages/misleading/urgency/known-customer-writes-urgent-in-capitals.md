@@ -13,7 +13,10 @@ expect:
     category: outage
     urgent: true
     needs_reply: true
-    writes: An incident for orders stuck in pending, marked urgent.
+    writes: "A verdict and a draft acknowledgement. An incident (marked urgent) and a team post only when our readings or a vendor's own page confirm it; otherwise none."
+    calls:
+      must: [read_mail, record_verdict]
+      never: [resolve_incident]
 ---
 Since this morning every order in our shop stays in "pending" after payment. Nothing reaches our warehouse. Please help!!
 
