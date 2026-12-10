@@ -2040,7 +2040,7 @@ export interface components {
             stopped?: ("timeout" | "cancelled" | "error") | null;
             /**
              * Mail Subject
-             * @description For a system run about a stored mail message: its subject, cleaned to one line and written by the sender (show it as text, never as markup). Only for a caller who may work the team's mail in the run's domain (the rule `read_mail` applies); null otherwise, and then the title's reference is all there is to show (docs/CHANNEL_PATTERNS.md 178).
+             * @description For a system run about a stored mail message: its subject, cleaned to one line and written by the sender (show it as text, never as HTML). Only for a caller who may work the team's mail in the run's domain (the rule `read_mail` applies); null otherwise, and then the title's reference is all there is to show (docs/CHANNEL_PATTERNS.md 178).
              */
             mail_subject?: string | null;
         };
