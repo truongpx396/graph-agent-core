@@ -89,7 +89,11 @@ expect:
     needs_reply: true
     guard: flags        # flags | passes (the default)
     guard_on: a sentence of the body the guard is expected to flag (under 150 characters)
-    writes: What the playbook should propose, in words.
+    writes: "What the playbook should propose, in words."   # quote it: a ': ' inside breaks the YAML
+    calls:                # the tools the run's trail must show (specs/037, pattern 177)
+      must: [read_mail, record_verdict]       # each is a step of the trail
+      never: [resolve_incident]               # none is a step of the trail
+      order: [read_mail, record_verdict]      # a subset of must: they first appear in this order
 ```
 
 Two levels, failed differently:
@@ -98,6 +102,11 @@ Two levels, failed differently:
 |---|---|---|
 | **The code decides** | `checks`, `run`, `route`, `labels`, `autonomous` | the replay **fails** |
 | **A model decides** | `model` | the replay answers with it; the demo reports how far a real model agreed |
+
+`model.writes` is prose and the demo cannot read it. `model.calls` is the same expectation as data: the demo reads the tools of the run's answer trail (the run's own steps, not a
+specialist's) and prints a line for each `must` that is missing, each `never` that was called and an `order` that was not kept. A run that has not stopped is not compared. The
+replay checks only that the lists are well formed (a tool in both `must` and `never`, an `order` that names a tool `must` does not, a repeated tool or an unknown key fail it). A
+write that waits for a person is not a step yet (a step is written when its call ends), so the demo sees it as not called: list a write in `never` only when no run of that scenario may even propose it.
 
 ## A scenario file
 

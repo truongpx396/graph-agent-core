@@ -268,3 +268,11 @@ def test_a_malformed_when_is_refused_at_load(bad, tmp_path):
 
 def test_a_skill_without_when_has_none():
     assert all(isinstance(record.when, dict) for record in skill_catalog.load_skills().values())
+
+
+def test_every_condition_a_skill_declares_is_for_a_step_its_list_has():
+    """A `when` for step 9 of an eight-step list (a step added or removed after it was written) would show nowhere and say nothing: the board would look as if the playbook had no condition."""
+    real = skill_catalog.load_skills()
+    stray = {name: sorted(set(record.when) - set(range(1, len(playbook_steps(record.body, [])) + 1))) for name, record in real.items() if record.when}
+    assert {name: numbers for name, numbers in stray.items() if numbers} == {}
+    assert any(record.when for record in real.values()), "the incident playbook declares conditions"
