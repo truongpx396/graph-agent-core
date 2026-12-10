@@ -231,6 +231,14 @@ Each tag's tooltip says what it means. A tag comes only from the closed vocabula
 
 **Decisions.** The mail text is shown, which the mail module had kept out of every notice, log and count (`app/mailbox/watch.py`: a report holds no subject, sender address or body); the card is the exception, only to the people `read_mail` already serves, only at read time, as cleaned text said to be the sender's, and never in anything the agent or a notice carries. The approval card lays a call's free text out as labelled rows (`ApprovalItem.fields`, for the nine tools of ops, support and sales that carry a message or a reason), and the "System runs" list shows each run as a card with a state edge and a pill. Only the run's own message is shown, not a list of related ones: a thread or similar-mail list is a new store query and a new decision about what a card may show.
 
+## Part 8: the lists name a run by its mail, and a notice is laid out (PR G)
+
+**Asked by the team after Part 7** (2026-12-10): the System runs list and Needs you still showed `mail-incident-report · mpbd9b88…`, the notices were one flat sentence, and a run's card did not say which team's assistant it belonged to.
+
+**What it is.** `mail_subject` on `GET /chat/sessions` and `GET /chat/approvals` (API 4.24.0, optional), for a caller who may work the team's mail in the run's domain, by the rule the card in Part 7 uses and from the same store (`MailStore.subjects`, one read for the list); the System runs list and Needs you show it where the reference was (Needs you keeps the reference beside it); a domain tag on each run card; and a notice laid out by what it says, with its mail's subject joined from the person's own list so that no notice carries a subject. Rules and gaps: docs/CHANNEL_PATTERNS.md 178.
+
+**Decision.** The subject is added at read time, never written into a title, a notice or anything an agent reads: a stored title is visible to every reader of a shared conversation, and the notice text goes to Slack. Rejected: putting the subject in the run's title (it would reach readers who may not read the mail), and a subject on the notice row (the same, plus the team channel).
+
 ## Constitution check
 
 - **I, tenant isolation (NON-NEGOTIABLE):**
