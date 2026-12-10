@@ -423,12 +423,12 @@ under one name replace each other. An answer the semantic cache already holds ma
 by content. There is no route that lists a tenant's documents.
 **Who may change the knowledge base:** upload and delete need one of the roles named in `KNOWLEDGE_EDITOR_ROLES`, read from the person's verified sign-in token like the shared-conversation roles
 (docs/ACCESS_PATTERNS.md 169). Empty means nobody, so set it before the web client's upload is used behind the front door; a refused person gets a 403 and nothing is stored or queued. `AUTH_MODE=headers`,
-which has no verified identity, is not gated. The documents are the tenant's, not a domain's: Ecorp, Support and Sales (the three domains with `search_docs`) read the same ones, filtered by tenant and, when the model passes one, `topic`.
+which has no verified identity, is not gated. A document is the tenant's first and may also list the domains it is for (the `domains` form field of `POST /ingest/upload`, validated against the registry; docs/ACCESS_PATTERNS.md 171). Ecorp, Support and Sales (the three team domains with `search_docs`) read the documents that list them and every untagged one, so nothing uploaded before the tag existed moved; `support-public` reads only what lists it, so a page reaches customers only when someone says so, with `domains=support-public` (the web upload form has no such field yet: use the Bruno request or `curl`). Support also reads what lists `support-public` while `SUPPORT_SEES_PUBLIC_KNOWLEDGE` is on. All of it is filtered by tenant and, when the model passes one, `topic`.
 
 **What a citation shows.** The document's title, linked to the original when ingestion recorded one (`ingest_url` records the address it fetched and uses the page's
 own `<title>`; `ingest_text` takes `source_url=`; an uploaded file has none, since no route serves it back). The link is shown to the person and never put in the
-prompt. `make ingest` seeds summaries of real LangGraph and Qdrant pages, long enough to split into several parent passages and child chunks, plus two short
-fictional Ecorp notes that stay one chunk each. `make ingest` **recreates the collection**: it drops everything else in it, other tenants' documents and
+prompt. `make ingest` seeds summaries of real LangGraph and Qdrant pages, long enough to split into several parent passages and child chunks (untagged, so the team's only), plus two short
+fictional Ecorp notes that stay one chunk each and are tagged for every team domain and for `support-public`, so a fresh stack's customer agent has something to answer from. `make ingest` **recreates the collection**: it drops everything else in it, other tenants' documents and
 saved memories included.
 
 ### Embedding models, and swapping them

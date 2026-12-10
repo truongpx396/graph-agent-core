@@ -44,6 +44,7 @@ async def main() -> None:
                 source="sample_docs",
                 topic=doc["topic"],
                 source_url=doc.get("url"),
+                domains=doc.get("domains"),
             )
     except Exception as exc:
         raise SystemExit(

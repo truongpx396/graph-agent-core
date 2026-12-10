@@ -4,6 +4,10 @@ The LangGraph and Qdrant entries summarise the page their `url` names, in this r
 (checked on 2026-11-27). They are long enough to be split into several parent passages with several overlapping child chunks each, which is
 what `app/ingestion/chunking.py` does with a real document. The two Ecorp entries are fiction: no page to link, and short enough to stay one
 chunk, where a chunk's `text` and `parent_text` are rightly the same.
+
+The LangGraph and Qdrant entries are the team's own reading and carry no `domains` tag, so no customer-facing domain can quote them. The two Ecorp entries are
+the pages a customer may see, so they carry the tag that clears them for `support-public` (docs/ACCESS_PATTERNS.md 171): without one, a fresh `make ingest` would leave
+that domain with nothing to answer from.
 """
 from typing import NotRequired, TypedDict
 
@@ -14,6 +18,12 @@ class SampleDoc(TypedDict):
     title: str
     text: str
     url: NotRequired[str]  # the original document, for the citation's link
+    domains: NotRequired[list[str]]  # the domains that read it; absent = untagged, which only a staff domain reads
+
+
+# Tagging a page for customers must not take it from a staff domain that read it untagged: a domain reads the pages that list it (or an untagged one), so every domain
+# that has `search_docs` is listed beside `support-public`. A test holds this to the registry.
+_FOR_CUSTOMERS_AND_STAFF = ["ecorp", "sales", "support", "support-public"]
 
 
 def _passages(*paragraphs: str) -> str:
@@ -138,6 +148,7 @@ DOCS: list[SampleDoc] = [
         "title": "Ecorp: About",
         "text": "Ecorp was founded in 2021 and builds offline developer tools. "
                 "Its flagship product is a local AI stack starter kit.",
+        "domains": _FOR_CUSTOMERS_AND_STAFF,
     },
     {
         "id": 6,
@@ -145,5 +156,6 @@ DOCS: list[SampleDoc] = [
         "title": "Ecorp: Support Hours",
         "text": "Ecorp's support hours are 9am to 5pm on weekdays, and support is free "
                 "for all open-source users.",
+        "domains": _FOR_CUSTOMERS_AND_STAFF,
     },
 ]
