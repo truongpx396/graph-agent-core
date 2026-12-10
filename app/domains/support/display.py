@@ -31,6 +31,12 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
         summarize=matched(r"^Added your follow-up to ticket #(\d+)", "Comment added to ticket #{}"),
         subject=numbered("ticket_id"),
     ),
+    "open_ticket": ToolDisplay(
+        "Open a support ticket",
+        describe=lambda args: Effect(f'Opens ticket "{arg(args, "subject")}" for the support team to follow up', target=_QUEUE, visible_to=_TEAM),
+        summarize=matched(r"^Ticket #(\d+) opened", "Ticket #{} created"),
+        subject=quoted("subject"),
+    ),
     "fetch_external_reference": ToolDisplay("Read an outside web page", describe=page_fetch, subject=site("url")),
     "check_ticket_status": ToolDisplay("Check a ticket", subject=numbered("ticket_id")),
     "list_my_tickets": ToolDisplay("List your tickets"),

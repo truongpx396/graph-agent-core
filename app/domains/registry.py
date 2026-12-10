@@ -15,6 +15,10 @@ from app.domains.ecorp.domain import ECORP_DOMAIN_PLUGIN, ECORP_MANIFEST
 from app.domains.ops.domain import OPS_DOMAIN_PLUGIN, OPS_MANIFEST
 from app.domains.sales.domain import SALES_DOMAIN_PLUGIN, SALES_MANIFEST
 from app.domains.support.domain import SUPPORT_DOMAIN_PLUGIN, SUPPORT_MANIFEST
+from app.domains.support.public import (
+    SUPPORT_PUBLIC_DOMAIN_PLUGIN,
+    SUPPORT_PUBLIC_MANIFEST,
+)
 from app.ports.outbound.domains import AgentManifest, DomainPlugin
 
 DOMAINS: dict[str, tuple[AgentManifest, DomainPlugin]] = {
@@ -22,6 +26,7 @@ DOMAINS: dict[str, tuple[AgentManifest, DomainPlugin]] = {
     "support": (SUPPORT_MANIFEST, SUPPORT_DOMAIN_PLUGIN),
     "ops": (OPS_MANIFEST, OPS_DOMAIN_PLUGIN),
     "sales": (SALES_MANIFEST, SALES_DOMAIN_PLUGIN),
+    "support-public": (SUPPORT_PUBLIC_MANIFEST, SUPPORT_PUBLIC_DOMAIN_PLUGIN),
 }
 
 

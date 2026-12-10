@@ -29,6 +29,7 @@ _ARGS: dict[str, dict] = {
     "query_employees": {"department": "Sales", "name_contains": None},
     "ask_clarification": {"question": "Which one?", "options": ["a", "b"]},
     "create_ticket": {"subject": "s", "description": "d", "priority": "normal", "escalation_reason": "refund"},
+    "open_ticket": {"subject": "s", "description": "d"},
     "check_ticket_status": {"ticket_id": 4201},
     "escalate_to_human": {"ticket_id": 4201, "reason": "r"},
     "list_my_tickets": {},
@@ -62,6 +63,7 @@ _ARGS: dict[str, dict] = {
 _PER_DOMAIN: dict[str, dict[str, dict]] = {
     "ecorp": {"use_skill": {"name": "onboarding-brief"}, "run_subagent": {"subagent_name": "researcher", "task": "t"}},
     "support": {"use_skill": {"name": "support-tier1-triage"}, "run_subagent": {"subagent_name": "ticket-researcher", "task": "t"}},
+    "support-public": {"use_skill": {"name": "public-support-help"}},
     "ops": {"use_skill": {"name": "shift-handover"}, "run_subagent": {"subagent_name": "metrics-researcher", "task": "t"}},
     "sales": {"use_skill": {"name": "deal-economics"}, "run_subagent": {"subagent_name": "lead-researcher", "task": "t"}},
 }

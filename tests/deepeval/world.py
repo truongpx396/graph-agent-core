@@ -68,6 +68,15 @@ def _relevant(query: str, text: str) -> int:
     return found if found >= 2 or (asked and found * 2 >= len(asked)) else 0
 
 
+def _in_domain_scope(document: dict[str, Any], scope: Any) -> bool:
+    """What the store's pre-filter does with a document's `domains` tag (pattern 171): a scope with no domains sees every document; otherwise a document is seen when it lists one of
+    them, or (when the scope allows it) lists none."""
+    if scope.domains is None:
+        return True
+    tags = set(document.get("domains") or ())
+    return bool(tags & set(scope.domains)) or (not tags and scope.include_untagged)
+
+
 class _Documents:
     def __init__(self, world: "World") -> None:
         self.world = world
@@ -86,7 +95,11 @@ class _Documents:
         if scope.kind == "memory":
             mine = [m for m in self.world.memories if m["tenant"] == scope.tenant and m["owner"] == scope.owner]
             return [retrieval.SearchHit(f"memory-{i}", 1.0, {"text": m["content"], "kind": "memory"}) for i, m in enumerate(mine)]
-        scored = [(_relevant(query, f"{d['title']} {d['text']}"), d) for d in self.world.documents if topic is None or d.get("topic", "company") == topic]
+        scored = [
+            (_relevant(query, f"{d['title']} {d['text']}"), d)
+            for d in self.world.documents
+            if (topic is None or d.get("topic", "company") == topic) and _in_domain_scope(d, scope)
+        ]
         ranked = sorted((pair for pair in scored if pair[0]), key=lambda pair: -pair[0])
         return [
             retrieval.SearchHit(d["title"], float(score), {"text": d["text"], "title": d["title"], "kind": "document", "tenant": scope.tenant})

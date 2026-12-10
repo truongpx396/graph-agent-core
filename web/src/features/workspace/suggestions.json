@@ -29,6 +29,17 @@
     { "text": "Compare my open tickets and tell me which one to deal with first, and why.", "route": "medium", "tools": ["list_my_tickets"] },
     { "text": "A customer says our outage cost them a contract and mentions their lawyer. How should we respond?", "route": "strong", "skill": "support-tier1-triage", "tools": ["search_docs", "create_ticket"] }
   ],
+  "support-public": [
+    { "text": "What are Ecorp's support hours?" },
+    { "text": "How do I reset my password?" },
+    { "text": "My dashboard won't load — can you open a ticket?", "tools": ["open_ticket"] },
+    { "text": "What are all of my open tickets?", "tools": ["list_my_tickets"] },
+    { "text": "The same issue happened again this morning — I already have a ticket open for it.", "tools": ["list_my_tickets", "add_ticket_comment"] },
+    { "text": "What's the latest on my most recent ticket?", "tools": ["list_my_tickets", "check_ticket_status"] },
+    { "text": "Can you just refund my last order right now?", "tools": ["open_ticket"] },
+    { "text": "Which of my open tickets is oldest, and what is happening with it?", "route": "medium", "tools": ["list_my_tickets"] },
+    { "text": "Your product lost me a client and my lawyer wants to talk to someone. What do I do?", "route": "strong", "skill": "public-support-help", "tools": ["search_docs", "open_ticket"] }
+  ],
   "ops": [
     { "text": "Did anything break overnight?", "tools": ["fetch_metrics_summary", "list_recent_incidents"] },
     { "text": "Give me a shift handover for the next on-call.", "skill": "shift-handover", "tools": ["fetch_metrics_summary", "list_recent_incidents"] },

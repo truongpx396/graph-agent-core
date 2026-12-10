@@ -26,6 +26,7 @@ SAMPLE_ARGS: dict[str, dict] = {
     "add_note": {"title": "Refunds", "content": "30 days.", "topic": "company"},
     "remember": {"content": "prefers email"},
     "create_ticket": {"subject": "Login broken", "description": "Cannot sign in."},
+    "open_ticket": {"subject": "Billing: charged twice", "description": "My card was charged twice for one order."},
     "add_ticket_comment": {"ticket_id": 1, "comment": "Any update?"},
     "escalate_to_human": {"ticket_id": 1, "reason": "angry customer"},
     "fetch_external_reference": {"url": "https://example.com/status"},
