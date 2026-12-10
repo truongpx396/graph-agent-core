@@ -1449,7 +1449,7 @@ class TestOutputCheckRegistry:
 
     def test_the_priority_order(self):
         """Leaked prompt (the only reason with a security dimension) > too short > fabricated > tool call written as text > skipped required
-        tool > skipped step > context gap > deferred > uncited. (A marker its source does not support is not a reason: it is dropped, pattern 104.)
+        tool > skipped step > a write claimed that never ran > context gap > deferred > uncited. (A marker its source does not support is not a reason: it is dropped, pattern 104.)
         """
         assert [c.code for c in output_checks.CHECKS] == [
             "leaked_prompt",
@@ -1458,6 +1458,7 @@ class TestOutputCheckRegistry:
             "call_as_text",
             "skipped_tool",
             "skipped_step",
+            "claimed_unrun",
             "context_gap",
             "deferred",
             "uncited",

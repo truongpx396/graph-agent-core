@@ -307,6 +307,13 @@ agent_skipped_step_total = Counter(
     "(output_guardrails.skipped_step, docs/GRAPH_PATTERNS.md pattern 115). Sent back; replaced if it repeats.",
 )
 
+agent_claimed_unrun_total = Counter(
+    "agent_claimed_unrun_total",
+    "Final answers that say a write was done (a lead handed off, an incident logged) when no call of that tool ran in the conversation "
+    "(output_guardrails.claimed_but_not_run, specs/037). Sent back to say only what ran; replaced if it repeats. A write is never skipped silently by this: "
+    "it is the answer that was wrong.",
+)
+
 agent_system_prompt_leak_total = Counter(
     "agent_system_prompt_leak_total",
     "Final answers containing a long, verbatim run of the seeded system "
@@ -355,6 +362,14 @@ agent_use_skill_without_search_total = Counter(
     "a packaged skill it shouldn't (SYSTEM_PROMPT's skill_search trigger "
     "over-firing on a plain 'how do I build X' question, say), not just a "
     "quality nitpick.",
+)
+
+agent_playbook_gate_total = Counter(
+    "agent_playbook_gate_total",
+    "Batches of tool calls a system run's playbook gate refused before they reached a person (app/agent/graph/playbook_gates.py, specs/037): a write the run's own "
+    "recorded verdict does not allow, such as an incident for a report it called unconfirmed. Each is sent back to the model with the reason. A rising rate for one "
+    "playbook says the model keeps proposing what its rules forbid: read its prompt and run the playbook's scenarios against it.",
+    ["playbook"],
 )
 
 agent_token_budget_exceeded_total = Counter(

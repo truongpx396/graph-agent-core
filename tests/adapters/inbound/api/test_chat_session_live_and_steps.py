@@ -85,7 +85,10 @@ async def test_the_steps_are_read_with_whether_a_turn_is_in_flight(client, queue
     response = await client.get("/chat/sessions/mine/steps")
 
     assert response.status_code == 200
-    assert response.json()["steps"] == [{"title": "Read it", "tools": [{"name": "read_mail", "label": "Read the email"}], "status": "done"}]
+    # What the route adds to a stub that knows nothing of them: a tool no call of which ran, no calls, no condition.
+    assert response.json()["steps"] == [
+        {"title": "Read it", "when": None, "tools": [{"name": "read_mail", "label": "Read the email", "state": "not_run", "count": 0}], "calls": [], "status": "done"}
+    ]
     assert asked == [("mine", "ecorp", True)]
 
 

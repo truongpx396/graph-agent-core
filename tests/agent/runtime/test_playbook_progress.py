@@ -7,7 +7,12 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.graph.messages import NOT_RUN, REJECTED_BY_REVIEWER, reject_tool_calls
 from app.agent.runtime import playbook
-from app.agent.runtime.playbook import MAX_CALLS_SHOWN, Step, playbook_progress, playbook_steps
+from app.agent.runtime.playbook import (
+    MAX_CALLS_SHOWN,
+    Step,
+    playbook_progress,
+    playbook_steps,
+)
 from app.agent.tools import skill_catalog
 from app.agent.tools.skill_catalog import SkillRecord
 from app.core.system_runs import first_message
@@ -255,7 +260,7 @@ def test_a_malformed_when_is_refused_at_load(bad, tmp_path):
 
     path = tmp_path / "support" / "skills" / "s" / "SKILL.md"
     path.parent.mkdir(parents=True)
-    path.write_text(f"---\nname: s\ndescription: d\nwhen: {bad!r}\n---\n1. x\n")
+    path.write_text(f"---\nname: s\ndescription: d\nwhen: {bad!r}\n---\n1. x\n", encoding="utf-8")
 
     with pytest.raises(SkillLoadError, match="'when'"):
         _parse_skill_file(path)

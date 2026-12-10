@@ -51,6 +51,7 @@ _ARGS: dict[str, dict] = {
     "post_to_team_channel": {"channel": "ops", "message": "all good"},
     "log_incident": {"summary": "slow", "detail": None},
     "list_recent_incidents": {"status": None},
+    "record_verdict": {"verdict": "unconfirmed", "evidence": "no readings, and the vendor's page shows no incident"},
     "resolve_incident": {"incident_id": 101, "resolution": "fixed"},
     "log_lead_interaction": {"name": "Jane Doe", "contact": _JANE, "notes": "asked"},
     "schedule_followup": {"contact": _JANE, "due_in_days": 3, "note": "call"},

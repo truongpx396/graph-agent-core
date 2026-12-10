@@ -16,6 +16,7 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
         ),
         summarize=matched(r"^Logged interaction for lead #(\d+)", "Logged for lead #{}"),
         subject=about("name"),
+        claims=(r"\blogged\s+(?:the\s+|an?\s+|this\s+)?(?:lead\s+)?interaction\b",),
     ),
     "schedule_followup": ToolDisplay(
         "Schedule a follow-up",
@@ -27,6 +28,7 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
         ),
         summarize=matched(r"^Follow-up #\d+ scheduled for (\d{4}-\d{2}-\d{2})", "Follow-up scheduled for {}"),
         subject=about("contact"),
+        claims=(r"\bscheduled\s+(?:an?\s+|the\s+)?(?:\w+\s+)?follow[\s-]?up\b",),
     ),
     "handoff_to_human": ToolDisplay(
         "Hand a lead to a sales rep",
@@ -37,6 +39,11 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
             fields=(("Lead", arg(args, "contact")), ("Why a person", arg(args, "reason")), ("Summary", arg(args, "brief_summary"))),
         ),
         subject=about("contact"),
+        claims=(
+            r"\bhanded\s+(?:off|over)\b",
+            r"\bhanded\s+(?:the\s+|this\s+|that\s+)?(?:lead|contact|conversation)\b",
+            r"\b(?:lead|contact)\s+(?:was\s+|has been\s+)?handed\s+(?:off|over|to)\b",
+        ),
     ),
     "mark_lead_lost": ToolDisplay(
         "Mark a lead lost",
@@ -44,12 +51,17 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
             f"Marks {arg(args, 'contact')} lost ({arg(args, 'reason')}) and cancels its pending follow-ups", target=_CRM, visible_to=_TEAM
         ),
         subject=about("contact"),
+        claims=(r"\bmarked\s+(?:the\s+|this\s+)?(?:lead\s+)?(?:as\s+)?lost\b",),
     ),
     "enrich_lead_from_website": ToolDisplay(
         "Research a lead's website",
         describe=lambda args: page_fetch(args, then=f" and adds what it finds to {arg(args, 'contact')}'s notes"),
         subject=about("contact"),
     ),
-    "package_lead_brief": ToolDisplay("Prepare a lead brief", subject=about("contact")),
+    "package_lead_brief": ToolDisplay(
+        "Prepare a lead brief",
+        subject=about("contact"),
+        claims=(r"\b(?:packaged|prepared|compiled|assembled|put together)\s+(?:the\s+|a\s+|this\s+)?(?:lead\s+)?brief\b",),
+    ),
     "list_pending_followups": ToolDisplay("List pending follow-ups", subject=about("contact")),
 }

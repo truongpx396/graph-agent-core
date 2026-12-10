@@ -129,6 +129,7 @@ def checkout_report_script():
         ),
         call("web_search", {"query": "PaymentCo status page"}, "c6"),
         call("check_vendor_status_page", {"url": STATUS_URL}, "c7"),
+        call("record_verdict", {"verdict": "confirmed_vendor", "evidence": "PaymentCo's page reports degraded payments since 08:55 UTC; 3 similar reports."}, "c7b"),
         AIMessage(
             content="",
             tool_calls=[
@@ -212,3 +213,66 @@ async def test_a_person_who_only_chats_with_the_ops_agent_is_refused_the_mail_at
 
     read = next(m.content for m in result["messages"] if m.type == "tool" and m.name == "read_mail")
     assert read == TEAM_ONLY and "Nobody can pay" not in read
+
+
+async def test_a_report_the_run_calls_unconfirmed_writes_nothing_even_when_the_model_proposes_the_batch_anyway(world):
+    """The run that motivated this (specs/037): the model recorded "Unconfirmed" and then logged the incident. The batch is refused before an approver is shown it."""
+    batch = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "log_incident", "args": {"summary": "Checkout failing", "detail": "ref " + REF}, "id": "w1"},
+            {"name": "post_to_team_channel", "args": {"channel": "ops-alerts", "message": "Checkout failing. Ref " + REF}, "id": "w2"},
+        ],
+    )
+    note = "**Verdict** Unconfirmed. **Done or proposed** no write was needed: nothing confirms the report."
+    llm = queue_llm(
+        call("skill_search", {"query": "mail-incident-report"}, "c0"),
+        call("use_skill", {"name": "mail-incident-report"}, "c1"),
+        call("read_mail", {"ref": REF}, "c2"),
+        call("record_verdict", {"verdict": "unconfirmed", "evidence": "No readings, and the vendor's page shows no incident."}, "c3"),
+        batch,
+        AIMessage(content=note),
+    )
+    g = graph(llm)
+    cfg = config(RUNNER, "sysrun:scenario-a-unconfirmed")
+
+    result = await g.ainvoke({"messages": [HumanMessage(content=FIRST)]}, config=cfg)
+
+    assert await paused_calls(g, cfg) == [], "no approver was asked about a write the run's own verdict forbids"
+    assert world["incidents"].logged == [] and world["channel"].posted == []
+    refusals = [m.content for m in result["messages"] if m.type == "tool" and m.tool_call_id in ("w1", "w2")]
+    assert len(refusals) == 2 and all("'unconfirmed'" in text and "Propose no write" in text for text in refusals)
+    assert result["messages"][-1].content == note
+
+
+async def test_a_batch_proposed_before_any_verdict_is_sent_back_and_goes_through_once_a_confirmed_one_is_on_record(world):
+    batch = AIMessage(content="", tool_calls=[{"name": "log_incident", "args": {"summary": "Checkout failing", "detail": "ref " + REF}, "id": "w1"}])
+    llm = queue_llm(
+        call("skill_search", {"query": "mail-incident-report"}, "c0"),
+        call("use_skill", {"name": "mail-incident-report"}, "c1"),
+        call("read_mail", {"ref": REF}, "c2"),
+        batch,
+        call("record_verdict", {"verdict": "confirmed_ours", "evidence": "Error rate past its threshold since 09:05."}, "c3"),
+        AIMessage(content="", tool_calls=[{"name": "log_incident", "args": {"summary": "Checkout failing", "detail": "ref " + REF}, "id": "w3"}]),
+    )
+    g = graph(llm)
+    cfg = config(RUNNER, "sysrun:scenario-a-late-verdict")
+
+    result = await g.ainvoke({"messages": [HumanMessage(content=FIRST)]}, config=cfg)
+
+    first = next(m for m in result["messages"] if m.type == "tool" and m.tool_call_id == "w1")
+    assert first.content.startswith("Record your verdict first"), "the model is told what to do, not only that it may not"
+    assert await paused_calls(g, cfg) == ["log_incident"], "with a confirmed verdict on record the write reaches an approver, as before"
+    assert world["incidents"].logged == [], "and still nothing is written before the approver answers"
+
+
+def test_the_gate_names_a_playbook_that_is_on_disk_and_a_tool_the_ops_domain_has():
+    """A rule for a playbook that was renamed, or for a tool that was removed, would guard nothing and say nothing."""
+    from app.agent.tools import skill_catalog
+    from app.domains.ops.verdict import GATES
+
+    tools = {t.name for t in OPS_DOMAIN_PLUGIN.tools()}
+    for gate in GATES:
+        assert gate.playbook in skill_catalog.load_skills()
+        assert gate.tools <= tools
+    assert OPS_MANIFEST.playbook_gates == GATES

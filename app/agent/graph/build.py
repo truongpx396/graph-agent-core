@@ -106,7 +106,7 @@ from app.agent.graph.stream_events import (
     replaced_the_answer,
     trimmed_the_history,
 )
-from app.agent.graph.tool_display import approval_request
+from app.agent.graph.tool_display import approval_request, claims_of
 from app.agent.graph.tool_guards import graph_node_tool_batch_guard
 from app.agent.graph.tool_node import AUTO_APPROVED_CONFIG_KEY, AnnouncingToolNode
 from app.agent.graph.tool_sources import number_tool_sources
@@ -346,6 +346,7 @@ def build_graph(
     # they stay directly callable from tests with just `state` (and the domain's values), and
     # each is checked against the capability mapping / tool set / prompt the graph was ACTUALLY
     # built with (pattern 23).
+    display_table = domain.tool_display()
     graph_edge_route_after_agent_bound = functools.partial(
         graph_edge_route_after_agent,
         tool_capabilities=tool_capabilities,
@@ -354,6 +355,7 @@ def build_graph(
         max_tokens=max_tokens_per_turn if max_tokens_per_turn is not None else MAX_TOKENS_PER_TURN,
         max_cost_usd=max_cost_usd_per_turn if max_cost_usd_per_turn is not None else MAX_COST_USD_PER_TURN,
         read_only_tool_names=read_only_names,
+        gates=manifest.playbook_gates,
     )
     graph_node_check_output_bound = functools.partial(
         graph_node_check_output,
@@ -365,8 +367,11 @@ def build_graph(
         skip_on_routed_tiers=parse_checks_off_on_routed_tiers(OUTPUT_CHECKS_OFF_ON_ROUTED_TIERS),
         checks_off=frozenset() if CONTEXT_GAP_REASK_ENABLED else frozenset({CONTEXT_GAP_REASON}),
         read_only_tool_names=read_only_names,
+        claims=claims_of(display_table),
     )
-    graph_node_tool_batch_guard_bound = functools.partial(graph_node_tool_batch_guard, valid_tool_names=valid_tool_names, read_only_tool_names=read_only_names)
+    graph_node_tool_batch_guard_bound = functools.partial(
+        graph_node_tool_batch_guard, valid_tool_names=valid_tool_names, read_only_tool_names=read_only_names, gates=manifest.playbook_gates
+    )
 
     graph_node_agent = make_graph_node_agent(
         llm_client,
@@ -395,7 +400,7 @@ def build_graph(
     # the same lifecycle logging as every other node (pattern 14); the ToolNode does the work and
     # its result (messages, or Commands from a tool like run_subagent) is returned as it is, except that what a search found is numbered after
     # the turn's other sources (pattern 130). Here, once every call has returned: two searches at once would otherwise both start at the same number.
-    tool_display = domain.tool_display()
+    tool_display = display_table
     tool_node = AnnouncingToolNode(domain_tools, capabilities=tool_capabilities, display=tool_display, handle_tool_errors=friendly_tool_error)
 
     async def graph_node_tools(state: State, config: RunnableConfig) -> Any:

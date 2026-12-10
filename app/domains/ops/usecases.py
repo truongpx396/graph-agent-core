@@ -24,6 +24,7 @@ OPS_POLICY = ActionAllowlistPolicy(
             "post_to_channel",
             "log_incident",
             "list_recent_incidents",
+            "record_verdict",
             "resolve_incident",
             "check_vendor_status",
             "web_search",

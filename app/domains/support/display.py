@@ -18,9 +18,16 @@ def _new_ticket(args: Mapping[str, Any]) -> Effect:
     return Effect(f'Opens ticket "{arg(args, "subject")}" at {arg(args, "priority")} priority{also}', target=_QUEUE, visible_to=_TEAM, fields=rows)
 
 
+# How an answer says a ticket was opened. The same words for both tools that do it (`create_ticket` for the team, `open_ticket` for a customer's own agent).
+_TICKET_CLAIMS = (r"\b(?:created|opened|filed|raised)\s+(?:an?\s+|the\s+|your\s+|this\s+)?(?:new\s+|support\s+)*ticket\b", r"\bticket\s+#?\d+\s+(?:was\s+|has been\s+)?(?:created|opened|filed)\b")
+
 TOOL_DISPLAY: dict[str, ToolDisplay] = {
     "create_ticket": ToolDisplay(
-        "Create a support ticket", describe=_new_ticket, summarize=matched(r"^Ticket #(\d+) opened", "Ticket #{} created"), subject=quoted("subject")
+        "Create a support ticket",
+        describe=_new_ticket,
+        summarize=matched(r"^Ticket #(\d+) opened", "Ticket #{} created"),
+        subject=quoted("subject"),
+        claims=_TICKET_CLAIMS,
     ),
     "escalate_to_human": ToolDisplay(
         "Escalate a ticket to a person",
@@ -32,6 +39,7 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
         ),
         summarize=matched(r"^Ticket #(\d+) escalated", "Ticket #{} escalated"),
         subject=numbered("ticket_id"),
+        claims=(r"\bescalated\s+(?:the\s+|this\s+|that\s+)?(?:ticket|issue|case|request)\b", r"\bticket\s+#?\d+\s+(?:was\s+|has been\s+)?escalated\b"),
     ),
     "add_ticket_comment": ToolDisplay(
         "Add a comment to a ticket",
@@ -43,12 +51,14 @@ TOOL_DISPLAY: dict[str, ToolDisplay] = {
         ),
         summarize=matched(r"^Added your follow-up to ticket #(\d+)", "Comment added to ticket #{}"),
         subject=numbered("ticket_id"),
+        claims=(r"\b(?:added|left|posted)\s+(?:an?\s+|the\s+|your\s+)?(?:follow-?up\s+)?(?:comment|note)\b",),
     ),
     "open_ticket": ToolDisplay(
         "Open a support ticket",
         describe=lambda args: Effect(f'Opens ticket "{arg(args, "subject")}" for the support team to follow up', target=_QUEUE, visible_to=_TEAM),
         summarize=matched(r"^Ticket #(\d+) opened", "Ticket #{} created"),
         subject=quoted("subject"),
+        claims=_TICKET_CLAIMS,
     ),
     "fetch_external_reference": ToolDisplay("Read an outside web page", describe=page_fetch, subject=site("url")),
     "check_ticket_status": ToolDisplay("Check a ticket", subject=numbered("ticket_id")),

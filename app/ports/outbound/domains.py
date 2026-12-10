@@ -52,6 +52,10 @@ class ToolDisplay:
     describe: Callable[[Mapping[str, Any]], Effect] | None = None  # the call's arguments -> its effect; for every tool a person approves
     summarize: Callable[[str], str | None] | None = None  # the tool's result -> one line, or None when there is nothing to say
     subject: Callable[[Mapping[str, Any]], str | None] | None = None  # the call's arguments -> what it is about, in a few words, or None
+    # Patterns (regular expressions, matched without regard to case) for how an answer says THIS tool did its work, in the past tense: "handed off the lead". An answer that
+    # says so while no call of the tool ran is a false report (`output_guardrails.claimed_but_not_run`, specs/037). Only a write whose false report costs something, and
+    # only wording that cannot be about someone else's action or a plan.
+    claims: tuple[str, ...] = ()
 
 
 class DomainPlugin(Protocol):
@@ -79,6 +83,18 @@ class DomainPlugin(Protocol):
         """This domain's `Policy` — informational (see module docstring):
         the plugin's own `tools()` are expected to already enforce it."""
         ...
+
+
+@dataclass(frozen=True)
+class PlaybookGate:
+    """A rule a system run's playbook keeps in code, not in its prompt (specs/037). While a run follows `playbook`, a batch of tool calls that holds one of `tools`
+    is refused BEFORE it reaches a person unless `check` returns None; the model is told the reason and tries again. `check` is given what the run has done so far, as
+    the arguments of the latest call of each tool that RAN (a call a person declined or a guard refused is not one), and answers in words for the model: what to do first,
+    or instead. A gate only removes a call: nothing it allows skips an approval (constitution Principle II)."""
+
+    playbook: str
+    tools: frozenset[str]
+    check: Callable[[Mapping[str, Mapping[str, Any]]], str | None]
 
 
 @dataclass(frozen=True)
@@ -121,6 +137,8 @@ class AgentManifest:
     # The `domains` tags of the documents this domain reads (docs/ACCESS_PATTERNS.md 171). Empty means just its own name. `build_graph` refuses a `search_docs`
     # tool that was bound to another scope than this one.
     knowledge_domains: tuple[str, ...] = ()
+    # The rules a system run's playbook keeps in code (`PlaybookGate`, specs/037, docs/GRAPH_PATTERNS.md): checked by the batch guard before a call is shown to a person.
+    playbook_gates: tuple[PlaybookGate, ...] = ()
 
     def knowledge_scope(self) -> KnowledgeScope:
         """What this domain may read of the knowledge base: the one value both its `search_docs` tool and its pre-fetch are bound to. A staff domain also reads an untagged

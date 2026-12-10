@@ -23,13 +23,13 @@ from app.agent.graph.messages import (
     CANCELLED_BY_REQUEST,
     NOT_RUN,
     REJECTED_BY_REVIEWER,
-    human_text,
     is_user_message,
 )
+from app.agent.graph.playbook_gates import opening_playbook
 from app.agent.graph.tool_display import label_of, subject_of, summary_of
 from app.agent.runtime import core as runtime_module
 from app.agent.tools import skill_catalog
-from app.core.system_runs import THREAD_PREFIX, parse_first_message
+from app.core.system_runs import THREAD_PREFIX
 from app.ports.outbound.domains import ToolDisplay, domain_catalog
 
 Phase = Literal["running", "waiting", "ended", "stopped"]
@@ -117,12 +117,6 @@ def _loaded(messages: Sequence[BaseMessage], catalog: dict[str, skill_catalog.Sk
     return loaded
 
 
-def _opening_playbook(messages: Sequence[BaseMessage]) -> str | None:
-    first = next((m for m in messages if is_user_message(m)), None)
-    start = parse_first_message(human_text(first)) if first is not None else None
-    return start.playbook if start is not None else None
-
-
 def _outcomes(messages: Sequence[BaseMessage]) -> tuple[set[str], set[str]]:
     """The tools that ran, and the ones a person declined (or a stop cancelled). A call refused before it ran, or that failed, is neither."""
     ran: set[str] = set()
@@ -196,7 +190,7 @@ def playbook_progress(
     `tools` the domain's tool names and their labels, `display` how each call is told about (what a call was about, what it found)."""
     catalog = skill_catalog.get_skills()
     loaded = _loaded(messages, catalog, domain)
-    expected = _opening_playbook(messages) if system_run else None
+    expected = opening_playbook(messages) if system_run else None
     name = expected or (loaded[-1][0] if loaded else None)
     record = catalog.get(name) if name else None
     if record is None or not _visible(record, domain):

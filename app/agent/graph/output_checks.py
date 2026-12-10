@@ -27,7 +27,7 @@ The heuristics live in `graph/output_guardrails.py` (deferral, fabrication, leak
 `graph/citations.py` (grounding).
 """
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,6 +37,7 @@ from app.agent.graph.citations import find_likely_uncited
 from app.agent.graph.messages import current_turn_messages, split_sentences
 from app.agent.graph.output_guardrails import (
     admits_context_gap,
+    claimed_but_not_run,
     defers_instead_of_acting,
     fabricates_tool_output,
     reveals_system_prompt,
@@ -78,6 +79,8 @@ class CheckContext:
     tool_names: frozenset[str] = frozenset()
     # The tools this turn may call, when that is fewer than the domain's (a read-only turn). A check demands only these.
     offered_names: frozenset[str] | None = None
+    # Each tool's label and the patterns of how an answer says it did that tool's work (`ToolDisplay.claims`), for the tools this domain has.
+    claims: Mapping[str, tuple[str, tuple[str, ...]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,10 @@ def _skipped_tool(ctx: CheckContext) -> Any:
 
 def _skipped_step(ctx: CheckContext) -> Any:
     return skipped_step(ctx.messages, ctx.content, ctx.tool_names if ctx.offered_names is None else ctx.offered_names, ctx.citations)
+
+
+def _claimed_unrun(ctx: CheckContext) -> Any:
+    return claimed_but_not_run(ctx.messages, ctx.content, ctx.claims or {}, ctx.tool_names if ctx.offered_names is None else ctx.offered_names)
 
 
 def _tool_failed_this_turn(messages: list[BaseMessage]) -> bool:
@@ -245,6 +252,14 @@ def _skipped_step_feedback(tool_name: str) -> str:
     return feedback
 
 
+def _claimed_unrun_feedback(label: str) -> str:
+    # Not "call it now": the answer is what is wrong. If it still needs doing, calling the tool is how (a write then waits for a person); saying it is done is not.
+    return (
+        f'Your answer says "{label}" was done, but no call of that tool ran, so nothing was changed. Write the answer again saying only what actually ran. '
+        f"If it still needs doing, call the tool now and say it is waiting for approval; do not say it is done until it has run."
+    )
+
+
 def _deferred_feedback(_detail: Any) -> str:
     # The opposite instruction from the citation feedback below (which says NOT to call a tool
     # again), explicit so a model doesn't wrongly generalize "don't call tools on retry" from those.
@@ -318,6 +333,14 @@ CHECKS: tuple[OutputCheck, ...] = (
         _skipped_step_feedback,
         counter=metrics.agent_skipped_step_total,
         fallback="I didn't do that: a step it needed did not run. Please ask again.",
+    ),
+    # Not trusted: "I handed off the lead" when nothing was is the whole harm. Judged on what the MODEL wrote, so a repair cannot hide it.
+    OutputCheck(
+        "claimed_unrun",
+        _claimed_unrun,
+        _claimed_unrun_feedback,
+        counter=metrics.agent_claimed_unrun_total,
+        fallback="I said something was done that was not: nothing was changed. Please ask again, or tell me what you want done.",
     ),
     # Above `deferred`: when an answer both says the block lacks it and narrates a look-up, asking again without the block worked where feedback did not.
     # Trusted: the answer is honest, so a turn cut off by a budget on this round still shows it.

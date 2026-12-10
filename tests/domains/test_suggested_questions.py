@@ -33,6 +33,7 @@ NEEDS_NO_QUESTION = frozenset(
         "ask_clarification",  # the model's own choice when a request is ambiguous
         "run_command_in_sandbox", "read_sandbox_file", "write_sandbox_file",  # the shell and file side of the sandbox `run_python_in_sandbox` shows
         "read_mail", "count_similar_mail",  # a system run reads a mail item by a reference only the watcher has (specs/033): a person has no way to ask for one
+        "record_verdict",  # a step of the incident-report playbook (specs/037): a system run records its own verdict, and a person has no verdict to ask it to record
         "mail_week_overview", "list_repeat_senders", "mail_sender_history",  # the weekly mailbox review's reads (specs/033), refused to everyone but the runner and the domain's approvers
         "list_team_tickets",  # the team's view across requesters, refused to anyone but the runner and the domain's approvers: a button would be refused for everyone it is shown to
     }

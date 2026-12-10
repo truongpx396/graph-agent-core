@@ -64,6 +64,11 @@ def _effect(call: ToolCall, tier: str, display: Mapping[str, ToolDisplay]) -> Ef
     return _UNDESCRIBED_READ if tier == "read_only" else _UNDESCRIBED
 
 
+def claims_of(display: Mapping[str, ToolDisplay]) -> dict[str, tuple[str, tuple[str, ...]]]:
+    """Each tool that has ways an answer says it did its work (`ToolDisplay.claims`), with the label a person is told it by: what `claimed_but_not_run` is bound to."""
+    return {name: (label_of(name, display), entry.claims) for name, entry in display.items() if entry.claims}
+
+
 def approval_id(tool_calls: list[ToolCall]) -> str:
     """The identity of one pause: of exactly the calls and arguments it asks about. Derived, not random, because LangGraph runs the pausing node again
     on resume, and a call the model proposes anew has a new call id, so an answer to an earlier pause can never match a later one."""

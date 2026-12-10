@@ -7,7 +7,7 @@ mandatory-approval gate), `graph/tool_guards.py` (`batch_problem`, the malformed
 `graph/output_checks.py` (the registry `check_output` runs) with `graph/citations.py` and
 `graph/output_guardrails.py` (the heuristics behind its checks).
 """
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, cast
 
 from langchain_core.messages import AIMessage, ToolMessage
@@ -55,6 +55,7 @@ from app.agent.graph.stream_events import note_verdict
 from app.agent.graph.tool_guards import batch_problem, offered_tools
 from app.core import metrics
 from app.core.config import MAX_COST_USD_PER_TURN
+from app.ports.outbound.domains import PlaybookGate
 
 
 # --- Edge fn: after agent, route to tools / output check / abort ---
@@ -67,6 +68,7 @@ def graph_edge_route_after_agent(
     max_cost_usd: float = MAX_COST_USD_PER_TURN,
     *,
     read_only_tool_names: frozenset[str] | None = None,
+    gates: Sequence[PlaybookGate] = (),
 ) -> Literal[
     "tools",
     "human_approval",
@@ -129,7 +131,7 @@ def graph_edge_route_after_agent(
     if result != "tools":
         return "check_output"
     tool_calls = cast(AIMessage, state["messages"][-1]).tool_calls or []
-    if batch_problem(tool_calls, state["messages"], offered_tools(state, valid_tool_names, read_only_tool_names)):
+    if batch_problem(tool_calls, state["messages"], offered_tools(state, valid_tool_names, read_only_tool_names), gates):
         return "tool_batch_guard"
     if consecutive_repeat_count(state["messages"]) >= MAX_REPEATED_ACTIONS:
         # Checked independently of MAX_ITERATIONS — a run looping on one
@@ -163,6 +165,7 @@ def graph_node_check_output(
     skip_on_routed_tiers: frozenset[str] = frozenset(),
     checks_off: frozenset[str] = frozenset(),
     read_only_tool_names: frozenset[str] | None = None,
+    claims: Mapping[str, tuple[str, tuple[str, ...]]] | None = None,
 ) -> dict[str, Any]:
     """Judge the final answer: strip a fabricated reference footer, cut a closing offer off a complete answer,
     repair a missing citation marker and drop an unsupported one, then run every check in `graph/output_checks.py`'s registry. Returns
@@ -306,6 +309,7 @@ def graph_node_check_output(
             skill_required_tools=skill_required_tools,
             tool_names=tool_names,
             offered_names=offered,
+            claims=claims,
         ),
         skip=checks_off | (skip_on_routed_tiers if tier in ROUTED_TIERS else frozenset()),
     )

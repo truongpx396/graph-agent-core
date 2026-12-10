@@ -35,6 +35,7 @@ from app.domains.ops.usecases import (
     fetch_metrics_summary_impl,
     list_recent_incidents_impl,
 )
+from app.domains.ops.verdict import NEXT_STEP, Verdict
 from app.domains.shared import sandbox_session
 from app.domains.shared.mail_tools import make_mail_tools
 from app.domains.shared.web_search import make_web_search_tool
@@ -165,6 +166,33 @@ async def log_incident(
         tool_name="log_incident",
         fn=lambda: arun_with_timeout(_log_incident_impl, summary, detail, ctx, tool_call_id),
     )
+
+
+class RecordVerdictArgs(BaseModel):
+    verdict: Verdict = Field(
+        ...,
+        description="confirmed_ours: our own readings are past their threshold in a way that fits the symptom. confirmed_vendor: the vendor's own page reports a current "
+        "incident for the service. already_tracked: an open incident covers it. unconfirmed: nothing confirms it. contradicted: our readings are healthy and the vendor's page "
+        "shows no incident.",
+    )
+    evidence: str = Field(..., description="The readings, pages and counts the verdict rests on, in a sentence or two.")
+
+    @field_validator("evidence")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("evidence must not be empty")
+        return v
+
+
+@tool(args_schema=RecordVerdictArgs)
+async def record_verdict(verdict: Verdict, evidence: str, config: RunnableConfig) -> str:
+    """Record the ONE verdict on an incident report, with the evidence behind it, before anything is written. An incident and a team post are refused
+    until a confirmed verdict is on record. Changes nothing else."""
+    ctx = ctx_or_refuse(config, "record_verdict")
+    if ctx is None:
+        return NO_CTX_REFUSAL
+    return f"Verdict recorded: {verdict}. {NEXT_STEP[verdict]}"
 
 
 class ListRecentIncidentsArgs(ToolArgs):
@@ -527,6 +555,7 @@ TOOLS = [
     web_search,  # last, so no existing tool changes position in the bound list (pattern 50)
     *_MAIL_TOOLS,
     *_MAIL_REVIEW_TOOLS,
+    record_verdict,  # after the others, so none changes position in the bound list (pattern 50)
 ]
 
 TOOL_CAPABILITIES = {
@@ -536,6 +565,7 @@ TOOL_CAPABILITIES = {
     "list_recent_incidents": "read_only",
     "resolve_incident": "mutating",
     "check_vendor_status_page": "outward",
+    "record_verdict": "read_only",
     "web_search": "outward",
     **{t.name: "read_only" for t in _MAIL_TOOLS},
     **{t.name: "read_only" for t in _MAIL_REVIEW_TOOLS},

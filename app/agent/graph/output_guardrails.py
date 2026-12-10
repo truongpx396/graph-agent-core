@@ -9,7 +9,8 @@ each says to the model, is `graph/output_checks.py`'s registry; the grounding ch
 `graph/citations.py`.
 """
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage
@@ -20,7 +21,9 @@ from app.agent.graph.messages import (
     human_text,
     last_human_message,
     sentence_spans,
+    split_sentences,
 )
+from app.agent.graph.playbook_gates import ran_calls
 from app.agent.graph.skill_guards import pending_skill_required_tool
 
 # Found live via Langfuse: qwen2.5:3b narrated tool intent ("I will use the `query_employees` tool...") or
@@ -401,6 +404,46 @@ def skipped_step(messages: list[BaseMessage], answer: str, tool_names: frozenset
                 return tool
     if "search_docs" in tool_names and "search_docs" not in called and _NO_DOCUMENTS_RE.search(answer):
         return pending_skill_required_tool(turn, ("search_docs",))
+    return None
+
+
+# What, EARLIER in a clause, makes a claim not the agent's own report: another person's action ("the sender says they opened a ticket"), a refusal, a plan, a condition. Only
+# what comes before the claim counts ("created a ticket for the customer" is a report; "the customer created a ticket" is not), and the judging is per clause, not per
+# sentence, because one sentence often reports several things ("verified no follow-ups existed, packaged the brief and handed off the lead") and the "no" in the first is not
+# about the last.
+_NOT_A_REPORT_RE = re.compile(
+    r"\b(?:not|never|no|none|nothing|nobody|no longer|without|unable|declin\w*|reject\w*|refus\w*|den(?:y|ied)|cancel\w*|failed|fail|if|unless|until|once|would|will|could|should|can|may|must|"
+    r"need(?:s|ed)? to|ready to|about to|propos\w*|waiting|awaiting|says?|said|reports?|reported|wrote|writes?|claims?|claimed|mentions?|mentioned|asks?|asked|according to|"
+    r"they|their|them|customer|sender|user|he|she)\b|n't\b",
+    re.IGNORECASE,
+)
+_CLAUSE_BREAK_RE = re.compile(r"[,;:()]|\s(?:and|but|then|while|so|which)\s")
+
+
+@lru_cache(maxsize=256)
+def _claim_regexes(patterns: tuple[str, ...]) -> tuple["re.Pattern[str]", ...]:
+    return tuple(re.compile(pattern, re.IGNORECASE) for pattern in patterns)
+
+
+def claimed_but_not_run(messages: list[BaseMessage], answer: str, claims: Mapping[str, tuple[str, tuple[str, ...]]], tool_names: frozenset[str]) -> str | None:
+    """The label of a tool this answer says it used when no call of it ran in the conversation, or None. `claims` is each tool's label and the patterns of how an answer says
+    it did that tool's work (`ToolDisplay.claims`).
+
+    Real run (specs/037): a sales answer said a lead brief was packaged and the lead handed to a sales rep. Neither tool had been called, and the team read it as done. A call a
+    person declined, a guard refused or that failed is not a call that ran, so a claim over it is as false. What ran is the whole conversation's, not the turn's: a later turn
+    that recalls "I logged the incident" is telling the truth. Each clause is judged alone, and one that is not the agent's own report is not a claim. Deliberately crude, like
+    this module's other checks: a miss leaves today's answer in place, and the board beside the run shows what ran."""
+    ran = ran_calls(messages)
+    pending = [(name, entry) for name, entry in claims.items() if name in tool_names and name not in ran]
+    if not pending or not answer:
+        return None
+    for sentence in split_sentences(answer):
+        for clause in _CLAUSE_BREAK_RE.split(sentence):
+            for _name, (label, patterns) in pending:
+                for regex in _claim_regexes(patterns):
+                    found = regex.search(clause)
+                    if found and not _NOT_A_REPORT_RE.search(clause[: found.end()]):
+                        return label
     return None
 
 

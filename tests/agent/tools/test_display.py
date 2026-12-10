@@ -52,6 +52,7 @@ def test_every_subject_says_nothing_when_arguments_are_missing(domain):
         (SHARED_TOOL_DISPLAY, "run_subagent", {"subagent_name": "researcher", "task": "Find the lead"}, "researcher: Find the lead"),
         (OPS, "list_recent_incidents", {"status": "open"}, "open"),
         (OPS, "list_recent_incidents", {"status": None}, None),
+        (OPS, "record_verdict", {"verdict": "unconfirmed", "evidence": "a long body"}, "Unconfirmed"),
         (OPS, "check_vendor_status_page", {"url": "https://status.example.com/api?token=abc"}, "status.example.com"),
         (ECORP, "query_employees", {"department": "Support", "name_contains": "Dana"}, 'Support, "Dana"'),
         (SUPPORT, "check_ticket_status", {"ticket_id": 4821}, "#4821"),

@@ -45,6 +45,7 @@ from app.domains.ops.display import TOOL_DISPLAY as _OPS_TOOL_DISPLAY
 from app.domains.ops.tools import TOOL_CAPABILITIES as _OPS_TOOL_CAPABILITIES
 from app.domains.ops.tools import TOOLS as _OPS_TOOLS
 from app.domains.ops.usecases import OPS_POLICY
+from app.domains.ops.verdict import GATES
 from app.domains.shared.display import MAIL_DISPLAY, SANDBOX_DISPLAY, WEB_SEARCH_DISPLAY
 from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
@@ -106,4 +107,6 @@ OPS_MANIFEST = AgentManifest(
     icon="activity",
     # Answers here usually end in an action, not a reading list: no second model call for follow-up chips on every cited answer (R30).
     suggest_followups=False,
+    # An incident and a team post follow a confirmed verdict only, in a mail incident report (specs/037).
+    playbook_gates=GATES,
 )
