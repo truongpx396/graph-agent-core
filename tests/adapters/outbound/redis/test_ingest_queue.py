@@ -66,6 +66,7 @@ class TestPublishIngestRequest:
             "content_type": "application/pdf",
             "ctx": ctx,
             "topic": "company",
+            "domains": None,
         }
 
     async def test_topic_defaults_to_none(self):

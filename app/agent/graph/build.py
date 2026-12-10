@@ -42,6 +42,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from app.agent.graph.agent_node import make_graph_node_agent
+from app.agent.graph.audience import check_audience
 from app.agent.graph.autonomy import AutonomyPolicy, auto_approvable_tools
 from app.agent.graph.cache import (
     CacheGet,
@@ -129,6 +130,7 @@ from app.core.config import (
     OUTPUT_CHECKS_OFF_ON_ROUTED_TIERS,
     SEMANTIC_CACHE_ENABLED,
 )
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.prompt_rules import compose_system_prompt, prompt_version
 from app.core.security import SecurityCtx
 from app.ports.outbound.retrieval import CacheScope, answer_cache
@@ -151,7 +153,9 @@ async def default_cache_set(
     await answer_cache.get().set(ctx, query, answer, citations, domain=domain, scope=scope)
 
 
-async def default_search(query: str, ctx: SecurityCtx | None) -> tuple[str, list[dict[str, Any]]]:
+async def default_search(
+    query: str, ctx: SecurityCtx | None, knowledge: KnowledgeScope | None = None
+) -> tuple[str, list[dict[str, Any]]]:
     """Thin wrapper over `builtin.gather_context` matching the
     `Callable[[str, SecurityCtx | None], Awaitable[tuple[str, list[dict]]]]`
     shape `make_graph_node_retrieve_context` expects, so tests can pass a plain
@@ -165,8 +169,11 @@ async def default_search(query: str, ctx: SecurityCtx | None) -> tuple[str, list
 
     async: gather_context awaits real I/O (the reranker is an HTTP call to
     ml-service, not local ONNX compute).
+
+    `knowledge` is the domain's documents (`AgentManifest.knowledge_scope()`, pattern 171): `build_graph` binds it, so the documents pre-fetched into the prompt are the
+    ones the domain's own `search_docs` may return.
     """
-    return await builtin.gather_context(ctx, query)
+    return await builtin.gather_context(ctx, query, knowledge)
 
 
 @dataclass
@@ -314,6 +321,7 @@ def build_graph(
         allowed = set(manifest.allowed_tools)
         domain_tools = [t for t in domain_tools if t.name in allowed]
     tool_capabilities = domain.tool_capabilities()
+    check_audience(manifest, domain_tools, tool_capabilities)
     valid_tool_names = frozenset(t.name for t in domain_tools)
     # A skill may name a tool as required; only ones THIS domain has can ever be demanded.
     skill_required_tools = tuple(m for m in SKILL_REQUIRED_TOOL_MARKERS if m in valid_tool_names)
@@ -376,7 +384,9 @@ def build_graph(
         context_overhead=overhead_tokens(system_prompt, domain_tools),
         read_only_context_overhead=overhead_tokens(system_prompt, [t for t in domain_tools if t.name in read_only_names]),
     )
-    graph_node_retrieve_context = make_graph_node_retrieve_context(deps.search_docs or default_search)
+    graph_node_retrieve_context = make_graph_node_retrieve_context(
+        deps.search_docs or functools.partial(default_search, knowledge=manifest.knowledge_scope())
+    )
 
     # Error recovery: a failing tool (e.g. Qdrant unreachable) doesn't crash the run —
     # handle_tool_errors turns the exception into a ToolMessage so `agent` can react on the next

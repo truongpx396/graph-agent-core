@@ -3,6 +3,7 @@
 Static facts about the code that is running, built from the domain catalog and each domain's own tool declarations. Capabilities that do not
 exist are listed as false: a client that is not told assumes.
 """
+from collections.abc import Callable
 from typing import Any
 
 from app.agent.graph.autonomy import auto_approvable_tools
@@ -41,14 +42,16 @@ def _agent(name: str) -> dict[str, Any]:
         "display_name": manifest.display_name or name.capitalize(),
         "description": manifest.description,
         "icon": manifest.icon or None,
+        "audience": manifest.audience,
         "tools": [
             {"name": tool, "label": label_of(tool, display), "tier": tool_capability(tool, capabilities), "auto_approve": tool in automatic} for tool in names
         ],
     }
 
 
-def runtime_card(*, version: str, api: str, auth_mode: str) -> dict[str, Any]:
-    agents = [_agent(name) for name in domain_catalog.get().names()]
+def runtime_card(*, version: str, api: str, auth_mode: str, may_open: Callable[[str], bool] | None = None) -> dict[str, Any]:
+    """`may_open` takes a domain's audience and says whether the caller may open it (pattern 172): a customer's card lists the customer-facing agents and none of the team's."""
+    agents = [agent for agent in (_agent(name) for name in domain_catalog.get().names()) if may_open is None or may_open(agent["audience"])]
     automatic = any(tool["auto_approve"] for agent in agents for tool in agent["tools"])
     return {
         "runtime": RUNTIME_NAME,

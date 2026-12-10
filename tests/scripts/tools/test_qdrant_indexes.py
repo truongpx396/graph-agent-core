@@ -10,7 +10,7 @@ from tests.adapters.outbound.qdrant.fake_qdrant import FakeQdrant
 from tests.conftest import TEST_EMBEDDING_IDENTITY
 
 H = TEST_EMBEDDING_IDENTITY.hash8()
-FIELDS = {"tenant", "kind", "owner", "topic", "source", "created_at"}
+FIELDS = {"tenant", "kind", "owner", "topic", "source", "domains", "created_at"}
 
 
 @pytest.fixture

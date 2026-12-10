@@ -177,7 +177,7 @@ async def test_a_subagent_never_emits_citation_markers_or_events_into_the_parent
     from app.agent.tools import run_subagent as subagent_tools
     from app.agent.tools.subagent_catalog import SubagentRecord
 
-    async def nested_search(query, ctx):
+    async def nested_search(query, ctx, knowledge=None):
         citation = {"marker": "[1]", "doc_id": "d1", "title": "hours", "text": FACT, "score": 5.0}
         return f"[1] {FACT}", [citation]
 

@@ -33,6 +33,7 @@ async def publish_ingest_request(
     content_type: str,
     ctx: SecurityCtx,
     topic: str | None = None,
+    domains: list[str] | None = None,
 ) -> None:
     """Producer side: enqueue one ingest job. `object_key` points at the
     already-uploaded file in MinIO (app/adapters/outbound/minio/object_store.py) — the job
@@ -49,6 +50,7 @@ async def publish_ingest_request(
             "content_type": content_type,
             "ctx": ctx,
             "topic": topic,
+            "domains": domains,
             "enqueued_at": time.time(),  # the worker observes how long the job waited (agent_queue_wait_seconds, R17)
             **({"request_id": request_id} if request_id else {}),
         }
@@ -119,10 +121,11 @@ class RedisIngestQueue:
     """The `IngestQueue` adapter. The module's functions are looked up at call time, which is how their tests patch `get_client`."""
 
     async def publish_ingest_request(
-        self, *, job_id: str, object_key: str, filename: str, content_type: str, ctx: SecurityCtx, topic: str | None = None
+        self, *, job_id: str, object_key: str, filename: str, content_type: str, ctx: SecurityCtx, topic: str | None = None,
+        domains: list[str] | None = None,
     ) -> None:
         await publish_ingest_request(
-            get_client(), job_id=job_id, object_key=object_key, filename=filename, content_type=content_type, ctx=ctx, topic=topic
+            get_client(), job_id=job_id, object_key=object_key, filename=filename, content_type=content_type, ctx=ctx, topic=topic, domains=domains
         )
 
     async def read_results(self, job_id: str, *, first_event_deadline_seconds: float | None = None) -> AsyncGenerator[dict[str, Any], None]:

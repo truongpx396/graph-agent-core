@@ -23,13 +23,15 @@ from langchain_core.tools import BaseTool
 from app.agent.tools.builtin import (
     SHARED_TOOL_CAPABILITIES,
     ask_clarification,
+    make_search_docs,
     make_skill_tools,
-    search_docs,
     skill_tools_first,
 )
 from app.agent.tools.display import SHARED_TOOL_DISPLAY
 from app.agent.tools.prompt_files import load_prompt
 from app.agent.tools.run_subagent_domain import make_domain_subagent_tool
+from app.core.config import settings
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.security import Policy
 from app.domains.shared.display import MAIL_DISPLAY, SANDBOX_DISPLAY, WEB_SEARCH_DISPLAY
 from app.domains.support.display import TOOL_DISPLAY as _SUPPORT_TOOL_DISPLAY
@@ -40,7 +42,13 @@ from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 _SKILL_SEARCH, _USE_SKILL = make_skill_tools("support")
 
-_REUSED_READ_ONLY_TOOLS = [search_docs, _SKILL_SEARCH, _USE_SKILL, ask_clarification]
+# The team that answers a customer's escalation reads the pages the customer's agent quoted (`SUPPORT_SEES_PUBLIC_KNOWLEDGE`, default on, pattern 171). It is also what the
+# manifest below declares as `knowledge_domains`, and a test holds the tool to the manifest.
+KNOWLEDGE_DOMAINS = ("support", "support-public") if settings.support_sees_public_knowledge else ("support",)
+_KNOWLEDGE = KnowledgeScope(domains=KNOWLEDGE_DOMAINS)
+_SEARCH_DOCS = make_search_docs(_KNOWLEDGE)
+
+_REUSED_READ_ONLY_TOOLS = [_SEARCH_DOCS, _SKILL_SEARCH, _USE_SKILL, ask_clarification]
 
 _DISPLAY: dict[str, ToolDisplay] = {**SHARED_TOOL_DISPLAY, **WEB_SEARCH_DISPLAY, **MAIL_DISPLAY, **SANDBOX_DISPLAY, **_SUPPORT_TOOL_DISPLAY}
 
@@ -55,6 +63,7 @@ _RUN_SUBAGENT = make_domain_subagent_tool(
         "ask_clarification": SHARED_TOOL_CAPABILITIES["ask_clarification"],
     },
     tool_display=_DISPLAY,
+    knowledge=_KNOWLEDGE,
 )
 # None unless support/subagents/ holds an AGENT.md —
 # see make_domain_subagent_tool's own docstring for why an empty menu means
@@ -98,6 +107,7 @@ SUPPORT_MANIFEST = AgentManifest(
         "for that, by design) — escalates those to a human agent instead of guessing."
     ),
     icon="lifebuoy",
+    knowledge_domains=KNOWLEDGE_DOMAINS,
     # Answers here usually end in an action, not a reading list: no second model call for follow-up chips on every cited answer (R30).
     suggest_followups=False,
 )

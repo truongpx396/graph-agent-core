@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.adapters.outbound.qdrant import qdrant_store
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.security import AccessScope
 from tests.containers import ensure_qdrant
 
@@ -95,7 +96,7 @@ async def test_a_point_with_no_created_at_is_excluded_by_a_retention_cutoff_and_
 async def test_the_collection_carries_the_payload_indexes_the_filters_use(collection):
     info = await qdrant_store.get_client().get_collection(collection)
 
-    assert {"tenant", "kind", "owner", "topic", "source", "created_at"} <= set(info.payload_schema)
+    assert {"tenant", "kind", "owner", "topic", "source", "domains", "created_at"} <= set(info.payload_schema)
     assert info.payload_schema["tenant"].params.is_tenant is True
     assert str(info.payload_schema["created_at"].data_type.value) == "datetime"
 
@@ -105,3 +106,53 @@ async def test_the_index_function_is_safe_to_run_again_on_a_live_collection(coll
     await qdrant_store.ensure_payload_indexes(collection)
 
     assert "tenant" in (await qdrant_store.get_client().get_collection(collection)).payload_schema
+
+
+@pytest.fixture
+async def tagged(collection):
+    """One tenant's documents, tagged and not, plus a memory and another tenant's customer-facing page: the cases a domain scope must tell apart."""
+    points = [
+        _point(21, tenant="acme", kind="document", domains=["support-public"]),
+        _point(22, tenant="acme", kind="document", domains=["support"]),
+        _point(23, tenant="acme", kind="document", domains=["support", "support-public"]),
+        _point(24, tenant="acme", kind="document"),  # untagged: uploaded before tags existed
+        _point(25, tenant="acme", kind="document", domains=[]),  # an empty list is untagged too
+        _point(26, tenant="acme", kind="document", domains=["ops"]),
+        _point(27, tenant="globex", kind="document", domains=["support-public"]),
+        _point(28, tenant="acme", kind="memory", owner="alice", created_at=(NOW - timedelta(days=1)).isoformat()),
+    ]
+    await qdrant_store.get_client().upsert(collection, points)
+    return collection
+
+
+def _narrow(domains, *, untagged):
+    return KnowledgeScope(domains=domains, include_untagged=untagged).narrow(AccessScope(tenant="acme", kind="document"))
+
+
+async def test_a_customer_facing_scope_sees_only_what_was_tagged_for_it_in_its_own_tenant(tagged):
+    """The reason for the tag: an untagged page, the team's page and another tenant's customer page are all invisible to a customer."""
+    assert await _seen(tagged, _narrow(("support-public",), untagged=False)) == {"point 21", "point 23"}
+
+
+async def test_a_staff_scope_sees_its_own_tag_and_every_untagged_document(tagged):
+    """No backfill: a document uploaded before tags existed is still where it was, in an empty list as in a missing key."""
+    assert await _seen(tagged, _narrow(("support",), untagged=True)) == {"point 22", "point 23", "point 24", "point 25"}
+
+
+async def test_the_support_team_that_also_reads_the_customer_pages_sees_both(tagged):
+    assert await _seen(tagged, _narrow(("support", "support-public"), untagged=True)) == {"point 21", "point 22", "point 23", "point 24", "point 25"}
+
+
+async def test_a_domain_never_sees_another_teams_tagged_page(tagged):
+    assert "point 26" not in await _seen(tagged, _narrow(("support", "support-public"), untagged=True))
+    assert "point 22" not in await _seen(tagged, _narrow(("ops",), untagged=True))
+
+
+async def test_a_scope_with_no_domain_restriction_still_sees_the_whole_tenant(tagged):
+    assert await _seen(tagged, AccessScope(tenant="acme", kind="document")) == {f"point {n}" for n in (21, 22, 23, 24, 25, 26)}
+
+
+async def test_a_memory_scope_is_not_touched_by_the_domain_tag(tagged):
+    cutoff = NOW - timedelta(days=365)
+
+    assert await _seen(tagged, AccessScope(tenant="acme", kind="memory", owner="alice", created_after=cutoff)) == {"point 28"}

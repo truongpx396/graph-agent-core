@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.19.1"
+    "version": "4.20.0"
   },
   "servers": [
     {
@@ -2242,7 +2242,7 @@
           "runtime"
         ],
         "summary": "Runtime",
-        "description": "The agents (domains) this runtime serves with their tools and tiers, what it supports, and what it does not. A client switches features on\nfrom this and hardcodes none of it.",
+        "description": "The agents (domains) this runtime serves with their tools and tiers, what it supports, and what it does not. A client switches features on\nfrom this and hardcodes none of it. Only the agents the caller may open: a customer's list holds the customer-facing ones (pattern 172).",
         "operationId": "runtime_v1_runtime_get",
         "parameters": [
           {
@@ -2584,7 +2584,7 @@
             }
           },
           "403": {
-            "description": "The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
+            "description": "The caller is not staff (`STAFF_ROLES`), or may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
           },
           "404": {
             "description": "No such connector for this tenant (another tenant's id reads the same as an unknown one)."
@@ -2693,7 +2693,7 @@
             }
           },
           "403": {
-            "description": "The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
+            "description": "The caller is not staff (`STAFF_ROLES`), or may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
           },
           "404": {
             "description": "No such connector for this tenant (another tenant's id reads the same as an unknown one)."
@@ -2780,7 +2780,7 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
+            "description": "The caller is not staff (`STAFF_ROLES`), or may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
           },
           "404": {
             "description": "No such connector for this tenant (another tenant's id reads the same as an unknown one)."
@@ -2883,7 +2883,7 @@
             }
           },
           "403": {
-            "description": "The caller may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
+            "description": "The caller is not staff (`STAFF_ROLES`), or may read connectors but not change them (`CONNECTORS_ADMINS` names who may)."
           },
           "404": {
             "description": "No such connector for this tenant (another tenant's id reads the same as an unknown one)."
@@ -3547,6 +3547,18 @@
               }
             ],
             "title": "Topic"
+          },
+          "domains": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domains",
+            "description": "Comma-separated domains that may read these documents (pattern 171), e.g. `support,support-public`. Left out, a document is untagged: every staff domain reads it and a customer-facing one never does."
           }
         },
         "type": "object",
@@ -5074,6 +5086,15 @@
             ],
             "title": "Icon"
           },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "staff",
+              "public"
+            ],
+            "title": "Audience",
+            "description": "Who the agent is built for: the team (`staff`) or a customer (`public`)."
+          },
           "tools": {
             "items": {
               "$ref": "#/components/schemas/RuntimeTool"
@@ -5087,6 +5108,7 @@
           "id",
           "display_name",
           "description",
+          "audience",
           "tools"
         ],
         "title": "RuntimeAgent"

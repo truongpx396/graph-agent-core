@@ -527,6 +527,17 @@ class Settings(BillingSettings):
     # names, compared character for character with the `roles` claim the front door verified. Empty (the default) means nobody, so a person of the tenant who holds no
     # role cannot add or delete a document. Not applied in header mode, which has no verified identity at all.
     knowledge_editor_roles: str = ""
+    # Who is staff (docs/ACCESS_PATTERNS.md 172): a person whose verified `roles` claim holds one of these may open a domain built for the team (`audience="staff"`: Ecorp, ops,
+    # sales, support). A domain built for customers (`audience="public"`, `support-public`) is open to any signed-in person of the tenant. Empty (the default) names no
+    # staff and turns the check off, so a deployment with no customers behaves as before; set it before a customer can sign in. Not applied in header mode, nor to a
+    # registered platform's user, whose domains the front door already limits (specs/026).
+    staff_roles: str = ""
+    # Whether the staff support domain also reads what was published for customers (the documents tagged for `support-public`). On by default: the people who answer the
+    # customer's escalation should see the same pages the customer's agent quoted.
+    support_sees_public_knowledge: bool = True
+    # How many tickets one customer may open through `support-public` in a rolling day (docs/ACCESS_PATTERNS.md 172). A ticket is a row the team must read, so a customer who
+    # could open them without limit could fill the queue. The front door's rate limit is per request; this is per ticket. 0 turns the tool off.
+    public_tickets_per_day: int = 5
 
     # System runs (specs/032, docs/ACCESS_PATTERNS.md 143 to 145): a deployment's own pipeline (a mail watcher) starts an agent turn through the API with no person
     # asking. Off until BOTH are named: the roles a service account's verified token must carry, and the domains it may start runs in. A run PAUSES at a write for

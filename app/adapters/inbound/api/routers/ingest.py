@@ -33,6 +33,8 @@ from app.core.config import (
 )
 from app.core.knowledge_access import KNOWLEDGE_EDITOR_ONLY, may_edit_knowledge
 from app.core.security import SecurityCtx
+from app.core.session_access import split_names
+from app.domains.registry import DOMAINS
 from app.ingestion.extractors import EXTRACTORS_BY_SUFFIX
 from app.ingestion.ingestor import upload_source
 from app.ports.outbound.jobs import ingest_queue
@@ -84,6 +86,17 @@ async def _read_bounded(upload: UploadFile, filename: str) -> bytes:
     return b"".join(chunks)
 
 
+def _domain_tags(raw: str | None) -> list[str] | None:
+    """The `domains` form field as the tags a document is written with: comma-separated names of domains this process knows, sorted. A name nobody serves is refused before
+    anything is read (a typo would otherwise tag a document for a domain that never reads it, silently hiding it where it was meant to be found). None is no tag at all."""
+    names = split_names(raw or "")
+    unknown = sorted(names - set(DOMAINS))
+    if unknown:
+        metrics.agent_upload_rejected_total.labels(reason="unknown_domain").inc()
+        raise HTTPException(status_code=422, detail=f"Unknown domain {', '.join(unknown)} — must be one of: {', '.join(sorted(DOMAINS))}")
+    return sorted(names) or None
+
+
 def _refuse_unless_editor(ctx: SecurityCtx, route: str) -> None:
     """Before anything is read from the request body: a refused person costs no upload, no queue entry and no storage write (pattern 169)."""
     if not may_edit_knowledge(ctx, settings):
@@ -97,6 +110,13 @@ def _refuse_unless_editor(ctx: SecurityCtx, route: str) -> None:
 async def ingest_upload(
     files: list[UploadFile] = File(...),
     topic: str | None = Form(None),
+    domains: str | None = Form(
+        None,
+        description=(
+            "Comma-separated domains that may read these documents (pattern 171), e.g. `support,support-public`. Left out, a document is untagged: every staff domain "
+            "reads it and a customer-facing one never does."
+        ),
+    ),
     ctx: SecurityCtx = Depends(get_ctx),
 ) -> list[IngestUploadResult]:
     """Upload documents to build this tenant's corpus — PDF/DOCX only today
@@ -126,6 +146,7 @@ async def ingest_upload(
     Only a knowledge-base editor may call this: the caller's verified roles must include one named in `KNOWLEDGE_EDITOR_ROLES` (403 otherwise; with none named, nobody).
     """
     _refuse_unless_editor(ctx, "upload")
+    tags = _domain_tags(domains)
     if len(files) > MAX_UPLOAD_FILES_PER_REQUEST:
         metrics.agent_upload_rejected_total.labels(reason="too_many_files").inc()
         raise HTTPException(
@@ -176,6 +197,7 @@ async def ingest_upload(
                 content_type=upload.content_type or "application/octet-stream",
                 ctx=ctx,
                 topic=topic,
+                domains=tags,
             )
         except Exception as exc:  # noqa: BLE001 - one file's storage/queue failure must not sink the whole batch
             # Best-effort cleanup: harmless even if upload_bytes itself is

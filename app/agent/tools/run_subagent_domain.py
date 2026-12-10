@@ -15,12 +15,18 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.agent.tools import run_subagent as subagent_tools_module
 from app.agent.tools.run_subagent import build_subagent_registry
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.untrusted import frame_untrusted
 from app.ports.outbound.domains import ToolDisplay
 
 
 def make_domain_subagent_tool(
-    domain: str, all_tools: list[BaseTool], tool_capabilities: Mapping[str, str], *, tool_display: Mapping[str, ToolDisplay] | None = None
+    domain: str,
+    all_tools: list[BaseTool],
+    tool_capabilities: Mapping[str, str],
+    *,
+    tool_display: Mapping[str, ToolDisplay] | None = None,
+    knowledge: KnowledgeScope | None = None,
 ) -> BaseTool | None:
     """Builds a `run_subagent` tool scoped to `domain` — same closed-enum
     menu, `RunSubagentArgs` shape, and mandatory read_only-only resolution
@@ -37,6 +43,9 @@ def make_domain_subagent_tool(
     Each call builds a genuinely NEW closure (its own Enum class, `Args`
     schema, tool object). Meant to be called ONCE, at each domain module's
     own import time.
+
+    `knowledge` is the domain's `AgentManifest.knowledge_scope()` when it is not just its own name (support also reads what was published for customers): a specialist's
+    pre-fetch reads the same documents as the domain that delegated to it (pattern 171).
     """
     all_tool_names = frozenset(t.name for t in all_tools)
     registry = build_subagent_registry(all_tool_names, tool_capabilities, domain=domain)
@@ -108,6 +117,7 @@ def make_domain_subagent_tool(
             display=display,
             use_cache=True,
             parent_call_id=tool_call_id,
+            knowledge=knowledge,
         )
         return Command(
             update={

@@ -50,6 +50,19 @@ class AccessScope:
     kind: Literal["document", "memory"]
     owner: str | None = None
     created_after: datetime | None = None
+    # Which domains' documents this scope may see (docs/ACCESS_PATTERNS.md 171): a document point carries a `domains` list, and `None` here means no narrowing by domain (the
+    # tenant-wide scope `Policy.lower` gives, and every memory). A tuple narrows to the documents that list one of these domains and, with `include_untagged`, to those that list none.
+    domains: tuple[str, ...] | None = None
+    include_untagged: bool = True
+
+    def __post_init__(self) -> None:
+        if self.domains is None:
+            return
+        if self.kind != "document":
+            raise ValueError("only a document is tagged with domains; a memory belongs to its owner")
+        if not self.domains and not self.include_untagged:
+            # An empty `should` in Qdrant matches everything, so a scope that may see nothing must be refused here, never lowered to a filter that sees all.
+            raise ValueError("a scope with no domain and no untagged documents sees nothing; refuse it instead of lowering it")
 
 
 class Policy(Protocol):

@@ -21,13 +21,14 @@ from langchain_core.tools import BaseTool
 from app.agent.tools.builtin import (
     SHARED_TOOL_CAPABILITIES,
     ask_clarification,
+    make_search_docs,
     make_skill_tools,
-    search_docs,
     skill_tools_first,
 )
 from app.agent.tools.display import SHARED_TOOL_DISPLAY
 from app.agent.tools.prompt_files import load_prompt
 from app.agent.tools.run_subagent_domain import make_domain_subagent_tool
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.security import Policy
 from app.domains.sales.display import TOOL_DISPLAY as _SALES_TOOL_DISPLAY
 from app.domains.sales.tools import SALES_POLICY
@@ -38,7 +39,10 @@ from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 _SKILL_SEARCH, _USE_SKILL = make_skill_tools("sales")
 
-_REUSED_READ_ONLY_TOOLS = [search_docs, _SKILL_SEARCH, _USE_SKILL, ask_clarification]
+# Bound to this domain's own documents and the untagged ones (pattern 171): what `AgentManifest.knowledge_scope()` gives the manifest below, held equal by a test.
+_SEARCH_DOCS = make_search_docs(KnowledgeScope(domains=("sales",)))
+
+_REUSED_READ_ONLY_TOOLS = [_SEARCH_DOCS, _SKILL_SEARCH, _USE_SKILL, ask_clarification]
 
 _DISPLAY: dict[str, ToolDisplay] = {**SHARED_TOOL_DISPLAY, **WEB_SEARCH_DISPLAY, **MAIL_DISPLAY, **SANDBOX_DISPLAY, **_SALES_TOOL_DISPLAY}
 

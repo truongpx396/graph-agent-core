@@ -1321,7 +1321,7 @@ class TestRunSubagentImpl:
 
         source_text = "The sky is blue due to Rayleigh scattering."
 
-        async def fake_default_search(query, ctx):
+        async def fake_default_search(query, ctx, knowledge=None):
             return f"[1] {source_text}", [{"marker": "[1]", "text": source_text}]
 
         monkeypatch.setattr(graph_module, "default_search", fake_default_search)
@@ -1855,7 +1855,7 @@ class TestMakeDomainSubagentTool:
         captured = {}
 
         async def fake_run_subagent_impl(
-            name, task, config, *, domain=None, registry=None, tools_by_name=None, llm=None, display=None, use_cache=False, parent_call_id=None
+            name, task, config, *, domain=None, registry=None, tools_by_name=None, llm=None, display=None, use_cache=False, parent_call_id=None, knowledge=None
         ):
             captured["tools_by_name"] = tools_by_name
             captured["registry"] = registry

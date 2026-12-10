@@ -182,6 +182,7 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
                 ctx=payload["ctx"],
                 source=ingestor.upload_source(filename),
                 topic=payload.get("topic"),
+                domains=payload.get("domains"),
                 on_progress=on_progress,
                 # The upload replaces the older chunks of the same file name, ordered by when it was QUEUED: a job a crash made run again is not newer
                 # than an upload made after it (PRODUCTION_REVIEW.md R18). The job id is stable across a reclaim, so the retry lands on the same ids.

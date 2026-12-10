@@ -81,6 +81,18 @@ class TestIngestText:
             assert "parent_id" in point.payload
             assert "parent_text" in point.payload
 
+    async def test_a_document_is_written_with_the_domains_it_is_for_sorted_and_once_each(self, monkeypatch):
+        """Pattern 171: the tag a domain's scope matches on. A document with none carries no `domains` key at all, which a staff scope reads as untagged and a customer's never."""
+        _mock_embeddings(monkeypatch)
+        tagged, untagged = {}, {}
+        _mock_upsert(monkeypatch, tagged)
+        await ingestor.ingest_text("Paragraph one.\n\nParagraph two.", title="T", ctx=TEST_CTX, domains=["support-public", "support", "support"])
+        _mock_upsert(monkeypatch, untagged)
+        await ingestor.ingest_text("Paragraph one.\n\nParagraph two.", title="T", ctx=TEST_CTX, domains=[])
+
+        assert {tuple(p.payload["domains"]) for p in tagged["points"]} == {("support", "support-public")}
+        assert all("domains" not in p.payload for p in untagged["points"])
+
     async def test_reingesting_identical_content_produces_the_same_point_ids(self, monkeypatch):
         """The actual fix this proves: a retried/reclaimed ingest job, or a
         client's double-submitted upload, re-runs ingest_text with the

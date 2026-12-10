@@ -18,7 +18,7 @@ class _Hit:
 async def test_the_two_searches_are_in_flight_at_the_same_time(monkeypatch):
     docs_started, memories_started = asyncio.Event(), asyncio.Event()
 
-    async def documents(ctx, query):
+    async def documents(ctx, query, knowledge=None):
         docs_started.set()
         # Only returns once the OTHER search has started: sequential calls would deadlock here.
         await asyncio.wait_for(memories_started.wait(), 1)
@@ -41,7 +41,7 @@ async def test_the_two_searches_are_in_flight_at_the_same_time(monkeypatch):
 async def test_a_failure_in_one_search_is_raised_as_is_and_the_other_is_not_left_running(monkeypatch):
     memory_finished = asyncio.Event()
 
-    async def documents(ctx, query):
+    async def documents(ctx, query, knowledge=None):
         raise ConnectionError("qdrant is down")
 
     async def memories(ctx, query):
@@ -60,7 +60,7 @@ async def test_a_failure_in_one_search_is_raised_as_is_and_the_other_is_not_left
 async def test_a_search_the_policy_does_not_permit_is_not_run(monkeypatch):
     calls = []
 
-    async def documents(ctx, query):
+    async def documents(ctx, query, knowledge=None):
         calls.append("documents")
         return [_Hit("a document")]
 

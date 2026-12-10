@@ -53,6 +53,7 @@ from app.core.config import (
     SKILLS_COLLECTION,
     SKILLS_SEARCH_TOP_K,
 )
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.scrubbing import scrub
 from app.core.security import DEFAULT_POLICY, SecurityCtx, valid_ctx
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout, ctx_or_refuse
@@ -216,12 +217,16 @@ async def _document_hits(
     query: str,
     topic: Topic | str | None = None,
     doc_ids: list[str] | None = None,
+    knowledge: KnowledgeScope | None = None,
 ) -> list[SearchHit]:
     topic_value = topic.value if isinstance(topic, Topic) else topic
     # doc_ids narrows the scope, never substitutes for it — the tenant predicate is ANDed on
     # regardless (the index applies the AccessScope as a pre-filter; qdrant_store.py::_build_filter),
     # so a caller can't use doc_ids to reach another tenant's point.
     scope = DEFAULT_POLICY.lower(ctx, "documents")
+    if knowledge is not None:
+        # Narrows by the domain's documents (pattern 171) and only narrows: the tenant predicate `Policy.lower` made stays.
+        scope = knowledge.narrow(scope)
     # Ask for every reranked candidate and cut AFTER removing siblings. Cut first, and the chunks of one long passage took the top places:
     # five hits could leave a single passage to answer from. The search ranks all its candidates either way, so this costs nothing.
     hits = await document_index.get().search(
@@ -253,9 +258,9 @@ NOTHING_FOUND = (
 
 
 async def _search_docs_impl(
-    query: str, topic: Topic | None, ctx: SecurityCtx, doc_ids: list[str] | None = None
+    query: str, topic: Topic | None, ctx: SecurityCtx, doc_ids: list[str] | None = None, knowledge: KnowledgeScope | None = None
 ) -> tuple[str, ToolSources | None]:
-    hits = await _document_hits(ctx, query, topic, doc_ids)
+    hits = await _document_hits(ctx, query, topic, doc_ids, knowledge)
     if not hits:
         return NOTHING_FOUND, None
     # Scrubbed here, record by record: `arun_with_timeout` scrubs only a result that is a string, and these reach the model and the client both.
@@ -264,20 +269,37 @@ async def _search_docs_impl(
     return frame_untrusted(format_sources(records)), ToolSources(records)
 
 
-@tool(args_schema=SearchDocsArgs, response_format="content_and_artifact")
-async def search_docs(
-    query: str,
-    config: RunnableConfig,
-    topic: Topic | None = None,
-    doc_ids: list[str] | None = None,
-) -> tuple[str, ToolSources | None]:
-    """Search the knowledge base for company facts — hours, policies,
-    procedures, product/service information, and similar. Use this for
-    ANY general company-facts question."""
-    ctx = ctx_or_refuse(config, "search")
-    if ctx is None:
-        return NO_CTX_REFUSAL, None
-    return await arun_with_timeout(_search_docs_impl, query, topic, ctx, doc_ids)
+# The key a bound `search_docs` records its scope under, so `build_graph` can compare it with the manifest's (docs/ACCESS_PATTERNS.md 171).
+KNOWLEDGE_SCOPE_KEY = "knowledge_scope"
+
+
+def make_search_docs(knowledge: KnowledgeScope | None = None) -> BaseTool:
+    """`search_docs` bound to the documents one domain may read. The scope is fixed here, in code, when the domain is built: it is not an argument the model passes and not
+    something read from the request, so a prompt cannot widen it. `None` is the whole tenant's knowledge base, as before domains were tagged.
+
+    The tool a domain lists and the pre-fetch `build_graph` wires read from the same manifest (`AgentManifest.knowledge_scope()`); a test holds each domain's tool to its
+    manifest, and `build_graph` refuses a customer-facing domain whose tool disagrees."""
+
+    @tool(args_schema=SearchDocsArgs, response_format="content_and_artifact")
+    async def search_docs(
+        query: str,
+        config: RunnableConfig,
+        topic: Topic | None = None,
+        doc_ids: list[str] | None = None,
+    ) -> tuple[str, ToolSources | None]:
+        """Search the knowledge base for company facts — hours, policies,
+        procedures, product/service information, and similar. Use this for
+        ANY general company-facts question."""
+        ctx = ctx_or_refuse(config, "search")
+        if ctx is None:
+            return NO_CTX_REFUSAL, None
+        return await arun_with_timeout(_search_docs_impl, query, topic, ctx, doc_ids, knowledge)
+
+    search_docs.metadata = {KNOWLEDGE_SCOPE_KEY: knowledge}
+    return search_docs
+
+
+search_docs = make_search_docs(None)
 
 
 async def _calculator_impl(expression: str) -> str:
@@ -337,7 +359,9 @@ def _unwrap(result: _T | BaseException) -> _T:
     return result
 
 
-async def gather_context(ctx: SecurityCtx | None, query: str) -> tuple[str, list[dict[str, Any]]]:
+async def gather_context(
+    ctx: SecurityCtx | None, query: str, knowledge: KnowledgeScope | None = None
+) -> tuple[str, list[dict[str, Any]]]:
     """Documents + this principal's memories, hybrid-searched and combined
     into ONE continuously-numbered citation sequence — called by
     app/agent/graph/core.py's `default_search` (the automatic pre-fetch every
@@ -353,6 +377,8 @@ async def gather_context(ctx: SecurityCtx | None, query: str) -> tuple[str, list
     pre-fetch costs the slower of the two instead of their sum. Both always run to the end, even
     if one fails (no search is left running unawaited), and the first failure is re-raised as is,
     so the caller's degrade path sees the same exception it always did.
+
+    `knowledge` is the reading domain's documents (pattern 171); it narrows the documents and never the memories, which are their owner's.
     """
     if not valid_ctx(ctx):
         return "", []
@@ -361,7 +387,7 @@ async def gather_context(ctx: SecurityCtx | None, query: str) -> tuple[str, list
         return []
 
     results = await asyncio.gather(
-        _document_hits(ctx, query) if DEFAULT_POLICY.permit("search", ctx) else nothing(),
+        _document_hits(ctx, query, knowledge=knowledge) if DEFAULT_POLICY.permit("search", ctx) else nothing(),
         _memory_hits(ctx, query) if DEFAULT_POLICY.permit("recall_memory", ctx) else nothing(),
         return_exceptions=True,
     )

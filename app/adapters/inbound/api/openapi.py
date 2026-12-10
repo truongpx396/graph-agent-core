@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.19.1"
+API_VERSION = "4.20.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -51,6 +51,9 @@ API_VERSION = "4.19.1"
 # 4.18.0: a page can be told when a turn starts or ends in a conversation it may read (`GET /chat/events`, a stream of `hello`, `hint` and `bye`; 404 while the deployment has it off).
 # 4.19.0: `POST /ingest/upload` and `DELETE /ingest/documents` answer 403 to a person who holds none of the roles in `KNOWLEDGE_EDITOR_ROLES` (identity mode only).
 # 4.19.1: `bye` documents its third reason, `unavailable` (the stream's broker could not be reached); it was sent from 4.18.0 and absent from the contract.
+# 4.20.0: an agent on the runtime card says its `audience` (`staff` or `public`), and the card lists only the agents the caller may open; `support-public` is the first `public` one. A domain a
+#         caller may not open (`STAFF_ROLES`) answers 422 as an unknown one does. `POST /ingest/upload` takes an optional `domains` field (the documents' domain tags). `/usage` and
+#         `/v1/connectors` answer 403 to a person who is not staff.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

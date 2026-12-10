@@ -16,13 +16,14 @@ from app.agent.tools.builtin import (
     SHARED_TOOL_CAPABILITIES,
     ask_clarification,
     calculator,
+    make_search_docs,
     make_skill_tools,
-    search_docs,
     skill_tools_first,
 )
 from app.agent.tools.display import SHARED_TOOL_DISPLAY
 from app.agent.tools.prompt_files import load_prompt
 from app.agent.tools.run_subagent_domain import make_domain_subagent_tool
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.security import DEFAULT_POLICY, Policy
 from app.domains.ecorp.display import TOOL_DISPLAY as _ECORP_TOOL_DISPLAY
 from app.domains.ecorp.tools import TOOL_CAPABILITIES as _ECORP_TOOL_CAPABILITIES
@@ -55,9 +56,11 @@ _SKILL_SEARCH, _USE_SKILL = make_skill_tools("ecorp")
 
 # Only Ecorp has a staff directory, and "support hours" used to go to it (gotcha 1 above): the shared tool's description cannot name a tool
 # other domains lack, so Ecorp adds the boundary to its own copy.
-_SEARCH_DOCS = search_docs.model_copy(
+# Bound to Ecorp's own documents and the untagged ones (pattern 171): what `AgentManifest.knowledge_scope()` gives the manifest below, held equal by a test.
+_BASE_SEARCH_DOCS = make_search_docs(KnowledgeScope(domains=("ecorp",)))
+_SEARCH_DOCS = _BASE_SEARCH_DOCS.model_copy(
     update={
-        "description": f"{search_docs.description} "
+        "description": f"{_BASE_SEARCH_DOCS.description} "
         'That includes one whose wording happens to overlap with a department name (e.g. "support hours" is a knowledge-base fact '
         'about business hours, not a staff lookup, even though "Support" is also a department query_employees can filter by). '
         "Only use query_employees instead when the question is actually asking WHO works somewhere — a specific person, a roster, or headcount."

@@ -556,6 +556,14 @@ agent_session_access_total = Counter(
     ["action", "basis", "outcome"],
 )  # action: read | send | resume | cancel | delete; basis: approver | reader | denied; outcome: allowed | denied
 
+agent_domain_access_total = Counter(
+    "agent_domain_access_total",
+    "A request that named a domain whose audience the caller may not open (docs/ACCESS_PATTERNS.md 172, app/core/domain_access.py): `denied` is a person without a STAFF_ROLES role "
+    "naming a staff domain, answered as for an unknown domain. A burst of it is someone trying the team's assistants, or a deployment that has customers and gave a staff "
+    "member no role. Allowed requests are not counted",
+    ["audience", "outcome"],
+)  # audience: staff; outcome: denied
+
 agent_system_run_total = Counter(
     "agent_system_run_total",
     "Requests to start a system run, a turn a deployment's own pipeline starts with no person asking (specs/032, app/agent/runtime/system_runs.py), by outcome. `started` ran, "

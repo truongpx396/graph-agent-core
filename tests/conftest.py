@@ -106,7 +106,7 @@ def metric_value(counter, **labels):
     return 0
 
 
-async def _no_op_search(query, ctx=None):
+async def _no_op_search(query, ctx=None, knowledge=None):
     return "", []
 
 

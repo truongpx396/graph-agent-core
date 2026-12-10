@@ -1133,7 +1133,7 @@ class TestIngestUpload:
             lambda key, data, content_type: uploaded.append((key, data, content_type)),
         )
 
-        async def fake_publish(client, *, job_id, object_key, filename, content_type, ctx, topic=None):
+        async def fake_publish(client, *, job_id, object_key, filename, content_type, ctx, topic=None, domains=None):
             published.append(
                 {
                     "job_id": job_id,
@@ -1151,7 +1151,7 @@ class TestIngestUpload:
 
         files = [_upload_file("report.pdf", b"pdf-bytes", "application/pdf")]
 
-        result = await ingest_router.ingest_upload(files=files, topic="company", ctx=TEST_CTX)
+        result = await ingest_router.ingest_upload(files=files, topic="company", domains=None, ctx=TEST_CTX)
 
         assert len(uploaded) == 1
         key, data, content_type = uploaded[0]
@@ -1188,7 +1188,7 @@ class TestIngestUpload:
             ),
         ]
 
-        result = await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        result = await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert [r.filename for r in result] == ["report.pdf", "notes.docx"]
         assert result[0].job_id != result[1].job_id
@@ -1203,7 +1203,7 @@ class TestIngestUpload:
 
         files = [_upload_file("spreadsheet.xlsx", b"data", "application/vnd.ms-excel")]
 
-        result = await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        result = await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert uploaded == []  # never reached MinIO
         assert len(result) == 1
@@ -1226,7 +1226,7 @@ class TestIngestUpload:
             _upload_file("report.pdf", b"pdf-bytes", "application/pdf"),
         ]
 
-        result = await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        result = await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert len(uploaded) == 1  # only the good file ever reached MinIO
         assert [r.filename for r in result] == ["spreadsheet.xlsx", "report.pdf"]
@@ -1252,7 +1252,7 @@ class TestIngestUpload:
         before = _count(metrics.agent_upload_failed_total, reason="storage_error")
 
         files = [_upload_file("report.pdf", b"pdf-bytes", "application/pdf")]
-        result = await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        result = await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert len(deleted) == 1
         assert deleted[0].endswith("-report.pdf")
@@ -1277,7 +1277,7 @@ class TestIngestUpload:
         monkeypatch.setattr(ingest_queue, "get_client", lambda: FakeRedis())
 
         files = [_upload_file("../../etc/passwd.pdf", b"x", "application/pdf")]
-        await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert "../" not in uploaded[0]
         assert uploaded[0].endswith("-passwd.pdf")
@@ -1300,7 +1300,7 @@ class TestIngestUpload:
         ]
 
         with pytest.raises(HTTPException) as exc_info:
-            await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+            await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert exc_info.value.status_code == 400
         assert uploaded == []  # never reached MinIO, not even the first two
@@ -1317,7 +1317,7 @@ class TestIngestUpload:
 
         files = [_upload_file("report.pdf", b"x" * 100, "application/pdf")]
 
-        result = await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        result = await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert uploaded == []  # never reached MinIO
         assert len(result) == 1
@@ -1338,7 +1338,7 @@ class TestIngestUpload:
         monkeypatch.setattr(ingest_queue, "get_client", lambda: FakeRedis())
 
         files = [_upload_file("report.pdf", b"x" * 100, "application/pdf")]
-        await ingest_router.ingest_upload(files=files, topic=None, ctx=TEST_CTX)
+        await ingest_router.ingest_upload(files=files, topic=None, domains=None, ctx=TEST_CTX)
 
         assert uploaded == [b"x" * 100]
 

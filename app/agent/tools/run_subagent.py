@@ -35,6 +35,7 @@ from app.core.config import (
     MAX_SUBAGENT_COST_USD_PER_RUN,
     SUBAGENT_TIMEOUT_SECONDS,
 )
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.scrubbing import scrub
 from app.core.security import DEFAULT_POLICY, Policy, valid_ctx
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout, ctx_from_config
@@ -230,6 +231,7 @@ async def run_subagent_impl(
     display: Mapping[str, ToolDisplay] | None = None,
     use_cache: bool = False,
     parent_call_id: str | None = None,
+    knowledge: KnowledgeScope | None = None,
 ) -> SubagentResult:
     """Build and run one nested, isolated agent turn; return its final answer plus its own usage. Full design:
     GRAPH_PATTERNS.md pattern 46.
@@ -238,7 +240,8 @@ async def run_subagent_impl(
     entry can name a tool only that domain has, so there is no shared default. `llm` is injectable for tests
     (like `build_graph(deps=...)`) and defaults to a real ChatOpenAI client. `domain` is only a
     cache-key/tracing label; it does NOT select `registry`. `parent_call_id` is the delegating tool call's id:
-    the run's own tool events carry it, so a client can show them under that call.
+    the run's own tool events carry it, so a client can show them under that call. `knowledge` is the calling domain's documents (pattern 171): the nested
+    graph pre-fetches with it, so a specialist never reads more than the domain that delegated to it (default: the domain's own name, as an untouched manifest has).
 
     `use_cache` opts into reusing a compiled nested graph (`_subagent_graph_cache`). It is not inferred from
     whether `llm`/`registry`/`tools_by_name` were passed, because the production closures always pass their
@@ -288,7 +291,14 @@ async def run_subagent_impl(
     else:
         nested_llm = llm if llm is not None else make_llm(nested_tools, model=record.model or CHAT_MODEL)
 
-        nested_manifest = AgentManifest(name=record.name, system_prompt=nested_system_prompt)
+        scope = knowledge or KnowledgeScope(domains=(domain,))
+        nested_manifest = AgentManifest(
+            name=record.name,
+            system_prompt=nested_system_prompt,
+            knowledge_domains=scope.domains,
+            # A customer-facing parent's specialist is held to the same rules (`check_audience`); only its scope tells which kind of parent it has.
+            audience="staff" if scope.include_untagged else "public",
+        )
         nested_domain = _SubagentDomainPlugin(nested_tools, display or {})
 
         nested_graph = build_subagent_graph(

@@ -57,10 +57,13 @@ from qdrant_client.models import (
     Fusion,
     FusionQuery,
     HasIdCondition,
+    IsEmptyCondition,
     KeywordIndexParams,
     KeywordIndexType,
+    MatchAny,
     MatchValue,
     Modifier,
+    PayloadField,
     PayloadSchemaType,
     PointStruct,
     Prefetch,
@@ -297,7 +300,7 @@ async def record_identity(physical: str, identity: dict[str, Any]) -> None:
 
 async def ensure_payload_indexes(physical: str) -> None:
     """The payload indexes the filters of `scope_filter` and `_build_filter` use: `tenant` (marked `is_tenant`, Qdrant's own guidance for many tenants in
-    one collection, which also groups each tenant's data on disk), `kind`, `owner`, `topic` and `source` (a document delete and a re-upload filter by it,
+    one collection, which also groups each tenant's data on disk), `kind`, `owner`, `topic`, `domains` (a list of keywords: the domain tags of a document, pattern 171) and `source` (a document delete and a re-upload filter by it,
     PRODUCTION_REVIEW.md R18) as keywords, and `created_at` as a datetime (the retention range). Without them Qdrant evaluates a filter by reading payloads
     and its filtered vector search degrades as the collection grows (R09).
 
@@ -305,7 +308,7 @@ async def ensure_payload_indexes(physical: str) -> None:
     `scripts/tools/qdrant_indexes.py` runs once against a collection made before it existed."""
     client = get_client()
     await client.create_payload_index(physical, "tenant", field_schema=KeywordIndexParams(type=KeywordIndexType.KEYWORD, is_tenant=True))
-    for field in ("kind", "owner", "topic", "source"):
+    for field in ("kind", "owner", "topic", "source", "domains"):
         await client.create_payload_index(physical, field, field_schema=PayloadSchemaType.KEYWORD)
     await client.create_payload_index(physical, "created_at", field_schema=PayloadSchemaType.DATETIME)
 
@@ -390,7 +393,24 @@ def scope_filter(scope: AccessScope) -> Filter:
         must.append(FieldCondition(key="owner", match=MatchValue(value=scope.owner)))
     if scope.created_after is not None:
         must.append(FieldCondition(key="created_at", range=DatetimeRange(gte=scope.created_after)))
+    if scope.domains is not None:
+        must.append(_domain_condition(scope))
     return Filter(must=must)
+
+
+def _domain_condition(scope: AccessScope) -> Filter:
+    """A document that lists one of the scope's domains, or (when the scope allows it) one that lists none: a point with no `domains`, or an empty list, is untagged.
+
+    A `should` with no condition matches EVERY point in Qdrant, so this refuses to build one: `AccessScope` rejects the scope that would produce it, and this checks again,
+    because the cost of being wrong is a customer reading the staff's documents."""
+    should: list[Condition] = []
+    if scope.domains:
+        should.append(FieldCondition(key="domains", match=MatchAny(any=list(scope.domains))))
+    if scope.include_untagged:
+        should.append(IsEmptyCondition(is_empty=PayloadField(key="domains")))
+    if not should:
+        raise ValueError("a domain scope that matches nothing must not become an empty filter, which matches everything")
+    return Filter(should=should)
 
 
 def _build_filter(

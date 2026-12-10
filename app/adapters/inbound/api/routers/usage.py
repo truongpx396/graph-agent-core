@@ -1,9 +1,9 @@
-"""`GET /usage` — the caller's own tenant spend."""
+"""`GET /usage` — the caller's own tenant spend. Staff only (`STAFF_ROLES`, pattern 172): the figures and the wallet are the team's, not a customer's."""
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 
-from app.adapters.inbound.api.deps import get_ctx
+from app.adapters.inbound.api.deps import get_staff_ctx
 from app.adapters.inbound.api.schemas import BudgetStatus, CreditBalance, UsageResponse
 from app.agent.cost import budgets, spend
 from app.billing_integration import port as billing_port
@@ -19,7 +19,7 @@ router = APIRouter(tags=["usage"])
 
 
 @router.get("/usage", response_model=UsageResponse)
-async def usage(ctx: SecurityCtx = Depends(get_ctx)) -> UsageResponse:
+async def usage(ctx: SecurityCtx = Depends(get_staff_ctx)) -> UsageResponse:
     """This caller's own tenant usage — exposes
     `spend.usage_summary` (the usage events) over HTTP, so a caller can see how close they are to
     MAX_COST_USD_PER_TENANT_PER_DAY without getting refused first. `budgets` adds every limit

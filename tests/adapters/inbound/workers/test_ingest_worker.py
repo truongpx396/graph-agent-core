@@ -39,8 +39,9 @@ def _async_ingest_text_returning(chunk_count):
     return fake_ingest_text
 
 
-def _entry(job_id="j1", filename="report.pdf", object_key="ecorp/abc-report.pdf", topic=None, ctx=None, enqueued_at=None):
+def _entry(job_id="j1", filename="report.pdf", object_key="ecorp/abc-report.pdf", topic=None, ctx=None, enqueued_at=None, **extra):
     payload = {
+        **extra,
         "job_id": job_id,
         "object_key": object_key,
         "filename": filename,
@@ -68,7 +69,7 @@ class TestProcessJob:
 
         monkeypatch.setitem(ingest_worker.EXTRACTORS_BY_SUFFIX, ".pdf", fake_extract_pdf)
 
-        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None):
+        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None, domains=None):
             captured.update(text=text, title=title, ctx=ctx, source=source, topic=topic, ingest_id=ingest_id, queued_at=queued_at)
             return 3
 
@@ -91,6 +92,23 @@ class TestProcessJob:
         assert events == [{"type": "started"}, {"type": "done", "chunks": 3}]
         assert client.acked == [entry_id]
 
+    @pytest.mark.parametrize(("queued", "written"), [({"domains": ["support", "support-public"]}, ["support", "support-public"]), ({"domains": None}, None), ({}, None)])
+    async def test_the_documents_domain_tags_reach_the_ingest(self, monkeypatch, queued, written):
+        """Pattern 171. A job queued before tags existed has no `domains` key and is written untagged, as it always was."""
+        captured = {}
+        monkeypatch.setattr(minio_object_store, "download_bytes", lambda key: b"pdf-bytes")
+        monkeypatch.setitem(ingest_worker.EXTRACTORS_BY_SUFFIX, ".pdf", lambda data: "text")
+
+        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None, domains=None):
+            captured["domains"] = domains
+            return 1
+
+        monkeypatch.setattr(ingest_worker.ingestor, "ingest_text", fake_ingest_text)
+
+        await ingest_worker.process_job(FakeRedis(), *_entry(**queued))
+
+        assert captured["domains"] == written
+
     async def test_the_upload_replaces_older_versions_ordered_by_when_it_was_queued(self, monkeypatch):
         """PRODUCTION_REVIEW.md R18: the job id names the ingest (stable across a reclaim, so a retry lands on the same ids) and the API's `enqueued_at` orders it,
         so a job a crash made run again is not newer than an upload made after it."""
@@ -98,7 +116,7 @@ class TestProcessJob:
         monkeypatch.setattr(minio_object_store, "download_bytes", lambda key: b"pdf-bytes")
         monkeypatch.setitem(ingest_worker.EXTRACTORS_BY_SUFFIX, ".pdf", lambda data: "text")
 
-        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None):
+        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None, domains=None):
             captured.update(source=source, ingest_id=ingest_id, queued_at=queued_at)
             return 1
 
@@ -114,7 +132,7 @@ class TestProcessJob:
         monkeypatch.setattr(minio_object_store, "download_bytes", lambda key: b"pdf-bytes")
         monkeypatch.setitem(ingest_worker.EXTRACTORS_BY_SUFFIX, ".pdf", lambda data: "text")
 
-        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None):
+        async def fake_ingest_text(text, title, ctx, source, topic=None, on_progress=None, *, ingest_id=None, queued_at=None, domains=None):
             captured.update(ingest_id=ingest_id, queued_at=queued_at)
             return 1
 

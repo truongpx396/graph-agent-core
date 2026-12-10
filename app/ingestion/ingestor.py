@@ -129,6 +129,7 @@ async def ingest_text(
     ingest_id: str | None = None,
     queued_at: float | None = None,
     source_url: str | None = None,
+    domains: Sequence[str] | None = None,
 ) -> int:
     """Chunk, embed and upsert `text` as one or more Qdrant points: the shared core every `ingest_*` entry point
     funnels through. Returns the number of child chunks written (0 for blank text).
@@ -207,6 +208,9 @@ async def ingest_text(
                 payload["source_url"] = link
             if topic:
                 payload["topic"] = topic
+            if domains:
+                # Which domains read this document (pattern 171). Absent means untagged: staff domains read it, a customer-facing one never does.
+                payload["domains"] = sorted(set(domains))
             if ingest_id is not None:
                 payload["ingest_id"] = ingest_id
                 payload["ingested_at"] = version

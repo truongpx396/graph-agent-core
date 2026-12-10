@@ -193,9 +193,11 @@ class TurnQueue(Protocol):
 
 class IngestQueue(Protocol):
     async def publish_ingest_request(
-        self, *, job_id: str, object_key: str, filename: str, content_type: str, ctx: SecurityCtx, topic: str | None = None
+        self, *, job_id: str, object_key: str, filename: str, content_type: str, ctx: SecurityCtx, topic: str | None = None,
+        domains: list[str] | None = None,
     ) -> None:
-        """Enqueues one ingest job. `object_key` points at the uploaded file in the object store; the job never carries the bytes."""
+        """Enqueues one ingest job. `object_key` points at the uploaded file in the object store; the job never carries the bytes. `domains` are the domain tags the document's
+        chunks are written with (pattern 171); None leaves them untagged."""
         ...
 
     def read_results(self, job_id: str, *, first_event_deadline_seconds: float | None = None) -> AsyncIterator[dict[str, Any]]:

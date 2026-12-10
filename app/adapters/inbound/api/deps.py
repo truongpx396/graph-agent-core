@@ -24,17 +24,21 @@ field, never a default identity, never a ctx the caller wrote.
 by construction (the verifier refuses an empty tenant or subject); a header-mode ctx may carry an empty
 string, which the consumers refuse.
 """
+import logging
 from typing import Annotated, Any
 
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 
 from app.adapters.inbound.api import identity
-from app.core import log_context
+from app.core import log_context, metrics
 from app.core.config import settings
+from app.core.domain_access import NOT_STAFF, is_staff, may_open_domain
 from app.core.security import SecurityCtx
 from app.domains.registry import DOMAINS
 from app.platform.internal_identity import Identity
+
+logger = logging.getLogger(__name__)
 
 
 def _missing_header(name: str) -> dict[str, Any]:
@@ -74,6 +78,20 @@ async def _verified_ctx(x_tenant_id: str | None, x_principal_id: str | None, x_i
     raise identity.refusal_for(verdict)
 
 
+def openable_domains(ctx: SecurityCtx) -> list[str]:
+    """The domains this caller may open, by audience (docs/ACCESS_PATTERNS.md 172)."""
+    return [name for name, (manifest, _) in DOMAINS.items() if may_open_domain(manifest.audience, ctx, settings)]
+
+
+async def get_staff_ctx(ctx: SecurityCtx = Depends(get_ctx)) -> SecurityCtx:
+    """`get_ctx` for what is the team's alone, the routes that are about the tenant and not about one conversation: its connectors, its notices, what it spends. A customer
+    of the tenant is a person of it (pattern 172), so without this they could list the team's Slack channels. Refused as forbidden, not as unknown: these routes are not secret."""
+    if not is_staff(ctx, settings):
+        metrics.agent_domain_access_total.labels(audience="staff", outcome="denied").inc()
+        raise HTTPException(403, NOT_STAFF)
+    return ctx
+
+
 async def get_domain(
     x_domain: str = Header(
         "ecorp",
@@ -82,16 +100,22 @@ async def get_domain(
             "Read by every chat endpoint below (all of them queued)."
         ),
     ),
+    ctx: SecurityCtx = Depends(get_ctx),
 ) -> str:
     """Unlike `get_ctx`'s headers, this one defaults rather than fails
     closed — an absent `X-Domain` is the normal case (every caller before
     this existed), so it behaves as before: Ecorp. An UNKNOWN domain is
     still fail-loud (422 here, vs. resolve_domain's startup crash) —
     without this check a typo'd domain would publish onto a requests stream
-    no worker pool reads, hanging silently until the caller gives up."""
-    if x_domain not in DOMAINS:
-        raise HTTPException(
-            422, f"Unknown X-Domain {x_domain!r} — must be one of: {', '.join(sorted(DOMAINS))}"
-        )
+    no worker pool reads, hanging silently until the caller gives up.
+
+    A domain the caller may not open (`app/core/domain_access.py`) is answered exactly like one that does not exist, listing only the domains they may: the refusal tells a
+    customer nothing about the team's assistants, and nothing is queued or read."""
+    openable = openable_domains(ctx)
+    if x_domain not in openable:
+        if x_domain in DOMAINS:
+            metrics.agent_domain_access_total.labels(audience=DOMAINS[x_domain][0].audience, outcome="denied").inc()
+            logger.warning("domain_access_denied", extra={"domain": x_domain})
+        raise HTTPException(422, f"Unknown X-Domain {x_domain!r} — must be one of: {', '.join(sorted(openable))}")
     log_context.add(domain=x_domain)
     return x_domain

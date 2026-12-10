@@ -406,6 +406,7 @@ class RuntimeAgent(BaseModel):
     display_name: str
     description: str
     icon: str | None = None
+    audience: Literal["staff", "public"] = Field(..., description="Who the agent is built for: the team (`staff`) or a customer (`public`).")
     tools: list[RuntimeTool]
 
 

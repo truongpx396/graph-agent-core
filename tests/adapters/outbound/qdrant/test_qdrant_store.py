@@ -396,9 +396,9 @@ async def test_create_physical_requests_every_index_the_filters_use(monkeypatch)
     await qdrant_store.create_physical("docs-abc", 3)
 
     requested = {call[2]: call[3] for call in fake.calls if call[0] == "create_payload_index" and call[1] == "docs-abc"}
-    assert set(requested) == {"tenant", "kind", "owner", "topic", "source", "created_at"}
+    assert set(requested) == {"tenant", "kind", "owner", "topic", "source", "domains", "created_at"}
     assert requested["tenant"].is_tenant is True, "the tenant index is marked as the tenant key, which also groups each tenant's data on disk"
-    assert [str(requested[f]) for f in ("kind", "owner", "topic", "source")] == ["keyword"] * 4
+    assert [str(requested[f]) for f in ("kind", "owner", "topic", "source", "domains")] == ["keyword"] * 5
     assert str(requested["created_at"]) == "datetime"
 
 
@@ -420,4 +420,4 @@ async def test_ensure_payload_indexes_is_safe_to_repeat(monkeypatch):
     await qdrant_store.ensure_payload_indexes("docs-abc")
     await qdrant_store.ensure_payload_indexes("docs-abc")
 
-    assert set(fake.collections["docs-abc"]["indexes"]) == {"tenant", "kind", "owner", "topic", "source", "created_at"}
+    assert set(fake.collections["docs-abc"]["indexes"]) == {"tenant", "kind", "owner", "topic", "source", "domains", "created_at"}

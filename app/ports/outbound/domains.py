@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from app.core.knowledge_scope import KnowledgeScope
 from app.core.security import Policy
 from app.ports.slot import Slot
 
@@ -110,6 +111,18 @@ class AgentManifest:
     display_name: str = ""
     description: str = ""
     icon: str = ""
+    # Who the domain is built for (docs/ACCESS_PATTERNS.md 172). "staff" is the team's own tools; "public" is an agent a customer talks to, which is held to more:
+    # `build_graph` refuses one that lists an `outward` tool or an `auto_approvable` one (a customer's approval must never spend the operator's money or
+    # reach outside), and its knowledge scope never includes an untagged document. Open to a person by `app/core/domain_access.py`.
+    audience: Literal["staff", "public"] = "staff"
+    # The `domains` tags of the documents this domain reads (docs/ACCESS_PATTERNS.md 171). Empty means just its own name. `build_graph` refuses a `search_docs`
+    # tool that was bound to another scope than this one.
+    knowledge_domains: tuple[str, ...] = ()
+
+    def knowledge_scope(self) -> KnowledgeScope:
+        """What this domain may read of the knowledge base: the one value both its `search_docs` tool and its pre-fetch are bound to. A staff domain also reads an untagged
+        document (so a document uploaded before tagging existed stays where it was); a public one never does."""
+        return KnowledgeScope(domains=self.knowledge_domains or (self.name,), include_untagged=self.audience == "staff")
 
 
 class DomainCatalog(Protocol):
