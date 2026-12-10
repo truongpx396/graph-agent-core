@@ -226,6 +226,17 @@ class PgMailStore:
             row = await cur.fetchone()
             return None if row is None else _item(row)
 
+    async def subjects(self, tenant: str, message_ids: Sequence[str]) -> dict[str, str]:
+        if not message_ids:
+            return {}
+        async with get_connection() as conn:
+            # The newest row of an id, as `item` picks it: two mailboxes of one tenant can hold the same source id.
+            cur = await conn.execute(
+                "SELECT DISTINCT ON (message_id) message_id, subject FROM mail_items WHERE tenant = %s AND message_id = ANY(%s) ORDER BY message_id, received_at DESC NULLS LAST",
+                (tenant, list(message_ids)),
+            )
+            return {row[0]: row[1] or "" for row in await cur.fetchall()}
+
     async def count_similar(self, tenant: str, category: str, *, since: datetime, exclude: str) -> int:
         async with get_connection() as conn:
             cur = await conn.execute(

@@ -246,6 +246,11 @@ class SessionSummary(BaseModel):
         description="Why the last turn ended before it finished, as last recorded; null when it answered or paused. A system run has nobody watching its stream, so this "
         "is how a person learns it stopped (specs/034).",
     )
+    mail_subject: str | None = Field(
+        default=None,
+        description="For a system run about a stored mail message: its subject, cleaned to one line and written by the sender (show it as text, never as HTML). Only for a caller who "
+        "may work the team's mail in the run's domain (the rule `read_mail` applies); null otherwise, and then the title's reference is all there is to show (docs/CHANNEL_PATTERNS.md 178).",
+    )
 
 
 class TrailStep(BaseModel):
@@ -444,6 +449,9 @@ class WaitingApproval(BaseModel):
     resumable: bool = Field(..., description="False when this build cannot resume it: show it as unanswerable.")
     requested_at: datetime | None = None
     shared: bool = Field(default=False, description="True when the conversation is another person's, listed because `?shared=true` was asked and the caller holds an approver role (specs/031).")
+    mail_subject: str | None = Field(
+        default=None, description="As `SessionSummary.mail_subject`: the subject of the mail a system run is about, for a caller who may work the team's mail; otherwise null."
+    )
 
 
 class RuntimeTool(BaseModel):

@@ -250,6 +250,11 @@ class MailStore(Protocol):
         """One stored message of THIS tenant, by the source's id. Another tenant's id reads as absent."""
         ...
 
+    async def subjects(self, tenant: str, message_ids: Sequence[str]) -> dict[str, str]:
+        """The raw subject of each of THIS tenant's stored messages among `message_ids`, in one read; an id with no message (or another tenant's) is absent. For a list that
+        names the mail a run is about, not for the agent."""
+        ...
+
     async def count_similar(self, tenant: str, category: str, *, since: datetime, exclude: str) -> int:
         """Fetched messages of this tenant in this category received since `since`, not counting `exclude`."""
         ...

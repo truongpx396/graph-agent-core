@@ -219,6 +219,11 @@ class InMemoryMailStore:
         found = [r for (t, _, m), r in self.rows.items() if t == tenant and m == message_id]
         return self._item(found[0]) if found else None
 
+    async def subjects(self, tenant: str, message_ids: Sequence[str]) -> dict[str, str]:
+        self._check()
+        wanted = set(message_ids)
+        return {m: r["subject"] for (t, _, m), r in self.rows.items() if t == tenant and m in wanted}
+
     async def count_similar(self, tenant: str, category: str, *, since: datetime, exclude: str) -> int:
         self._check()
         return sum(

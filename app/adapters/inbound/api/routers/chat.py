@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from app.adapters.inbound.api.deps import get_ctx, get_domain
 from app.adapters.inbound.api.events import ChatEvent, EventStreamResponse
-from app.adapters.inbound.api.run_card import mail_of_run
+from app.adapters.inbound.api.run_card import mail_of_run, mail_subjects
 from app.adapters.inbound.api.schemas import (
     AnswerTrail,
     CancelRequest,
@@ -399,7 +399,8 @@ async def chat_sessions(
     if include_shared:
         shared = [{k: v for k, v in row.items() if scope is None or k != "domain"} for row in await sessions.shared_sessions(ctx, scope)]  # `domain` only when asked across domains, as for the rest
         own = sorted([*own, *shared], key=lambda row: row["last_active_at"], reverse=True)
-    return own  # type: ignore[return-value]  # response_model coerces dict -> SessionSummary at the HTTP boundary; a direct Python call (see tests/adapters/inbound/api/test_api.py) intentionally gets the raw dicts back
+    subjects = await mail_subjects(ctx, [(row["thread_id"], row["title"], row.get("domain") or domain) for row in own if row.get("system_run")])
+    return [{**row, "mail_subject": subjects[row["thread_id"]]} if row["thread_id"] in subjects else row for row in own]  # type: ignore[misc]  # response_model coerces dict -> SessionSummary at the HTTP boundary; a direct Python call (see tests/adapters/inbound/api/test_api.py) intentionally gets the raw dicts back
 
 
 @router.get("/chat/approvals", response_model=list[WaitingApproval], tags=["sessions"])
@@ -409,7 +410,9 @@ async def chat_approvals(
     """The caller's own conversations that are waiting for a person, in this domain or every one. Scoped to tenant and person like the session
     list. One call reads at most `CHAT_APPROVALS_SCAN_LIMIT` of the conversations marked as possibly waiting. With `?shared=true`, also the pauses of other people's
     conversations in a shared domain, when the caller holds an approver role: those are the ones they may answer (each says `shared`)."""
-    return await inbox.pending_approvals(ctx, None if every_domain else domain, include_shared=include_shared)  # type: ignore[return-value]  # response_model coercion, as above
+    waiting = await inbox.pending_approvals(ctx, None if every_domain else domain, include_shared=include_shared)
+    subjects = await mail_subjects(ctx, [(row["thread_id"], row["session_title"], row["domain"]) for row in waiting])
+    return [{**row, "mail_subject": subjects[row["thread_id"]]} if row["thread_id"] in subjects else row for row in waiting]  # type: ignore[misc]  # response_model coercion, as above
 
 
 @router.post(

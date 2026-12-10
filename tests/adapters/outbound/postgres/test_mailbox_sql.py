@@ -140,6 +140,16 @@ async def test_an_item_read_is_by_the_callers_tenant_so_another_tenants_id_reads
     assert "WHERE tenant = %s AND message_id = %s" in sql and params == ("acme", "m1")
 
 
+async def test_the_subjects_of_a_list_are_one_read_by_the_callers_tenant_and_an_empty_list_reads_nothing(connection):
+    conn = connection([("m1", "Checkout is down"), ("m2", None)])
+    assert await pg.PgMailStore().subjects("acme", ["m1", "m2", "gone"]) == {"m1": "Checkout is down", "m2": ""}
+    (sql, params), = conn.calls
+    assert "WHERE tenant = %s AND message_id = ANY(%s)" in sql and "DISTINCT ON (message_id)" in sql and params == ("acme", ["m1", "m2", "gone"])
+    assert "ORDER BY message_id, received_at DESC NULLS LAST" in sql, "the newest row of an id, as `item` reads it"
+    quiet = connection([])
+    assert await pg.PgMailStore().subjects("acme", []) == {} and quiet.calls == []
+
+
 async def test_a_stored_row_becomes_an_item_with_its_attachments_and_whether_it_was_fetched(connection):
     connection([ROW])
     item = await pg.PgMailStore().item("acme", "m1")

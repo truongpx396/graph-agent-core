@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.23.0"
+    "version": "4.24.0"
   },
   "servers": [
     {
@@ -5704,6 +5704,18 @@
             ],
             "title": "Stopped",
             "description": "Why the last turn ended before it finished, as last recorded; null when it answered or paused. A system run has nobody watching its stream, so this is how a person learns it stopped (specs/034)."
+          },
+          "mail_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail Subject",
+            "description": "For a system run about a stored mail message: its subject, cleaned to one line and written by the sender (show it as text, never as HTML). Only for a caller who may work the team's mail in the run's domain (the rule `read_mail` applies); null otherwise, and then the title's reference is all there is to show (docs/CHANNEL_PATTERNS.md 178)."
           }
         },
         "type": "object",
@@ -6492,6 +6504,18 @@
             "title": "Shared",
             "description": "True when the conversation is another person's, listed because `?shared=true` was asked and the caller holds an approver role (specs/031).",
             "default": false
+          },
+          "mail_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail Subject",
+            "description": "As `SessionSummary.mail_subject`: the subject of the mail a system run is about, for a caller who may work the team's mail; otherwise null."
           }
         },
         "type": "object",
