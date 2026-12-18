@@ -2,7 +2,7 @@
 
 <h1>🤖 Graph Agent Core 🕸️</h1>
 
-<h3>Production-Shaped RAG Agent</h3>
+<h3>Scalable Cloud-Native Business Agent</h3>
 
 <p>A multi-tenant, multi-domain LangGraph agent with human-in-the-loop approval.<br/>
 Runs on any OpenAI-compatible LLM.</p>
