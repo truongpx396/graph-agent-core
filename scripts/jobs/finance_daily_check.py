@@ -3,7 +3,7 @@
 The check is a system run like any other (specs/032): this job signs in as the same service account the mail watcher uses, once, and calls `POST /v1/system-runs` through the front
 door with the playbook's name and a reference, in the `finance` domain. The agent then reads the ledger through its own read-only tools, proposes holds on invoices entered twice, and
 leaves the controller one worklist; every hold waits for an approver of finance (Principle II). This process reads no ledger and writes nothing itself. Wire it to cron after the bank
-statement is loaded (`make finance-statement`): `30 1 * * * cd /path/to/finance-agent && python -m scripts.jobs.finance_daily_check`; the finance-jobs container runs it itself at `FINANCE_JOBS_DAILY_AT`.
+statement is loaded (`make finance-statement`): `30 1 * * * cd /path/to/graph-agent-core && python -m scripts.jobs.finance_daily_check`; the finance-jobs container runs it itself at `FINANCE_JOBS_DAILY_AT`.
 
 The reference is `check-YYYY-MM-DD` for the day being checked, by default yesterday (UTC). The API derives the run's conversation from tenant, domain, playbook and reference, so a rerun for
 the same day (a retry after a failure, an operator's second try) finds the run it already started and starts nothing (`already_started`); `--date` checks an earlier day. A statement file that lands

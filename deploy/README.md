@@ -167,7 +167,7 @@ use, and a name that does not resolve yet is retried with backoff and counts aga
 the front door answers 502 (it fails closed); `/health` and the web page stay up, so the deploy's own readiness check passes.
 
 **A droplet whose `.env` predates the web client's own image** needs one line added before the next release, or the release stops at its first
-step and changes no container: `WEB_IMAGE=ghcr.io/<owner>/finance-agent-web` (RUNTIME_PATTERNS.md 116).
+step and changes no container: `WEB_IMAGE=ghcr.io/<owner>/graph-agent-core-web` (RUNTIME_PATTERNS.md 116).
 
 Merge to `main`. In that commit's `CI` run:
 

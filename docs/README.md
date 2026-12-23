@@ -1,6 +1,6 @@
 # Documentation
 
-The repository's [README](../README.md) is the front page: what this project is, how to run it and what is built. [FINANCE_CONTROL.md](FINANCE_CONTROL.md) is this project's own design note (what it checks before, at and after a payment, what is built, what is not) and [ORIGIN.md](ORIGIN.md) says where the repository comes from; everything else here was written for the runtime it inherited. This folder holds the design and reference documents behind it.
+The repository's [README](../README.md) is the front page: what this project is, how to run it and what is built. The finance domain has its own documents: [FINANCE_OVERVIEW.md](FINANCE_OVERVIEW.md) (what it does in plain words), [FINANCE_CONTROL.md](FINANCE_CONTROL.md) (the design note: what it checks before, at and after a payment, what is built, what is not), [FINANCE_DATA.md](FINANCE_DATA.md) and the demo ([DEMO.md](DEMO.md), [DEMO_REFERENCE.md](DEMO_REFERENCE.md)); [ORIGIN.md](ORIGIN.md) says how it was built in a copy of this repository and merged back. This folder holds the design and reference documents behind the runtime.
 
 ## Start here
 
