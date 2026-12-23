@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.25.0"
+    "version": "4.27.0"
   },
   "servers": [
     {
@@ -3098,6 +3098,222 @@
         }
       }
     },
+    "/v1/finance/holds/{invoice_id}/evidence": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Hold Evidence",
+        "description": "Every hold ever recorded on the invoice, open or released, with the email it names, the numbers the firm already had, any phone or email replaced around the email, each call, and\nwho lifted the hold and why, ending in whether that meets the callback rule. Only the caller's own tenant is read.",
+        "operationId": "hold_evidence_v1_finance_holds__invoice_id__evidence_get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The ERP invoice id, as `list_pending_actions` prints it.",
+              "title": "Invoice Id"
+            },
+            "description": "The ERP invoice id, as `list_pending_actions` prints it."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "html",
+                "csv",
+                "text"
+              ],
+              "type": "string",
+              "description": "`html` is a page to print or save as a PDF; `csv` one row per event; `text` the lines the agent shows.",
+              "default": "html",
+              "title": "Format"
+            },
+            "description": "`html` is a page to print or save as a PDF; `csv` one row per event; `text` the lines the agent shows."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record, in the form asked for.",
+            "content": {
+              "text/html": {},
+              "text/csv": {},
+              "text/plain": {}
+            }
+          },
+          "403": {
+            "description": "The caller is not staff."
+          },
+          "404": {
+            "description": "No hold was ever recorded on this invoice, or the finance domain is not enabled."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/finance/overview": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Finance Overview",
+        "description": "What shows the payment control working: the open holds with their age and the step each waits at, the last payment run with what it left out and why, and the month so far's money-out\nlines traced back to the runs (paid outside any run, to another account, twice, or never seen). Every figure is read from what the control recorded and counted by its rules; none is written by a\nmodel. Only the caller's own tenant is read.",
+        "operationId": "finance_overview_v1_finance_overview_get",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceOverview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff."
+          },
+          "404": {
+            "description": "The finance domain is not enabled."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ingest/upload": {
       "post": {
         "tags": [
@@ -3555,6 +3771,140 @@
         ],
         "title": "ApprovalRequiredEvent",
         "description": "Terminal for this request: the turn is paused until `POST /chat/resume` approves or rejects the calls, all of them together."
+      },
+      "BankCheck": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "date",
+            "title": "First"
+          },
+          "last": {
+            "type": "string",
+            "format": "date",
+            "title": "Last"
+          },
+          "how": {
+            "type": "string",
+            "title": "How",
+            "description": "Why this period: the month so far, up to the latest bank line."
+          },
+          "money_out": {
+            "type": "integer",
+            "title": "Money Out",
+            "description": "Money-out lines in the period the trace looked at."
+          },
+          "traced": {
+            "type": "integer",
+            "title": "Traced",
+            "description": "Lines a run asked for, at the amount and the account it asked."
+          },
+          "account_unchecked": {
+            "type": "integer",
+            "title": "Account Unchecked",
+            "description": "Traced lines whose bank prints no account for the other side: matched, not checked to where the money went."
+          },
+          "other_out": {
+            "type": "integer",
+            "title": "Other Out",
+            "description": "Money out to someone who is not a vendor (payroll, tax, a fee): counted, not judged."
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "outside",
+                "redirected",
+                "twice",
+                "different",
+                "unseen",
+                "unplaced",
+                "paid_twice"
+              ]
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "The whole count per kind; `lines` lists at most ten of each."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BankCheckLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "last",
+          "how",
+          "money_out",
+          "traced",
+          "account_unchecked",
+          "other_out",
+          "counts",
+          "lines"
+        ],
+        "title": "BankCheck"
+      },
+      "BankCheckLine": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "outside",
+              "redirected",
+              "twice",
+              "different",
+              "unseen",
+              "unplaced",
+              "paid_twice"
+            ],
+            "title": "Kind"
+          },
+          "posted": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted"
+          },
+          "who": {
+            "type": "string",
+            "title": "Who",
+            "description": "The other side's name as the bank prints it: the bank's text, not ours."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "who",
+          "amount",
+          "currency",
+          "note"
+        ],
+        "title": "BankCheckLine"
       },
       "Body_ingest_upload_ingest_upload_post": {
         "properties": {
@@ -4438,6 +4788,51 @@
         ],
         "title": "FeedbackRequest"
       },
+      "FinanceOverview": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "holds": {
+            "items": {
+              "$ref": "#/components/schemas/OpenHold"
+            },
+            "type": "array",
+            "title": "Holds",
+            "description": "Every open hold, oldest first."
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null before the first payment run is prepared."
+          },
+          "bank_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BankCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while no bank line is loaded: there is nothing to trace, which is not the same as nothing wrong."
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "holds"
+        ],
+        "title": "FinanceOverview"
+      },
       "FollowupsEvent": {
         "properties": {
           "type": {
@@ -4763,6 +5158,100 @@
         "title": "LastModelCall",
         "description": "The conversation's latest call that wrote an answer. A provider's prompt cache lasts minutes, not a promised time, so a client says what happened and when."
       },
+      "LastRun": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "prepared_by": {
+            "type": "string",
+            "title": "Prepared By"
+          },
+          "prepared_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Prepared At"
+          },
+          "execute_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Execute On"
+          },
+          "payments": {
+            "type": "integer",
+            "title": "Payments",
+            "description": "How many payments the bank file asks for."
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+            },
+            "type": "object",
+            "title": "Totals",
+            "description": "The file's amount per currency: amounts in two currencies are never added together."
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOutOfRun"
+            },
+            "type": "array",
+            "title": "Left Out",
+            "description": "The invoices the screen kept out of the file, each with the reason."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "prepared_by",
+          "prepared_at",
+          "execute_on",
+          "payments",
+          "totals",
+          "left_out"
+        ],
+        "title": "LastRun"
+      },
+      "LeftOutOfRun": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id"
+          },
+          "invoice_number": {
+            "type": "string",
+            "title": "Invoice Number"
+          },
+          "vendor": {
+            "type": "string",
+            "title": "Vendor"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "invoice_number",
+          "vendor",
+          "amount",
+          "currency",
+          "why"
+        ],
+        "title": "LeftOutOfRun"
+      },
       "LiveTurn": {
         "properties": {
           "request_id": {
@@ -4857,6 +5346,105 @@
         },
         "type": "object",
         "title": "NoticeList"
+      },
+      "OpenHold": {
+        "properties": {
+          "hold_id": {
+            "type": "integer",
+            "title": "Hold Id"
+          },
+          "invoice_id": {
+            "type": "string",
+            "title": "Invoice Id",
+            "description": "The ERP invoice id: the evidence record is `/v1/finance/holds/{invoice_id}/evidence`."
+          },
+          "invoice_number": {
+            "type": "string",
+            "title": "Invoice Number"
+          },
+          "vendor": {
+            "type": "string",
+            "title": "Vendor"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "description": "Exact, as the ledger holds it (a string in JSON): never a float."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "bank_details_changed",
+              "likely_duplicate"
+            ],
+            "title": "Reason"
+          },
+          "proposed_by": {
+            "type": "string",
+            "title": "Proposed By"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "When the hold was recorded."
+          },
+          "age_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Days",
+            "description": "Whole days since `since`; null when it is not stored."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "needs_call",
+              "vendor_denied",
+              "call_does_not_count",
+              "ready_to_release",
+              "review"
+            ],
+            "title": "Stage",
+            "description": "Where it waits: `needs_call` (no call recorded), `vendor_denied`, `call_does_not_count` (the call fails the callback rule), `ready_to_release` (a second person may lift it), `review` (a likely duplicate: no call is needed)."
+          },
+          "next_step": {
+            "type": "string",
+            "title": "Next Step",
+            "description": "What a person does next, in words; the release gate's own reading of the facts."
+          }
+        },
+        "type": "object",
+        "required": [
+          "hold_id",
+          "invoice_id",
+          "invoice_number",
+          "vendor",
+          "amount",
+          "currency",
+          "reason",
+          "proposed_by",
+          "stage",
+          "next_step"
+        ],
+        "title": "OpenHold"
       },
       "PendingApproval": {
         "properties": {
@@ -6582,6 +7170,10 @@
     {
       "name": "system-runs",
       "description": "A service account a deployment's own pipeline uses (the mail watcher) starts a turn for one event; the team's approvers answer what it pauses on."
+    },
+    {
+      "name": "finance",
+      "description": "The payment-control assistant's records for the team: the evidence record of a hold (who phoned which number, who lifted it) and the overview of the payment control (open holds, the last run, the bank check)."
     },
     {
       "name": "notices",

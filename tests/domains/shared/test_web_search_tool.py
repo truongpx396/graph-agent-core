@@ -25,7 +25,7 @@ from app.domains.shared.web_search import (
 from tests.conftest import TEST_CTX
 
 # The domain's tool that reads a page, which the search description must send the model to.
-READS_A_PAGE = {"support": "fetch_external_reference", "ops": "check_vendor_status_page", "sales": "enrich_lead_from_website"}
+READS_A_PAGE = {"support": "fetch_external_reference", "ops": "check_vendor_status_page", "sales": "enrich_lead_from_website", "finance": "read_vendor_page"}
 
 CONFIG = {"configurable": {"ctx": TEST_CTX, "thread_id": "t-1"}}
 

@@ -103,6 +103,11 @@ python-multipart>=0.0.9,<1
 # first-class dependency, not an implicit one (same reasoning as httpx above).
 pyyaml>=6.0,<7
 
+# The pain.001 payment file reader (app/domains/finance/rules/payment_files.py, pattern 190): a bank file is not trusted XML, and defusedxml refuses a document
+# type declaration (entity expansion, external entities) that the standard library's parser would follow. Already pinned in the lock as a
+# transitive dependency; declared here because the app now imports it directly.
+defusedxml>=0.7.1,<0.8
+
 # Live web rendering (app/adapters/outbound/crawl4ai/web_crawler.py, GRAPH_PATTERNS.md
 # pattern 50) — a real headless-Chromium render for sales/support/ops
 # domain tools that need a JS-rendered page, not just the bare HTTP GET

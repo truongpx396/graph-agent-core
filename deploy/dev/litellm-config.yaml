@@ -12,18 +12,35 @@
 # `chat` is every turn's model; `chat-medium` and `chat-strong` are the router's two escalation targets (MEDIUM_CHAT_MODEL, STRONG_CHAT_MODEL; off
 # by default, and a delegated specialist can name either in its AGENT.md `model:`). All three need GOOGLE_API_KEY in `.env`.
 #
-# NO FALLBACK. Nothing stands in for a tier whose keys all fail: the call returns the error. `chat` used to be answered by the local model, silently
-# and still named `chat`; that model holds 32,000 tokens and a conversation may now hold 250,000 (HISTORY_TOKEN_CEILING). The backup keys cover a
-# project out of quota, not Google being overloaded (503) or unreachable, which now fails the turn. To run on the local model (no key, no network)
-# set CHAT_MODEL=chat-backup, CONTEXT_WINDOW_TOKENS=32000, HISTORY_TOKEN_CEILING=24000 and HISTORY_TOKEN_FLOOR=4000 in `.env`.
+# NO FALLBACK ALIAS, ONE LAST LAYER. There is no `fallbacks` entry (a test holds it): a failed call is never repeated under another alias, and the local
+# model answers for nothing any more (it used to answer `chat`, silently and still named `chat`; it holds 32,000 tokens and a conversation may now hold
+# 250,000, HISTORY_TOKEN_CEILING). Behind the three Google keys of `chat` and `chat-medium` stands one more deployment of the SAME alias, on Groq (GROQ
+# LAST LAYER, below); `chat-strong` has none. The opt-in aliases: `chat-backup` is Groq's gpt-oss-120b (CHAT_MODEL=chat-backup), `chat-local` the Ollama model
+# (no key, no network: CHAT_MODEL=chat-local, CONTEXT_WINDOW_TOKENS=32000, HISTORY_TOKEN_CEILING=24000 and HISTORY_TOKEN_FLOOR=4000 in `.env`).
 #
 # BACKUP KEYS. Each tier has three deployments of one model, one per key: GOOGLE_API_KEY (`order: 1`), then GOOGLE_API_KEY_BACKUP1 (2), then
 # GOOGLE_API_KEY_BACKUP2 (3). `order` makes them a priority list, not load balancing: a refused or silent call is repeated on the next key, and a
-# key that answered 429 is skipped for a few seconds. When all three fail the call returns the error: the app retries it, and repeats a failed
+# key that answered 429 is skipped for a few seconds. When all of them fail the call returns the error: the app retries it, and repeats a failed
 # `chat-medium` or `chat-strong` call on `chat`. Both backups are optional (an empty one makes LiteLLM use GOOGLE_API_KEY again, so it only
 # repeats a refused call). Google counts the free quota per PROJECT, so a backup from the same project as another key adds nothing.
 # Each extra entry copies the first with `<<:`, so the model id and the price are written once per tier. The copy is required: LiteLLM writes each
 # deployment's own id into `model_info`, and two entries sharing that object would get one id and be skipped together.
+#
+# GROQ LAST LAYER (2026-12-17). `chat` and `chat-medium` each end with one deployment on Groq (`order: 4`, GROQ_API_KEY, an OpenAI-compatible host: no
+# thought signatures to carry), reached only when every Google key was refused or silent: what the backup keys do not cover (a 503, every project's daily
+# quota at once, Google unreachable). Its limits, read from Groq's response headers with this project's key on 2026-12-17: each model gets 100 requests a
+# day and 8,000 tokens a MINUTE (the free tier was cut on 2026-12-14; Llama models are gone), so a request larger than that cannot be served there, and
+# a history may hold 250,000 tokens: a long conversation fails on this layer as it did before it existed. `make deepeval`'s judge spends the same
+# per-model day (it asks gpt-oss-120b first: tests/deepeval/judge_providers.py). The first request of a finance turn (its system prompt and 21 tools) is
+# 5,482 tokens on the gpt-oss models and 6,858 on qwen3.8-27b (ITPM limit 7,000), so qwen leaves no room for a question and is not used; and a turn that
+# makes a second model call inside the same minute (a tool's result goes back to the model) is refused on that call (429, "try again in 21s"): this layer
+# rescues a turn that needs ONE model call, not a typical one. Paying for Groq's Dev tier is what lifts it. `chat` is gpt-oss-20b and `chat-medium` and
+# `chat-backup` are gpt-oss-120b (two buckets: the router and the opt-in alias are rarely in use together); each holds 131,072 tokens and chose
+# `vendor_position` for a finance question. A call is priced as its alias, at the dearest of its deployments (app/agent/cost/pricing.py): Google's, so the
+# meter is unchanged. The four timeouts of `chat` add up to 30 s, half a turn, as before (a test holds the sum).
+# NEEDS A KEY, OR DELETE THE TWO `order: 4` ENTRIES. With GROQ_API_KEY empty the layer is still tried when Google fails, the call returns Groq's "Invalid API
+# Key" (401, the LAST deployment's error, measured 2026-12-17) in place of Google's, and the app does not retry a 401 (a permanent client error,
+# app/adapters/outbound/litellm/failures.py), where it retries a 503. Nothing in YAML skips a deployment for want of a key.
 # FREE TIER, DEV DATA ONLY: Google's pricing page says free-tier content is used to improve its products, and EVERY turn now sends the whole
 # conversation, retrieved documents and tool results. Use sample data. Quotas are small, set per project and per model (AI Studio shows them).
 #
@@ -61,21 +78,46 @@ model_list:
       order: 1
       # No gateway retry on the same key: it would multiply the app's own (3 attempts) and spend Google's quota. The next key is tried instead.
       num_retries: 0
-      # A silent call is repeated on the next key, so the three timeouts of `chat` add up: 14 + 8 + 8 = 30 s, half the app's 60 s turn
+      # A silent call is repeated on the next key, so the four timeouts of `chat` add up: 12 + 6 + 6 + 6 = 30 s, half the app's 60 s turn
       # (REQUEST_TIMEOUT_SECONDS), which leaves a routed call that went unanswered (ROUTED_LLM_READ_TIMEOUT_SECONDS, 30) room to be repeated here.
-      # A normal call takes 1-2 s, and one of 235,000 tokens took 4 s (2026-12-01). A test holds the sum.
-      timeout: 14
+      # A normal call takes 1-2 s, and one of 235,000 tokens took 4 s (2026-12-01); Groq answered a tool call in 0.2-0.7 s (2026-12-17). The sum was
+      # 14 + 8 + 8 before the Groq layer took its share. A test holds it.
+      timeout: 12
     model_info: &chat_price
       input_cost_per_token: 0.0000003
       output_cost_per_token: 0.0000025
       cache_read_input_token_cost: 0.00000003
   - model_name: chat
-    litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2, timeout: 8}
+    litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP1, order: 2, timeout: 6}
     model_info: {<<: *chat_price}
   - model_name: chat
-    litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3, timeout: 8}
+    litellm_params: {<<: *chat_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3, timeout: 6}
     model_info: {<<: *chat_price}
-  # The local model, opt-in: nothing falls back to it (NO FALLBACK above; `make probe-tools ARGS="--alias chat-backup"`). NOTE: use the `ollama_chat/` provider (not
+  # The last layer of `chat` (GROQ LAST LAYER above). Not a copy of the first entry: another provider, model and price. Shadow price at Groq's paid list
+  # price as a price tracker reported it on 2026-12-17 ($0.17 per million input tokens, $0.36 output; Groq's own page was not readable, and the figure
+  # moved twice this autumn): above the older $0.075 / $0.30, so a meter that is wrong is wrong on the side of spending more.
+  - model_name: chat
+    litellm_params:
+      model: groq/openai/gpt-oss-20b
+      api_key: os.environ/GROQ_API_KEY
+      order: 4
+      num_retries: 0
+      timeout: 6
+    model_info:
+      input_cost_per_token: 0.00000017
+      output_cost_per_token: 0.00000036
+  # The opt-in Groq model: `CHAT_MODEL=chat-backup` runs the app on it, `make probe-tools ARGS="--alias chat-backup"` asks it through the gateway. It was the
+  # local Ollama model until 2026-12-17: that one is `chat-local` below. The same model and price as `chat-medium`'s last layer (GROQ LAST LAYER above).
+  - model_name: chat-backup
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      num_retries: 0
+      timeout: 20
+    model_info:
+      input_cost_per_token: 0.00000033
+      output_cost_per_token: 0.00000071
+  # The local model, opt-in: nothing falls back to it (NO FALLBACK above; `make probe-tools ARGS="--alias chat-local"`). NOTE: use the `ollama_chat/` provider (not
   # `ollama/`) — it hits Ollama's /api/chat endpoint with *native* tool calling. The plain `ollama/` provider fakes tools via prompt injection
   # and loops on tool use.
   #
@@ -84,7 +126,7 @@ model_list:
   # the 3b answered 8/19 correctly at the old repeat_penalty 1.3, 13/19 at 1.1 and 15/19 even at 1.0, the misses mostly silently dropped by Ollama
   # (the model wrote malformed JSON, Ollama's parser discards a call it cannot read, and the graph sees an empty reply);
   # the 7b answers 19/19 at 1.1 or 1.0. See GRAPH_PATTERNS.md pattern 73 and the repeat_penalty note below.
-  - model_name: chat-backup
+  - model_name: chat-local
     litellm_params:
       model: ollama_chat/qwen2.5:7b
       # host.docker.internal: this targets a native macOS Ollama on the
@@ -142,7 +184,7 @@ model_list:
       # Do not change it without running `make probe-tools` (it checks both halves: tool calls and loops).
       num_predict: 2048
       repeat_penalty: 1.1
-    # The same price as `chat`, so the meter and the caps behave the same on a stack that runs on it.
+    # The same price as `chat` (the Google tier it stands in for when a stack is run on this model), so the meter and the caps behave the same.
     model_info:
       input_cost_per_token: 0.0000003
       output_cost_per_token: 0.0000025
@@ -166,6 +208,17 @@ model_list:
   - model_name: chat-medium
     litellm_params: {<<: *medium_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3}
     model_info: {<<: *medium_price}
+  # The last layer of `chat-medium` (GROQ LAST LAYER above): the larger gpt-oss. Shadow price as the tracker reported it on 2026-12-17: $0.33 per million
+  # input tokens, $0.71 output (below this tier's Google price, so the alias is still priced at Google's).
+  - model_name: chat-medium
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+      order: 4
+      num_retries: 0
+    model_info:
+      input_cost_per_token: 0.00000033
+      output_cost_per_token: 0.00000071
   # The escalation alias (specs/014, contracts/gateway-aliases.md section 1): where the model router sends a turn it judges to need a stronger
   # model (reasoning and high-stakes questions). ALWAYS present so the proxy starts and the alias resolves; INERT until the app is told to use it
   # (STRONG_CHAT_MODEL, ROUTER_MODE, both off by default). Pro-class Gemini models have no free tier. To point it elsewhere, edit this one entry:
@@ -189,7 +242,7 @@ model_list:
     litellm_params: {<<: *strong_primary, api_key: os.environ/GOOGLE_API_KEY_BACKUP2, order: 3}
     model_info: {<<: *strong_price}
   # Vision-capable alias slot (GRAPH_PATTERNS.md pattern 44). The local chat model
-  # (`chat-backup`) has no vision capability, so an attached image reaching it is carried
+  # (`chat-local`) has no vision capability, so an attached image reaching it is carried
   # through the pipeline correctly but it can't see it. The hosted model behind `chat`
   # accepts images; that has not been tried through this app.
   #

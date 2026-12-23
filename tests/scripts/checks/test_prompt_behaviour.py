@@ -106,10 +106,10 @@ def test_a_run_writes_its_results_and_compares_them(tmp_path, capsys):
             return None
 
     out = tmp_path / "now.json"
-    assert check.main(["--alias", "chat-backup", "--domain", "ops", "--out", str(out)], client=_Client()) == 1  # most cases want a tool call
+    assert check.main(["--alias", "chat-local", "--domain", "ops", "--out", str(out)], client=_Client()) == 1  # most cases want a tool call
     assert set(json.loads(out.read_text(encoding="utf-8"))) == {f"ops/{case['id']}" for case in CASES["ops"]}
 
-    assert check.main(["--alias", "chat-backup", "--domain", "ops", "--compare", str(out)], client=_Client()) == 0  # the same again: nothing got worse
+    assert check.main(["--alias", "chat-local", "--domain", "ops", "--compare", str(out)], client=_Client()) == 0  # the same again: nothing got worse
     assert "worse than now.json: none" in capsys.readouterr().out
 
 
@@ -120,3 +120,14 @@ def test_the_system_run_cases_send_exactly_the_first_message_the_runtime_builds(
     for case in cases:
         playbook, ref, labels = re.match(r'System run: find the "([^"]+)" skill .* reference "([^"]+)"\. Labels: ([^.]+)\.', case["user"]).groups()
         assert case["user"] == first_message(playbook, ref, () if labels == "none" else tuple(labels.split(", "))), case["id"]
+
+
+def test_a_replayed_skill_search_shows_the_model_the_domains_playbooks_with_their_own_descriptions():
+    """Without a skills index the replay answered "No skills catalog is available" and a case about what the model does after a search measured the wrong thing."""
+    case = next(c for c in CASES["finance"] if c["id"] == "worklist-loads-the-playbook")
+
+    messages = check.build_messages("finance", case, SYSTEM)
+
+    result = messages[-1]["content"]
+    assert messages[-1]["role"] == "tool" and "- daily-bank-check: The daily bank check" in result
+    assert "No skills catalog" not in result

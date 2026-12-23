@@ -8,7 +8,7 @@
 #
 # Build context is services/authlimit/ (this directory): the module does not import the rest of the repository.
 
-FROM golang:1.26@sha256:6e59e17a20f13c102e49d82dffab66d41cffe6c266b225d82794328aea859ab5 AS build
+FROM golang:1.26@sha256:98dc4a39d88634c37cc1565446b1d092147901a8bfee448ebb7c8b361c0216a1 AS build
 WORKDIR /src
 # Dependencies first, so a source-only change does not re-download them.
 COPY go.mod go.sum ./

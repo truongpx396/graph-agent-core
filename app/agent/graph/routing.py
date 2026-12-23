@@ -166,6 +166,7 @@ def graph_node_check_output(
     checks_off: frozenset[str] = frozenset(),
     read_only_tool_names: frozenset[str] | None = None,
     claims: Mapping[str, tuple[str, tuple[str, ...]]] | None = None,
+    numbers_from_tools: bool = False,
 ) -> dict[str, Any]:
     """Judge the final answer: strip a fabricated reference footer, cut a closing offer off a complete answer,
     repair a missing citation marker and drop an unsupported one, then run every check in `graph/output_checks.py`'s registry. Returns
@@ -310,6 +311,7 @@ def graph_node_check_output(
             tool_names=tool_names,
             offered_names=offered,
             claims=claims,
+            numbers_from_tools=numbers_from_tools,
         ),
         skip=checks_off | (skip_on_routed_tiers if tier in ROUTED_TIERS else frozenset()),
     )

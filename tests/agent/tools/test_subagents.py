@@ -219,3 +219,41 @@ async def test_a_subagent_never_emits_citation_markers_or_events_into_the_parent
     assert shown == "The parent's own final answer text."
     assert not re.search(r"\[\d+\]", answers[0])
     assert not any("bracket marker" in str(m.content) for m in nested_inputs[0])
+
+
+async def _specialist_report(answer: str, *, numbers_from_tools: bool) -> str:
+    """One nested run of a specialist whose only tool returns a total, and who then says `answer`."""
+    from app.agent.tools import run_subagent as subagent_tools
+    from app.agent.tools.subagent_catalog import SubagentRecord
+
+    @tool
+    async def ledger_total() -> str:
+        """The total owed."""
+        return "Total owed: 1180.00 USD."
+
+    def nested(messages):
+        if not any(isinstance(m, ToolMessage) for m in messages):
+            return call("ledger_total", {}, "t1")
+        return AIMessage(content=answer)
+
+    record = SubagentRecord("investigator", "d", "You investigate.", ("ledger_total",), None, ("finance",), Path("x"))
+    result = await subagent_tools.run_subagent_impl(
+        "investigator", "what is owed?", cfg(), domain="finance",
+        registry={"investigator": (record, ("ledger_total",))}, tools_by_name={"ledger_total": ledger_total},
+        llm=scripted_llm(nested), numbers_from_tools=numbers_from_tools,
+    )
+    return result.answer
+
+
+async def test_a_specialist_of_a_numbers_from_tools_domain_cannot_report_a_figure_its_own_tools_did_not_return():
+    """Pattern 197. The parent's check reads a specialist's report as a tool result, so a number the specialist made up reached the parent already grounded. The same rule now runs inside the nested run."""
+    invented = await _specialist_report("They owe 1,500.00 USD.", numbers_from_tools=True)
+    quoted = await _specialist_report("They owe 1180.00 USD.", numbers_from_tools=True)
+
+    assert "1,500.00" not in invented, "the nested run did not let the invented figure out"
+    assert "1180.00" in quoted
+
+
+async def test_without_the_flag_the_same_specialist_may_say_any_figure_as_every_other_domains_do():
+    assert "1,500.00" in await _specialist_report("They owe 1,500.00 USD.", numbers_from_tools=False)
+

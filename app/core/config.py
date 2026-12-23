@@ -4,6 +4,7 @@ Values are read from the environment / .env. A single `Settings` instance is
 created and its fields are also re-exported as module constants so existing
 imports (`from app.core.config import QDRANT_URL`) keep working.
 """
+import re
 from decimal import Decimal
 from typing import Literal
 from urllib.parse import urlsplit
@@ -462,8 +463,8 @@ class Settings(BillingSettings):
     subagent_timeout_seconds: int = 45
 
     # Object storage for uploaded documents (app/adapters/outbound/minio/object_store.py) —
-    # MinIO, self-hosted S3-compatible (docker-compose's `minio` service).
-    # Defaults match that service's own MINIO_ROOT_USER/MINIO_ROOT_PASSWORD.
+    # Any S3-compatible server: RustFS in the dev stack (docker-compose's `rustfs` service, whose root keys are these two), Spaces in production. The names say MINIO_ because the
+    # client is the MinIO SDK, which speaks plain S3.
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "minioadmin"
     minio_secret_key: str = "minioadmin"
@@ -535,6 +536,10 @@ class Settings(BillingSettings):
     # staff and turns the check off, so a deployment with no customers behaves as before; set it before a customer can sign in. Not applied in header mode, nor to a
     # registered platform's user, whose domains the front door already limits (specs/026).
     staff_roles: str = ""
+    # The domains this deployment shows at all (docs/ACCESS_PATTERNS.md 194): a name outside the list is not in the runtime card and an `X-Domain` naming it is refused like an unknown one. Empty
+    # (the default) shows every registered domain. A deployment built for one use sets it (the finance demo: `finance`), so a person never lands in an example assistant. It hides, it does not
+    # remove: the code stays registered, and the worker pool that serves a domain is `AGENT_WORKER_DOMAINS`'.
+    enabled_domains: str = ""
     # Whether the staff support domain also reads what was published for customers (the documents tagged for `support-public`). On by default: the people who answer the
     # customer's escalation should see the same pages the customer's agent quoted.
     support_sees_public_knowledge: bool = True
@@ -553,6 +558,44 @@ class Settings(BillingSettings):
     system_run_max_open: int = Field(default=20, ge=1)  # per tenant: runs in progress or paused; over it a start is a 429, so a pile of unanswered pauses is bounded
     system_run_pause_expiry_hours: int = Field(default=24, ge=1)  # a pause nobody answered in this long is cancelled, never approved
 
+    # The finance payment-control assistant (docs/FINANCE_CONTROL.md). A hold only blocks, but a model that proposes dozens in a day is wrong or manipulated, and each one stops a vendor being paid.
+    finance_max_holds_per_day: int = Field(default=25, ge=1)  # per tenant and person: holds proposed in the last 24 hours (released ones count); over it a hold is refused until a person raises it
+    # A callback for a hold on changed bank details must go to a number the vendor had on file BEFORE the email (docs/TOOL_PATTERNS.md 196). One added after the tenant's first load of vendors must also have been
+    # on file this many days before the email: changing a vendor's phone and then its bank account is one attack in two steps. 0 trusts any number that was on file before the email.
+    finance_callback_min_age_days: int = Field(default=7, ge=0)
+    # A phone or an email that REPLACED another this many days before a bank-change email (or after it) is a change sequence (docs/TOOL_PATTERNS.md 196): the team is told, and a replacement made inside
+    # the window cannot be the number a callback goes to, whatever its age. The first load of vendors and a vendor's first number are never replacements.
+    finance_contact_change_window_days: int = Field(default=30, ge=1)
+    # The payment run (docs/TOOL_PATTERNS.md 198): the name on the bank file, and the account each currency is paid FROM, `EUR=DE89370400440532013000:COBADEFFXXX,USD=GB82WEST12345698765432` (the BIC is optional).
+    # An operator's setting and never the model's: a run that named its own paying account would be a way to move money out of any account. Empty: no run is written.
+    finance_payer_name: str = ""
+    finance_payer_accounts: str = ""
+    # US dollars by ACH (docs/TOOL_PATTERNS.md 201): `<the bank's routing number>:<the company identification the bank gave the client>:<the bank's name>`, e.g. `021000021:1234567890:JPMORGAN CHASE`. Set, a run
+    # of US dollar payments is a NACHA file (credits only; the bank's agreement offsets the client's account) and needs no USD entry above; unset, US dollars go in the SEPA file like any other currency.
+    # An operator's setting and never the model's, like the paying accounts.
+    finance_ach_origin: str = ""
+    # An invoice in a run prepared within this many days is not paid by another run: the first run is still waiting for the bank. After it, a run that never reached the bank no longer blocks the invoice.
+    finance_run_wait_days: int = Field(default=5, ge=1)
+
+    # The finance-jobs container (scripts/jobs/finance_jobs.py): one loop that reads the drop folder, runs the mail watcher and starts the daily bank check, for the tenant `MAIL_WATCH_TENANT` names.
+    finance_jobs_tick_seconds: int = Field(default=10, ge=1)  # how often the loop looks at the drop folder; a file waits at most this long
+    finance_jobs_mail_every_seconds: int = Field(default=300, ge=0)  # one mail-watcher pass this often; 0 leaves the mail to the host's cron
+    finance_jobs_daily_at: str = "01:30"  # UTC, HH:MM: the daily bank check for yesterday starts at the first tick after it; empty leaves it to the host's cron
+    # The drop folder: a file put under `<prefix>/inbox/<kind>/` in the object store (kind: statements, bills, vendors, batches) is read, stored and told to the team, then moved to `done/` or `refused/`.
+    finance_drop_prefix: str = "finance-drop"
+    finance_drop_format: str = "iso"  # how a CSV file writes dates and numbers (a preset of statement_files.CSV_PRESETS: us, uk, eu, de, iso, ...); an MT940 or camt.053 file says it itself
+    finance_drop_currency: str = ""  # the currency of a CSV's amounts when the file has no currency column: a CSV statement needs it, a bill file may do without
+    finance_drop_account: str = "main"  # the ledger's name for the account of a CSV statement, which names none
+
+    @field_validator("finance_jobs_daily_at")
+    @classmethod
+    def _the_daily_check_time_is_a_time(cls, value: str) -> str:
+        # The message names the variable, never its value (pattern 59).
+        value = value.strip()
+        if value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError("FINANCE_JOBS_DAILY_AT must be a time of day, HH:MM in UTC (e.g. 01:30), or empty")
+        return value
+
     # The team mailbox (specs/033): a watcher (`make mail-watch`) that triages a shared inbox and starts a system run, through the API, for each message the team must decide.
     # Off until MAIL_WATCH_TENANT is set. It reads one mailbox for one tenant, and acts as a service account: a Casdoor user of that tenant holding a SYSTEM_RUN_ROLES role.
     mail_watch_tenant: str = ""
@@ -563,7 +606,9 @@ class Settings(BillingSettings):
     mail_watch_backfill_hours: int = Field(default=24, ge=1)  # how far back the first pass, and a pass that lost its cursor, looks
     mail_watch_autonomous: bool = False  # ask for autonomous mode for a `clean` message; the API still honours it only in SYSTEM_RUN_AUTONOMOUS_DOMAINS (constitution Principle II)
     # category=domain:playbook, comma separated. A category with no entry, or a domain not in SYSTEM_RUN_DOMAINS, is "unplaced": a digest line, no run.
-    mail_routes: str = "complaint=support:mail-customer-complaint,outage=ops:mail-incident-report,lead=sales:mail-inbound-lead"
+    mail_routes: str = (
+        "complaint=support:mail-customer-complaint,outage=ops:mail-incident-report,lead=sales:mail-inbound-lead,vendor_bank_change=finance:mail-vendor-bank-change,vendor_billing=finance:mail-vendor-question"
+    )
     mail_known_domains: str = ""  # domains the team deals with (customers, vendors, the company's own): a sender that is ALMOST one of them is a lookalike
     mail_body_max_chars: int = Field(default=20_000, ge=1_000, le=200_000)  # what is stored of a message's text; the rest is cut and the row says so
     mail_retention_days: int = Field(default=30, ge=1)  # a stored message, body included, is deleted this long after it was received

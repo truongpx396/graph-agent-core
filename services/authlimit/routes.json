@@ -36,6 +36,8 @@
     { "method": "GET", "pattern": "/v1/runtime", "class": "read" },
     { "method": "GET", "pattern": "/v1/connectors", "class": "read" },
     { "method": "GET", "pattern": "/v1/notices", "class": "read" },
+    { "method": "GET", "pattern": "/v1/finance/holds/{invoice_id}/evidence", "class": "read" },
+    { "method": "GET", "pattern": "/v1/finance/overview", "class": "read" },
     { "method": "DELETE", "pattern": "/chat/sessions/{thread_id}", "class": "read" },
     { "method": "GET", "pattern": "/chat/sessions/{thread_id}/messages", "class": "read" },
     { "method": "GET", "pattern": "/chat/sessions/{thread_id}/pending_approval", "class": "read" },

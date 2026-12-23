@@ -1,0 +1,20 @@
+meta {
+  name: Hold evidence page
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/finance/holds/{{invoiceId}}/evidence
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The evidence record of every hold ever recorded on the invoice (`invoiceId`, set in the environment), as a page to print or save as a PDF: when the vendor's email arrived, the numbers the firm already
+  had, any phone or email replaced around it, each call and what the vendor said, who lifted the hold and why, and whether that meets the callback rule. Staff only, the caller's own tenant. 404 when no hold was ever recorded on the invoice.
+}

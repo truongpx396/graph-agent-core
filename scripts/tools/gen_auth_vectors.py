@@ -83,7 +83,9 @@ PLATFORM = "acme-crm"
 
 def write_platform_vectors() -> None:
     """`platform.json`: one registration and the tokens its verifier must accept or refuse."""
+    # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size -- throwaway key: signs the committed test vectors once and is discarded (module docstring); a larger key would change every vector for no protection
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size -- throwaway key: signs the committed test vectors once and is discarded (module docstring); a larger key would change every vector for no protection
     foreign = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public_pem = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 
@@ -140,7 +142,9 @@ def main() -> None:
         write_platform_vectors()
         return
     write_platform_vectors()
+    # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size -- throwaway key: signs the committed test vectors once and is discarded (module docstring); a larger key would change every vector for no protection
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size -- throwaway key: signs the committed test vectors once and is discarded (module docstring); a larger key would change every vector for no protection
     foreign = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     ed = ed25519.Ed25519PrivateKey.generate()
     public_pem = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)

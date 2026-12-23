@@ -27,7 +27,7 @@ when an import crosses the line the wrong way (`tests/core/test_architecture_lay
 | Ring | Where | May import |
 |---|---|---|
 | **ports** | `app/ports/` (`outbound/`, and `slot.py`), and each business module's own `app/domains/<module>/ports.py` | the standard library, `pydantic`, the kernel, other ports |
-| **kernel** | `app/core/*.py` | the kernel and the ports. No infrastructure client, nothing above it |
+| **kernel** | `app/core/*.py`, and a module's pure rules, `app/domains/<module>/rules/*.py` (finance's matching rules and file readers: the standard library and nothing else) | the kernel and the ports. No infrastructure client, nothing above it. A module's `ports.py` may import its `rules/` (the data types the port is made of); the rest of the kernel may not |
 | **application** | `app/agent/`, `app/domains/` (except the adapter files below), `app/ingestion/`, `app/mailbox/` | the kernel, the ports, LangGraph and LangChain core, OpenTelemetry/Langfuse/structlog. Never an infrastructure client, an adapter, an inbound adapter, or (from `app/agent`) a domain |
 | **adapters** | `app/adapters/` (`inbound/` and `outbound/`, below), `app/ingestion/`, `app/bootstrap.py`, `app/platform/` (the process plumbing that opens a connection or a socket: `sql_store`, `redis_client`, `internal_identity`, `self_healing_pool`, `telemetry`, `profiling`, `logging_config`, `job_runtime`, `worker_heartbeat`), and a domain's `store.py`, `metrics_client.py` and `registry.py` | anything inward of them |
 
@@ -43,6 +43,7 @@ app/domains/
     ports.py       the module's own driven ports (a repository) and their Slots
     store.py       the adapter for them (also metrics_client.py in ops); bound in bootstrap.py
     skills/ subagents/
+    rules/         pure rules, where a module has them (finance): standard library only, held by a test; published, so a script can run the same decisions
   shared/          what the modules have in common: policy.py, sandbox_session.py, web_search.py (the shared kernel)
   registry.py      names every module; the one place that does
 ```
@@ -51,7 +52,7 @@ Two rules, each a test (`tests/core/test_architecture_layers.py`):
 
 - **A module imports no other module.** It may import itself, `app/domains/shared/`, the kernel and the platform ports; not a sibling and not the registry. What two modules both need goes in `shared/`;
   what one asks of the world is a port.
-- **The rest of the code imports only what a module publishes**: `domain` (the plugin) and `usecases` (what a driving adapter calls). `app/bootstrap.py` also names `ports` and the adapter (`store`, `metrics_client`),
+- **The rest of the code imports only what a module publishes**: `domain` (the plugin), `usecases` (what a driving adapter calls) and `rules` (pure, so a script may run the same decisions the tools do). `app/bootstrap.py` also names `ports` and the adapter (`store`, `metrics_client`),
   which is its job. `MODULE_LEDGER` (a reach into a module's internals that a use case has not yet replaced) is empty, and may only stay so.
 
 A port belongs to the module when only that module's tools use it (`TicketStore` is the support module's) and to the platform (`app/ports/outbound/`) when several things use it (`WebSearch`, `SandboxCatalog`, `UsageEventStore`).

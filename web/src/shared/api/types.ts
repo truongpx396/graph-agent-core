@@ -27,6 +27,11 @@ export type ConnectorList = Schemas["ConnectorsResponse"];
 export type ConnectorDraft = Schemas["ConnectorCreate"];
 export type ConnectorChange = Schemas["ConnectorUpdate"];
 export type ConnectorTest = Schemas["ConnectorTestResult"];
+export type FinanceOverview = Schemas["FinanceOverview"];
+export type OpenHold = Schemas["OpenHold"];
+export type LastRun = Schemas["LastRun"];
+export type BankCheck = Schemas["BankCheck"];
+export type BankCheckLine = Schemas["BankCheckLine"];
 
 export type ChatEvent =
   | Schemas["StatusEvent"]

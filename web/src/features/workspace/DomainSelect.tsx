@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { RuntimeAgent } from "@/shared/api";
 import { control, cx, label, retryLine } from "@/shared/lib/classes";
 import { workspaceDot } from "./dots";
@@ -7,6 +8,11 @@ export function DomainSelect({ agents, failed, onRetry }: { agents: RuntimeAgent
   const domain = useWorkspace((state) => state.domain);
   const setDomain = useWorkspace((state) => state.setDomain);
   const index = agents.findIndex((agent) => agent.id === domain);
+  // A deployment shows only the domains it enables (ENABLED_DOMAINS): when the one the page started on is not among them, start on the first one that is.
+  useEffect(() => {
+    const first = agents[0];
+    if (first && index < 0) setDomain(first.id);
+  }, [agents, index, setDomain]);
   // The current one is always an option, also before the card has arrived.
   const options = index >= 0 ? agents : [{ id: domain, display_name: domain }, ...agents];
   return (

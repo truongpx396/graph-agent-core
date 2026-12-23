@@ -126,6 +126,22 @@ class TestTheProbeSet:
 
 
 class TestAliasSettings:
+    def test_a_groq_last_layer_behind_the_google_keys_is_not_a_second_model_of_the_alias(self):
+        """`chat` names gemini (three keys) and groq (order 4): the alias is the first, and asking for it must not be refused as ambiguous."""
+        assert tp.alias_settings("chat") == ("chat", None, {})
+
+    def test_two_models_of_one_provider_under_one_alias_are_still_refused(self, tmp_path):
+        config = tmp_path / "config.yaml"
+        config.write_text(
+            "model_list:\n"
+            "  - {model_name: x, litellm_params: {model: gemini/a, order: 1}}\n"
+            "  - {model_name: x, litellm_params: {model: gemini/b, order: 2}}\n",
+            encoding="utf-8",
+        )
+
+        with pytest.raises(SystemExit, match="expected exactly one"):
+            tp.alias_settings("x", config)
+
     def test_the_local_alias_is_read_from_the_dev_config_with_the_options_the_gateway_forwards(self):
         model, base, options = tp.alias_settings(tp.LOCAL_ALIAS)
         assert model and ":" in model  # an Ollama tag such as qwen2.5:7b
@@ -203,7 +219,7 @@ def _client(reply_for, open_ended=None) -> httpx.Client:
 
 class TestMain:
     def test_a_model_that_answers_every_prompt_passes(self, capsys):
-        assert tp.main(["--alias", "chat-backup"], _client(lambda p, body: _ok_reply(p))) == 0
+        assert tp.main(["--alias", "chat-local"], _client(lambda p, body: _ok_reply(p))) == 0
         assert f"{sum(1 for p in tp.PROBES if p.expected)}/{sum(1 for p in tp.PROBES if p.expected)}" in capsys.readouterr().out
 
     def test_one_dropped_call_fails_the_check_and_names_the_prompt(self, capsys):
@@ -212,7 +228,7 @@ class TestMain:
                 return {"message": {"role": "assistant", "content": ""}, "eval_count": 23}
             return _ok_reply(p)
 
-        assert tp.main(["--alias", "chat-backup", "--no-loops"], _client(reply)) == 1
+        assert tp.main(["--alias", "chat-local", "--no-loops"], _client(reply)) == 1
         out = capsys.readouterr().out
         assert "DROPPED" in out and REMEMBER.text in out
 
@@ -223,7 +239,7 @@ class TestMain:
             seen.append(body["options"])
             return _ok_reply(p)
 
-        tp.main(["--alias", "chat-backup", "--repeat-penalty", "1.3", "1.1", "--no-loops"], _client(reply))
+        tp.main(["--alias", "chat-local", "--repeat-penalty", "1.3", "1.1", "--no-loops"], _client(reply))
         assert {o["repeat_penalty"] for o in seen} == {1.3, 1.1}
         assert all(o["num_ctx"] and o["temperature"] == 0 for o in seen)
 
@@ -245,7 +261,7 @@ class TestLoops:
         def loops(text, body):
             return {"message": {"role": "assistant", "content": "the same sentence again and again " * 80}, "done_reason": "length", "eval_count": 2048}
 
-        assert tp.main(["--alias", "chat-backup"], _client(lambda p, body: _ok_reply(p), loops)) == 1
+        assert tp.main(["--alias", "chat-local"], _client(lambda p, body: _ok_reply(p), loops)) == 1
         out = capsys.readouterr().out
         assert "LOOP" in out and tp.OPEN_ENDED[0] in out
 
@@ -256,10 +272,10 @@ class TestLoops:
             asked.append(text)
             return {"message": {"role": "assistant", "content": "fine"}, "done_reason": "stop", "eval_count": 1}
 
-        tp.main(["--alias", "chat-backup"], _client(lambda p, body: _ok_reply(p), open_ended))
+        tp.main(["--alias", "chat-local"], _client(lambda p, body: _ok_reply(p), open_ended))
         assert asked == list(tp.OPEN_ENDED)
         asked.clear()
-        tp.main(["--alias", "chat-backup", "--no-loops"], _client(lambda p, body: _ok_reply(p), open_ended))
+        tp.main(["--alias", "chat-local", "--no-loops"], _client(lambda p, body: _ok_reply(p), open_ended))
         assert asked == []
 
 
@@ -273,9 +289,9 @@ class TestStrictTools:
             sent["strict"] = [t["function"].get("strict") for t in body["tools"]]
             return _ok_reply(p)
 
-        tp.main(["--alias", "chat-backup", "--strict", "--no-loops"], _client(reply))
+        tp.main(["--alias", "chat-local", "--strict", "--no-loops"], _client(reply))
         assert all(sent["strict"])
-        tp.main(["--alias", "chat-backup", "--no-strict", "--no-loops"], _client(reply))
+        tp.main(["--alias", "chat-local", "--no-strict", "--no-loops"], _client(reply))
         assert not any(sent["strict"])
 
     def test_leaving_a_nullable_argument_out_is_fine_and_leaving_a_plain_one_out_is_not(self):

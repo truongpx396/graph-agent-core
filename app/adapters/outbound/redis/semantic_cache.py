@@ -269,6 +269,36 @@ async def set(
         metrics.agent_semantic_cache_total.labels(outcome="error", scope=_label(scope)).inc()
 
 
+_SCAN_BATCH = 500
+
+
+def _owned_by(found: Any, tenant: str, domain: str) -> bool:
+    """`JSON.GET key $.tenant $.domain` answers `{"$.tenant": [..], "$.domain": [..]}`, or nothing for a key that expired since the scan."""
+    return isinstance(found, dict) and found.get("$.tenant") == [tenant] and found.get("$.domain") == [domain]
+
+
+async def forget_domain(tenant: str, domain: str, *, dry_run: bool = False) -> int:
+    """Deletes (or, with `dry_run`, counts) the answers cached for one tenant's domain, first-question and in-thread entries alike.
+
+    Found by scanning the two key prefixes, not by searching an index: an index exists per embedding identity, and the entries of an older one are still in Redis until their
+    TTL ends. A development reset needs the cache empty NOW, because a cached answer replays a step without running its tools, so the walk would no longer show the agent working.
+    The owner is read from the entry itself, never from its key. Does not swallow a failure (the port says why)."""
+    client = _get_client()
+    owned: list[Any] = []
+    for prefix in (KEY_PREFIX, THREAD_KEY_PREFIX):
+        keys = [key async for key in client.scan_iter(match=f"{prefix}*", count=_SCAN_BATCH)]
+        for start in range(0, len(keys), _SCAN_BATCH):
+            batch = keys[start : start + _SCAN_BATCH]
+            async with client.pipeline(transaction=False) as pipe:
+                for key in batch:
+                    pipe.json().get(key, "$.tenant", "$.domain")
+                found = await pipe.execute()
+            owned.extend(key for key, entry in zip(batch, found, strict=True) if _owned_by(entry, tenant, domain))
+    if owned and not dry_run:
+        await client.delete(*owned)
+    return len(owned)
+
+
 class RedisAnswerCache:
     """The `AnswerCache` adapter (`app/ports/outbound/retrieval.py`): this module's `get` and `set` behind the port, looked up at CALL time."""
 
@@ -281,3 +311,6 @@ class RedisAnswerCache:
         self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None
     ) -> None:
         await set(ctx, query, answer, citations, domain=domain, scope=scope)
+
+    async def forget_domain(self, tenant: str, domain: str, *, dry_run: bool = False) -> int:
+        return await forget_domain(tenant, domain, dry_run=dry_run)

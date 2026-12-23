@@ -70,7 +70,7 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
         run: |
-          for image in graph-agent-core graph-agent-core-ml-service graph-agent-core-authlimit graph-agent-core-web; do
+          for image in finance-agent finance-agent-ml-service finance-agent-authlimit finance-agent-web; do
             docker buildx imagetools inspect "ghcr.io/$OWNER/$image:$IMAGE_TAG" > /dev/null
           done
 

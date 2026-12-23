@@ -8,6 +8,33 @@ ops-digest:  ## One-shot metrics digest from the ops bot to the team channel (cr
 followup-sweep:  ## One-shot sweep of due sales follow-ups, drafting nudges for a human to review (cron it)
 	python -m scripts.jobs.followup_sweep
 
+finance-load:  ## Load the seeded sample month into a tenant's finance ledger (TENANT=ecorp): adds, deletes nothing; ARGS=--replace swaps the whole ledger; needs `make up`
+	python -m scripts.tools.finance_load --tenant $(or $(TENANT),ecorp) $(ARGS)
+finance-export:  ## The open holds as CSV for the payment run: ARGS="holds --tenant ecorp"; needs `make up`
+	python -m scripts.tools.finance_export $(ARGS)
+finance-statement:  ## Read bank statement files (MT940, camt.053, CSV) into a tenant's ledger; each must foot: ARGS="--tenant ecorp nov.sta" (`--check` reads and foots only, no database, nothing stored)
+	python -m scripts.tools.finance_statement $(ARGS)
+finance-invoices:  ## Read the ERP's invoices and vendor list (CSV) into a tenant's ledger: ARGS="--tenant ecorp --invoices bills.csv --currency USD --format us" (`--check` reads and describes only, no database); needs `make up`
+	python -m scripts.tools.finance_invoices $(ARGS)
+finance-year:  ## The one-year test: a year of statement files scored against the team's own answers, no database: ARGS="--statements *.sta --invoices inv.csv --vendors v.csv --answers a.csv" (`--synthetic` is a made-up year)
+	python -m scripts.tools.finance_year $(ARGS)
+finance-screen:  ## Screen a payment batch before it goes to the bank; writes nothing, exit 1 when it is not safe: ARGS="--tenant ecorp check batch.csv" (also `accounts import|verify|paid|list`); needs `make up`
+	python -m scripts.tools.finance_screen $(ARGS)
+finance-demo-files:  ## Write the demo client's vendors.csv and bills.csv (docs/DEMO.md): OUT=dir, default var/finance-demo
+	python -m scripts.tools.finance_demo files $(or $(OUT),var/finance-demo)
+finance-demo-accounts:  ## Record the accounts the demo vendors were last paid on, as a firm's payment history does (TENANT=ecorp, the demo's tenant); needs `make up`
+	python -m scripts.tools.finance_demo accounts --tenant $(or $(TENANT),ecorp)
+finance-demo-bank:  ## The made-up bank: the statement for a payment run's file, plus any payment nobody asked for: ARGS='--out var/finance-demo/dec15.sta --outside "PayStream=1240.00=URGENT"' (reads the run's file from the drop folder's outbox, or name one first; booked on the day the run's file asked for; --day overrides)
+	python -m scripts.tools.finance_demo bank $(ARGS)
+finance-demo-statement:  ## Demo steps 5 and 5b: the bank's statement for the payment run, with a payment nobody asked for and one sent to another account on it, written and dropped into the inbox; needs `make up`, after the run (step 3)
+	python -m scripts.tools.finance_demo statement
+finance-demo-drop:  ## Put the files in DIR (default var/finance-demo), or the one FILE, into the drop folder's inbox, as the MinIO console would; after the phone swap name the statement (FILE=var/finance-demo/dec15.sta), a whole folder sends the old vendors.csv again; needs `make up`
+	python -m scripts.tools.finance_demo drop $(or $(FILE),$(DIR),var/finance-demo)
+finance-demo-swap:  ## Demo step 1b, the fraud's first move: drop vendors-moved.csv (PayStream's phone replaced) into the inbox; after finance-demo-drop, before the email; needs `make up`
+	python -m scripts.tools.finance_demo drop $(or $(FILE),var/finance-demo/vendors-moved.csv)
+finance-reset:  ## Put the finance demo back to its start from any step: clears the tenant's ledger, finance conversations, cached answers, notices, demo mail and drop folder, then loads the books again (TENANT=ecorp; ARGS=--dry-run counts only, ARGS=--empty skips the reload); dev only; needs `make up-all`
+	python -m scripts.tools.finance_reset $(if $(TENANT),--tenant $(TENANT)) $(ARGS)
+
 tool-call-dedup-sweep:  ## Delete stale tool_call_dedup rows past their retention window (cron it)
 	python -m scripts.jobs.tool_call_dedup_sweep
 
@@ -41,7 +68,11 @@ billing-inbox-sweep:  ## Delete applied/ignored webhook inbox rows older than BI
 budget-policy:  ## Per-tenant and per-person spend-limit overrides: ARGS="show --tenant acme --principal alice"
 	python -m scripts.tools.budget_policy $(ARGS)
 
-# Also sets the default per-person budget: ARGS="person-budget set --max-budget 1200".
+# `export LITELLM_MASTER_KEY=sk-anything` first (the dev master key). The first command mints the app's key (LITELLM_APP_KEY, and OPENAI_API_KEY for host processes): a budget above the
+# sum of every tenant's monthly cap. The second is the default per-person cap at the gateway.
+#   make litellm-key ARGS="create --max-budget 60000 --budget-duration 30d"
+#   make litellm-key ARGS="person-budget set --max-budget 1000 --budget-duration 1d"
+#   make litellm-key ARGS="person-budget info"
 litellm-key:  ## Mint or inspect the app's budget-capped LiteLLM key: LITELLM_MASTER_KEY=... ARGS="create --max-budget 8000"
 	python -m scripts.tools.litellm_key $(ARGS)
 

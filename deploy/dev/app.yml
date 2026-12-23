@@ -28,7 +28,7 @@ x-app-env: &app-env
   CHECKPOINTER_DATABASE_URL: postgresql://langfuse:langfuse@pgbouncer:6432/checkpointer
   APPDATA_DATABASE_URL: postgresql://langfuse:langfuse@pgbouncer:6432/appdata
   REDIS_URL: redis://redis:6379
-  MINIO_ENDPOINT: minio:9000
+  MINIO_ENDPOINT: rustfs:9000
   LANGFUSE_HOST: http://langfuse-web:3000
   # What a browser opens for a trace (the start card's link), not the container's name for it.
   LANGFUSE_PUBLIC_URL: ${LANGFUSE_PUBLIC_URL:-http://localhost:3000}
@@ -56,6 +56,8 @@ x-app-env: &app-env
   KNOWLEDGE_EDITOR_ROLES: ${KNOWLEDGE_EDITOR_ROLES:-}
   # Who is staff, for the team's assistants (docs/ACCESS_PATTERNS.md 172). Empty = no check, as before customers existed: name it before a customer can sign in.
   STAFF_ROLES: ${STAFF_ROLES:-}
+  # The domains the deployment shows (docs/ACCESS_PATTERNS.md 194). Empty shows every registered domain; the finance demo sets `finance`, so nobody lands in an example assistant.
+  ENABLED_DOMAINS: ${ENABLED_DOMAINS:-}
   SUPPORT_SEES_PUBLIC_KNOWLEDGE: ${SUPPORT_SEES_PUBLIC_KNOWLEDGE:-true}
   PUBLIC_TICKETS_PER_DAY: ${PUBLIC_TICKETS_PER_DAY:-5}
   # System runs (specs/032): off until both the roles and the domains are named.
@@ -65,6 +67,14 @@ x-app-env: &app-env
   SYSTEM_RUN_MAX_PER_HOUR: ${SYSTEM_RUN_MAX_PER_HOUR:-30}
   SYSTEM_RUN_MAX_OPEN: ${SYSTEM_RUN_MAX_OPEN:-20}
   SYSTEM_RUN_PAUSE_EXPIRY_HOURS: ${SYSTEM_RUN_PAUSE_EXPIRY_HOURS:-24}
+  # The finance agent's limits (docs/FINANCE_CONTROL.md). A container does not read `.env`: before these lines a value set there reached host processes only.
+  FINANCE_MAX_HOLDS_PER_DAY: ${FINANCE_MAX_HOLDS_PER_DAY:-25}
+  FINANCE_CALLBACK_MIN_AGE_DAYS: ${FINANCE_CALLBACK_MIN_AGE_DAYS:-7}
+  FINANCE_CONTACT_CHANGE_WINDOW_DAYS: ${FINANCE_CONTACT_CHANGE_WINDOW_DAYS:-30}
+  FINANCE_PAYER_NAME: ${FINANCE_PAYER_NAME:-}
+  FINANCE_PAYER_ACCOUNTS: ${FINANCE_PAYER_ACCOUNTS:-}
+  FINANCE_ACH_ORIGIN: ${FINANCE_ACH_ORIGIN:-}
+  FINANCE_RUN_WAIT_DAYS: ${FINANCE_RUN_WAIT_DAYS:-5}
   # Turn hints (specs/035, docs/RUNTIME_PATTERNS.md 168): off until the operator turns them on. A container does not read `.env`: before these lines HINTS_ENABLED=true there
   # left GET /chat/events a 404 and the page polling.
   HINTS_ENABLED: ${HINTS_ENABLED:-false}
@@ -77,7 +87,8 @@ x-app-env: &app-env
   # Autonomous mode (docs/GRAPH_PATTERNS.md pattern 134): the tools a person's autonomous turn may run without asking. Empty turns it off.
   AUTO_APPROVE_TOOLS: ${AUTO_APPROVE_TOOLS:-}
   MAX_AUTO_APPROVALS_PER_TURN: ${MAX_AUTO_APPROVALS_PER_TURN:-3}
-  # `chat-backup` runs the containers on the local model, which needs no key (deploy/dev/litellm-config.yaml, NO FALLBACK).
+  # `chat-local` runs the containers on the local model, which needs no key; `chat-backup` on Groq's gpt-oss-120b, whose free tier (8,000 tokens a minute) is
+  # less than one finance turn needs (deploy/dev/litellm-config.yaml, GROQ LAST LAYER).
   CHAT_MODEL: ${CHAT_MODEL:-chat}
   # The turn's wall-clock limit, and the reclaim idle that must outlast the longest job it allows (Settings refuses one that does not: pattern 99). A
   # container does not read `.env`, so before these lines REQUEST_TIMEOUT_SECONDS set there reached host processes only. Raise them together.
@@ -148,6 +159,7 @@ services:
   # Prompt Guard comes from gravitee-io's ONNX port: Meta's repo is gated behind the Llama 4 license, which an anonymous image build cannot accept.
   ml-service:
     <<: *hardened
+    restart: unless-stopped
     tmpfs:
       - /tmp:size=128m  # the models live in the named volume below, not in tmpfs
     build:
@@ -271,8 +283,8 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      minio:
-        condition: service_started
+      rustfs:
+        condition: service_healthy
 
   # --- MCP gateway (profile `gateway`; `make front-door-up`; specs/017) ---
   # The app image with another command, so it lives here beside the roles that share the anchors above; the front door it sits behind (Casdoor, authlimit, Caddy) is gateway.yml.
@@ -400,6 +412,70 @@ services:
       caddy-gateway:
         condition: service_started
         # Its own profile (`gateway`): the bot needs the front door, but `docker compose --profile slack` alone must still parse. `make slack-up` enables both.
+        required: false
+
+  # --- The finance jobs (profile `finance`; `make finance-jobs-up`; scripts/jobs/finance_jobs.py): the finance agent's own automation as one container. It looks at the drop folder in the object store (RustFS)
+  # (a statement, the ERP's bills, the vendor list or a payment batch put under finance-drop/inbox/<kind>/, from the console on :9001/rustfs/console/ or any S3 client), runs the mail watcher on a timer, and starts the
+  # daily bank check, each a system run through the front door as the mail watcher's service account (`make mail-demo-setup` creates it and prints MAIL_WATCH_*). Like the bots it reaches the API and
+  # Casdoor by their public names (Caddy's aliases) and trusts Caddy's local CA through CHANNEL_CA_FILE. Its health check is the loop's heartbeat, a tick every FINANCE_JOBS_TICK_SECONDS; a pass that
+  # runs long beats between tasks, and the limit is raised above the longest a task may take (TASK_TIMEOUT_SECONDS, 240). ---
+  finance-jobs:
+    <<: *hardened
+    build: *app-build
+    profiles: ["finance"]
+    restart: unless-stopped
+    command: ["python", "-m", "scripts.jobs.finance_jobs"]
+    # A clean stop flushes telemetry, and with no collector up that retries for about twenty seconds (measured): the default ten would kill it mid-flush.
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.platform.worker_heartbeat"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    environment:
+      <<: *app-env
+      AUTH_MODE: identity
+      CHANNEL_API_URL: ${AUTHLIMIT_AUDIENCE:-https://api.localhost:8443}
+      CHANNEL_CA_FILE: /ca/caddy-root.crt
+      WEB_AUTH_ISSUER: ${AUTHLIMIT_ISSUER:-https://auth.localhost:8443}
+      WEB_AUTH_AUDIENCE: ${AUTHLIMIT_AUDIENCE:-https://api.localhost:8443}
+      WORKER_HEARTBEAT_MAX_AGE_SECONDS: "300"
+      # The mail watcher (specs/033). Unset, the loop still takes files from the drop folder and says the mail pass and the daily check need the service account.
+      MAIL_WATCH_TENANT: ${MAIL_WATCH_TENANT:-}
+      MAIL_WATCH_MAILBOX: ${MAIL_WATCH_MAILBOX:-}
+      MAIL_WATCH_USERNAME: ${MAIL_WATCH_USERNAME:-}
+      MAIL_WATCH_PASSWORD: ${MAIL_WATCH_PASSWORD:-}
+      MAIL_WATCH_MAX_PER_RUN: ${MAIL_WATCH_MAX_PER_RUN:-50}
+      MAIL_WATCH_BACKFILL_HOURS: ${MAIL_WATCH_BACKFILL_HOURS:-24}
+      MAIL_SOURCE: ${MAIL_SOURCE:-gmail}
+      MAILPIT_URL: ${MAILPIT_URL:-http://mailpit:8025}
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
+      GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
+      GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:-}
+      MAIL_KNOWN_DOMAINS: ${MAIL_KNOWN_DOMAINS:-}
+      FINANCE_JOBS_TICK_SECONDS: ${FINANCE_JOBS_TICK_SECONDS:-10}
+      FINANCE_JOBS_MAIL_EVERY_SECONDS: ${FINANCE_JOBS_MAIL_EVERY_SECONDS:-300}
+      FINANCE_JOBS_DAILY_AT: ${FINANCE_JOBS_DAILY_AT-01:30}
+      FINANCE_DROP_PREFIX: ${FINANCE_DROP_PREFIX:-finance-drop}
+      FINANCE_DROP_FORMAT: ${FINANCE_DROP_FORMAT:-iso}
+      FINANCE_DROP_CURRENCY: ${FINANCE_DROP_CURRENCY:-}
+      FINANCE_DROP_ACCOUNT: ${FINANCE_DROP_ACCOUNT:-main}
+    volumes:
+      - ${FINANCE_CA_FILE:-/dev/null}:/ca/caddy-root.crt:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # so OTEL_EXPORTER_OTLP_ENDPOINT resolves on native Linux Docker too
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      appdata-migrate:
+        condition: service_completed_successfully
+      rustfs:
+        condition: service_healthy
+      caddy-gateway:
+        condition: service_started
+        # Its own profile (`gateway`): the jobs need the front door to start a run, but `docker compose --profile finance` alone must still parse. `make finance-jobs-up` enables both.
         required: false
 
 volumes:

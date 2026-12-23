@@ -34,7 +34,13 @@ from typing import Any
 from langchain_core.messages import BaseMessage, ToolMessage
 
 from app.agent.graph.citations import find_likely_uncited
-from app.agent.graph.messages import current_turn_messages, split_sentences
+from app.agent.graph.messages import (
+    current_turn_messages,
+    human_text,
+    is_user_message,
+    split_sentences,
+)
+from app.agent.graph.number_grounding import ungrounded_figures
 from app.agent.graph.output_guardrails import (
     admits_context_gap,
     claimed_but_not_run,
@@ -81,6 +87,8 @@ class CheckContext:
     offered_names: frozenset[str] | None = None
     # Each tool's label and the patterns of how an answer says it did that tool's work (`ToolDisplay.claims`), for the tools this domain has.
     claims: Mapping[str, tuple[str, tuple[str, ...]]] | None = None
+    # The domain's figures come from its tools (`AgentManifest.numbers_from_tools`): a number the answer states must be in a tool result of this turn or the person's message.
+    numbers_from_tools: bool = False
 
 
 @dataclass(frozen=True)
@@ -129,12 +137,32 @@ def _skipped_tool(ctx: CheckContext) -> Any:
     return skipped_required_sandbox_after_skill(ctx.messages, ctx.skill_required_tools)
 
 
+def _ungrounded_number(ctx: CheckContext) -> Any:
+    # The figures the answer states that no tool result of THIS turn (and not the person's message) contains, or None. Judged on what the model wrote, so a repair cannot hide one.
+    # Ranks above `deferred` and below `claimed_unrun`: an invented figure is a false statement, not a failure to act.
+    if not ctx.numbers_from_tools:
+        return None
+    turn = current_turn_messages(ctx.messages)
+    sources = [str(m.content) for m in turn if isinstance(m, ToolMessage)]
+    if turn and is_user_message(turn[0]):
+        sources.append(human_text(turn[0]))  # what the person said they may be quoted back (a period, an amount they named); the retry feedback is not the turn's start
+    return ungrounded_figures(ctx.content, sources) or None
+
+
 def _skipped_step(ctx: CheckContext) -> Any:
     return skipped_step(ctx.messages, ctx.content, ctx.tool_names if ctx.offered_names is None else ctx.offered_names, ctx.citations)
 
 
 def _claimed_unrun(ctx: CheckContext) -> Any:
     return claimed_but_not_run(ctx.messages, ctx.content, ctx.claims or {}, ctx.tool_names if ctx.offered_names is None else ctx.offered_names)
+
+
+def _ungrounded_number_feedback(figures: list[str]) -> str:
+    shown = ", ".join(figures[:4]) + (" and others" if len(figures) > 4 else "")
+    return (
+        f"That answer states {shown}, which no tool returned this turn. You never produce a figure: do not add, subtract, round, convert or estimate. Rewrite it quoting only "
+        "the numbers a tool result gave, exactly as written. If you need a figure no tool result has, call the tool that computes it, or say you do not have it."
+    )
 
 
 def _tool_failed_this_turn(messages: list[BaseMessage]) -> bool:
@@ -291,7 +319,7 @@ GENERIC_NO_ANSWER_MESSAGE = (
 )
 
 # Priority order: leaked prompt (the only reason with a real security dimension, severe enough that
-# it can't also be merely too short) > too short > fabricated > tool call written as text > skipped required tool > skipped step > context gap >
+# it can't also be merely too short) > too short > fabricated > tool call written as text > skipped required tool > skipped step > claimed unrun > ungrounded number > context gap >
 # deferred > uncited. A marker on a sentence its source does not support is not a reason: `graph_node_check_output` removes it (pattern 104).
 CHECKS: tuple[OutputCheck, ...] = (
     OutputCheck(
@@ -341,6 +369,14 @@ CHECKS: tuple[OutputCheck, ...] = (
         _claimed_unrun_feedback,
         counter=metrics.agent_claimed_unrun_total,
         fallback="I said something was done that was not: nothing was changed. Please ask again, or tell me what you want done.",
+    ),
+    # Not trusted: a controller acts on a figure, so an invented one is not shown after the retries. Only for a domain with `numbers_from_tools` (pattern 180).
+    OutputCheck(
+        "ungrounded_number",
+        _ungrounded_number,
+        _ungrounded_number_feedback,
+        counter=metrics.agent_ungrounded_number_total,
+        fallback="I can't give you figures I can't trace to a result, so I won't show them. Ask again with the period you mean and I'll quote what the ledger returns.",
     ),
     # Above `deferred`: when an answer both says the block lacks it and narrates a look-up, asking again without the block worked where feedback did not.
     # Trusted: the answer is honest, so a turn cut off by a budget on this round still shows it.

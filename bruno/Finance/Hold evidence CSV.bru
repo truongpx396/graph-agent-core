@@ -1,0 +1,24 @@
+meta {
+  name: Hold evidence CSV
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/finance/holds/{{invoiceId}}/evidence
+  body: none
+  auth: inherit
+}
+
+params:query {
+  format: csv
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The same record as a CSV, one row per event and a `verdict` row per hold (`hold,invoice,vendor,when,event,by,detail`). A text cell that a spreadsheet would run as a formula is written as text.
+  `format=text` gives the lines the agent shows.
+}

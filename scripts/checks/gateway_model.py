@@ -2,17 +2,24 @@
 and `prompt-check` judge whatever really serves an alias.
 
 A reply from the alias's fallback model is never counted. The reply's own `model` is the alias either way; the `x-litellm-model-group`
-header names the group that answered (`chat-backup`, say). A backup key of the alias answering is the alias: it is the same model, and its
-group is the alias's, although LiteLLM counts it in `x-litellm-attempted-fallbacks` too. (Both headers read on a reply that is not streamed,
-the only kind asked here: a streamed one names the alias even when the fallback answered. `make gateway-check` holds it on the pinned image.)
+header names the group that answered (`chat-local`, say). A backup key of the alias answering is the alias: it is the same model, and its
+group is the alias's, although LiteLLM counts it in `x-litellm-attempted-fallbacks` too. The alias's LAST LAYER (Groq behind the Google keys,
+deploy/dev/litellm-config.yaml) is in the alias's own group too, so it is told apart by `x-litellm-model-name`, the deployment that answered
+(`groq/openai/gpt-oss-20b`): another provider than the alias's first deployment is another model. (The headers are read on a reply that is not
+streamed, the only kind asked here: a streamed one names the alias even when the fallback answered. `make gateway-check` holds all of it on the pinned image.)
 """
+import functools
 import json
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
+import yaml
 
 from app.core.config import settings
+
+DEV_CONFIG = Path(__file__).resolve().parents[2] / "deploy" / "dev" / "litellm-config.yaml"
 
 # A free tier says "too many requests" or "high demand" often enough that a single attempt would measure Google's load, not the model.
 RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
@@ -59,7 +66,21 @@ def from_openai(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@functools.cache
+def primary_provider(alias: str, config: Path = DEV_CONFIG) -> str | None:
+    """The provider of the alias's FIRST deployment in the dev config (`gemini` for `chat`), or None for an alias the file does not name (production's)."""
+    entries = [m for m in yaml.safe_load(config.read_text(encoding="utf-8"))["model_list"] if m["model_name"] == alias]
+    if not entries:
+        return None
+    first = min(entries, key=lambda m: m["litellm_params"].get("order", 0))
+    return str(first["litellm_params"]["model"]).partition("/")[0]
+
+
 def _answered_by_another_model(reply: httpx.Response, alias: str) -> bool:
+    answered = reply.headers.get("x-litellm-model-name", "")
+    expected = primary_provider(alias) if "/" in answered else None  # a name with no provider says nothing: trust the group
+    if expected and answered.partition("/")[0] != expected:
+        return True  # the last layer of the alias (Groq): its own group, another model
     group = reply.headers.get("x-litellm-model-group")
     if group:
         return bool(group != alias)

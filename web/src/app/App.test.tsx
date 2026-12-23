@@ -1,6 +1,6 @@
 // The features together, as a person uses them, against a fake API.
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "@/features/auth";
@@ -639,6 +639,15 @@ describe("the page", () => {
     expect((element(".other-domain") as unknown as HTMLDetailsElement).open).toBe(false);
   });
 
+  it("starts on the first domain the deployment enables when the default one is not among them", async () => {
+    const { element, container } = start({ "GET /v1/runtime": () => json({ ...card, agents: [agent("finance", "Finance / Payment control")] }) });
+
+    await screen.findByRole("option", { name: "Finance / Payment control" });
+
+    await waitFor(() => expect(element("#domainSelect").value).toBe("finance"));
+    expect([...(container.querySelector("#domainSelect") as HTMLSelectElement).options].map((option) => option.value)).toEqual(["finance"]);
+  });
+
   it("takes /compact as a command: it compacts this conversation and is never sent as a message", async () => {
     const { api, user, element, container } = start({
       "POST /chat/stream/queued": () => sse({ type: "token", content: "four" }, { type: "done" }),
@@ -848,6 +857,24 @@ describe("the pages", () => {
     expect(element("#domainSidebar").hidden).toBe(false);
     expect(element("#input").value).toBe("a half-typed question");
     expect(screen.queryByRole("heading", { name: "Connectors" })).toBeNull();
+  });
+
+  it("offers the payment controls only where the finance agent is enabled, and opens them from the header", async () => {
+    const without = start();
+    await screen.findByRole("option", { name: "General Assistant" });
+    expect(without.container.querySelector("#nav-controls")).toBeNull();
+    cleanup();
+
+    const { api, user, element } = start({
+      "GET /v1/runtime": () => json({ ...card, agents: [agent("finance", "Finance / Payment control")] }),
+      "GET /v1/finance/overview": () => json({ generated_at: "2026-12-15T09:00:00Z", holds: [], last_run: null, bank_check: null }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Controls" }));
+
+    expect(await screen.findByRole("heading", { name: "Payment controls" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/controls");
+    expect(api.sent("GET /v1/finance/overview")).toHaveLength(1);
+    expect(element("#domainSidebar").hidden).toBe(true);
   });
 
   it("opens on Connectors when the address says so, and reads nothing of it for a signed-out person", async () => {

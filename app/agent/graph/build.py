@@ -368,6 +368,7 @@ def build_graph(
         checks_off=frozenset() if CONTEXT_GAP_REASK_ENABLED else frozenset({CONTEXT_GAP_REASON}),
         read_only_tool_names=read_only_names,
         claims=claims_of(display_table),
+        numbers_from_tools=manifest.numbers_from_tools,
     )
     graph_node_tool_batch_guard_bound = functools.partial(
         graph_node_tool_batch_guard, valid_tool_names=valid_tool_names, read_only_tool_names=read_only_names, gates=manifest.playbook_gates

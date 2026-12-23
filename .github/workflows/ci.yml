@@ -345,10 +345,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: app, context: ., repository: graph-agent-core, category: trivy-image }
-          - { name: ml-service, context: services/ml-service, repository: graph-agent-core-ml-service, category: trivy-image-ml-service }
-          - { name: authlimit, context: services/authlimit, repository: graph-agent-core-authlimit, category: trivy-image-authlimit }
-          - { name: web, context: web, repository: graph-agent-core-web, category: trivy-image-web }
+          - { name: app, context: ., repository: finance-agent, category: trivy-image }
+          - { name: ml-service, context: services/ml-service, repository: finance-agent-ml-service, category: trivy-image-ml-service }
+          - { name: authlimit, context: services/authlimit, repository: finance-agent-authlimit, category: trivy-image-authlimit }
+          - { name: web, context: web, repository: finance-agent-web, category: trivy-image-web }
     env:
       IMAGE: ${{ matrix.name }}:ci
     steps:
@@ -535,7 +535,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           SHA: ${{ github.sha }}
         run: |
-          for image in graph-agent-core graph-agent-core-ml-service graph-agent-core-authlimit graph-agent-core-web; do
+          for image in finance-agent finance-agent-ml-service finance-agent-authlimit finance-agent-web; do
             docker buildx imagetools create -t "ghcr.io/$OWNER/$image:latest" "ghcr.io/$OWNER/$image:$SHA"
           done
 

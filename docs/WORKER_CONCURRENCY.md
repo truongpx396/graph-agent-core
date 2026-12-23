@@ -4,13 +4,13 @@ The reasoning behind scaling `app/adapters/inbound/workers/agent_worker.py` and 
 
 ## The starting question
 
-`POST /ingest/upload` (`app/adapters/inbound/api/routers/ingest.py`) uploads to MinIO, publishes a job onto `ingest:requests` (`app/adapters/outbound/redis/ingest_queue.py`) and returns immediately; `app/adapters/inbound/workers/ingest_worker.py`, a separate consumer, does the parsing and embedding. `POST /chat/stream/queued` uses the same producer/consumer split against `app/adapters/inbound/workers/agent_worker.py` via `app/adapters/outbound/redis/queue.py`. The question: **if 50 requests land at once, do we need 50 worker containers?** No.
+`POST /ingest/upload` (`app/adapters/inbound/api/routers/ingest.py`) uploads to the object store, publishes a job onto `ingest:requests` (`app/adapters/outbound/redis/ingest_queue.py`) and returns immediately; `app/adapters/inbound/workers/ingest_worker.py`, a separate consumer, does the parsing and embedding. `POST /chat/stream/queued` uses the same producer/consumer split against `app/adapters/inbound/workers/agent_worker.py` via `app/adapters/outbound/redis/queue.py`. The question: **if 50 requests land at once, do we need 50 worker containers?** No.
 
 ## Why 1:1 (requests : containers) is the wrong model
 
 Both endpoints decouple "accepted" from "processed": 50 simultaneous requests are just 50 jobs on a Redis stream. The queue absorbs the burst, workers drain it at their sustainable rate, and nobody's HTTP request waits on a worker. So worker count is sized to the **real bottleneck**, which differs by worker:
 
-- **`ingest_worker`:** CPU (PDF/DOCX extraction in `app/ingestion/extractors.py` is synchronous and CPU-bound), the embedding endpoint's rate limit, and Qdrant/MinIO throughput.
+- **`ingest_worker`:** CPU (PDF/DOCX extraction in `app/ingestion/extractors.py` is synchronous and CPU-bound), the embedding endpoint's rate limit, and Qdrant/object-store throughput.
 - **`agent_worker`:** the LLM backend's own real concurrency (see `AGENT_WORKER_MAX_CONCURRENCY` in `app/core/config.py`, and `loadtest/fake_llm_server.py`'s note on native Ollama's hard `-np 1` ceiling versus a genuinely concurrent backend).
 
 Provisioning to the burst peak when the ceiling is elsewhere just pays for idle containers waiting on the same choke point.
@@ -58,14 +58,14 @@ It originally processed one job at a time (`_READ_COUNT = 1`, a sequential `awai
 
 ### The honest limitation Model 2 still has
 
-`asyncio.to_thread` moves a blocking call off the event loop onto a real OS thread, but the GIL still serializes CPU-bound bytecode across threads. When extraction is the bottleneck (a huge PDF), several concurrent extractions get no parallel CPU throughput; they only overlap the *I/O* of sibling jobs (MinIO downloads, embedding HTTP calls, Qdrant upserts, progress publishes). Model 1 has no such step: an LLM call isn't local CPU work. For CPU-dominated ingest, more **replicas** add real parallelism; `_MAX_CONCURRENCY` is the lever when jobs spend more time waiting on MinIO, the embedding endpoint or Qdrant than parsing. They compose: N replicas × `_MAX_CONCURRENCY`.
+`asyncio.to_thread` moves a blocking call off the event loop onto a real OS thread, but the GIL still serializes CPU-bound bytecode across threads. When extraction is the bottleneck (a huge PDF), several concurrent extractions get no parallel CPU throughput; they only overlap the *I/O* of sibling jobs (object-store downloads, embedding HTTP calls, Qdrant upserts, progress publishes). Model 1 has no such step: an LLM call isn't local CPU work. For CPU-dominated ingest, more **replicas** add real parallelism; `_MAX_CONCURRENCY` is the lever when jobs spend more time waiting on the object store, the embedding endpoint or Qdrant than parsing. They compose: N replicas × `_MAX_CONCURRENCY`.
 
 ## Sizing the two knobs
 
 Neither comes from a formula:
 
 - **`AGENT_WORKER_MAX_CONCURRENCY`** (default `10`) depends on the LLM backend's real concurrency; a load-test run dials it without a redeploy (see the setting's comment in `app/core/config.py`).
-- **`INGEST_WORKER_MAX_CONCURRENCY`** (default `10`, matching the agent worker as a starting point, not a measured optimum) depends on how I/O-dominated the real document mix is. Raise it if profiling shows a worker idle-waiting on MinIO, the embedding endpoint or Qdrant more than extracting; lower it, and add replicas, if extraction dominates.
+- **`INGEST_WORKER_MAX_CONCURRENCY`** (default `10`, matching the agent worker as a starting point, not a measured optimum) depends on how I/O-dominated the real document mix is. Raise it if profiling shows a worker idle-waiting on the object store, the embedding endpoint or Qdrant more than extracting; lower it, and add replicas, if extraction dominates.
 
 ## Reading from the queue, and the three timings
 

@@ -12,6 +12,7 @@
   API process serve every domain a worker is serving.
 """
 from app.domains.ecorp.domain import ECORP_DOMAIN_PLUGIN, ECORP_MANIFEST
+from app.domains.finance.domain import FINANCE_DOMAIN_PLUGIN, FINANCE_MANIFEST
 from app.domains.ops.domain import OPS_DOMAIN_PLUGIN, OPS_MANIFEST
 from app.domains.sales.domain import SALES_DOMAIN_PLUGIN, SALES_MANIFEST
 from app.domains.support.domain import SUPPORT_DOMAIN_PLUGIN, SUPPORT_MANIFEST
@@ -26,6 +27,7 @@ DOMAINS: dict[str, tuple[AgentManifest, DomainPlugin]] = {
     "support": (SUPPORT_MANIFEST, SUPPORT_DOMAIN_PLUGIN),
     "ops": (OPS_MANIFEST, OPS_DOMAIN_PLUGIN),
     "sales": (SALES_MANIFEST, SALES_DOMAIN_PLUGIN),
+    "finance": (FINANCE_MANIFEST, FINANCE_DOMAIN_PLUGIN),
     "support-public": (SUPPORT_PUBLIC_MANIFEST, SUPPORT_PUBLIC_DOMAIN_PLUGIN),
 }
 

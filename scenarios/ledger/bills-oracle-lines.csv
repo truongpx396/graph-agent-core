@@ -1,0 +1,6 @@
+"Business Unit ","Supplier Name","Supplier Number","Invoice Number","Invoice Amount","Invoice Type","Invoice Date","Invoice Currency","Invoice Status ","Line Number","Line Type","Line Amount"
+"EXAMPLE BU","Northside Books Ltd","30001","90011",40.42,"Standard","13/11/2026","GBP","Not validated",1,"Item",0.57
+"EXAMPLE BU","Northside Books Ltd","30001","90011",40.42,"Standard","13/11/2026","GBP","Not validated",2,"Item",5.59
+"EXAMPLE BU","Northside Books Ltd","30001","90011",40.42,"Standard","13/11/2026","GBP","Not validated",3,"Item",10.17
+"EXAMPLE BU","Harbour Library Supply","30002","90012",137.16,"Standard","14/11/2026","GBP","Validated",1,"Item",114.30
+"EXAMPLE BU","Northside Books Ltd","30001","90013",-12.00,"Credit Memo","17/11/2026","GBP","Validated",1,"Item",-12.00

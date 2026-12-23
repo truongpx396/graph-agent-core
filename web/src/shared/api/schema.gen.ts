@@ -639,6 +639,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/finance/holds/{invoice_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hold Evidence
+         * @description Every hold ever recorded on the invoice, open or released, with the email it names, the numbers the firm already had, any phone or email replaced around the email, each call, and
+         *     who lifted the hold and why, ending in whether that meets the callback rule. Only the caller's own tenant is read.
+         */
+        get: operations["hold_evidence_v1_finance_holds__invoice_id__evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/finance/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finance Overview
+         * @description What shows the payment control working: the open holds with their age and the step each waits at, the last payment run with what it left out and why, and the month so far's money-out
+         *     lines traced back to the runs (paid outside any run, to another account, twice, or never seen). Every figure is read from what the control recorded and counted by its rules; none is written by a
+         *     model. Only the caller's own tenant is read.
+         */
+        get: operations["finance_overview_v1_finance_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingest/upload": {
         parameters: {
             query?: never;
@@ -826,6 +869,74 @@ export interface components {
              * @description One per tool call, in the same order.
              */
             items?: components["schemas"]["ApprovalItem"][];
+        };
+        /** BankCheck */
+        BankCheck: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /**
+             * How
+             * @description Why this period: the month so far, up to the latest bank line.
+             */
+            how: string;
+            /**
+             * Money Out
+             * @description Money-out lines in the period the trace looked at.
+             */
+            money_out: number;
+            /**
+             * Traced
+             * @description Lines a run asked for, at the amount and the account it asked.
+             */
+            traced: number;
+            /**
+             * Account Unchecked
+             * @description Traced lines whose bank prints no account for the other side: matched, not checked to where the money went.
+             */
+            account_unchecked: number;
+            /**
+             * Other Out
+             * @description Money out to someone who is not a vendor (payroll, tax, a fee): counted, not judged.
+             */
+            other_out: number;
+            /**
+             * Counts
+             * @description The whole count per kind; `lines` lists at most ten of each.
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /** Lines */
+            lines: components["schemas"]["BankCheckLine"][];
+        };
+        /** BankCheckLine */
+        BankCheckLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "outside" | "redirected" | "twice" | "different" | "unseen" | "unplaced" | "paid_twice";
+            /** Posted */
+            posted?: string | null;
+            /**
+             * Who
+             * @description The other side's name as the bank prints it: the bank's text, not ours.
+             */
+            who: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Note */
+            note: string;
         };
         /** Body_ingest_upload_ingest_upload_post */
         Body_ingest_upload_ingest_upload_post: {
@@ -1318,6 +1429,23 @@ export interface components {
              */
             request_id?: string | null;
         };
+        /** FinanceOverview */
+        FinanceOverview: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Holds
+             * @description Every open hold, oldest first.
+             */
+            holds: components["schemas"]["OpenHold"][];
+            /** @description Null before the first payment run is prepared. */
+            last_run?: components["schemas"]["LastRun"] | null;
+            /** @description Null while no bank line is loaded: there is nothing to trace, which is not the same as nothing wrong. */
+            bank_check?: components["schemas"]["BankCheck"] | null;
+        };
         /**
          * FollowupsEvent
          * @description Just before `done`, when the agent has suggestions.
@@ -1519,6 +1647,55 @@ export interface components {
              */
             at: string;
         };
+        /** LastRun */
+        LastRun: {
+            /** Id */
+            id: string;
+            /** Prepared By */
+            prepared_by: string;
+            /**
+             * Prepared At
+             * Format: date-time
+             */
+            prepared_at: string;
+            /**
+             * Execute On
+             * Format: date
+             */
+            execute_on: string;
+            /**
+             * Payments
+             * @description How many payments the bank file asks for.
+             */
+            payments: number;
+            /**
+             * Totals
+             * @description The file's amount per currency: amounts in two currencies are never added together.
+             */
+            totals: {
+                [key: string]: string;
+            };
+            /**
+             * Left Out
+             * @description The invoices the screen kept out of the file, each with the reason.
+             */
+            left_out: components["schemas"]["LeftOutOfRun"][];
+        };
+        /** LeftOutOfRun */
+        LeftOutOfRun: {
+            /** Invoice Id */
+            invoice_id: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Vendor */
+            vendor: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Why */
+            why: string;
+        };
         /**
          * LiveTurn
          * @description The turn a worker is running in a conversation now (`GET /chat/sessions/{thread_id}/live`).
@@ -1576,6 +1753,55 @@ export interface components {
              * @description Critical first, then newest first; at most 50, kept 30 days.
              */
             notices?: components["schemas"]["Notice"][];
+        };
+        /** OpenHold */
+        OpenHold: {
+            /** Hold Id */
+            hold_id: number;
+            /**
+             * Invoice Id
+             * @description The ERP invoice id: the evidence record is `/v1/finance/holds/{invoice_id}/evidence`.
+             */
+            invoice_id: string;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Vendor */
+            vendor: string;
+            /**
+             * Amount
+             * @description Exact, as the ledger holds it (a string in JSON): never a float.
+             */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "bank_details_changed" | "likely_duplicate";
+            /** Proposed By */
+            proposed_by: string;
+            /**
+             * Since
+             * @description When the hold was recorded.
+             */
+            since?: string | null;
+            /**
+             * Age Days
+             * @description Whole days since `since`; null when it is not stored.
+             */
+            age_days?: number | null;
+            /**
+             * Stage
+             * @description Where it waits: `needs_call` (no call recorded), `vendor_denied`, `call_does_not_count` (the call fails the callback rule), `ready_to_release` (a second person may lift it), `review` (a likely duplicate: no call is needed).
+             * @enum {string}
+             */
+            stage: "needs_call" | "vendor_denied" | "call_does_not_count" | "ready_to_release" | "review";
+            /**
+             * Next Step
+             * @description What a person does next, in words; the release gate's own reading of the facts.
+             */
+            next_step: string;
         };
         /** PendingApproval */
         PendingApproval: {
@@ -3559,6 +3785,114 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NoticeList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hold_evidence_v1_finance_holds__invoice_id__evidence_get: {
+        parameters: {
+            query?: {
+                /** @description `html` is a page to print or save as a PDF; `csv` one row per event; `text` the lines the agent shows. */
+                format?: "html" | "csv" | "text";
+            };
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The ERP invoice id, as `list_pending_actions` prints it. */
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record, in the form asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
+                    "text/csv": unknown;
+                    "text/plain": unknown;
+                };
+            };
+            /** @description The caller is not staff. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No hold was ever recorded on this invoice, or the finance domain is not enabled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finance_overview_v1_finance_overview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOverview"];
+                };
+            };
+            /** @description The caller is not staff. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The finance domain is not enabled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

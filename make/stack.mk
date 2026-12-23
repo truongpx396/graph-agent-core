@@ -2,20 +2,23 @@
 
 ##@ Stack: start and stop
 
-up:  ## Start the infra: Postgres, Redis, Qdrant, LiteLLM, MinIO, Langfuse, the ML service (needs a native Ollama on the host)
+up:  ## Start the infra: Postgres, Redis, Qdrant, LiteLLM, RustFS, Langfuse, the ML service (needs a native Ollama on the host)
 	$(COMPOSE) up -d
 
 up-app:  ## Start the infra plus the containerized API, web client (http://localhost:8085) and workers (profile `app`)
 	$(COMPOSE) --profile app up -d --build
 
-# One compose call over the app and gateway profiles (not sandbox or quality), in identity mode like authlimit-up-app; observability and its collectors follow.
-# Web UI: https://api.localhost:8443/
-up-all: front-door-secrets front-door-init-data authlimit-keys-ensure  ## The whole stack in containers behind the front door, plus observability (not the sandbox or SonarQube)
+# One compose call over the app and gateway profiles (not sandbox or quality), in identity mode like authlimit-up-app; observability and its collectors follow, then what the
+# finance demo needs beside the app: Caddy's CA exported, Mailpit (the demo's mail sink) and, when MAIL_WATCH_TENANT is set, the finance jobs. Web UI: https://api.localhost:8443/
+up-all: front-door-secrets front-door-init-data authlimit-keys-ensure  ## The whole stack in containers behind the front door, observability, Caddy's CA, Mailpit and the finance jobs (not the sandbox or SonarQube)
 	@test -n "$(COMPOSE_OVERLAYS)" || curl -sf -o /dev/null http://localhost:11434/api/version || echo "warning: no Ollama on :11434 (start it with: ollama serve)"
 	AUTH_MODE=identity AUTHLIMIT_UPSTREAM=api:8000 WEB_UPSTREAM=web:8080 $(GATEWAY_COMPOSE) --profile app up -d --build
 	$(MAKE) obs-up
-	@echo "up. Web UI https://api.localhost:8443/ · Grafana http://localhost:3300 · Langfuse http://localhost:3000"
-	@echo "first time: make front-door-ca and trust the CA in your browser; make front-door-bootstrap prints the demo users' initial passwords and the claude mcp add commands"
+	$(MAKE) front-door-ca
+	$(COMPOSE) --profile mail-demo up -d mailpit
+	$(MAKE) finance-jobs-auto
+	@echo "up. Web UI https://api.localhost:8443/ · Grafana http://localhost:3300 · Langfuse http://localhost:3000 · Mailpit http://localhost:8025"
+	@echo "first time: make front-door-trust (the browser trusts Caddy's CA), then make demo-users (every sign-in) and make finance-jobs-login (the bank check's login); README, 'Quickstart and demo'"
 
 sandbox-up: sandbox-build  ## Start the OpenSandbox server (profile `sandbox`; mounts the Docker socket; needs OPENSANDBOX_API_KEY)
 	$(COMPOSE) --profile sandbox up -d --build

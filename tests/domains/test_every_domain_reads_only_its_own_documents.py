@@ -52,7 +52,7 @@ def test_a_domains_search_tool_is_bound_to_its_manifests_scope(domain):
 
 
 def test_every_domain_that_reads_documents_has_a_bound_search_or_none():
-    assert {d for d, (_, p) in DOMAINS.items() if _search_tools(p)} == {"ecorp", "support", "sales", "support-public"}
+    assert {d for d, (_, p) in DOMAINS.items() if _search_tools(p)} == {"ecorp", "finance", "support", "sales", "support-public"}
 
 
 def test_the_customer_facing_domain_reads_only_what_was_published_for_it():

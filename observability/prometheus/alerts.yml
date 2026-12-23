@@ -904,6 +904,18 @@ groups:
             or start_refused (the API refused a start for a reason an operator must fix: the user lost its SYSTEM_RUN_ROLES role, or MAIL_ROUTES names a playbook the domain
             lacks). Mail is not lost: it waits in mail_items and is processed when a pass succeeds. The job's own log lines (`mail_watch_*`) say which.
 
+      - alert: FinanceJobsFailing
+        expr: sum(increase(agent_finance_jobs_errors_total[30m])) > 0 or sum(increase(agent_finance_drop_files_total{outcome="failed"}[30m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The finance jobs cannot finish a pass"
+          description: >-
+            agent_finance_jobs_errors_total grew (a task of the finance-jobs loop raised or ran past four minutes: the store, the API, the mailbox or the database) or
+            agent_finance_drop_files_total{outcome="failed"} grew (a file in the drop folder could not be processed for a reason that is not the file's, and stays in the inbox for
+            another try, up to three). Nothing is lost: a statement, a bill file or a batch waits in finance-drop/inbox/ and a mail waits in mail_items. The container's log lines
+            (`finance_jobs_task_failed`, `finance_drop_failed`) say which task and which kind of error.
+
       - alert: MailWeeklyReviewNotStarted
         expr: sum(increase(agent_mail_review_runs_total{outcome=~"limit|forbidden|rejected|failed|signin_refused"}[2h])) > 0
         labels:
@@ -926,7 +938,7 @@ groups:
           summary: "Uploaded files are failing after acceptance"
           description: >-
             agent_upload_failed_total{reason} increased — a file reached
-            POST /ingest/upload but then failed to reach MinIO or publish
+            POST /ingest/upload but then failed to reach the object store or publish
             its ingest job. The object is cleaned up automatically; the
             underlying storage/Redis issue still needs a look.
 

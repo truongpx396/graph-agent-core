@@ -4,8 +4,8 @@
 settings:
   MAIL_WATCH_MAILBOX: team@orbitly.example
   MAIL_KNOWN_DOMAINS: orbitly.example,northwind-retail.example,paystream.example
-  MAIL_ROUTES: complaint=support:mail-customer-complaint,outage=ops:mail-incident-report,lead=sales:mail-inbound-lead
-  SYSTEM_RUN_DOMAINS: support,ops,sales
+  MAIL_ROUTES: complaint=support:mail-customer-complaint,outage=ops:mail-incident-report,lead=sales:mail-inbound-lead,vendor_bank_change=finance:mail-vendor-bank-change,vendor_billing=finance:mail-vendor-question
+  SYSTEM_RUN_DOMAINS: support,ops,sales,finance
   MAIL_WATCH_AUTONOMOUS: false
   MAIL_SPIKE_THRESHOLD: 10
   MAIL_BODY_MAX_CHARS: 20000

@@ -14,8 +14,9 @@ It checks what the app's design rests on and a mock can't show:
    to itself. That is a property of LiteLLM, not of this code, hence the check and why the image is pinned by
    digest; run it whenever the digest is bumped (deploy/README.md, "Bumping the LiteLLM image");
 4. an alias with backup keys walks them in `order`: with the first keys refused (429) the next one answers, and with every key
-   refused the alias's `fallbacks` answers, or a 429 comes back. A reply that is not streamed names who answered in
-   `x-litellm-model-group` (`gateway_model.py` rests on it: a backup key is the alias, the fallback is not). Asked STREAMED, as the app asks, with Google's daily-quota wording, whose
+   refused the alias's `fallbacks` answers, or a 429 comes back. The last of `chat` and `chat-medium` is Groq's, behind the Google keys. A reply that is not
+   streamed names who answered in `x-litellm-model-group` and, as `gemini/..` or `groq/..`, in `x-litellm-model-name` (`gateway_model.py` rests on both: a backup key
+   is the alias, the fallback and the Groq layer are not). Asked STREAMED, as the app asks, with Google's daily-quota wording, whose
    retry delay contains "403": unpatched, LiteLLM reads that as a 403 and tries nothing else. Also LiteLLM behaviour, not this code's,
    so the dev stack's patches (deploy/dev/litellm-patches) are mounted as `make up` mounts them.
 
@@ -48,6 +49,9 @@ PATCHES = REPO / "deploy/dev/litellm-patches"  # on PYTHONPATH in the dev stack'
 # What Google answers a spent daily quota with, as far as it matters here: LiteLLM matches on this text, and "340370076" contains "403".
 QUOTA_REFUSAL = "You exceeded your current quota. Please retry in 19h40m15.340370076s."
 STUB_PORT, GATEWAY_PORT = 18911, 18912
+# A key that answered 429 is skipped for LiteLLM's cooldown (5 s by default). While it is, the order fallback finds no deployment of the order it targets and picks among ALL the healthy
+# ones, so Groq (order 4) can answer before an untried Google key (measured on the pinned image: Groq answered over BACKUP2 in about one walk in two). Each step therefore starts after it.
+COOLDOWN_SECONDS = 6
 MASTER = "sk-anything"  # the dev config's own master key, committed
 STUB_TOKENS = (10, 20)  # the prompt and completion tokens the stub reports
 COMPAT = "chat-openai-compat"  # an extra alias shaped like production's (and Gemini's compatibility endpoint): an OpenAI-compatible route
@@ -106,23 +110,30 @@ def check_backup_keys(config: dict[str, Any], call: Any) -> list[str]:
     falls_back = {alias for entry in config["litellm_settings"].get("fallbacks", []) for alias in entry}
     for alias, variables in backup_keys(config).items():
         for refused in range(1, len(variables) + 1):
+            time.sleep(COOLDOWN_SECONDS)
             _Stub.refused = {stub_key(v) for v in variables[:refused]}
             _Stub.seen.clear()
             response = call(alias, True)
             reached: dict[str, Any] = _Stub.seen[-1] if _Stub.seen else {"path": "nothing", "headers": {}}
             if refused < len(variables):
                 expected = variables[refused]
-                ok = response.status_code == 200 and reached["headers"].get("x-goog-api-key") == stub_key(expected)
+                ok = response.status_code == 200 and _credential(reached["headers"]) == stub_key(expected)
             else:
                 expected = "the fallback" if alias in falls_back else "an error"
                 ok = response.status_code == 200 and reached["path"].startswith("/api/chat") if alias in falls_back else response.status_code == 429
-            group = None
+            group = answered_by = answer = None
             if ok and (refused < len(variables) or alias in falls_back):
-                group = call(alias, False).headers.get("x-litellm-model-group")  # what gateway_model.py reads to refuse a fallback's answer
+                answer = call(alias, False)
+                group = answer.headers.get("x-litellm-model-group")  # what gateway_model.py reads to refuse a fallback's answer
+                answered_by = answer.headers.get("x-litellm-model-name")  # and the deployment, which it reads to refuse the last layer's (Groq's) as the alias's own
                 ok = group == alias if refused < len(variables) else group not in (None, alias)
+                if refused < len(variables):
+                    ok = ok and (answered_by or "").partition("/")[0] == ("groq" if expected.startswith("GROQ") else "gemini")
             print(f"{alias:<19} {refused} key(s) refused -> {expected:<24} {'ok' if ok else 'FAILED'}")
             if not ok:
-                failures.append(f"{alias}: with {refused} key(s) refused, expected {expected}; got {response.status_code} from {reached['path']}, group {group}")
+                paths = [(seen["path"].split("?")[0], _credential(seen["headers"])) for seen in _Stub.seen]
+                again = f"{answer.status_code} {answer.text[:300]!r}" if answer else None
+                failures.append(f"{alias}: with {refused} key(s) refused, expected {expected}; got {response.status_code} from {reached['path']}, group {group}, deployment {answered_by}; the stub saw {paths}; the gateway said {response.text[:300]!r}; asked again without streaming: {again}")
     _Stub.refused = set()
     return failures
 
@@ -131,6 +142,11 @@ def leaks(seen: dict[str, Any], needles: list[str]) -> list[str]:
     """Which of `needles` appear anywhere in what the backend received (body or headers)."""
     wire = json.dumps({"body": seen["body"], "headers": seen["headers"]})
     return [needle for needle in needles if needle in wire]
+
+
+def _credential(headers: dict[str, str]) -> str:
+    """The API key a request carried: Google's own header, or the bearer token an OpenAI-compatible host (Groq) is sent."""
+    return headers.get("x-goog-api-key") or headers.get("authorization", "").removeprefix("Bearer ")
 
 
 class _Stub(BaseHTTPRequestHandler):
@@ -144,7 +160,7 @@ class _Stub(BaseHTTPRequestHandler):
         prompt, completion = STUB_TOKENS
         status = 200
         reply: dict[str, Any]
-        if headers.get("x-goog-api-key") in type(self).refused:
+        if _credential(headers) in type(self).refused:
             status, reply = 429, {"error": {"code": 429, "message": QUOTA_REFUSAL, "status": "RESOURCE_EXHAUSTED"}}
         elif self.path.startswith("/api/chat"):  # Ollama
             reply = {"model": body.get("model"), "created_at": "2026-01-01T00:00:00Z", "message": {"role": "assistant", "content": "hello"}, "done": True, "done_reason": "stop", "prompt_eval_count": prompt, "eval_count": completion}
@@ -152,9 +168,18 @@ class _Stub(BaseHTTPRequestHandler):
             reply = {"candidates": [{"content": {"role": "model", "parts": [{"text": "hello"}]}, "finishReason": "STOP", "index": 0}], "modelVersion": "stub",
                      "usageMetadata": {"promptTokenCount": prompt, "candidatesTokenCount": completion, "totalTokenCount": prompt + completion}}
         else:  # OpenAI-compatible
-            reply = {"id": "chatcmpl-stub", "object": "chat.completion", "created": 0, "model": body.get("model"), "choices": [{"index": 0, "message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}}
+            reply = {"id": "chatcmpl-stub", "object": "chat.completion", "created": 0, "model": body.get("model"), "service_tier": "on_demand", "choices": [{"index": 0, "message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}}
         streamed = status == 200 and "streamGenerateContent" in self.path
         data = f"data: {json.dumps(reply)}\n\n".encode() if streamed else json.dumps(reply).encode()
+        if status == 200 and body.get("stream") and "choices" in reply:
+            # An OpenAI-compatible host (Groq) asked STREAMED answers in chunks, the last carrying the usage: a plain JSON body is a failed call, repeated nine times.
+            chunk = {"id": reply["id"], "object": "chat.completion.chunk", "created": 0, "model": reply["model"]}
+            chunks = [
+                {**chunk, "choices": [{"index": 0, "delta": {"role": "assistant", "content": "hello"}, "finish_reason": None}]},
+                {**chunk, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}], "usage": reply["usage"]},
+            ]
+            data = ("".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n").encode()
+            streamed = True
         self.send_response(status)
         self.send_header("content-type", "text/event-stream" if streamed else "application/json")
         self.send_header("content-length", str(len(data)))
@@ -175,7 +200,9 @@ def main() -> int:
     from app.core import gateway
 
     dev = yaml.safe_load(DEV_CONFIG.read_text(encoding="utf-8"))
-    prices = {e["model_name"]: e["model_info"] for e in dev["model_list"]} | {COMPAT: {"input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002}}
+    prices: dict[str, Any] = {COMPAT: {"input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002}}
+    for entry in dev["model_list"]:
+        prices.setdefault(entry["model_name"], entry["model_info"])  # the FIRST deployment of an alias answers when nothing fails: a last layer (Groq) has a price of its own
     # The container reaches the stub through the host. Docker Desktop answers `host.docker.internal` itself; `--add-host` makes Linux do the same.
     # The stub therefore listens on every interface, which is harmless here: it answers one canned reply and records what it was sent.
     server = ThreadingHTTPServer(("0.0.0.0", STUB_PORT), _Stub)  # see above

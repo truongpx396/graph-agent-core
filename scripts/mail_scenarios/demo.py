@@ -98,11 +98,18 @@ def _with(current: str, name: str) -> str:
     return ",".join([*(part.strip() for part in current.split(",") if part.strip()), name])
 
 
+def started_in(catalog: Catalog, scenario: Scenario) -> set[str]:
+    """The domains a run starts in for the messages the scenario sends. The whole route table is not what it needs: a stack that runs one team (finance's quickstart
+    sets `SYSTEM_RUN_DOMAINS=finance`) could never pass a scenario about a vendor's email if it were also asked for support, ops and sales."""
+    sent = {message for step in scenario.steps if step.kind == "send" for message in step.messages}
+    return {route for message in sent if (route := catalog.messages[message].expect.route)}
+
+
 def api_problems(settings: Settings, catalog: Catalog, scenario: Scenario | None, personas: Personas) -> tuple[list[str], dict[str, str]]:
     """What the API's settings lack for the scenario (or for every scenario), and the `.env` lines that add it to what is already there (one per setting, so a
     line never undoes another). Names and role names only: none of these is a secret."""
     world = catalog.world | (scenario.settings if scenario else {})
-    domains = sorted(set(catalog.routes(scenario).values()) if scenario else split_names(str(world.get("SYSTEM_RUN_DOMAINS", ""))))
+    domains = sorted(started_in(catalog, scenario) if scenario else split_names(str(world.get("SYSTEM_RUN_DOMAINS", ""))))
     rules, problems = AccessRules.from_settings(settings), []
     values = {
         "SYSTEM_RUN_DOMAINS": settings.system_run_domains, "SYSTEM_RUN_ROLES": settings.system_run_roles,

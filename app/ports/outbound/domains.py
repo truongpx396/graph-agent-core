@@ -137,6 +137,9 @@ class AgentManifest:
     # The `domains` tags of the documents this domain reads (docs/ACCESS_PATTERNS.md 171). Empty means just its own name. `build_graph` refuses a `search_docs`
     # tool that was bound to another scope than this one.
     knowledge_domains: tuple[str, ...] = ()
+    # A domain whose figures are money: every number an answer states must be one a tool returned this turn (or the person's own), or the answer is sent back
+    # (`app/agent/graph/number_grounding.py`, pattern 180). The model quotes; a tool computes. Off for every domain that has no such tool.
+    numbers_from_tools: bool = False
     # The rules a system run's playbook keeps in code (`PlaybookGate`, specs/037, docs/GRAPH_PATTERNS.md): checked by the batch guard before a call is shown to a person.
     playbook_gates: tuple[PlaybookGate, ...] = ()
 

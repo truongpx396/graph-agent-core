@@ -1,9 +1,13 @@
 """Object storage for uploaded documents (production ingestion pipeline) —
-a thin wrapper around the official MinIO SDK, not boto3: smaller,
-purpose-built for put/get/bucket-exists against one self-hosted
-S3-compatible target, avoiding boto3's much larger AWS SDK tree.
+a thin wrapper around the MinIO SDK, not boto3: smaller,
+purpose-built for put/get/bucket-exists against one S3-compatible
+target, avoiding boto3's much larger AWS SDK tree. The SDK speaks plain S3, so
+the server behind it is whichever one the deployment runs: RustFS in the dev
+stack (docker-compose's `rustfs` service, which replaced the MinIO server after
+its image stopped being published), DigitalOcean Spaces in production. The
+`MINIO_*` settings and this package's name stay for that reason.
 
-MinIO (docker-compose's `minio` service), not a local-disk volume: real
+An S3 server, not a local-disk volume: real
 blob-storage semantics (bucket/key model, multi-instance-ready) —
 consistent with this app's self-hosted-backing-store posture elsewhere
 (Qdrant, Redis Stack, Postgres).

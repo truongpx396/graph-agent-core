@@ -40,6 +40,8 @@ EXPECTED = {
     ("POST", "/v1/connectors/{connector_id}/test"),
     ("POST", "/v1/system-runs"),
     ("GET", "/v1/notices"),
+    ("GET", "/v1/finance/holds/{invoice_id}/evidence"),
+    ("GET", "/v1/finance/overview"),
     ("GET", "/chat/stream/{request_id}"),
     ("GET", "/ingest/stream/{job_id}"),
 }

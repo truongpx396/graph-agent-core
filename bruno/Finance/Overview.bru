@@ -1,0 +1,21 @@
+meta {
+  name: Overview
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/finance/overview
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  What the web client's Payment controls page shows, as JSON: `holds` (every open hold with its age and the step it waits at), `last_run` (the bank file's payments per currency and what the
+  screen left out, with the reason; null before the first run) and `bank_check` (the month so far's money-out lines traced to the runs: outside any run, to another account, twice, different
+  or never seen; null while no bank line is loaded). Amounts are exact strings. Staff only, the caller's own tenant, read only.
+}

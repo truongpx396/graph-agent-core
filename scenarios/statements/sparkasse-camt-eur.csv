@@ -1,0 +1,4 @@
+Auftragskonto;Buchungstag;Valutadatum;Buchungstext;Verwendungszweck;Begünstigter/Zahlungspflichtiger;Kontonummer;BLZ;Betrag;Währung;Info
+DE89370400440532013000;03.11.26;03.11.26;GUTSCHRIFT;INV-2026-0114 ACME CORP;Acme Corp;DE12500105170648489890;INGDDEFFXXX;3.000,00;EUR;Umsatz gebucht
+DE89370400440532013000;05.11.26;05.11.26;ÜBERWEISUNG;INV-0107 Rechnung;Globex GmbH;NL91ABNA0417164300;ABNANL2A;-1.500,00;EUR;Umsatz gebucht
+DE89370400440532013000;30.11.26;30.11.26;ENTGELTABSCHLUSS;Kontoführung November;;;;-12,50;EUR;Umsatz gebucht

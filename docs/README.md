@@ -1,6 +1,6 @@
 # Documentation
 
-The repository's [README](../README.md) is the front page: what it is, how to run it, the HTTP API, deploying. This folder holds the design and reference documents behind it.
+The repository's [README](../README.md) is the front page: what this project is, how to run it and what is built. [FINANCE_CONTROL.md](FINANCE_CONTROL.md) is this project's own design note (what it checks before, at and after a payment, what is built, what is not) and [ORIGIN.md](ORIGIN.md) says where the repository comes from; everything else here was written for the runtime it inherited. This folder holds the design and reference documents behind it.
 
 ## Start here
 
@@ -17,14 +17,14 @@ Each pattern states the mechanism, the real bug behind it and the gap still open
 
 | Read | Patterns | About |
 |---|---|---|
-| [GRAPH_PATTERNS.md](GRAPH_PATTERNS.md) | 1-10, 12-17, 19, 22, 23, 25, 27, 34-36, 39, 41, 44-47, 70, 71, 79-81, 104, 105, 109, 111, 114, 115, 118, 119, 122, 130, 133, 134, 174, 175 | The graph: loop, approval, cancellation, context and cache nodes, checkpointing, composition, a playbook's rule as a gate in code, an answer that claims a write that never ran |
+| [GRAPH_PATTERNS.md](GRAPH_PATTERNS.md) | 1-10, 12-17, 19, 22, 23, 25, 27, 34-36, 39, 41, 44-47, 70, 71, 79-81, 104, 105, 109, 111, 114, 115, 118, 119, 122, 130, 133, 134, 174, 175, 180 | The graph: loop, approval, cancellation, context and cache nodes, checkpointing, composition, a playbook's rule as a gate in code, an answer that claims a write that never ran |
 | [RUNTIME_PATTERNS.md](RUNTIME_PATTERNS.md) | 11, 29-31, 37, 43, 49, 96, 99, 112, 113, 116, 117, 121, 123, 124, 127, 129, 147, 153, 154, 158, 163, 165 | The queue, the workers, pools, metrics, logs, tracing, trace scores, ratings, the error envelope, the web UI and its container, the mailbox watcher's pass, the Monday review's start, whether the team answered, automatic mail and strangers in a thread, a run that stops, watching a turn someone else started |
-| [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) | 82, 84-86, 97, 98, 103, 126, 140-145, 150, 155, 169-172 | The front door, signed identity, revocation, the MCP gateway, production routing, registered platforms, shared conversations and their roles, system runs a pipeline starts |
+| [ACCESS_PATTERNS.md](ACCESS_PATTERNS.md) | 82, 84-86, 97, 98, 103, 126, 140-145, 150, 155, 169-172, 194 | The front door, signed identity, revocation, the MCP gateway, production routing, registered platforms, shared conversations and their roles, system runs a pipeline starts, which domains a deployment shows |
 | [CHANNEL_PATTERNS.md](CHANNEL_PATTERNS.md) | 42, 89, 91-94, 131, 137-139, 161, 162, 166, 167, 173, 176, 178, 179 | The CLI, Telegram, Slack approvals, the Paperclip adapter, the Connectors page (Slack notices), how a notice names a person, the team's notices and the pages that show them, a playbook's steps, an answer's kept trail, a paused run's steps and its start card's mail, what the playbook board claims and shows, the lists that name a run by its mail, the board's count, a run card's trace |
-| [TOOL_PATTERNS.md](TOOL_PATTERNS.md) | 21, 28, 32, 50, 78, 87, 108, 110, 148, 151, 152, 157 | Data tools, MCP in and out, scrubbing, crawl and sandbox, web search, reading a stored mail, what a mail's reader sees |
+| [TOOL_PATTERNS.md](TOOL_PATTERNS.md) | 21, 28, 32, 50, 78, 87, 108, 110, 148, 151, 152, 157, 181, 186-193, 195-203 | Data tools, MCP in and out, scrubbing, crawl and sandbox, web search, reading a stored mail, what a mail's reader sees, a finance write that records what the rules support, a ledger import that never deletes, a hold the payment run reads and a choice moved from the model to code, an invoice number that is all of it and a shortfall code never settles, one payment for several invoices, a payment batch screened against the books, a bank's statement file read and made to foot, the one-year test, the finance domain kept to what the payment control needs, and the finance jobs as one container |
 | [RETRIEVAL_AND_MODEL_PATTERNS.md](RETRIEVAL_AND_MODEL_PATTERNS.md) | 18, 20, 24, 33, 38, 67, 68, 73, 74, 128, 132, 136, 149, 156, 164 | Memory, retrieval, ingestion, embeddings, model choice and routing, the mail classifier, screening a long text, a system run's opening and a playbook found by name |
 | [COST_GOVERNANCE.md](COST_GOVERNANCE.md) | 26, 51, 57, 58, 62-64, 74, 120, 135 | How spend is priced, metered and capped; the gateway backstop |
-| [ENGINEERING_PATTERNS.md](ENGINEERING_PATTERNS.md) | 40, 48, 59, 60, 69, 72, 75-77, 83, 86-88, 90, 95, 100-102, 106, 107, 125, 146, 159, 160, 177 | Settings, tests, builds and measurements, test emails as data, the mail demo, a scenario's expected tool calls |
+| [ENGINEERING_PATTERNS.md](ENGINEERING_PATTERNS.md) | 40, 48, 59, 60, 69, 72, 75-77, 83, 86-88, 90, 95, 100-102, 106, 107, 125, 146, 159, 160, 177, 182-185, 204 | Settings, tests, builds and measurements, test emails as data, the mail demo, a scenario's expected tool calls, a copy's own image names, a container's working set, a suite that ignores `.env`, a restart policy and what the service needs |
 | [`packages/billing/docs/PATTERNS.md`](../packages/billing/docs/PATTERNS.md) | 52-56, 61, 65, 66 | The credit wallet, webhooks, export, reconciliation |
 
 ## Reference and records
@@ -43,7 +43,7 @@ Code and tests cite a pattern by number ("pattern 43"), so a number is **never r
 
 - A bare number means the document you are reading. Cite another document's pattern with its file: `COST_GOVERNANCE.md 74`, `ENGINEERING_PATTERNS.md 86`.
 - Three numbers were each used twice before this rule existed and cannot be changed now: **74** (strict tool schemas, and the gateway's view of spend), **86** (the API's identity, and smoke checks) and **87** (web search, and live tests).
-- The next free number is **180**.
+- The next free number is **205**.
 
 ## Elsewhere
 

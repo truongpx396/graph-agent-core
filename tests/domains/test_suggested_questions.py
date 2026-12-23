@@ -39,7 +39,7 @@ NEEDS_NO_QUESTION = frozenset(
     }
 )
 # The skills only a system run follows: the server names one in the run's first message, and a person is never offered them as a question (specs/033).
-SYSTEM_RUN_PLAYBOOKS = frozenset({"mail-customer-complaint", "mail-incident-report", "mail-inbound-lead"})
+SYSTEM_RUN_PLAYBOOKS = frozenset({"mail-customer-complaint", "mail-incident-report", "mail-inbound-lead", "mail-vendor-bank-change", "mail-vendor-question", "daily-bank-check", "payment-batch-screen"})
 # The weekly review and its specialist work only for the runner and the domain's approvers (its tools refuse everyone else), so a button offered to every person would be refused for almost all of them
 # (specs/033 "Scenario B"). An approver asks for it by name.
 TEAM_ONLY_SKILLS = frozenset({"mail-weekly-review"})

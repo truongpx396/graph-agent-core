@@ -74,13 +74,23 @@ def test_memory_with_all_models_loaded_leaves_room_for_another_model_inside_the_
     The routing change enables `all-MiniLM-L6-v2` by default (it is the classifier's fallback model). Measured the same way on both trees
     (this test alone, read from the recorded property): 1,070 MiB before, 1,309 MiB after, +239 MiB, which is 64% of the 2 GiB limit and
     227 MiB under the bound above. That leaves less room for a further model than the 52% above suggests; the bound stays at 75% so that a
-    third model enabled by an operator is what would trip it, which is the intent."""
+    third model enabled by an operator is what would trip it, which is the intent.
+
+    What is measured is the working set, the way `docker stats` shows it: the kernel's `usage` minus the file cache. The raw `usage` was
+    read here before, and it counts page cache: on the real image 381 MiB of 1,332 (931 anonymous, measured on arm64), which varies with
+    the runner and with what else read files first. CI saw 1,597 and 1,622 MiB against the bound on two runs with no change near the
+    service and passed on others (pattern 183). The same container is also shared by every worker of `-n auto`, so other tests' requests
+    have run through it by now; the bound has to hold for that, and the failure message says how much was cache."""
     import docker
 
-    stats = docker.from_env().containers.get(ml_service["container_id"]).stats(stream=False)
-    used_mb = stats["memory_stats"]["usage"] / (1024 * 1024)
+    from tests.containers import working_set_bytes
+
+    memory = docker.from_env().containers.get(ml_service["container_id"]).stats(stream=False)["memory_stats"]
+    used_mb = working_set_bytes(memory) / (1024 * 1024)
+    raw_mb = memory["usage"] / (1024 * 1024)
     record_property("ml_service_memory_mb", round(used_mb))
-    assert used_mb < 1536
+    record_property("ml_service_memory_raw_mb", round(raw_mb))
+    assert used_mb < 1536, f"working set {used_mb:.0f} MiB (raw usage {raw_mb:.0f}, of which {raw_mb - used_mb:.0f} is file cache the kernel can drop)"
 
 
 def test_one_model_that_cannot_load_does_not_take_the_other_endpoints_down(tmp_path):

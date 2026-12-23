@@ -1,6 +1,7 @@
 """The fakes in `tests/fakes/` are interchangeable with the adapters: they match the Protocol, and they behave as the contract says."""
 import pytest
 
+from app.domains.finance import ports as finance_ports
 from app.ports.outbound import approval_hints as approval_hint_ports
 from app.ports.outbound import checkpointing as checkpointing_ports
 from app.ports.outbound import classification as classification_ports
@@ -17,7 +18,9 @@ from app.ports.outbound import sessions as session_ports
 from app.ports.outbound import storage as storage_ports
 from app.ports.outbound import trails as trail_ports
 from app.ports.outbound.cost import Override
+from tests.fakes.actions import InMemoryActionStore
 from tests.fakes.approval_hints import RecordingApprovalHints
+from tests.fakes.callbacks import InMemoryCallbackStore
 from tests.fakes.conformance import mismatches
 from tests.fakes.connectors import InMemoryConnectorStore, RecordingConnectorSink
 from tests.fakes.cost import (
@@ -29,9 +32,12 @@ from tests.fakes.cost import (
 from tests.fakes.documents import InMemoryDocumentWriter, InMemoryObjectStore
 from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.hints import InMemoryHintBus
+from tests.fakes.ledger import InMemoryLedgerStore
 from tests.fakes.mail import InMemoryMailStore, ScriptedMailSource
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
 from tests.fakes.notices import InMemoryNoticeStore
+from tests.fakes.payment_runs import InMemoryPaymentRunStore
+from tests.fakes.payment_screen import InMemoryPaymentScreenStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
 from tests.fakes.trails import InMemoryAnswerTrailStore
 
@@ -55,6 +61,11 @@ FAKES = [
     (mail_ports.mail_source, ScriptedMailSource),
     (mail_ports.mail_store, InMemoryMailStore),
     (notice_ports.notice_store, InMemoryNoticeStore),
+    (finance_ports.ledger_store, InMemoryLedgerStore),
+    (finance_ports.action_store, InMemoryActionStore),
+    (finance_ports.payment_screen_store, InMemoryPaymentScreenStore),
+    (finance_ports.callback_store, InMemoryCallbackStore),
+    (finance_ports.payment_run_store, InMemoryPaymentRunStore),
 ]
 
 

@@ -314,6 +314,12 @@ agent_claimed_unrun_total = Counter(
     "it is the answer that was wrong.",
 )
 
+agent_ungrounded_number_total = Counter(
+    "agent_ungrounded_number_total",
+    "Final answers of a domain whose figures must come from a tool (`AgentManifest.numbers_from_tools`) that state a number no tool result of the turn contains "
+    "(number_grounding.py, pattern 180): invented, added up, rounded or turned into a percentage by the model. Sent back to quote the tools' figures; replaced if it repeats.",
+)
+
 agent_system_prompt_leak_total = Counter(
     "agent_system_prompt_leak_total",
     "Final answers containing a long, verbatim run of the seeded system "
@@ -605,6 +611,27 @@ agent_mail_watch_runs_total = Counter(
     "(not a role, an unknown playbook); `not_configured` has no MAIL_WATCH_TENANT or no Gmail credentials",
     ["outcome"],
 )  # outcome: ok | source_failed | signin_refused | start_refused | not_configured
+
+agent_finance_check_runs_total = Counter(
+    "agent_finance_check_runs_total",
+    "Starts of the daily bank check (scripts/jobs/finance_daily_check.py, docs/FINANCE_CONTROL.md) by outcome, with the weekly review's words: `started` made the day's run, "
+    "`already_started` found it (a rerun for the same day), `limit` was the tenant's cap on runs that wait for people, `forbidden` and `rejected` are a setting an operator must fix, "
+    "`failed` did not get an answer from the API, `signin_refused` could not sign in, `not_configured` has no tenant or no service account",
+    ["outcome"],
+)  # outcome: started | already_started | limit | forbidden | rejected | failed | signin_refused | not_configured
+
+agent_finance_drop_files_total = Counter(
+    "agent_finance_drop_files_total",
+    "Files the finance drop folder (scripts/jobs/finance_drop.py) handled, by kind (statements, bills, vendors, batches) and outcome: `done` went in, `refused` is the file's own fault and was moved to "
+    "refused/ with the reason, `failed` is a try that did not finish for a reason that is not the file's (the file stays and is tried again, up to three times)",
+    ["kind", "outcome"],
+)  # kind: statements | bills | vendors | batches | unknown; outcome: done | refused | failed
+
+agent_finance_jobs_errors_total = Counter(
+    "agent_finance_jobs_errors_total",
+    "Passes of one task of the finance-jobs loop (scripts/jobs/finance_jobs.py) that raised or timed out, by task (drop, mail, check). The loop goes on with the others and tries again at the next tick",
+    ["task"],
+)  # task: drop | mail | check
 
 agent_mail_review_runs_total = Counter(
     "agent_mail_review_runs_total",

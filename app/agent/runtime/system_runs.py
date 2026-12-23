@@ -14,7 +14,6 @@ an approver of the domain instead of being declined. What this module decides, i
 The pause is posted to the tenant's team channel (`announce_pause`), the approvers see it in their list (`sessions.waiting_shared_sessions`), and a pause nobody answers
 is cancelled by `system_run_expiry`, never approved.
 """
-import hashlib
 import logging
 import uuid
 from collections.abc import Sequence
@@ -27,6 +26,7 @@ from app.core import log_context, metrics
 from app.core.config import settings
 from app.core.security import SecurityCtx, roles_of
 from app.core.system_runs import (
+    SUBMISSION_DIGEST,
     StartRules,
     clean_labels,
     first_message,
@@ -99,7 +99,7 @@ async def start(
         raise SystemRunRefusedError(429, "too_many_open")
 
     # Two deliveries of one event at the same moment both read "no such thread" above: the queue's own atomic claim, keyed by the thread, lets exactly one go on.
-    digest = hashlib.sha256(b"system-run").hexdigest()
+    digest = SUBMISSION_DIGEST
     request_id, is_new = await turn_queue.get().claim_or_get_existing_submission(
         thread_id=thread_id, digest=digest, request_id=uuid.uuid4().hex, ttl_seconds=RESULTS_STREAM_TTL_SECONDS
     )

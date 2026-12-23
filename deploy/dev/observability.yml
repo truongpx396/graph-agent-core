@@ -190,7 +190,7 @@ services:
     profiles: ["quality"]
     restart: unless-stopped
     ports:
-      - "9002:9000"   # not 9000/9001 — this stack's own minio already binds both of those host ports
+      - "9002:9000"   # not 9000/9001 — the dev stack's own rustfs already binds both of those host ports
     environment:
       SONAR_JDBC_URL: jdbc:postgresql://sonarqube-db:5432/sonarqube
       SONAR_JDBC_USERNAME: sonarqube
