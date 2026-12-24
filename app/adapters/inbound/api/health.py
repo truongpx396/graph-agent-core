@@ -179,11 +179,24 @@ APPDATA_TABLES: tuple[tuple[str, str], ...] = (
     ("mail_cursors", "32-mail-items.sql"),
     ("team_notices", "36-team-notices.sql"),
     ("answer_trails", "38-answer-trails.sql"),
+    ("fin_vendor_names", "39-finance-ledger.sql"),
+    ("fin_invoices", "39-finance-ledger.sql"),
+    ("fin_pending_actions", "40-finance-actions.sql"),
+    ("fin_bank_lines", "39-finance-ledger.sql"),
+    ("fin_rejected_rows", "39-finance-ledger.sql"),
+    ("fin_statements", "43-finance-statements.sql"),
+    ("fin_vendor_accounts", "45-finance-payment-screen.sql"),
+    ("fin_payment_batches", "45-finance-payment-screen.sql"),
+    ("fin_vendor_contacts", "47-finance-callbacks.sql"),
+    ("fin_callbacks", "47-finance-callbacks.sql"),
+    ("fin_payment_runs", "48-finance-payment-runs.sql"),
+    ("fin_payment_run_lines", "48-finance-payment-runs.sql"),
 )
 APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),
     ("chat_sessions", "labels", "35-chat-sessions-labels.sql"),
     ("chat_sessions", "stopped", "37-chat-sessions-stopped.sql"),
+    ("fin_bank_lines", "counterparty_account", "49-finance-counterparty-account.sql"),
 )
 
 

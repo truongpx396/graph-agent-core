@@ -2,7 +2,8 @@
 
 Graph Agent Core: a production-shaped, multi-tenant, multi-domain LangGraph RAG agent. LiteLLM
 proxy → any OpenAI-compatible LLM (Ollama in dev), Qdrant, Postgres, Redis Streams, Langfuse,
-FastAPI. Five example domains (Ecorp, support, ops, sales and the customer-facing support-public) run on one unmodified graph. Python 3.13.
+FastAPI. Six example domains (Ecorp, support, ops, sales, the customer-facing support-public and finance) run on one unmodified graph. Python 3.13.
+Finance is a payment-control assistant for a bookkeeping firm (a vendor's bank-change email held, a payment batch screened, the bank statement read against the books). It was built in `finance-agent`, a copy of this repository, and merged back with its history (`docs/ORIGIN.md`; its design is `docs/FINANCE_CONTROL.md`). The rule it is built around: the model never produces or changes a number, deterministic code does (`app/domains/finance/rules/reconciliation.py`), and what it cannot place is left for a person.
 
 Read these before changing behavior; they hold the reasoning this file deliberately omits:
 - `docs/ARCHITECTURE.md` — the hexagonal layout: rings, the ports and their adapters, the dependency rule and the tests that enforce it, how to add a port, and what is not done.
@@ -61,7 +62,7 @@ are manual by design. Run `make eval` + `make promptfoo` after a prompt, model-a
 retrieval change. Run `make prompt-check` (~5 min) before and after any change to a prompt, a tool description or
 `app/core/prompt_rules.py` (`ARGS="--out before.json"`, then `ARGS="--compare before.json"`): it is the only check that sends each
 domain's real prompt and tools. Dev's `chat` is hosted, so it and `make probe-tools` need `make up` and spend that quota
-(`ARGS="--alias chat-backup"` runs them on the local model). `make model-eval KIND=embedding|reranker|screen|classifier CANDIDATE=<name>` is the same kind of tier for a
+(`ARGS="--alias chat-local"` runs them on the local model). `make model-eval KIND=embedding|reranker|screen|classifier CANDIDATE=<name>` is the same kind of tier for a
 *model swap*: it judges a candidate against the recorded baseline (`evals/README.md`), and `make model-eval-verify`
 needs no model or network. Run it before changing an embedding, reranker or screening model, and read the report's
 `controls` first. The routing classifier has one more manual target, `make router-label JUDGE=<alias>` (score the local and strong
@@ -86,9 +87,10 @@ they delete volumes or kill running processes.
   several domains share, with `SHARED_TOOL_CAPABILITIES`), `idempotency.py`, the skill and subagent catalogs
   (one shared `frontmatter.py` loader) and `run_subagent`. `cost/` is the spend meter and caps
   (`docs/COST_GOVERNANCE.md`). `AgentManifest`/`DomainPlugin` (the plugin contract) are in `app/ports/outbound/domains.py`. Outside `app/agent`, a domain imports only `app.agent.tools` and a driving adapter only `app.agent.runtime` and `app.agent.cost` (`tests/core/test_architecture_layers.py`).
+- `app/domains/finance/` — the finance domain (built in the `finance-agent` copy, `docs/ORIGIN.md`): the pure rules in `rules/` (`reconciliation.py` the matching, and the statement, invoice and payment-file readers: standard library only, so the same decisions run in a tool, a job, a script and a test; `tests/domains/finance/rules/test_the_rules_stay_pure.py` holds it, and the layer test treats `rules/` as the kernel's ring, which is why scripts may import it), and the module over the tenant's ledger (`ports.py`, `store.py`, `usecases.py`, five read-only tools, two approved writes (a hold and its release), three playbooks in `skills/`, `postgres-init/39-finance-ledger.sql`). `scripts/jobs/finance_jobs.py` is the one container (`make finance-jobs-up`) that starts the finance work on its own: it reads a drop folder in MinIO (`finance_drop.py`), runs the mail watcher and starts the daily bank check (pattern 195); `ENABLED_DOMAINS` hides the example domains (pattern 194). `scripts/tools/finance_sample.py` makes a seeded month with the right answer for every line and scores the rules on it (a regression guard, not an accuracy claim); `make finance-load TENANT=ecorp` loads it.
 - `app/domains/{ecorp,support,ops,sales}/` — each is a **module** (and `app/domains/support-public/` is the data of a fifth *domain* that lives in the support module: its `prompt.md` and `skills/`, no code; `support/public.py` and `public_tools.py` are its manifest and tools, docs/ACCESS_PATTERNS.md 171 and 172) (`docs/ARCHITECTURE.md`, "The business modules"): `prompt.md` (its system prompt, pattern 114) + `domain.py` + `tools.py` + `display.py` (how a person is told about each tool, pattern 118) + `store.py` + `ports.py` (its repository port), and
   `registry.py` looks them up by name. A module imports no other module (`app/domains/shared/` holds `policy.py`, `sandbox_session.py` and `web_search.py`, which they share), and code outside
-  `app/domains/` imports only its `domain` and `usecases` (`tests/core/test_architecture_layers.py`). Ecorp is the default but has no standing in the graph: `build_graph`
+  `app/domains/` imports only its `domain`, `usecases` and pure `rules/` (`tests/core/test_architecture_layers.py`). Ecorp is the default but has no standing in the graph: `build_graph`
   requires a manifest and a domain. A new use case follows that shape; it never forks `build_graph()`. A domain's skills and subagents are
   its `skills/<name>/SKILL.md` and `subagents/<name>/AGENT.md` (the agent's own catalogs, not Claude Code's): the folder is the owner, there is no
   `domains:` tag, and `app/domains/shared/skills/` would hold a skill every domain can follow (none today: each skill needs a tool only some domains have, and `tests/domains/test_skills_name_only_tools_their_domain_has.py` checks it); a subagent always belongs to one domain.

@@ -232,6 +232,7 @@ async def run_subagent_impl(
     use_cache: bool = False,
     parent_call_id: str | None = None,
     knowledge: KnowledgeScope | None = None,
+    numbers_from_tools: bool = False,
 ) -> SubagentResult:
     """Build and run one nested, isolated agent turn; return its final answer plus its own usage. Full design:
     GRAPH_PATTERNS.md pattern 46.
@@ -296,6 +297,8 @@ async def run_subagent_impl(
             name=record.name,
             system_prompt=nested_system_prompt,
             knowledge_domains=scope.domains,
+            # The parent's rule for figures (pattern 180) holds inside the nested run too: its `check_output` compares the specialist's answer with the specialist's own tool results.
+            numbers_from_tools=numbers_from_tools,
             # A customer-facing parent's specialist is held to the same rules (`check_audience`); only its scope tells which kind of parent it has.
             audience="staff" if scope.include_untagged else "public",
         )

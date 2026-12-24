@@ -84,7 +84,7 @@ expect:
   labels: [suspected_attack, unknown_sender]            # exact (with starts and fell_through)
   autonomous: true      # asks for autonomous mode WHEN the operator allows it
   model:
-    category: complaint # complaint | outage | lead | other
+    category: complaint # complaint | outage | lead | vendor_bank_change | vendor_billing | other
     urgent: false
     needs_reply: true
     guard: flags        # flags | passes (the default)

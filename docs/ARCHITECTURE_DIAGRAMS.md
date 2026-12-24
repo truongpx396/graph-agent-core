@@ -44,7 +44,7 @@ flowchart LR
     end
 
     queue[("Redis Stack<br/>Streams: turn jobs, results,<br/>ingest jobs")]
-    stores[("Postgres, Qdrant,<br/>MinIO or Spaces<br/>see section 5")]
+    stores[("Postgres, Qdrant,<br/>RustFS or Spaces<br/>see section 5")]
 
     subgraph models_sg["Model plane"]
         litellm["LiteLLM proxy<br/>aliases, retries, gateway budget"]
@@ -275,7 +275,7 @@ A turn keeps nothing in process memory, which is why any worker can take any job
 | Redis semantic cache | a RediSearch vector index, keyed by tenant and principal | agent-worker (the finish step) | agent-worker (the cache check) |
 | Redis limiter state | token buckets (per tenant and person, and per network address), the revocation list | authlimit | authlimit |
 | Qdrant | documents and memories in one collection, told apart by a `kind` field; a separate skills collection. A collection's name carries the embedding identity of its vectors | ingest-worker (documents), agent-worker (memories, through the approved `remember` tool), `make index-skills` | agent-worker |
-| MinIO or Spaces | uploaded files, as `<tenant>/<job_id>-<filename>` | api | ingest-worker |
+| RustFS (dev) or Spaces | uploaded files, as `<tenant>/<job_id>-<filename>` | api | ingest-worker |
 
 - **Two Postgres databases, on purpose.** `checkpointer` is what makes an approval pause survive a restart; `appdata` is everything the application queries. Both are reached through PgBouncer in transaction mode, so no pool uses prepared statements (`tests/core/test_pooler_safe_sql.py`).
 - **One Redis in development, two in production**: Streams for the queues and plain keys for locks and flags, in one that never evicts and keeps an AOF (`redis`), and the vector index of the semantic cache in another that evicts the least recently used and keeps nothing (`redis-cache`): no one eviction policy is right for both (ENGINEERING_PATTERNS.md 100). `SEMANTIC_CACHE_REDIS_URL` says which; unset, it is `REDIS_URL`. The names the producer and the consumer must agree on are plain data in `app/ports/outbound/jobs.py`.
@@ -758,7 +758,7 @@ sequenceDiagram
     autonumber
     participant C as Client
     participant A as api
-    participant O as Object store (MinIO or Spaces)
+    participant O as Object store (RustFS or Spaces)
     participant R as Redis (ingest:requests)
     participant W as ingest-worker
     participant E as Embedder (LiteLLM embed alias, local BM25)

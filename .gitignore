@@ -92,3 +92,6 @@ deploy/terraform/**/crash.log
 evals/datasets/route-domains/*/outcomes/
 # The mail demo's last run (scripts/tools/mail_demo.py): which emails it sent, under which ids
 .mail-demo/
+
+# Meeting notes (local only, git-ignored)
+docs/*.local.md

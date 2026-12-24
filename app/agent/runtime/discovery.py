@@ -49,9 +49,16 @@ def _agent(name: str) -> dict[str, Any]:
     }
 
 
-def runtime_card(*, version: str, api: str, auth_mode: str, may_open: Callable[[str], bool] | None = None) -> dict[str, Any]:
-    """`may_open` takes a domain's audience and says whether the caller may open it (pattern 172): a customer's card lists the customer-facing agents and none of the team's."""
-    agents = [agent for agent in (_agent(name) for name in domain_catalog.get().names()) if may_open is None or may_open(agent["audience"])]
+def runtime_card(
+    *, version: str, api: str, auth_mode: str, may_open: Callable[[str], bool] | None = None, enabled: Callable[[str], bool] | None = None
+) -> dict[str, Any]:
+    """`may_open` takes a domain's audience and says whether the caller may open it (pattern 172): a customer's card lists the customer-facing agents and none of the team's. `enabled` takes a
+    domain's name and says whether this deployment shows it at all (`ENABLED_DOMAINS`, pattern 173)."""
+    agents = [
+        agent
+        for agent in (_agent(name) for name in domain_catalog.get().names() if enabled is None or enabled(name))
+        if may_open is None or may_open(agent["audience"])
+    ]
     automatic = any(tool["auto_approve"] for agent in agents for tool in agent["tools"])
     return {
         "runtime": RUNTIME_NAME,

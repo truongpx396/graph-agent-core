@@ -15,9 +15,9 @@ def _no_waiting(monkeypatch):
     monkeypatch.setattr(gateway_model, "WAITS_SECONDS", (0.0, 0.0))
 
 
-def _reply(message: dict, *, status: int = 200, fallbacks: str = "0", group: str | None = None) -> httpx.Response:
+def _reply(message: dict, *, status: int = 200, fallbacks: str = "0", group: str | None = None, model: str | None = None) -> httpx.Response:
     body = {"choices": [{"message": message, "finish_reason": "stop"}], "usage": {"completion_tokens": 7}}
-    headers = {"x-litellm-attempted-fallbacks": fallbacks} | ({"x-litellm-model-group": group} if group else {})
+    headers = {"x-litellm-attempted-fallbacks": fallbacks} | ({"x-litellm-model-group": group} if group else {}) | ({"x-litellm-model-name": model} if model else {})
     return httpx.Response(status, json=body, headers=headers)
 
 
@@ -83,7 +83,7 @@ def test_a_backup_keys_answer_is_the_aliases_own():
 
 def test_another_groups_answer_is_not_counted_even_if_no_move_is_counted():
     """A later call while every key is cooling down goes straight to the fallback."""
-    client = _client(*[_reply({"content": "from qwen"}, group="chat-backup") for _ in range(3)])
+    client = _client(*[_reply({"content": "from qwen"}, group="chat-local") for _ in range(3)])
 
     with pytest.raises(SystemExit, match="fallback model"):
         gateway_model.chat(client, "chat", [{"role": "user", "content": "x"}])
@@ -99,4 +99,31 @@ def test_a_refused_request_is_not_repeated():
 def test_a_penalty_override_is_refused_for_a_hosted_alias(capsys):
     with pytest.raises(SystemExit):
         tp.main(["--repeat-penalty", "1.3"])
-    assert "chat-backup" in capsys.readouterr().err
+    assert "chat-local" in capsys.readouterr().err
+
+
+def test_the_last_layer_of_an_alias_is_not_the_alias_though_it_answers_in_the_aliass_own_group():
+    """Behind the three Google keys `chat` has a Groq deployment (order 4). LiteLLM puts it in the group `chat` and counts the move in `attempted-fallbacks`, exactly as for a
+    backup key; only the deployment's name differs. Counted as `chat`, a probe run while Google was down would have scored gpt-oss-20b as the model the app runs."""
+    client = _client(*[_reply({"content": "from groq"}, fallbacks="1", group="chat", model="groq/openai/gpt-oss-20b") for _ in range(3)])
+
+    with pytest.raises(SystemExit, match="fallback model"):
+        gateway_model.chat(client, "chat", [{"role": "user", "content": "x"}])
+
+
+def test_a_google_key_answering_with_its_deployment_named_is_still_the_alias():
+    client = _client(_reply({"content": "hi"}, fallbacks="1", group="chat", model="gemini/gemini-3.5-flash-lite"))
+
+    assert gateway_model.chat(client, "chat", [{"role": "user", "content": "x"}])["message"]["content"] == "hi"
+
+
+def test_an_alias_that_is_groq_itself_is_answered_by_groq():
+    client = _client(_reply({"content": "hi"}, group="chat-backup", model="groq/openai/gpt-oss-120b"))
+
+    assert gateway_model.chat(client, "chat-backup", [{"role": "user", "content": "x"}])["message"]["content"] == "hi"
+
+
+def test_the_provider_an_alias_is_read_from_is_its_first_deployment_not_its_last():
+    assert gateway_model.primary_provider("chat") == "gemini" and gateway_model.primary_provider("chat-medium") == "gemini"
+    assert gateway_model.primary_provider("chat-backup") == "groq" and gateway_model.primary_provider("chat-local") == "ollama_chat"
+    assert gateway_model.primary_provider("not-an-alias") is None

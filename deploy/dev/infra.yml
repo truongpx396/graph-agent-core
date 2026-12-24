@@ -6,6 +6,7 @@ services:
   # --- Postgres: Langfuse, LiteLLM and the app's databases (postgres-init/) ---
   postgres:
     image: postgres:16
+    restart: unless-stopped
     # pg_stat_statements must be preloaded at server start (it allocates shared memory in the postmaster); postgres-exporter's stat_statements
     # collector reads it once `CREATE EXTENSION` has run in appdata.
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
@@ -94,6 +95,7 @@ services:
   # --- Redis Stack, not plain redis: the semantic cache (app/adapters/outbound/redis/semantic_cache.py) needs RediSearch's vector KNN ---
   redis:
     image: redis/redis-stack-server@sha256:798ab84d9f266936b034ab11c4d04a2b8e4b441884c5aa7d17ac951eefdf742a   # Redis 7.4.7 with search and JSON; pinned 2026-11-15 (bump: deploy/README.md)
+    restart: unless-stopped
     ports:
       - "6379:6379"
     volumes:
@@ -107,24 +109,32 @@ services:
   # --- Vector database ---
   qdrant:
     image: qdrant/qdrant:v1.20.1@sha256:d18c8e5061be3eaea2f53fbee1f0bf0382dc59cbb9b7112e41ffcc937ec14220
+    restart: unless-stopped
     ports:
       - "6333:6333"
     volumes:
       - qdrant:/qdrant/storage
 
-  # --- S3-compatible object storage for uploads (app/adapters/outbound/minio/object_store.py). No healthcheck: the image has no curl, and object_store.py turns
-  # a not-ready MinIO into a clear upload-time error. ---
-  minio:
-    image: minio/minio:latest
-    command: ["server", "/data", "--console-address", ":9001"]
+  # --- S3-compatible object storage for uploads and the finance drop folder (app/adapters/outbound/minio/object_store.py: the adapter's client speaks plain S3, so any S3 server is behind it;
+  # production uses Spaces). RustFS (Apache 2.0) replaced MinIO, whose image is no longer published on Docker Hub. Pinned by digest: the store holds what people uploaded, and a floating tag
+  # is how the last image went missing unseen. The root keys are the app's own MINIO_ACCESS_KEY/MINIO_SECRET_KEY, so the two cannot disagree. ---
+  rustfs:
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    restart: unless-stopped
     ports:
       - "9000:9000"   # S3 API — app/adapters/outbound/minio/object_store.py talks to this
-      - "9001:9001"   # web console (http://localhost:9001) — browse uploads by hand
+      - "9001:9001"   # web console (http://localhost:9001/rustfs/console/; the root path answers 403) — browse and drop files by hand
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      RUSTFS_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      RUSTFS_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
     volumes:
-      - minio:/data
+      - rustfs:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
 
   # --- LiteLLM proxy: single OpenAI-compatible endpoint for the app ---
   litellm:
@@ -132,13 +142,15 @@ services:
     # went from 400 to 429; a LiteLLM PyPI release was compromised in 2026-03). This is the multi-arch index of `main-stable` on 2026-07-30 (1.94.1),
     # the image COST_GOVERNANCE.md's checks ran on. To move it: deploy/README.md ("Bumping the LiteLLM image"); deploy/prod/infra.yml carries the same one.
     image: ghcr.io/berriai/litellm:main-stable@sha256:28b10a635296730007097390939b55f8696ece548530d4ddda3e31c708b4dc81
+    restart: unless-stopped
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     ports:
       - "4000:4000"
     volumes:
       - ./deploy/dev/litellm-config.yaml:/app/config.yaml:ro
-      # sitecustomize.py, auto-imported via PYTHONPATH below, patches three LiteLLM bugs: two tool calls from an ollama_chat model glued into one,
-      # a replayed tool call sent unsigned to a Gemini 4 model, and a Google quota refusal read as a 403, which no other key or fallback answers
+      # sitecustomize.py, auto-imported via PYTHONPATH below, patches four LiteLLM bugs: two tool calls from an ollama_chat model glued into one,
+      # a replayed tool call sent unsigned to a Gemini 4 model, a Google quota refusal read as a 403, which no other key or fallback answers, and a
+      # stream that died after text was sent, repeated on the next key with a model turn last, which Google refuses with a 400
       # (deploy/dev/litellm-patches/sitecustomize.py). The stock image is untouched.
       - ./deploy/dev/litellm-patches:/app/patches:ro
     environment:
@@ -148,6 +160,10 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       GOOGLE_API_KEY_BACKUP1: ${GOOGLE_API_KEY_BACKUP1:-}
       GOOGLE_API_KEY_BACKUP2: ${GOOGLE_API_KEY_BACKUP2:-}
+      # A Groq key: the last layer of `chat` and `chat-medium` and the whole of `chat-backup` (litellm-config.yaml, "GROQ LAST LAYER"). Set it or delete
+      # those entries: without it a failed Google call is reported as Groq's 401, which the app does not retry. The free tier is 100 requests a day and
+      # 8,000 tokens a minute per model. Put it in .env, never here.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       # Proxy-level Langfuse logging.
       LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
@@ -163,6 +179,7 @@ services:
 
   langfuse-web:
     image: langfuse/langfuse:2
+    restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
@@ -192,5 +209,5 @@ volumes:
   postgres:
   redis:
   qdrant:
-  minio:
+  rustfs:
   open-webui:

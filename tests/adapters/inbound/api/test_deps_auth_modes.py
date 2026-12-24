@@ -226,6 +226,8 @@ CALLER_ROUTES = [
     ("POST", "/v1/connectors/c1/test", None),
     ("POST", "/v1/system-runs", {"playbook": "support-tier1-triage", "ref": "abc123"}),
     ("GET", "/v1/notices", None),
+    ("GET", "/v1/finance/holds/ERP-9/evidence", None),
+    ("GET", "/v1/finance/overview", None),
 ]
 
 
@@ -263,7 +265,7 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
             (uses_get_ctx if "x-internal-identity" in names else without).add((method.upper(), path))
 
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
-    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("c1", "{connector_id}")) for m, p, _ in CALLER_ROUTES}
+    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("c1", "{connector_id}").replace("ERP-9", "{invoice_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"
 
 

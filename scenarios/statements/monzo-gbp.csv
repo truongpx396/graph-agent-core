@@ -1,0 +1,5 @@
+Transaction ID,Date,Time,Type,Name,Emoji,Category,Amount,Currency,Local amount,Local currency,Notes and #tags,Address,Receipt,Description,Category split,Money Out,Money In
+tx_0000A1,02/11/2026,09:14:03,Faster payment,ACME LTD,,Income,3000.00,GBP,3000.00,GBP,INV-2026-0114,,,ACME LTD INV-2026-0114,,,3000.00
+tx_0000A2,05/11/2026,12:30:10,Faster payment,Globex GmbH,,Bills,-1500.00,GBP,-1500.00,GBP,,,,INV-0107,,-1500.00,
+tx_0000A3,12/11/2026,16:02:44,Card payment,Umbrella Logistics,,General,-750.00,GBP,-750.00,GBP,,"1 High St, London",,UMBRELLA LOGISTICS INV-0201 INV-0202,,-750.00,
+tx_0000A4,30/11/2026,00:00:01,Card payment,Amazon,,Shopping,-12.00,GBP,-14.30,EUR,,,,AMAZON EU,,-12.00,

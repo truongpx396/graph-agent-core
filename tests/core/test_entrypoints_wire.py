@@ -10,6 +10,7 @@ a test or a second helper is harmless; the cost of a redundant call is a few imp
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,10 @@ APPLICATION_PACKAGES = (
     "app.agent", "app.domains", "app.ports", "app.adapters", "app.ingestion",
 )
 
+# A module's `rules/` package is pure (standard library, no port): importing it reaches nothing that needs wiring (a script that only reads a file and
+# decides lines, as `scripts/tools/finance_sample.py` does).
+PURE_RULES = re.compile(r"^app\.domains\.[a-z_]+\.rules(\.|$)")
+
 # (entrypoint, why it needs no wiring)
 EXEMPT = {
     "scripts/tools/telegram_person.py": "an operator tool over the authorization server's HTTP API; it imports two pure helpers from a channel module and calls no port",
@@ -30,6 +35,7 @@ EXEMPT = {
     "app/adapters/inbound/channels/slack/bot.py": "a client of the chat API through the front door (specs/020, 030): plain HTTP, it reaches no port and never touches the graph; its Redis state is its own small keys (approvals, links) plus the hint list a worker writes (app/platform/approval_hints.py), and its listener serves only Slack's requests and the link pages",
     "app/adapters/inbound/channels/slack/server.py": "the Slack channel's own listener, run inside app/adapters/inbound/channels/slack/bot.py's process (exempt above for the same reason): it serves Slack's signed requests and the link pages and reaches no port",
     "scripts/tools/litellm_key.py": "mints a gateway key over HTTP; it imports one pure helper (`admin_base_url`) from an adapter module and calls no port",
+    "scripts/tools/finance_year.py": "reads statement files and decides lines in memory (`check_statement_file`, `reconcile`) so a year can be scored on any machine with no database; it calls no port",
     "scripts/tools/export_openapi.py": "writes the OpenAPI documents from the apps' route declarations (`app.openapi()`): building a document runs no handler and so calls no port",
 }
 
@@ -59,7 +65,11 @@ def is_entrypoint(source: str) -> bool:
 
 
 def needs_wiring(source: str) -> bool:
-    return any(name == pkg or name.startswith(pkg + ".") for name in _imports(ast.parse(source)) for pkg in APPLICATION_PACKAGES)
+    return any(
+        (name == pkg or name.startswith(pkg + ".")) and not PURE_RULES.match(name)
+        for name in _imports(ast.parse(source))
+        for pkg in APPLICATION_PACKAGES
+    )
 
 
 def wires(source: str) -> bool:
@@ -106,6 +116,9 @@ def test_scheduled_job_wires_for_the_one_shot_jobs_that_run_inside_it():
         # not an entrypoint, or reaches nothing that needs a port
         ('from app.agent import cost\ndef helper():\n    cost.run()\n', False),
         ('import json\nfrom app.core.config import settings\nif __name__ == "__main__":\n    print(json.dumps({}))\n', False),
+        # a module's pure rules reach no port
+        ('from app.domains.finance.rules import reconciliation\nif __name__ == "__main__":\n    print(reconciliation)\n', False),
+        ('from app.domains.finance import usecases\nfrom app.domains.finance.rules import reconciliation\nif __name__ == "__main__":\n    usecases.run()\n', True),
         # a mention in a comment or a string is not a call
         ('from app.agent import cost\n# wire()\nif __name__ == "__main__":\n    print("wire()")\n', True),
     ],

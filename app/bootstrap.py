@@ -60,6 +60,8 @@ from app.core import config
 from app.core.errors import register_store_error
 from app.domains.ecorp import ports as ecorp_ports
 from app.domains.ecorp import store as ecorp_store
+from app.domains.finance import ports as finance_ports
+from app.domains.finance import store as finance_store
 from app.domains.ops import metrics_client as ops_metrics_client
 from app.domains.ops import ports as ops_ports
 from app.domains.ops import store as ops_store
@@ -148,6 +150,11 @@ def adapters() -> dict[Slot[Any], object]:
         # A domain's `store.py` is its adapter: the MODULE is bound (its functions are looked up at call time, which is how the module's tests patch them).
         support_ports.ticket_store: support_store,
         sales_ports.lead_store: sales_store,
+        finance_ports.ledger_store: finance_store,
+        finance_ports.action_store: finance_store,
+        finance_ports.payment_screen_store: finance_store,
+        finance_ports.callback_store: finance_store,
+        finance_ports.payment_run_store: finance_store,
         ops_ports.incident_store: ops_store,
         ops_ports.metrics_reader: ops_metrics_client.PrometheusMetricsReader(),
         ecorp_ports.knowledge_base: ecorp_store,

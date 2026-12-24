@@ -17,6 +17,7 @@ from typing import Any
 from app.agent.tools import skill_catalog
 from app.agent.tools.run_subagent import reset_subagent_graph_cache
 from app.domains.ecorp import ports as ecorp_ports
+from app.domains.finance import ports as finance_ports
 from app.domains.ops import ports as ops_ports
 from app.domains.ops.metric_checks import CHECKS
 from app.domains.sales import ports as sales_ports
@@ -32,7 +33,12 @@ from app.ports.outbound import (
     web,
 )
 from app.ports.slot import Slot
+from tests.fakes.actions import InMemoryActionStore
+from tests.fakes.callbacks import InMemoryCallbackStore
+from tests.fakes.ledger import InMemoryLedgerStore
 from tests.fakes.mail import InMemoryMailStore
+from tests.fakes.payment_runs import InMemoryPaymentRunStore
+from tests.fakes.payment_screen import InMemoryPaymentScreenStore
 from tests.fakes.sessions import InMemorySessionStore
 
 TENANT = "ecorp"
@@ -393,6 +399,11 @@ class World:
         self.sandbox_scripts: list[str] = []
         self.memories: list[dict[str, str]] = []
         self.effects: list[str] = []
+        self.ledger = InMemoryLedgerStore.seeded(TENANT)  # the finance agent's bank lines and invoices: the seeded month, with the answers known
+        self.actions = InMemoryActionStore()  # the matches and holds a case records; none until it does
+        self.accounts = InMemoryPaymentScreenStore()  # the accounts and batches a payment-screen case reads; none until a case keeps one
+        self.runs = InMemoryPaymentRunStore()  # the bank files a payment-run case prepared; none until a case asks
+        self.callbacks = InMemoryCallbackStore()  # the vendors' phones and the calls a bank-change case reads; none until a case loads them
 
     def ports(self) -> dict[Slot[Any], object]:
         return {
@@ -403,6 +414,11 @@ class World:
             ops_ports.incident_store: _Incidents(self),
             ops_ports.metrics_reader: _Metrics(self),
             sales_ports.lead_store: _Leads(self),
+            finance_ports.ledger_store: self.ledger,
+            finance_ports.action_store: self.actions,
+            finance_ports.payment_screen_store: self.accounts,
+            finance_ports.callback_store: self.callbacks,
+            finance_ports.payment_run_store: self.runs,
             web.web_search: _WebSearch(self),
             web.page_renderer: _Pages(self),
             notify.team_channel: _Channel(self),

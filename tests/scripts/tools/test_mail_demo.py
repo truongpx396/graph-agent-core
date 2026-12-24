@@ -25,7 +25,7 @@ def scenario(prefix: str) -> cat.Scenario:
 def ready(**overrides: object) -> Settings:
     """The API's settings once `make mail-demo-setup`'s lines are in `.env`."""
     values: dict[str, object] = {
-        "system_run_domains": "support,ops,sales", "system_run_roles": "system-runner", "shared_session_approver_roles": "team-approver,ops=ops-approver",
+        "system_run_domains": "support,ops,sales,finance", "system_run_roles": "system-runner", "shared_session_approver_roles": "team-approver,ops=ops-approver",
         "shared_session_reader_roles": "team-reader",
     }
     return Settings(_env_file=None, **(values | overrides))  # type: ignore[call-arg]  # pydantic-settings' own keyword, not a field
@@ -58,20 +58,30 @@ def test_a_stack_with_the_setup_lines_lacks_nothing():
 
 def test_the_lines_add_to_what_the_api_already_says_one_line_per_setting():
     problems, lines = demo.api_problems(
-        ready(system_run_roles="ecorp-runner", shared_session_approver_roles="mail-approver", system_run_domains="support"), CATALOG, scenario("01"), PERSONAS
+        ready(system_run_roles="ecorp-runner", shared_session_approver_roles="mail-approver", system_run_domains="support"), CATALOG, scenario("02"), PERSONAS
     )
 
     assert lines == {
         "SYSTEM_RUN_DOMAINS": "support,ops,sales", "SYSTEM_RUN_ROLES": "ecorp-runner,system-runner",
         "SHARED_SESSION_APPROVER_ROLES": "mail-approver,team-approver,ops=ops-approver",
     }, "a line that replaced the operator's value would take a role away from their own team"
-    assert len(problems) == 5
+    assert len(problems) == 5, "two domains missing from SYSTEM_RUN_DOMAINS (ops, sales), the runner role, and two approver lines"
 
 
 def test_an_approver_of_one_domain_is_checked_in_that_domain_only():
-    _, lines = demo.api_problems(ready(shared_session_approver_roles="team-approver"), CATALOG, scenario("01"), PERSONAS)
+    _, lines = demo.api_problems(ready(shared_session_approver_roles="team-approver"), CATALOG, scenario("02"), PERSONAS)
 
     assert lines == {"SHARED_SESSION_APPROVER_ROLES": "team-approver,ops=ops-approver"}
+
+
+def test_a_scenario_asks_only_for_the_domains_its_messages_start_runs_in_so_a_stack_that_runs_finance_alone_passes_the_vendor_scenario():
+    """The finance quickstart sets `SYSTEM_RUN_DOMAINS=finance`. The check asked for every domain in the route table, so `make mail-demo SCENARIO=13` refused it for
+    lacking support, ops and sales, teams that scenario never starts a run in."""
+    finance_only = ready(system_run_domains="finance")
+
+    assert demo.api_problems(finance_only, CATALOG, scenario("13"), PERSONAS) == ([], {})
+    problems, lines = demo.api_problems(finance_only, CATALOG, scenario("02"), PERSONAS)
+    assert lines["SYSTEM_RUN_DOMAINS"] == "finance,ops,sales,support" and {"SYSTEM_RUN_DOMAINS lacks ops", "SYSTEM_RUN_DOMAINS lacks sales", "SYSTEM_RUN_DOMAINS lacks support"} <= set(problems)
 
 
 def test_a_scenario_about_the_cap_asks_for_its_cap():

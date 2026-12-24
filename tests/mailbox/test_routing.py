@@ -59,6 +59,16 @@ def test_each_category_goes_to_its_own_domain(category, domain):
     assert route(v=verdict(category)).route.domain == domain
 
 
+@pytest.mark.parametrize("category, playbook", [("vendor_bank_change", "mail-vendor-bank-change"), ("vendor_billing", "mail-vendor-question")])
+def test_the_two_vendor_categories_start_their_own_playbook_in_finance_and_not_one_for_both(category, playbook):
+    """A statement question was filed under the one vendor category and so started the playbook that holds invoices, which proposed holds on it."""
+    from app.core.config import Settings
+
+    decision = route(v=verdict(category), routes=parse_routes(Settings().mail_routes), domains=frozenset({"finance"}))
+
+    assert (decision.status, decision.route) == ("ready", Route("finance", playbook))
+
+
 def test_a_category_without_a_route_is_unplaced_not_guessed():
     decision = route(v=verdict("other"))
     assert (decision.status, decision.route, decision.reason) == ("unplaced", None, routing.REASON_NO_ROUTE)

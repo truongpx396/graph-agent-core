@@ -23,7 +23,7 @@ class SampleDoc(TypedDict):
 
 # Tagging a page for customers must not take it from a staff domain that read it untagged: a domain reads the pages that list it (or an untagged one), so every domain
 # that has `search_docs` is listed beside `support-public`. A test holds this to the registry.
-_FOR_CUSTOMERS_AND_STAFF = ["ecorp", "sales", "support", "support-public"]
+_FOR_CUSTOMERS_AND_STAFF = ["ecorp", "finance", "sales", "support", "support-public"]
 
 
 def _passages(*paragraphs: str) -> str:
@@ -157,5 +157,52 @@ DOCS: list[SampleDoc] = [
         "text": "Ecorp's support hours are 9am to 5pm on weekdays, and support is free "
                 "for all open-source users.",
         "domains": _FOR_CUSTOMERS_AND_STAFF,
+    },
+    # The finance agent's own reading (docs/FINANCE_CONTROL.md): fiction, written for the demo, read only by the finance domain. The two policy pages are what an investigator quotes when a vendor
+    # asks to be paid elsewhere; the remittance advice is what it finds for a payment no rule could place (it matches the seeded month's B0093: 2,900.00 EUR paid against 3,000.00 EUR open).
+    {
+        "id": 7,
+        "topic": "company",
+        "title": "Finance: confirming a change of a vendor's bank details",
+        "text": _passages(
+            "Northbridge Bookkeeping never changes where a vendor is paid because an email, a message or an attachment says so. A request to pay a vendor on new bank details is held: every unpaid invoice of "
+            "that vendor is marked not to be paid until the change is confirmed.",
+            "The change is confirmed by a telephone call to the vendor on a number that was already in the vendor's record before the request arrived. A number in the request, on the vendor's own letterhead "
+            "in the request, or added to the record after the request arrived is not used. A number added to the record less than seven days before the request is not used either.",
+            "One person makes and records the call. A different person lifts the hold. If the vendor says it did not ask for the change, the hold stays and the client's owner is told the same day.",
+        ),
+        "domains": ["finance"],
+    },
+    {
+        "id": 8,
+        "topic": "company",
+        "title": "Finance: the insurer's condition for social engineering fraud cover (excerpt)",
+        "text": _passages(
+            "Cover for loss from a fraudulent instruction to pay applies only if, before the payment was made, the insured verified any instruction to change payment details by a telephone call to the payee "
+            "on a number held in the insured's records before the instruction was received, and kept a record of the call: who made it, when, the number called and what was said.",
+            "A call to a number supplied in the instruction does not satisfy this condition. Notice of a suspected loss must reach the insurer within 24 hours of discovery.",
+        ),
+        "domains": ["finance"],
+    },
+    {
+        "id": 9,
+        "topic": "company",
+        "title": "Finance: Umbrella Logistics remittance advice, 2026-11-20",
+        "text": _passages(
+            "Umbrella Logistics remittance advice dated 2026-11-20 for Northbridge's client Ecorp: payment of 2,900.00 EUR settles invoices INV-0301 and INV-0302, which total 3,000.00 EUR, after a "
+            "100.00 EUR early-settlement discount on INV-0302 agreed in clause 4.2 of the supply contract.",
+            "This advice is the vendor's statement; the books record a payment as settled only when the invoice and the payment agree.",
+        ),
+        "domains": ["finance"],
+    },
+    {
+        "id": 10,
+        "topic": "company",
+        "title": "Finance: engagement letter, payments (excerpt)",
+        "text": _passages(
+            "Northbridge prepares the client's vendor payments and the client's authorised signatory approves each payment run in the bank's portal; Northbridge does not hold authority to release a payment on its own.",
+            "Northbridge confirms any change of a vendor's bank details by telephone as the payment policy describes, keeps the record of the call for seven years and gives it to the client or the client's insurer on request.",
+        ),
+        "domains": ["finance"],
     },
 ]

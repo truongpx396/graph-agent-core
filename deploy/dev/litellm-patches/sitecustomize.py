@@ -128,3 +128,38 @@ except Exception as exc:  # noqa: BLE001 - fail loud to stderr, never crash prox
         "turn instead of trying the next key or the fallback (see deploy/dev/litellm-patches/sitecustomize.py)",
         file=sys.stderr,
     )
+
+
+# Fourth patch: a stream that fails after the client was sent a chunk is not continued on another key. It fails with the error it had.
+#
+# Root cause (reproduced offline 2026-12-17 on litellm 1.94.1 through the real Router with two stubbed keys; Langfuse traces 1121b3d2, 03ae2510, a2af9b39, 3f9cf73d,
+# 5c677059, 1a5285f9): when a STREAMED call fails after its first chunk (a dropped connection, a 503, a 429 part way), `Router.stream_with_fallbacks` repeats it on the next
+# key with the messages PLUS a system line and an assistant message `{"prefix": True}` holding the text so far. Gemini has no prefill, so `contents` ends on a `model` turn
+# and Google answers 400 "Requests ending with a model turn are not supported". Nothing repeats a 400, so a passing 429 or 503 became a failed turn (10 generations in 6
+# of the last 125 traces, and a rewrite the output check asked for was one of them). A failure BEFORE the first chunk repeats the original messages and works: that is the key
+# failover this config relies on, and it is left alone.
+#
+# What the client has already read cannot be taken back, so no repeat on another key can be right (it would append a second answer to the first, or a second tool call to
+# half of one). The call fails with the provider's own error instead, a 429 or 503 the app repeats whole (`AGENT_RETRY_POLICY`, app/agent/graph/core.py), as it already does for a 4xx here.
+try:
+    from litellm.exceptions import MidStreamFallbackError
+    from litellm.litellm_core_utils.streaming_handler import CustomStreamWrapper
+
+    _original_handle_stream_fallback_error = CustomStreamWrapper._handle_stream_fallback_error
+
+    def _patched_handle_stream_fallback_error(self, e):
+        try:
+            _original_handle_stream_fallback_error(self, e)
+        except MidStreamFallbackError as midstream:
+            if midstream.is_pre_first_chunk or midstream.original_exception is None:
+                raise
+            raise midstream.original_exception from midstream
+
+    CustomStreamWrapper._handle_stream_fallback_error = _patched_handle_stream_fallback_error
+    print("[litellm-patches] applied mid-stream fallback fix (see deploy/dev/litellm-patches/sitecustomize.py for why)", file=sys.stderr)
+except Exception as exc:  # noqa: BLE001 - fail loud to stderr, never crash proxy startup
+    print(
+        f"[litellm-patches] FAILED to apply the mid-stream fallback fix: {exc!r} -- a streamed call that fails after its first chunk will be repeated on "
+        "the next key with an assistant message last, which Gemini refuses with HTTP 400 (see deploy/dev/litellm-patches/sitecustomize.py)",
+        file=sys.stderr,
+    )

@@ -1,6 +1,7 @@
 import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
+import { PaymentControlsPage } from "@/features/finance";
 import { NeedsYou, Notices, SessionList, StoppedNote, SystemRuns, useConversationLink, useHistory, useInbox } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
@@ -13,6 +14,7 @@ const PAGES: { view: View; name: string }[] = [
   { view: "chat", name: "Chat" },
   { view: "needs-you", name: "Needs you" },
   { view: "notices", name: "Notices" },
+  { view: "controls", name: "Controls" },
   { view: "connectors", name: "Connectors" },
 ];
 
@@ -40,6 +42,8 @@ export function App() {
   const agents = runtime.data?.agents ?? [];
   const agent = agents.find((candidate) => candidate.id === domain);
   const names = Object.fromEntries(agents.map((candidate) => [candidate.id, candidate.display_name]));
+  // The payment controls are the finance agent's: a deployment that does not show that domain has no such page, as it has no such route (it answers 404).
+  const hasFinance = agents.some((candidate) => candidate.id === "finance");
   const ask = (question: string) => void send(question);
   // A conversation's own address (`#/c/<domain>/<thread>`, what a Slack notice links to) opens it once the person's list and the domains are known.
   useConversationLink(ready && !signedOut, agents.map((candidate) => candidate.id));
@@ -94,7 +98,7 @@ export function App() {
           {/* The pages: the conversation, what asks for the person in any domain (a pause they may answer, what the team was told), and where critical notices
               go. The fragment is the page (app/view.ts). Only the chat is there for someone signed out. */}
           <nav aria-label="Pages" className="flex flex-wrap items-center gap-1">
-            {PAGES.filter((page) => signedIn || page.view === "chat").map((page) => {
+            {PAGES.filter((page) => (signedIn || page.view === "chat") && (page.view !== "controls" || hasFinance)).map((page) => {
               const count = counts[page.view];
               return (
                 <button
@@ -127,6 +131,7 @@ export function App() {
         </div>
         {signedIn && view === "needs-you" && <NeedsYou inbox={inbox} names={names} onOpen={toChat} />}
         {signedIn && view === "notices" && <Notices inbox={inbox} names={names} onOpen={toChat} />}
+        {view === "controls" && hasFinance && <PaymentControlsPage ready={ready} signedOut={signedOut} />}
         {view === "connectors" && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}
       </main>
     </div>

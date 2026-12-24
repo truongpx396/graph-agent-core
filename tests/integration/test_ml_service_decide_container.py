@@ -145,6 +145,21 @@ async def test_the_whole_label_call_from_the_app_is_measured_and_answers_nearly_
     assert "error" not in outcomes and outcomes.count("labelled") >= 180
 
 
+def health_once(url: str, settled, seconds: int = 60) -> dict:
+    """`/health/models` read again until `settled(health)` holds, or `seconds` pass (the last read is returned, so the assertion names what it saw).
+
+    A model that cannot load is `failed`, retried after its backoff (5 s by default) and `loading` for as long as the retry takes: the first CI run on main
+    after the invoice loader merged read `loading` where `failed` was the answer, because the fallback's first index took long enough for the primary's
+    retry to start. One read of a state a supervisor changes is a read of whichever moment it landed on."""
+    health: dict = {}
+    for _ in range(seconds * 2):
+        health = httpx.get(f"{url}/health/models", timeout=10).json()
+        if settled(health):
+            break
+        time.sleep(0.5)
+    return health
+
+
 def test_when_the_primary_cannot_load_the_fallback_answers_and_says_so(ml_service, tmp_path):
     registry = tmp_path / "models.toml"
     registry.write_text(
@@ -163,7 +178,7 @@ def test_when_the_primary_cannot_load_the_fallback_answers_and_says_so(ml_servic
             if response.status_code == 200:
                 break
             time.sleep(1)
-        health = httpx.get(f"{url}/health/models", timeout=10).json()
+        health = health_once(url, lambda h: h["models"][PRIMARY]["state"] == "failed")
 
     assert health["models"][PRIMARY]["state"] == "failed"
     assert body["x_served_by"] == "fallback" and body["model"] == FALLBACK

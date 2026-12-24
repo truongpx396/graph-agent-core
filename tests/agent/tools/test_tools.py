@@ -823,6 +823,19 @@ class TestSkillSearch:
 
         assert await skill_search.ainvoke({"query": "Mail-Playbook"}) == "- mail-playbook: Work a mail."
 
+    @pytest.mark.parametrize("query", ["mail playbook", "Mail  Playbook", "mail_playbook", '"mail playbook"'])
+    async def test_a_skill_named_with_spaces_or_underscores_is_found_when_the_index_cannot_be_searched(self, monkeypatch, query):
+        """The finance prompt says `skill_search("daily bank check")` for the skill `daily-bank-check`. Walking the demo with no skills index built, that found nothing, and the model answered the worklist
+        with four reads of its own: no investigator, no held copies, no "Needs a person's decision"."""
+        self._catalog(monkeypatch)
+
+        def raises(*args, **kwargs):
+            raise RuntimeError("collection 'skills' doesn't exist")
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", raises)
+
+        assert await skill_search.ainvoke({"query": query}) == "- mail-playbook: Work a mail."
+
     async def test_a_skill_named_exactly_that_the_index_has_is_listed_once(self, monkeypatch):
         self._catalog(monkeypatch)
         monkeypatch.setattr(tools, "SKILLS_SEARCH_TOP_K", 2)
@@ -1855,7 +1868,7 @@ class TestMakeDomainSubagentTool:
         captured = {}
 
         async def fake_run_subagent_impl(
-            name, task, config, *, domain=None, registry=None, tools_by_name=None, llm=None, display=None, use_cache=False, parent_call_id=None, knowledge=None
+            name, task, config, *, domain=None, registry=None, tools_by_name=None, llm=None, display=None, use_cache=False, parent_call_id=None, knowledge=None, numbers_from_tools=False
         ):
             captured["tools_by_name"] = tools_by_name
             captured["registry"] = registry

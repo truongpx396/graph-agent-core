@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from typing import Any
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 from app.agent.graph.messages import (
     content_words,
@@ -418,6 +418,15 @@ _NOT_A_REPORT_RE = re.compile(
     re.IGNORECASE,
 )
 _CLAUSE_BREAK_RE = re.compile(r"[,;:()]|\s(?:and|but|then|while|so|which)\s")
+# A day as the tools write it, alone or the front of a timestamp (2026-12-16, 2026-12-16T18:02:58+00:00): what an answer and a record can share.
+_DAY_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")  # not \b: there is none between the 6 and the T of 2026-12-16T18:02
+# The agent speaking for itself. "I" is matched in capitals only, so the "i" of "i.e." is not the agent.
+_SPEAKS_FOR_ITSELF_RE = re.compile(r"\b(?:I|[Ww]e)\b")
+
+
+def _days_the_turns_tools_returned(messages: list[BaseMessage]) -> set[str]:
+    """Every day written in a result this turn's tools returned: the record the answer may be reading out."""
+    return {day for m in current_turn_messages(messages) if isinstance(m, ToolMessage) and isinstance(m.content, str) for day in _DAY_RE.findall(m.content)}
 
 
 @lru_cache(maxsize=256)
@@ -432,17 +441,27 @@ def claimed_but_not_run(messages: list[BaseMessage], answer: str, claims: Mappin
     Real run (specs/037): a sales answer said a lead brief was packaged and the lead handed to a sales rep. Neither tool had been called, and the team read it as done. A call a
     person declined, a guard refused or that failed is not a call that ran, so a claim over it is as false. What ran is the whole conversation's, not the turn's: a later turn
     that recalls "I logged the incident" is telling the truth. Each clause is judged alone, and one that is not the agent's own report is not a claim. Deliberately crude, like
-    this module's other checks: a miss leaves today's answer in place, and the board beside the run shows what ran."""
+    this module's other checks: a miss leaves today's answer in place, and the board beside the run shows what ran.
+
+    Real run (finance, Langfuse trace 1fe20d39): "Show me the evidence record for the hold" was answered "A callback was recorded on 2026-12-16 to the number on file", which the
+    record said, and the person was told "I said something was done that was not". The callback was recorded in an EARLIER conversation, so no `record_callback` ran in this one, and
+    a read of a record is the same words as a claim of a write. A sentence that dates the event on a day one of THIS turn's tool results also gives, and does not say "I" or "we", is
+    the record talking, not the agent claiming a call. Left to be caught: a claim with no day ("A hold was recorded for B-5002."), one the agent makes of itself, and one whose day
+    no result of the turn gives."""
     ran = ran_calls(messages)
     pending = [(name, entry) for name, entry in claims.items() if name in tool_names and name not in ran]
     if not pending or not answer:
         return None
+    record_days: set[str] | None = None
     for sentence in split_sentences(answer):
         for clause in _CLAUSE_BREAK_RE.split(sentence):
             for _name, (label, patterns) in pending:
                 for regex in _claim_regexes(patterns):
                     found = regex.search(clause)
                     if found and not _NOT_A_REPORT_RE.search(clause[: found.end()]):
+                        record_days = _days_the_turns_tools_returned(messages) if record_days is None else record_days
+                        if not _SPEAKS_FOR_ITSELF_RE.search(sentence) and record_days & set(_DAY_RE.findall(sentence)):
+                            continue  # reading out what a tool returned this turn, dated as it dates it (see below)
                         return label
     return None
 

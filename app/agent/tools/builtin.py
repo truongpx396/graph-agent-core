@@ -36,6 +36,7 @@ import ast
 import asyncio
 import logging
 import operator
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -445,8 +446,9 @@ def _filter_skill_hits_by_domain(hits: list[SearchHit], domain: str, catalog: di
 
 
 def _skill_named(query: str, domain: str, catalog: dict[str, Any]) -> "skills_module.SkillRecord | None":
-    """The skill `domain` may see whose exact name the query is (quotes and case aside), or None."""
-    record = catalog.get(query.strip().strip("\"'`").lower())
+    """The skill `domain` may see whose exact name the query is (quotes and case aside; spaces and underscores read as the hyphens a name is written with, because the finance prompt says
+    `skill_search("daily bank check")`: with no skills index built, which the Quickstart did not do, that query found nothing and the model made its own reads instead of loading the playbook), or None."""
+    record = catalog.get(re.sub(r"[\s_]+", "-", query.strip().strip("\"'`").lower()))
     return record if record is not None and _skill_visible_to_domain(record, domain) else None
 
 

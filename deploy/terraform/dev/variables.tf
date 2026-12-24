@@ -17,7 +17,7 @@ variable "region" {
 }
 
 variable "droplet_size" {
-  description = "Droplet size slug (`doctl compute size list`). The whole dev stack shares one box: Postgres, Redis, Qdrant, MinIO, LiteLLM, Langfuse, the ML service (about 3 cores and 2 GB alone), the API and workers, the front door, the crawler's headless Chromium, and Prometheus, Loki and Grafana. 16 GB is the floor; the crawler image alone is about 9 GB of disk. Billed hourly: destroy it when you are done."
+  description = "Droplet size slug (`doctl compute size list`). The whole dev stack shares one box: Postgres, Redis, Qdrant, RustFS, LiteLLM, Langfuse, the ML service (about 3 cores and 2 GB alone), the API and workers, the front door, the crawler's headless Chromium, and Prometheus, Loki and Grafana. 16 GB is the floor; the crawler image alone is about 9 GB of disk. Billed hourly: destroy it when you are done."
   type        = string
   default     = "s-8vcpu-16gb"
 }

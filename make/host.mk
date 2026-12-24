@@ -21,7 +21,7 @@ mcp-serve-ops:  ## MCP server (fetch_metrics_summary, list_recent_incidents) ove
 agent-worker:  ## Agent queue worker for the Ecorp domain (run several to scale); AGENT_WORKER_DOMAINS=support,ops picks others
 	python -m app.adapters.inbound.workers.agent_worker
 
-agent-worker-all:  ## One agent worker serving every domain (ecorp, support, ops, sales)
+agent-worker-all:  ## One agent worker serving every domain (ecorp, support, ops, sales, finance)
 	AGENT_WORKER_DOMAINS=all python -m app.adapters.inbound.workers.agent_worker
 
 ingest-worker:  ## Document-ingestion worker for POST /ingest/upload (run several to scale)
@@ -43,10 +43,14 @@ mail-watch:  ## Triage the shared mailbox and start a system run for what the te
 	python -m scripts.jobs.mail_watch $(ARGS)
 mail-review:  ## Start the weekly review of the team mailbox as a system run in ops (specs/033, Scenario B; the same service account as mail-watch): ARGS=--dry-run first
 	python -m scripts.jobs.mail_weekly_review $(ARGS)
+finance-check:  ## Start the daily bank check as a system run in finance (docs/FINANCE_CONTROL.md; the same service account as mail-watch): ARGS="--dry-run" first, ARGS="--date 2026-11-30" for an earlier day
+	python -m scripts.jobs.finance_daily_check $(ARGS)
+finance-batch:  ## Screen a payment batch for the team (docs/TOOL_PATTERNS.md 190): keeps it, tells the team channel, starts a screening run when it is not safe; ARGS="batch.csv --by maya" (--dry-run first); needs `make up`
+	python -m scripts.jobs.finance_batch_screen $(ARGS)
 
 ##@ Channels
 
-chat:  ## Interactive agent CLI; needs `make up` and a worker; AGENT_DOMAIN=support|ops|sales picks another domain
+chat:  ## Interactive agent CLI; needs `make up` and a worker; AGENT_DOMAIN=support|ops|sales|finance picks another domain
 	python -m app.adapters.inbound.channels.cli.chat
 
 chat-hitl:  ## Interactive CLI with tool approval (same worker requirement as `make chat`)

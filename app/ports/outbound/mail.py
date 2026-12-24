@@ -22,8 +22,8 @@ Status = Literal["new", "ready", "routed", "alerted", "unplaced", "skipped"]
 # What the checks make of it (app/mailbox/checks.py). `hostile` starts nothing.
 Risk = Literal["clean", "suspicious", "hostile"]
 # What the classifier may answer: a closed vocabulary, validated before anything uses it.
-Category = Literal["complaint", "outage", "lead", "other"]
-CATEGORIES: tuple[str, ...] = ("complaint", "outage", "lead", "other")
+Category = Literal["complaint", "outage", "lead", "vendor_bank_change", "vendor_billing", "other"]
+CATEGORIES: tuple[str, ...] = ("complaint", "outage", "lead", "vendor_bank_change", "vendor_billing", "other")
 
 
 class MailSourceError(RuntimeError):

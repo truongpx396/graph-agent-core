@@ -37,6 +37,14 @@ def _prices(entry: dict) -> tuple:
     return info["input_cost_per_token"], info["output_cost_per_token"]
 
 
+def _alias_prices() -> dict[str, tuple]:
+    """What the app bills an alias at: the dearest of its deployments (`pricing._alias_price`), so one dict entry per alias, never the last deployment written."""
+    by_alias = defaultdict(list)
+    for entry in _dev_entries():
+        by_alias[entry["model_name"]].append(_prices(entry))
+    return {alias: (max(p[0] for p in prices), max(p[1] for p in prices)) for alias, prices in by_alias.items()}
+
+
 def test_every_dev_alias_states_a_price():
     missing = [e["model_name"] for e in _dev_entries() if "input_cost_per_token" not in e.get("model_info", {}) or "output_cost_per_token" not in e["model_info"]]
 
@@ -69,7 +77,7 @@ def test_one_underlying_model_has_one_price():
 def test_a_stronger_tier_never_costs_less_than_a_weaker_one():
     """Escalating to the strong model is a decision about quality at a higher cost; a shadow price that said otherwise would make the router's
     cost-quality curve (`make model-eval KIND=classifier`) lie."""
-    price = {e["model_name"]: _prices(e) for e in _dev_entries()}
+    price = _alias_prices()
     easy, medium, strong = price["chat"], price["chat-medium"], price["chat-strong"]
 
     assert all(e <= m <= s for e, m, s in zip(easy, medium, strong, strict=True))
@@ -83,10 +91,22 @@ def test_the_app_reads_every_dev_price_through_its_own_parser():
 
     parsed = parse_model_info(info)
 
-    for entry in _dev_entries():
-        price = parsed[entry["model_name"]]
-        assert price is not None, f"{entry['model_name']} would be unpriced"
-        assert (price.input_per_token, price.output_per_token) == _prices(entry)
+    for alias, expected in _alias_prices().items():
+        price = parsed[alias]
+        assert price is not None, f"{alias} would be unpriced"
+        assert (price.input_per_token, price.output_per_token) == expected, alias
+
+
+def test_a_groq_last_layer_never_changes_what_its_alias_is_billed_at():
+    """An alias is billed at the dearest of its deployments, and the meter was sized on the Google price. A Groq deployment dearer than the Google ones of its tier would
+    raise what every turn of that tier costs on the meter and the caps even while Google answers."""
+    entries = _dev_entries()
+    groq = [e for e in entries if e["litellm_params"]["model"].startswith("groq/") and any(o["model_name"] == e["model_name"] and o["litellm_params"]["model"].startswith("gemini/") for o in entries)]
+
+    assert {e["model_name"] for e in groq} == {"chat", "chat-medium"}, "the tiers that end on Groq"
+    for entry in groq:
+        google = [_prices(o) for o in entries if o["model_name"] == entry["model_name"] and o["litellm_params"]["model"].startswith("gemini/")]
+        assert _prices(entry)[0] <= min(p[0] for p in google) and _prices(entry)[1] <= min(p[1] for p in google), entry["litellm_params"]["model"]
 
 
 def _hosted_gemini() -> list[dict]:

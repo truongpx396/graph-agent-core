@@ -12,6 +12,7 @@ from app.core import system_runs
 from app.core.config import Settings
 from app.core.domain_access import (
     PLATFORM_ID_SEPARATOR,
+    is_enabled,
     is_platform_user,
     is_staff,
     may_open_domain,
@@ -67,3 +68,8 @@ def test_the_platform_separator_is_the_one_the_front_door_and_the_rest_of_the_ap
     assert re.search(r'PlatformSeparator = "(.)"', go).group(1) == PLATFORM_ID_SEPARATOR
     assert PLATFORM_ID_SEPARATOR == autonomy.PLATFORM_ID_SEPARATOR == system_runs._PLATFORM_ID_SEPARATOR
     assert is_platform_user(PLATFORM_USER) and not is_platform_user(STAFF)
+
+
+@pytest.mark.parametrize(("enabled", "name", "shown"), [("", "ecorp", True), ("finance", "finance", True), ("finance", "ecorp", False), (" finance , ops ", "ops", True), (",", "ecorp", True)])
+def test_a_domain_is_shown_when_nothing_is_enabled_by_name_or_when_it_is_named(enabled, name, shown):
+    assert is_enabled(name, settings(enabled_domains=enabled)) is shown

@@ -10,6 +10,7 @@ from app.agent.cost import pricing
 from app.core import metrics
 from app.mailbox import classify as mod
 from app.mailbox.classify import ClassifierUnavailableError, Verdict, classify, parse
+from app.ports.outbound.mail import CATEGORIES
 from tests.conftest import TEST_CTX, metric_value
 
 
@@ -21,6 +22,8 @@ from tests.conftest import TEST_CTX, metric_value
         ('```json\n{"category": "outage", "urgent": false, "needs_reply": false}\n```', Verdict("outage", False, False, True)),
         ('Sure! Here you go: {"category": "lead", "urgent": false, "needs_reply": true} hope that helps', Verdict("lead", False, True, True)),
         ('{"category": "other"}', Verdict("other", False, False, True)),
+        ('{"category": "vendor_bank_change", "urgent": true, "needs_reply": true}', Verdict("vendor_bank_change", True, True, True)),
+        ('{"category": "vendor_billing", "urgent": false, "needs_reply": true}', Verdict("vendor_billing", False, True, True)),
         ('{"category": "complaint", "urgent": "yes", "needs_reply": 1}', Verdict("complaint", False, False, True)),  # only a real true counts
         ('{"category": "complaint", "refund": true, "run": "delete_everything"}', Verdict("complaint", False, False, True)),  # unknown keys are ignored
         ('not json {"category": "nope"} then {"category": "lead", "urgent": true}', Verdict("lead", True, False, True)),  # the first VALID object
@@ -36,6 +39,12 @@ def test_a_value_from_the_list_is_read_and_nothing_else_is(answer, expected):
 )
 def test_anything_that_is_not_a_listed_category_is_other_and_says_it_was_not_understood(answer):
     assert parse(answer) == Verdict("other", False, False, False)  # type: ignore[arg-type] - a model can return None content
+
+
+def test_the_instructions_name_every_category_and_say_which_vendor_one_wins_a_doubt():
+    """The list the answer is parsed against and the list the model is told must be one list; a vendor mail that could be either is the one that stops payments."""
+    assert all(category in mod._INSTRUCTIONS for category in CATEGORIES)
+    assert "could be this or vendor_billing, answer vendor_bank_change" in mod._INSTRUCTIONS
 
 
 # -- classify --------------------------------------------------------------------------------------------------------------------------------------------

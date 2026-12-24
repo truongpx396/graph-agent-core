@@ -118,3 +118,29 @@ def test_every_route_about_the_tenant_goes_through_the_staff_check():
     for router in (connectors.router, usage.router):
         for route in router.routes:
             assert any(d.call is deps.get_staff_ctx for d in route.dependant.dependencies), route.path
+
+
+async def test_a_domain_the_deployment_does_not_enable_is_not_there_for_anyone(monkeypatch):
+    """`ENABLED_DOMAINS=finance`: the finance demo shows one assistant, and an `X-Domain` naming an example one is answered as for an unknown domain, whoever asks."""
+    monkeypatch.setattr(settings, "enabled_domains", "finance")
+
+    assert deps.openable_domains(STAFF) == ["finance"]
+    assert await deps.get_domain("finance", STAFF) == "finance"
+    with pytest.raises(HTTPException) as refused:
+        await deps.get_domain("ecorp", STAFF)
+    assert refused.value.status_code == 422 and refused.value.detail.endswith("must be one of: finance")
+
+
+def test_the_runtime_card_lists_only_the_enabled_domains(caller, monkeypatch):
+    caller["ctx"] = STAFF
+    monkeypatch.setattr(settings, "enabled_domains", "finance, ops")
+
+    assert {
+        a["id"] for a in caller["client"].get("/v1/runtime").json()["agents"]
+    } == {"finance", "ops"}
+
+
+def test_a_customer_still_sees_only_what_is_both_enabled_and_theirs(caller, monkeypatch):
+    monkeypatch.setattr(settings, "enabled_domains", "finance")
+
+    assert caller["client"].get("/v1/runtime").json()["agents"] == []

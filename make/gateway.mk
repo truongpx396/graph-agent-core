@@ -26,9 +26,25 @@ front-door-up: front-door-secrets front-door-init-data authlimit-keys-ensure  ##
 front-door-bootstrap: front-door-secrets  ## Write Casdoor's init file (organizations, the chat API's and MCP's applications, demo users) and print the sign-in details: ARGS="--tenant acme"
 	@$(PYTHON) -m scripts.tools.front_door_bootstrap --init-data-dir $(FRONT_DOOR_INIT_DIR) $(ARGS)
 
+# Caddy makes its CA the first time it starts, a moment after `up -d` returns, so this waits for it (up-all calls it right after).
 front-door-ca: front-door-secrets  ## Export Caddy's local root certificate so a client can trust https://*.localhost:8443
-	$(GATEWAY_COMPOSE) cp caddy-gateway:/data/caddy/pki/authorities/local/root.crt $(FRONT_DOOR_DIR)/caddy-root.crt
-	@echo "export NODE_EXTRA_CA_CERTS=$(FRONT_DOOR_DIR)/caddy-root.crt   # before starting Claude Code"
+	@for i in $$(seq 1 30); do $(GATEWAY_COMPOSE) cp caddy-gateway:/data/caddy/pki/authorities/local/root.crt $(FRONT_DOOR_DIR)/caddy-root.crt >/dev/null 2>&1 && break; if [ $$i = 30 ]; then echo "Caddy has made no certificate yet: is the front door up (make up-all)?" >&2; exit 1; fi; sleep 1; done
+	@echo "exported $(FRONT_DOOR_DIR)/caddy-root.crt"
+	@echo "export NODE_EXTRA_CA_CERTS=$(FRONT_DOOR_DIR)/caddy-root.crt   # before starting Claude Code; a browser needs: make front-door-trust"
+
+# Trusting a CA is a decision about the whole machine, so it is its own target and never part of up-all. It asks for the system's own permission (sudo on macOS; an
+# administrator prompt on Windows). Each Caddy volume has its own CA: a new machine, or a volume that was recreated, needs it again.
+front-door-trust: front-door-ca  ## Trust Caddy's local CA on this machine so a browser opens https://api.localhost:8443 (macOS, Windows through Git Bash; Linux prints the command); restart the browser after
+	@case "$$(uname -s)" in \
+	  Darwin) sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $(FRONT_DOOR_DIR)/caddy-root.crt ;; \
+	  MINGW*|MSYS*|CYGWIN*) certutil -addstore -f Root "$$(cygpath -w $(FRONT_DOOR_DIR)/caddy-root.crt)" ;; \
+	  *) echo "Linux: sudo cp $(FRONT_DOOR_DIR)/caddy-root.crt /usr/local/share/ca-certificates/caddy-local.crt && sudo update-ca-certificates"; echo "Firefox keeps its own store: import the file under Settings, Certificates." ;; \
+	esac
+	@echo "Quit the browser completely and open it again: it reads the system's trust when it starts."
+
+# The two writers of Casdoor's init file, run in order, then one table. `mail-demo-setup` is safe to re-run and checks each person's token, so the roles listed are the ones a sign-in carries.
+demo-users: front-door-init-data mail-demo-setup  ## Every demo sign-in in one table: adds the approvers if missing (mail-demo-setup), then lists organization, user, role and initial password
+	@$(PYTHON) -m scripts.tools.demo_users --init-data-dir $(FRONT_DOOR_INIT_DIR)
 
 front-door-down: front-door-secrets  ## Stop and remove the front door's containers, the MCP gateway's included (its volumes stay)
 	$(GATEWAY_COMPOSE) rm -sf caddy-gateway authlimit authlimit-echo mcp-gateway casdoor casdoor-db
@@ -75,6 +91,28 @@ slack-up: front-door-ca  ## Run the Slack approvals bot as a container behind th
 
 slack-down: front-door-secrets  ## Stop and remove the Slack approvals bot container
 	$(GATEWAY_COMPOSE) --profile slack rm -sf slack-bot
+
+# The finance jobs as a container (profile `finance`; scripts/jobs/finance_jobs.py): the drop folder, the mail watcher on a timer and the daily bank check, behind the front door like the bots. It needs the front
+# door (`make front-door-up`), the finance agent's settings in `.env` (`make finance-jobs-login` writes MAIL_WATCH_USERNAME and MAIL_WATCH_PASSWORD; SYSTEM_RUN_DOMAINS and SYSTEM_RUN_ROLES must name finance), and the API running as a container
+# (`make up-app`) so a run it starts has a worker that serves finance.
+finance-jobs-up: front-door-ca  ## Run the finance jobs as a container behind the front door: the drop folder in MinIO, the mail watcher, the daily bank check (see .env.example, "The finance jobs")
+	FINANCE_CA_FILE=$(FRONT_DOOR_DIR)/caddy-root.crt $(GATEWAY_COMPOSE) --profile finance up -d --build --no-deps finance-jobs
+
+# up-all's step: the container exits (code 2, then restarts) without MAIL_WATCH_TENANT, so it starts only when the shell or `.env` sets one.
+finance-jobs-auto:  # internal: `make finance-jobs-up` when MAIL_WATCH_TENANT is set, else say how
+	@if [ -n "$$MAIL_WATCH_TENANT" ] || grep -qs '^MAIL_WATCH_TENANT=[^[:space:]#]' .env; then $(MAKE) --no-print-directory finance-jobs-up; else echo "finance jobs not started: set MAIL_WATCH_TENANT=ecorp in .env, then make finance-jobs-up"; fi
+
+# The service account's login is made once, in Casdoor's init file (`make mail-demo-setup` adds the account); this copies it into `.env` as lines (never `>>`: a last line with no newline got the text glued
+# onto it) and starts the container with it. Safe to re-run: an up-to-date `.env` is not rewritten.
+finance-jobs-login: front-door-init-data mail-demo-setup  ## Put the service account's login (MAIL_WATCH_USERNAME, MAIL_WATCH_PASSWORD) into .env from Casdoor's init file, never printing it, and start the finance jobs with it (TENANT=ecorp; ARGS=--dry-run says what would change); safe to re-run
+	@$(PYTHON) -m scripts.tools.finance_login --init-data-dir $(FRONT_DOOR_INIT_DIR) --tenant $(or $(TENANT),ecorp) $(ARGS)
+	@case " $(ARGS) " in *" --dry-run "*) ;; *) $(MAKE) --no-print-directory finance-jobs-auto ;; esac
+
+finance-jobs-down: front-door-secrets  ## Stop and remove the finance jobs container
+	$(GATEWAY_COMPOSE) --profile finance rm -sf finance-jobs
+
+finance-jobs-logs:  ## Follow the finance jobs' log
+	$(COMPOSE) --profile finance logs -f --tail=100 finance-jobs
 
 ##@ Front door: checks (manual)
 

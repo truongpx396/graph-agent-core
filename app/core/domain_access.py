@@ -39,6 +39,12 @@ def may_open_domain(audience: str, ctx: SecurityCtx, s: Settings) -> bool:
     return bool(roles_of(ctx) & staff)
 
 
+def is_enabled(name: str, s: Settings) -> bool:
+    """Whether this deployment shows the domain at all (`ENABLED_DOMAINS`; empty shows every one). Checked before the audience: a domain that is not enabled is not there for anyone."""
+    enabled = split_names(s.enabled_domains)
+    return not enabled or name in enabled
+
+
 def is_staff(ctx: SecurityCtx, s: Settings) -> bool:
     """May this person reach what is the team's alone (a staff domain, the connectors, the notices and the usage page)?"""
     return may_open_domain("staff", ctx, s)

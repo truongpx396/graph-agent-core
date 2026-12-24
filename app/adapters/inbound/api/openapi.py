@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.25.0"
+API_VERSION = "4.27.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -64,6 +64,9 @@ API_VERSION = "4.25.0"
 #         team's mail (optional; null otherwise).
 # 4.25.0: a system run's `start` (`GET /chat/sessions/{thread_id}/messages`) carries `trace_id`, the Langfuse trace of its first model turn, and `trace_url` when the operator
 #         set `LANGFUSE_PUBLIC_URL` (both optional).
+# 4.26.0: `GET /v1/finance/holds/{invoice_id}/evidence` (staff): the evidence record of the holds on an invoice as a printable page, a CSV or text. A new route; nothing existing changes.
+# 4.27.0: `GET /v1/finance/overview` (staff): the open holds and the step each waits at, the last payment run and what it left out, and the month so far's bank lines traced to the runs. A new route;
+#         nothing existing changes.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the
@@ -90,6 +93,7 @@ TAGS: list[dict[str, Any]] = [
     {"name": "runtime", "description": "What this deployment offers, for a client that should not hardcode it."},
     {"name": "usage", "description": "The caller's tenant spend and the limits that apply to it."},
     {"name": "system-runs", "description": "A service account a deployment's own pipeline uses (the mail watcher) starts a turn for one event; the team's approvers answer what it pauses on."},
+    {"name": "finance", "description": "The payment-control assistant's records for the team: the evidence record of a hold (who phoned which number, who lifted it) and the overview of the payment control (open holds, the last run, the bank check)."},
     {"name": "notices", "description": "What the team channel told the tenant (the mail watcher's alerts, a system run waiting, an escalation), for the people the operator made the team."},
     {"name": "connectors", "description": "Where the tenant's critical notices go: Slack channels the agents post escalations, handoffs and incidents to. A credential is write-only."},
     {"name": "ingest", "description": "Upload documents into the knowledge base. Each file is a job on its own queue, with a progress stream."},

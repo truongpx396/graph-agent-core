@@ -60,6 +60,19 @@ _ARGS: dict[str, dict] = {
     "list_pending_followups": {"contact": None},
     "mark_lead_lost": {"contact": _JANE, "reason": "not interested"},
     "enrich_lead_from_website": {"contact": _JANE, "url": _URL},
+    "reconciliation_summary": {"start": "2026-11-01", "end": "2026-11-30"},
+    "list_exceptions": {"start": "2026-11-01", "end": "2026-11-30", "kind": None},
+    "find_duplicate_payments": {"start": "2026-11-01", "end": "2026-11-30"},
+    "vendor_position": {"vendor": "Umbrella Logistics"},
+    "hold_payment": {"invoice_id": "ERP-115", "reason": "likely_duplicate"},
+    "release_hold": {"invoice_id": "ERP-115", "why": "the vendor confirmed by phone that it is a different invoice"},
+    "record_callback": {"mail_id": "VB-1", "phone": "555-0100", "outcome": "confirmed", "note": "the vendor said it asked for the change"},
+    "screen_payment_batch": {"batch_id": "0123456789ab"},
+    "trace_payments": {"start": "2026-11-01", "end": "2026-11-30"},
+    "read_vendor_page": {"url": _URL},
+    "prepare_payment_run": {"invoice_ids": ["ERP-110"], "due_by": None},
+    "list_pending_actions": {},
+    "get_hold_evidence": {"invoice_id": "ERP-115"},
 }
 _PER_DOMAIN: dict[str, dict[str, dict]] = {
     "ecorp": {"use_skill": {"name": "onboarding-brief"}, "run_subagent": {"subagent_name": "researcher", "task": "t"}},
@@ -67,6 +80,7 @@ _PER_DOMAIN: dict[str, dict[str, dict]] = {
     "support-public": {"use_skill": {"name": "public-support-help"}},
     "ops": {"use_skill": {"name": "shift-handover"}, "run_subagent": {"subagent_name": "metrics-researcher", "task": "t"}},
     "sales": {"use_skill": {"name": "deal-economics"}, "run_subagent": {"subagent_name": "lead-researcher", "task": "t"}},
+    "finance": {"use_skill": {"name": "daily-bank-check"}, "run_subagent": {"subagent_name": "vendor-change-investigator", "task": "t"}},
 }
 
 
@@ -145,4 +159,8 @@ def test_the_eval_gateway_cannot_answer_with_another_model():
 
     assert set(config["litellm_settings"]) <= {"drop_params", "num_retries", "request_timeout"}
     assert "router_settings" not in config
-    assert config["model_list"] == dev["model_list"]
+    groq = [e for e in dev["model_list"] if e["litellm_params"]["model"].startswith("groq/")]
+    assert groq, "the dev config has no Groq deployment: this test checks nothing"
+    # Behind its Google keys `chat` has a Groq deployment that would answer when Google refuses, still named `chat`, and be scored as Gemini's. The rest is the dev list.
+    assert config["model_list"] == [e for e in dev["model_list"] if e not in groq]
+    assert {"chat", "chat-medium", "chat-strong"} <= {e["model_name"] for e in config["model_list"]}

@@ -30,6 +30,8 @@ LABELS: frozenset[str] = frozenset(get_args(Label))
 _PLAYBOOK = re.compile(PLAYBOOK_PATTERN)
 _REF = re.compile(REF_PATTERN)
 
+# What a system run's start claims in the queue for its thread (`app/agent/runtime/system_runs.py`): one value, so whatever must give the claim back (the finance demo's reset) names the same one.
+SUBMISSION_DIGEST = hashlib.sha256(b"system-run").hexdigest()
 THREAD_PREFIX = "sysrun:"  # a thread id nobody else may claim: the route derives it, and `claim` of it by a person is refused (`app/agent/runtime/system_runs.py`)
 TITLE_JOINER = " · "
 

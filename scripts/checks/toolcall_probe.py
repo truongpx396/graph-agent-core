@@ -20,7 +20,7 @@ Temperature 0 makes one run per prompt close to the whole distribution. Each rep
     wrong_tool / bad_args (a schema violation, or the wrong values for the question) / unneeded_call / empty
 
     python -m scripts.checks.toolcall_probe                          # the `chat` alias exactly as configured
-    python -m scripts.checks.toolcall_probe --alias chat-backup      # the local model
+    python -m scripts.checks.toolcall_probe --alias chat-local      # the local model
     python -m scripts.checks.toolcall_probe --model qwen2.5:7b --repeat-penalty 1.3 1.1 1.0   # what a setting does
 
 It also asks four open-ended prompts with no tools, because the other half of the trade-off is a repetition loop: a high
@@ -56,7 +56,7 @@ from scripts.checks import gateway_model
 CONFIG = Path(__file__).resolve().parents[2] / "deploy" / "dev" / "litellm-config.yaml"
 # The options the gateway forwards to Ollama; anything else in `litellm_params` is routing, not sampling.
 FORWARDED = ("num_ctx", "num_predict", "repeat_penalty")
-LOCAL_ALIAS = "chat-backup"  # the dev config's Ollama chat model: whose options `--model` runs with when the alias asked about is hosted
+LOCAL_ALIAS = "chat-local"  # the dev config's Ollama chat model: whose options `--model` runs with when the alias asked about is hosted
 
 OK = "ok"
 DROPPED = "DROPPED"
@@ -132,8 +132,12 @@ PROBES: tuple[Probe, ...] = (
 def alias_settings(alias: str, config: Path = CONFIG) -> tuple[str, str | None, dict[str, float]]:
     """`(model, Ollama base url, forwarded options)` for a gateway alias in the dev config. An Ollama alias is asked directly; any other
     is asked through the running gateway by its own name, which is `(alias, None, {})`. An alias may have several deployments (one per
-    backup key) as long as they name one model."""
+    backup key) as long as they name one model. A deployment of ANOTHER provider with a higher `order` is the alias's last layer (Groq's, behind
+    the Google keys), not a second model of the alias: the alias is the model its first deployment names, and `gateway_model` is what says when the layer answered."""
     entries = [m for m in yaml.safe_load(config.read_text(encoding="utf-8"))["model_list"] if m["model_name"] == alias]
+    if entries:
+        primary = min(entries, key=lambda m: m["litellm_params"].get("order", 0))["litellm_params"]["model"].partition("/")[0]
+        entries = [m for m in entries if m["litellm_params"]["model"].partition("/")[0] == primary]
     models = {m["litellm_params"]["model"] for m in entries}
     if len(models) != 1:
         raise SystemExit(f"{config.name} names {len(models)} models as {alias!r}, expected exactly one")

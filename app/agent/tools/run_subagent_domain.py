@@ -27,6 +27,7 @@ def make_domain_subagent_tool(
     *,
     tool_display: Mapping[str, ToolDisplay] | None = None,
     knowledge: KnowledgeScope | None = None,
+    numbers_from_tools: bool = False,
 ) -> BaseTool | None:
     """Builds a `run_subagent` tool scoped to `domain` — same closed-enum
     menu, `RunSubagentArgs` shape, and mandatory read_only-only resolution
@@ -46,6 +47,9 @@ def make_domain_subagent_tool(
 
     `knowledge` is the domain's `AgentManifest.knowledge_scope()` when it is not just its own name (support also reads what was published for customers): a specialist's
     pre-fetch reads the same documents as the domain that delegated to it (pattern 171).
+
+    `numbers_from_tools` is the domain's `AgentManifest.numbers_from_tools` (pattern 180): a specialist of such a domain is held to the same rule, so a figure in what it reports back is one of ITS
+    tools' results. The parent's check reads a specialist's report as a tool result, so without this a number the specialist made up would reach the parent already "grounded" (pattern 197).
     """
     all_tool_names = frozenset(t.name for t in all_tools)
     registry = build_subagent_registry(all_tool_names, tool_capabilities, domain=domain)
@@ -118,6 +122,7 @@ def make_domain_subagent_tool(
             use_cache=True,
             parent_call_id=tool_call_id,
             knowledge=knowledge,
+            numbers_from_tools=numbers_from_tools,
         )
         return Command(
             update={

@@ -73,5 +73,35 @@
     { "text": "New contact Sam (sam@example.org) says they've already bought from a competitor — record that and close them out.", "tools": ["log_lead_interaction", "mark_lead_lost"] },
     { "text": "A lead wants a 3-year deal at $50k/year with 5% annual escalation and a 10% volume discount on the total — what's the real contract value?", "route": "medium", "skill": "deal-economics", "tools": ["run_python_in_sandbox"] },
     { "text": "A lead wants us to sign their NDA before the demo. Can we sign it without a legal review?", "route": "strong" }
+  ],
+  "finance": [
+    { "text": "Where do we stand this month: what matched, what was paid twice, what no rule could place?", "tools": ["reconciliation_summary"] },
+    { "text": "Which bank lines from 2026-11-01 to 2026-11-30 could no rule place, and why?", "tools": ["list_exceptions"] },
+    { "text": "Did we pay anyone twice between 2026-11-01 and 2026-11-30?", "tools": ["find_duplicate_payments"] },
+    { "text": "What do we still owe Umbrella Logistics?", "tools": ["vendor_position"] },
+    { "text": "Screen payment batch 0123456789ab before it goes to the bank.", "tools": ["screen_payment_batch"] },
+    { "text": "Which holds are waiting for the payment run?", "tools": ["list_pending_actions"] },
+    { "text": "Show me the evidence record for the hold on ERP-9: who phoned which number, and who released it.", "tools": ["get_hold_evidence"] },
+    { "text": "Invoice ERP-115 looks like a second copy of ERP-114. Hold its payment.", "tools": ["hold_payment"] },
+    { "text": "Release the hold on ERP-115: the vendor confirmed by phone that it is a different invoice.", "tools": ["release_hold"] },
+    { "text": "I phoned Umbrella Logistics on 555-0100 about their email VB-1 and they confirmed the new bank details. Record the callback.", "tools": ["record_callback"] },
+    { "text": "Umbrella Logistics emailed (VB-1) asking to be paid on new bank details. Look into it before we hold anything.", "subagents": ["vendor-change-investigator"], "tools": ["run_subagent"] },
+    { "text": "Bank line B0093 could not be placed (2026-11-01 to 2026-11-30). Find out what might explain it.", "subagents": ["exception-investigator"], "tools": ["run_subagent"] },
+    { "text": "Prepare the payment run for invoices ERP-110 and ERP-115.", "tools": ["prepare_payment_run"] },
+    { "text": "Did anything leave the bank in November that we did not approve in a payment run?", "tools": ["trace_payments"] },
+    { "text": "What does our payment policy say about confirming a change of a vendor's bank details?", "tools": ["search_docs"] },
+    { "text": "Search the web for Umbrella Logistics's published contact page.", "tools": ["web_search"] },
+    { "text": "Read https://umbrella-logistics.example/contact and tell me which phone number it publishes.", "tools": ["read_vendor_page"] },
+    {
+      "text": "Give me today's worklist: what needs a person before the next payment run?",
+      "skill": "daily-bank-check",
+      "tools": ["reconciliation_summary", "find_duplicate_payments", "list_exceptions", "list_pending_actions"]
+    },
+    { "text": "Compare what we still owe Umbrella Logistics and Acme and tell me which to settle first, and why.", "route": "medium", "tools": ["vendor_position", "vendor_position"] },
+    {
+      "text": "We are about to run November's payments. Is it safe to pay every open invoice, or could we pay someone twice? (2026-11-01 to 2026-11-30)",
+      "route": "strong",
+      "tools": ["find_duplicate_payments", "reconciliation_summary"]
+    }
   ]
 }

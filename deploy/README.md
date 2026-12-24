@@ -9,7 +9,7 @@ Provisions TWO droplets (via `deploy/terraform/prod/`; the dev environment on on
   the MCP gateway; the Telegram bot is opt-in), plus a handful
   of lightweight observability sidecars (node-exporter, cadvisor,
   otel-collector-agent, promtail). It deliberately excludes local Ollama,
-  Langfuse, open-webui, and MinIO from the development stack (`deploy/dev/`) — see
+  Langfuse, open-webui, and RustFS from the development stack (`deploy/dev/`) — see
   `deploy/prod/docker-compose.yml`'s header comment for the tradeoffs and how to add any of them
   back.
 - The **observability droplet**, a separate, smaller box running
@@ -45,7 +45,7 @@ deploy/
   dev/                       the local stack (`make up`)
   prod/                      the two droplets
     docker-compose.yml         the entry: names the parts it `include`s and nothing else
-    infra.yml                  Postgres, PgBouncer, Redis, Qdrant, LiteLLM (dev adds MinIO, Langfuse, Open WebUI; prod has a second Redis, the answer cache)
+    infra.yml                  Postgres, PgBouncer, Redis, Qdrant, LiteLLM (dev adds RustFS, Langfuse, Open WebUI; prod has a second Redis, the answer cache)
     app.yml                    what this repo builds: the API, the workers, the ML service, the MCP gateway (prod adds the Telegram bot)
     gateway.yml                the front door: Caddy, authlimit, Casdoor
     collectors.yml             exporters and agents that feed the observability backends (a part of the project in prod; in dev an overlay of the three database exporters)

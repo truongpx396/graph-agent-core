@@ -146,6 +146,11 @@ class AnswerCache(Protocol):
         """Remembers a finished answer for `domain`, under `scope`. Best effort."""
         ...
 
+    async def forget_domain(self, tenant: str, domain: str, *, dry_run: bool = False) -> int:
+        """Removes every cached answer written for `tenant`'s `domain`, whoever asked it and whichever embedding identity wrote it, and returns how many
+        (`dry_run`: only counts). Unlike `get` and `set` it does NOT fail open: a caller that asks for this wants to know it did not happen."""
+        ...
+
 
 document_index: Slot[DocumentIndex] = Slot("document_index", DocumentIndex)
 embedder: Slot[Embedder] = Slot("embedder", Embedder)

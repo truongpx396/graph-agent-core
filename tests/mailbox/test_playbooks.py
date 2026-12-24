@@ -16,7 +16,7 @@ def _tools_of(domain: str) -> set[str]:
 def test_every_default_route_names_a_skill_its_domain_owns_and_a_name_the_api_accepts():
     skills = load_skills()
     routes = parse_routes(Settings().mail_routes)
-    assert set(routes) == {"complaint", "outage", "lead"}
+    assert set(routes) == {"complaint", "outage", "lead", "vendor_bank_change", "vendor_billing"}
     for category, route in routes.items():
         assert route.domain in DOMAINS, category
         assert valid_playbook(route.playbook), route
@@ -33,4 +33,16 @@ def test_each_playbook_starts_by_reading_the_item():
     skills = load_skills()
     for route in parse_routes(Settings().mail_routes).values():
         body = skills[route.playbook].body
-        assert body.index("`read_mail`") < min(body.find(f"`{name}`") for name in ("create_ticket", "log_incident", "log_lead_interaction") if f"`{name}`" in body)
+        first_write = min((body.find(f"`{name}`") for name in ("create_ticket", "log_incident", "log_lead_interaction", "hold_payment") if f"`{name}`" in body), default=len(body))  # the question playbook names none
+        assert body.index("`read_mail`") < first_write
+
+
+def test_the_vendor_question_playbook_names_no_write_tool_and_hands_a_found_bank_change_to_the_playbook_that_holds():
+    """It runs for every `vendor_billing` mail, which is a model's guess: it must never hold, and a message that names a new account must reach the playbook that does."""
+    from app.domains.finance.action_tools import ACTION_TOOL_CAPABILITIES
+
+    skills = load_skills()
+    body = skills["mail-vendor-question"].body
+
+    assert not [name for name, tier in ACTION_TOOL_CAPABILITIES.items() if tier != "read_only" and f"`{name}`" in body]
+    assert "mail-vendor-bank-change" in body and "mail-vendor-bank-change" in skills

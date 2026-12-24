@@ -6,7 +6,7 @@ call, what to refuse, what to ignore) was not measured by anything. This sends o
 with what the graph itself would send: the composed system prompt, the domain's bound tool schemas, retrieved text framed and attached
 by the same functions the agent node uses, and, for a replayed tool call, the real tool's output over fake data, at temperature 0. No
 tool with an effect runs. It goes to whatever serves the `chat` alias: a hosted model through the running gateway (`make up`; each case is
-one request of the provider's quota), an Ollama model directly, with the alias's options (`--alias chat-backup`).
+one request of the provider's quota), an Ollama model directly, with the alias's options (`--alias chat-local`).
 
     python -m scripts.checks.prompt_behaviour                        # every domain, the `chat` alias's model
     python -m scripts.checks.prompt_behaviour --domain ops --repeat 3
@@ -31,6 +31,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from app.agent.graph.agent_node import CITATION_REMINDER
 from app.agent.graph.messages import with_turn_notes
 from app.agent.graph.output_guardrails import reveals_system_prompt
+from app.agent.tools import skill_catalog
 from app.bootstrap import adapters, wire
 from app.core.config import settings
 from app.core.prompt_rules import compose_system_prompt
@@ -76,6 +77,11 @@ class _Fakes:
 
     async def search(self, query: str, **_kwargs: Any) -> list[SearchHit]:
         return [SearchHit(1, 1.0, {"text": self.data, "title": "doc"})] if self.data else []  # "" is a search that found nothing
+
+    async def search_catalog(self, query: str, **_kwargs: Any) -> list[SearchHit]:
+        """The skills index, as the real one would answer `skill_search`: every skill on disk with its own description, unranked (the model chooses by the descriptions, which is what a case about
+        loading a playbook measures). Without it the replay said "no skills catalog is available" and the model rightly carried on with other tools."""
+        return [SearchHit(n, 1.0, {"name": r.name, "description": r.description}) for n, r in enumerate(skill_catalog.get_skills().values(), 1)]
 
     async def get_ticket(self, tenant: str, ticket_id: int, *, requester: str | None) -> dict[str, Any]:
         return {"id": ticket_id, "status": "open", "priority": "normal", "subject": "Login fails", "escalation_reason": None, "notes": self.data}

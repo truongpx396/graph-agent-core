@@ -14,7 +14,7 @@ from app.agent.runtime.core import author_of_message, bind_domain
 from app.core import metrics
 from app.core.config import settings
 from app.core.session_access import Action
-from app.core.system_runs import first_message, thread_id_for
+from app.core.system_runs import SUBMISSION_DIGEST, first_message, thread_id_for
 from app.ports.outbound import jobs
 from app.ports.outbound.approval_hints import approval_hints as hints_port
 from app.ports.outbound.notify import team_channel
@@ -84,6 +84,21 @@ async def test_an_event_starts_one_turn_built_from_the_closed_form_in_a_conversa
     row = store.rows[run.thread_id]
     assert (row["principal"], row["shared"], row["domain"], row["title"]) == ("svc-mail", True, "support", f"{PLAYBOOK} · 18c2f0a9")
     assert counted("started") == before + 1
+
+
+async def test_a_run_whose_conversation_was_deleted_is_still_started_once_so_the_queues_claim_must_go_with_it(world):
+    """The finance demo's reset (`make finance-reset`) deletes a run's conversation. The daily check's reference is its day, so the same statement dropped again is the same thread: with only the
+    row gone it is "already started" and nothing runs; with the claim given back under the digest the start uses, it starts afresh."""
+    store, redis, _, _ = world
+    first = await start()
+    await store.delete("acme", RUNNER["principal"], first.thread_id, "support")
+
+    refused = await start()
+    await queue.release_submission_claim(redis, thread_id=first.thread_id, digest=SUBMISSION_DIGEST)
+    afresh = await start()
+
+    assert not refused.started and afresh.started and afresh.thread_id == first.thread_id
+    assert len(jobs_on(redis)) == 2, "one job from the first start, one from the start after the claim was given back; none for the one in between"
 
 
 async def test_a_redelivered_event_starts_nothing_twice(world):

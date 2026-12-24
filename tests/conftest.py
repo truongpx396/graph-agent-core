@@ -55,14 +55,18 @@ from app.adapters.outbound.embeddings.embedding_identity import EmbeddingIdentit
 from app.adapters.outbound.mlservice import classification as ml_classification
 from app.adapters.outbound.qdrant import qdrant_store as _qdrant_store
 from app.agent.graph import build as graph_build
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.ports.outbound import approval_hints as approval_hint_ports
 from app.ports.outbound import classification as classification_ports
 from app.ports.outbound import screening as screening_ports
 from tests.fakes.approval_hints import RecordingApprovalHints
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
+from tests.hermetic_env import use_a_checkouts_defaults
 
 TEST_CTX = {"tenant": "ecorp", "principal": "test-user", "claims": {}}
+
+# A developer's `.env` must not decide a test's result: CI has none, and eleven tests failed on a machine that had one (pattern 184).
+use_a_checkouts_defaults(Settings, settings)
 
 # Every port gets its production adapter, as it does in a real process (`app/bootstrap.py`). The adapters' I/O is what this module's
 # autouse fixtures below already guard (`mock_appdata_postgres`, the classification and moderation stand-ins), so a test that does not

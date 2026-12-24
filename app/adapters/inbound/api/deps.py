@@ -33,7 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from app.adapters.inbound.api import identity
 from app.core import log_context, metrics
 from app.core.config import settings
-from app.core.domain_access import NOT_STAFF, is_staff, may_open_domain
+from app.core.domain_access import NOT_STAFF, is_enabled, is_staff, may_open_domain
 from app.core.security import SecurityCtx
 from app.domains.registry import DOMAINS
 from app.platform.internal_identity import Identity
@@ -80,7 +80,7 @@ async def _verified_ctx(x_tenant_id: str | None, x_principal_id: str | None, x_i
 
 def openable_domains(ctx: SecurityCtx) -> list[str]:
     """The domains this caller may open, by audience (docs/ACCESS_PATTERNS.md 172)."""
-    return [name for name, (manifest, _) in DOMAINS.items() if may_open_domain(manifest.audience, ctx, settings)]
+    return [name for name, (manifest, _) in DOMAINS.items() if is_enabled(name, settings) and may_open_domain(manifest.audience, ctx, settings)]
 
 
 async def get_staff_ctx(ctx: SecurityCtx = Depends(get_ctx)) -> SecurityCtx:

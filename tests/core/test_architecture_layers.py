@@ -10,8 +10,10 @@ The rings, inside out:
 
 - ports       `app/ports/**` and each business module's own `app/domains/<module>/ports.py`. Protocols and plain data. Imports the standard
               library, `pydantic`, the kernel and other ports.
-- kernel      `app/core/*.py`. Security context, errors, scrubbing, the tool wrapper, metrics, settings.
-              Imports no infrastructure client and nothing outside the kernel and the ports.
+- kernel      `app/core/*.py`, and a business module's pure rules, `app/domains/<module>/rules/*.py` (the matching rules of finance: standard library and
+              nothing else, so a tool, a job, a script and a test make the same decisions). Security context, errors, scrubbing, the tool wrapper, metrics, settings.
+              Imports no infrastructure client and nothing outside the kernel and the ports. A module's ports may import its rules, which are the data
+              types they are made of; the rest of the kernel may not.
 - application `app/agent/**`, `app/domains/**`, `app/ingestion/**` and `app/mailbox/**` except the adapter files below (a domain's `store.py`, and the registry that names every domain). The graph, the runtime, the cost policy, the tools, the ingest pipeline.
               Imports no infrastructure client, no adapter and no inbound adapter; `app/agent` never imports `app/domains` (a domain plugs
               into the agent, not the other way round).
@@ -57,10 +59,21 @@ LEDGER: frozenset[tuple[str, str]] = frozenset({
 })
 
 
+RULES_GLOB = "app/domains/*/rules/*.py"
+
+
+def _is_rules(name: str) -> bool:
+    """An import of a business module's pure rules (`app.domains.finance.rules.reconciliation`)."""
+    parts = name.split(".")
+    return len(parts) >= 4 and parts[:2] == ["app", "domains"] and parts[3] == "rules"
+
+
 def ring_of(rel: str) -> str:
     """The ring a repo-relative path belongs to."""
     if rel.startswith("app/ports/") or fnmatch.fnmatch(rel, "app/domains/*/ports.py"):
         return "ports"
+    if fnmatch.fnmatch(rel, RULES_GLOB):
+        return "kernel"
     if any(fnmatch.fnmatch(rel, glob) for glob in ADAPTER_FILE_GLOBS):
         return "adapter"
     if rel.startswith("app/core/"):
@@ -110,7 +123,9 @@ def violations_in(rel: str, source: str) -> set[tuple[str, str]]:
             if target is None and name != "app.billing_integration" and _is(name, "app.billing_integration") and not _match(name, ALLOWED_OUTER):
                 target = "app.billing_integration"
             if target is None and ring in ("ports", "kernel"):
-                target = _match(name, ("app.agent", "app.domains"))
+                # a module's ports and its own rules may name the rules: they are the data types the ports are made of
+                reads_rules = _is_rules(name) and (ring == "ports" or fnmatch.fnmatch(rel, RULES_GLOB))
+                target = None if reads_rules else _match(name, ("app.agent", "app.domains"))
             if target is None and rel.startswith("app/agent/"):
                 target = _match(name, ("app.domains",))
             if target is None and ring == "application" and any(
@@ -288,8 +303,9 @@ def test_the_framework_scanner_can_fail():
 
 MODULES = tuple(sorted(p.parent.name for p in (REPO / "app/domains").glob("*/domain.py")))
 
-# What any other code may import from a module: its plugin (the registry builds the catalog from it) and the use cases a driving adapter calls.
-PUBLISHED = frozenset({"domain", "usecases"})
+# What any other code may import from a module: its plugin (the registry builds the catalog from it), the use cases a driving adapter calls, and its
+# pure rules (`rules/`, standard library only: a script that scores them must run the same code the tools run).
+PUBLISHED = frozenset({"domain", "usecases", "rules"})
 # The composition root also names the module's port and the adapter that implements it, which is its whole job.
 COMPOSITION_ROOT = "app/bootstrap.py"
 COMPOSED = PUBLISHED | {"ports", "store", "metrics_client"}
@@ -317,7 +333,8 @@ def module_internals_reached(rel: str, source: str, *, allowed: frozenset[str] =
     """For a file outside `app/domains/`: the `app.domains.<module>.<internal>` modules it imports that the module does not publish."""
     reached: set[str] = set()
     for parts in _domain_imports(source):
-        if len(parts) >= 2 and parts[0] in MODULES and parts[1] not in allowed and (REPO / "app/domains" / parts[0] / f"{parts[1]}.py").exists():
+        internal = REPO / "app/domains" / parts[0] / parts[1] if len(parts) >= 2 else None
+        if internal is not None and parts[0] in MODULES and parts[1] not in allowed and (internal.with_suffix(".py").exists() or internal.is_dir()):
             reached.add(f"app.domains.{parts[0]}.{parts[1]}")
     return reached
 
@@ -342,7 +359,7 @@ def _module_rule_violations() -> tuple[set[tuple[str, str]], set[tuple[str, str]
 
 
 def test_there_are_modules_for_these_rules_to_be_about():
-    assert MODULES == ("ecorp", "ops", "sales", "support"), "a floor against a vacuous pass: a module was added or the plugin file moved"
+    assert MODULES == ("ecorp", "finance", "ops", "sales", "support"), "a floor against a vacuous pass: a module was added or the plugin file moved"
 
 
 def test_a_module_imports_no_other_module_nor_the_registry():
@@ -388,6 +405,9 @@ def test_the_crossing_scanner_flags_exactly_the_other_modules(rel, source, expec
         ("from app.domains.ops.tools import OPS_POLICY", PUBLISHED, {"app.domains.ops.tools"}),
         ("from app.domains.ops import tools", PUBLISHED, {"app.domains.ops.tools"}),
         ("import app.domains.ops.store", PUBLISHED, {"app.domains.ops.store"}),
+        ("from app.domains.finance.rules.reconciliation import BankLine", PUBLISHED, set()),
+        ("from app.domains.finance.rules import reconciliation", PUBLISHED, set()),
+        ("from app.domains.finance.skills import month_end", PUBLISHED, {"app.domains.finance.skills"}),
         ("from app.domains.ecorp.usecases import query_employees_impl", PUBLISHED, set()),
         ("from app.domains.ecorp.domain import ECORP_DOMAIN_PLUGIN", PUBLISHED, set()),
         ("from app.domains.registry import resolve_domain\nfrom app.domains.shared import policy", PUBLISHED, set()),
@@ -491,6 +511,15 @@ def test_the_engine_scanner_flags_exactly_what_is_behind_the_doors(source, allow
         ("app/domains/ecorp/ports.py", "from app.ports.slot import Slot", set()),
         ("app/domains/ecorp/ports.py", "from app.domains.ecorp import store", {"app.domains"}),
         ("app/domains/ecorp/ports.py", "import psycopg", {"psycopg"}),
+        # a module's pure rules: its ports may name them, and they reach no other part of the application
+        ("app/domains/finance/ports.py", "from app.domains.finance.rules.reconciliation import BankLine", set()),
+        ("app/domains/finance/ports.py", "from app.domains.finance import store", {"app.domains"}),
+        ("app/domains/finance/rules/statements.py", "from app.domains.finance.rules.reconciliation import BankLine", set()),
+        ("app/domains/finance/rules/statements.py", "from app.core import xml_read", set()),
+        ("app/domains/finance/rules/statements.py", "from app.domains.finance import ports", {"app.domains"}),
+        ("app/domains/finance/rules/statements.py", "from app.agent.tools import builtin", {"app.agent"}),
+        ("app/domains/finance/rules/statements.py", "import psycopg", {"psycopg"}),
+        ("app/core/errors.py", "from app.domains.finance.rules import reconciliation", {"app.domains"}),
         # adapters may import anything
         ("app/adapters/outbound/postgres/x.py", "import psycopg\nfrom app.agent.cost import budgets", set()),
         ("app/domains/support/store.py", "from app.platform.sql_store import get_connection", set()),
