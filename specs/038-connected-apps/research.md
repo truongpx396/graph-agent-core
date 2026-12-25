@@ -1,0 +1,165 @@
+# Research: connected apps (038)
+
+Phase 0 of [plan.md](plan.md). Each section is one decision, with a **Decision**, its **Rationale** (written into the decision where it is one line) and the **Alternatives considered**.
+
+The code facts here were read from this repository on 2026-12-25: the billing package and its seam, the connectors port, the Gmail source, Telegram's account linking, `build_graph`'s tool binding, the MCP client, the front door's `routes.json` and gateway Caddyfile, and the constitution. Provider facts marked **(verify)** come from memory of the provider's documentation, not from a run or a reading on the day. The task that first touches a provider reads its current documentation and corrects this file (tasks.md says which task).
+
+## Unknowns from the Technical Context, and where each is resolved
+
+| Unknown | Resolved in |
+|---|---|
+| Can tools reach a self-contained package, given the constitution's package rule? | R2 (yes, through a port; a constitution PATCH is proposed) |
+| Who makes the agent tools, the package or the host? | R3 |
+| Which account a call uses, and when that is decided | R4, R15 |
+| How a connect is protected against a link passed to someone else | R5 |
+| How credentials are protected, and how keys rotate | R6 |
+| Where a pending connect waits | R7 |
+| The duplicate story for every write (Principle IV) | R8 |
+| Google scopes, verification and the 7-day refresh token in Testing | R9 (verify) |
+| How many tools a small model can be given | R10 (measured in a task before the assistant ships with every app) |
+| How a non-FastAPI host serves the HTTP side | R11 |
+| How the web screens stay separable | R12 |
+| Provider specifics: Notion, Slack, Telegram, X, Facebook | R13 (verify, per provider task) |
+| Front door classes for the new routes | R14 |
+| Who may approve a call on a personal account | R15 |
+
+## R1. Build the integrations, or use Composio behind the seam
+
+**Decision**: call each provider directly from `packages/connections/`.
+
+**Rationale**:
+- The core must run offline against local services (constitution, "LLM access"; the same spirit applies to the stack). A hosted broker would make every connected-app call depend on a third party and put every person's tokens in its hands.
+- Principle III asks for a small typed tool set; Composio's catalog would still have to be wrapped tool by tool, so most of the work (schemas, descriptions, display, idempotency) is the same.
+- Principle IV's second layer (an idempotency key at the target) needs control over the exact request, for example a client-chosen Calendar event id.
+
+**Alternatives considered**: Composio's SDK as the only implementation. It is quick to start, but makes credentials, uptime and pricing someone else's and adds an account per deployment. **Kept open**: the package's provider seam (`ProviderClient`, data-model.md) is narrow enough that a `composio` provider could implement it later for apps this package does not cover.
+
+## R2. A self-contained package, and the constitution's rule about tools
+
+**Decision**: `packages/connections/`, import name `connected_apps`, built to the constitution's "Self-contained packages" rules exactly as `packages/billing/` is: src layout, own `pyproject.toml`, own tests, own SQL, own settings class, own metrics, found by path (Makefile `PYTHONPATH`, pytest `pythonpath`, mypy `mypy_path`), not in the lock file. The host reaches it through `app/connections_integration/` only.
+
+**The rule that needs care**: the constitution says of a self-contained package that "no module that defines or serves a tool may import it or its integration package". That sentence was written for billing (a tool must never move money). Here tools are the point. The design keeps to the sentence as written:
+
+- A port, `app/ports/outbound/connected_apps.py`, holds a Protocol and plain data types the tools need (`ToolSpec`, `AccountRef`, `ToolOutcome`). It imports nothing from the package.
+- The adapter that implements it lives in `app/connections_integration/` and is bound in `app/bootstrap.py::adapters()`. `bootstrap` is not a tool module.
+- The tool module (`app/domains/shared/app_tools.py`) imports only the port, reads `connected_apps.get()` at call time, and never imports `connected_apps` (the package) or the integration.
+
+The plan still proposes a PATCH to the constitution (through `/speckit-constitution`, its own PR) that says per package what may reach it: billing never from a tool; connections from a tool only through its port. A sentence that holds only by a reading of "import" should say what it means.
+
+**Alternatives considered**: a module under `app/` (`app/connections/`). Simpler today, but the user asked for something they can lift into another project, and the billing package showed that a boundary held by tests is the only kind that survives.
+
+## R3. Where an agent tool is made
+
+**Decision**: the package describes tools as **data** (`ToolDefinition`: Tool ID, title, description, tier, a Pydantic args model, the scopes it needs). The host turns each into a LangChain `StructuredTool` in one place (`app/domains/shared/app_tools.py`), adding the injected `tool_call_id`, the `ToolDisplay`, `ctx_or_refuse`, `idempotent()` and `arun_with_timeout`.
+
+**Rationale**: the package must not depend on LangChain (FR-032); another project may use a different agent framework. The host already has one way to build a safe tool (`.claude/rules/side-effect-tools.md`), and this keeps every connected-app tool on it.
+
+**Principle III check**: these tools are made from a reviewed catalog in code when the domain is built, not by the model at run time. Each has a fixed operation and a typed schema. The model picks arguments, never the operation, the account or the target identity.
+
+**Alternatives considered**: one generic `call_app_tool(tool_id, args_json)`. It would put the operation in a model-written string and the arguments in untyped JSON, exactly what Principle III forbids.
+
+## R4. Which account a call uses
+
+**Decision**: code chooses, in this order: the turn owner's personal connection of that app marked *in use*; else the tenant's team connection marked *in use*; else `not_connected`. A system run looks at team connections only. For a write, the choice is made when the call pauses and recorded with the pause (R15), so the approval card can name the account. If the chosen connection changed between pause and approval (disconnected, another chosen), the call returns `not_connected` or `account_changed` rather than act on another account. A read makes the choice when it runs.
+
+**Alternatives considered**: an `account` argument the model fills. The model would choose whose mailbox to send from, which is a target identity (Principle III: derived by code).
+
+## R5. Binding the OAuth `state` to the browser
+
+**The attack**: Mallory starts a connect for Gmail and sends the provider's consent link to Lan. Lan, signed in to Google, grants access. The callback carries Mallory's `state`, so without more the app saves Lan's mailbox as Mallory's connection.
+
+**Decision**: the start endpoint (called by the signed-in web client) returns the provider URL and sets a cookie `ca_flow=<random>` (HttpOnly, Secure, SameSite=Lax, Path=`/v1/apps/oauth/`, 10 minutes). The flow record in the key-value store holds a hash of that value. The callback is a top-level GET from the provider's redirect, so a Lax cookie is sent; it must match, or nothing is stored. Lan's browser never had Mallory's cookie.
+
+**Also**: the callback page names what was connected ("Gmail account lan@example.com is now connected for *Lan Tran*"), so a mistake is visible.
+
+**Alternatives considered**: a confirmation page alone (Telegram's answer, ACCESS_PATTERNS 94). It works where the bot cannot set a cookie in the person's browser. Here we can, and a cookie fails closed without asking the victim to read anything.
+
+## R6. Sealing credentials
+
+**Decision**: Fernet from `cryptography` (already a dependency, used by Telegram and Slack linking) with `MultiFernet` over `CONNECTED_APPS_KEYS` (comma separated, newest first). A row records which key id sealed it, so an operator can see what is left to reseal; a refresh reseals with the newest key.
+
+**Why not the database's crypto**: `pgcrypto` would put the key in SQL text and its logs. The key stays in the process environment of the API (callback) and the agent workers (tool calls); nowhere else needs it.
+
+**Alternatives considered**: a secrets manager (Vault, a cloud KMS). Right for a large deployment, and the vault is one class behind a Protocol so it can be swapped; not a dependency for the first version.
+
+## R7. Where a pending flow waits
+
+**Decision**: in a short-lived key-value store the host injects (`FlowStore` Protocol: `put(key, value, ttl)`, `take(key)` = get-and-delete). The agent app gives it Redis (`SET EX`, `GETDEL`). A test gives it a dict.
+
+**Rationale**: a flow lives 10 minutes and must be single use; that is what `GETDEL` is. A table would need a sweeper and a race-free claim.
+
+## R8. Duplicate story per app (Principle IV)
+
+The first layer is the same everywhere: `idempotent()` keyed by the provider-assigned `tool_call_id`. The second layer, at the target, depends on what the provider offers:
+
+| App | Write | Target-side key | If none |
+|---|---|---|---|
+| Google Calendar | create event | a client-chosen event `id` (base32hex, derived from `uuid5(tool_call_id)`); a duplicate insert is refused by Google **(verify the 409 status)** | n/a |
+| Google Calendar | update, cancel | naturally idempotent (same fields, same state) | n/a |
+| Google Drive | create folder or file | `appProperties.ca_call=<tool_call_id>`; search for it before create | n/a |
+| Google Drive | share | same permission twice is the same state | n/a |
+| Google Sheets | create | as Drive (a spreadsheet is a Drive file) | n/a |
+| Google Sheets | append rows | none | first layer only; **disclosed** |
+| Google Sheets | update range | naturally idempotent | n/a |
+| Google Docs | create | as Drive | n/a |
+| Google Docs | append text | none | first layer only; **disclosed** |
+| Gmail | create draft | a `Message-ID` header derived from `tool_call_id`; search drafts for it before create | n/a |
+| Gmail | send, reply | the same derived `Message-ID`; search Sent for it (`rfc822msgid:`) before sending | a search miss under replication lag can still send twice; **disclosed** |
+| Gmail | label | naturally idempotent | n/a |
+| Notion | create page, append | none documented **(verify)** | first layer only; **disclosed** |
+| Slack, Slack bot | post | none (`chat.postMessage` has no key) | first layer only; **disclosed** |
+| Telegram | send | none | first layer only; **disclosed** |
+| X | post, reply | none **(verify)** | first layer only; **disclosed** |
+| Facebook | publish, reply | none | first layer only; **disclosed** |
+
+A tool's own timeout surfaces as `MutatingToolTimedOutError` and the agent is steered to a read tool (Gmail Sent, Calendar list, Drive search, the Page's posts) to check. Nothing is retried automatically.
+
+## R9. Google: one client, scopes per app
+
+**Decision**: one Google OAuth client for the five Google apps. Each app asks for its own scopes (`include_granted_scopes=true`), so connecting Calendar does not ask for Gmail. Each Google app is still its own connection row, because a person may connect Gmail from one account and Calendar from another.
+
+Scopes, chosen per tool (verify each against Google's scope list when the provider lands):
+
+- Gmail: `gmail.readonly`, `gmail.compose`, `gmail.send`, `gmail.labels`. Search needs a read scope, and Google classes Gmail read scopes as restricted **(verify)**: production needs verification and a security assessment.
+- Drive: searching the person's Drive needs `drive.readonly` (restricted **(verify)**); `drive.file` only covers files this app created or the person picked. The first version asks for `drive.file` + `drive.readonly`, and the quickstart records the verification cost.
+- Sheets, Docs: `spreadsheets`, `documents` (sensitive), plus `drive.file` for create.
+- Calendar: `calendar.events`, `calendar.freebusy`.
+
+**A development trap**: while the Google client's publishing status is *Testing*, refresh tokens expire after 7 days **(verify)**. A connection that dies after a week in development is this, not a bug; the quickstart says so.
+
+## R10. How many tools a model is given
+
+The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here.
+
+**Decision**: (1) a domain binds only the apps its manifest names; (2) `CONNECTED_APPS_ENABLED` hides apps an operator has not set up, and an unconfigured app contributes no tools; (3) before the assistant domain ships with all apps, `make probe-tools` and `make prompt-check` run with the full set, and the result is recorded in the quickstart. If the measurement is bad, the fallback is narrower domains (a "mail and calendar" domain, a "docs" domain) rather than a generic router tool (R3).
+
+**Alternatives considered**: binding only the apps the person has connected, per turn. It would make the bound tool set, and so the prompt version and the cache key, differ per person per turn, and the graph binds tools once per domain (`build_graph`). The `not_connected` result does the same job without that cost.
+
+## R11. Framework-free handlers
+
+**Decision**: the package's `connected_apps.http` exposes async functions (`list_apps(identity, query)`, `app_detail(identity, app_id)`, `start_connect(identity, app_id, scope, return_to) -> (url, cookie)`, `complete_connect(query, cookie) -> outcome`, `connect_secret(...)`, `rename`, `choose`, `reconnect`, `disconnect`), taking and returning dataclasses. The agent app's FastAPI router (`app/adapters/inbound/api/routers/apps.py`) maps them in about 150 lines. Another host maps them to its own framework.
+
+**Alternatives considered**: a FastAPI router inside the package. Billing ships one as an extra, but identity, error shapes and OpenAPI tags are the host's here, and the router is the part least likely to transfer.
+
+## R12. The web feature
+
+**Decision**: `web/src/features/apps/` (pages, components, queries) importing only `web/src/shared/` and the generated API types; `web/src/test/architecture.test.ts` gets the rule. Logos are local SVG assets in the package (served by the API under `/v1/apps/{id}/logo`) or the web client; nothing is loaded from a third party at run time (constitution, "Web client").
+
+**Alternatives considered**: an npm package. The feature module is the unit to lift; packaging it is a later step if a second project uses it.
+
+## R13. Provider notes
+
+- **Notion**: public integration; during consent the person picks which pages to share, so "search" sees only those **(verify whether tokens expire and whether a refresh grant exists)**. Revoke: none at the API **(verify)**; disconnect tells the person to remove the integration in Notion's settings.
+- **Slack (as the person)**: `oauth.v2.access` with user scopes returns `authed_user.access_token` (a user token) **(verify)**. Messages are posted as the person. Token rotation is optional per Slack app; both shapes handled. Revoke: `auth.revoke`.
+- **Slack bot**: same endpoint, bot scopes, returns the bot token and the workspace id. Team only. Revoke: `auth.revoke` with the bot token (uninstall is the workspace admin's).
+- **Telegram**: `getMe` checks a pasted token and gives the bot's username, which names the connection. A bot cannot message a person who has not started it; the send tool says so instead of failing silently. No revoke: disconnect forgets the token and says the token stays valid until revoked in BotFather.
+- **X**: OAuth 2.0 with PKCE, scopes `tweet.read tweet.write users.read offline.access` **(verify)**. Which access tier allows posting, and its price, changes; checked when the provider lands. Revoke: the token revocation endpoint **(verify)**.
+- **Facebook**: Facebook Login with `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` **(verify)**; the person picks one Page; the long-lived Page token is what is stored. Non-admin users need App Review. Revoke: `DELETE /me/permissions`.
+
+## R14. The front door
+
+The callback `GET /v1/apps/oauth/callback` carries no bearer token. It is `public` in `services/authlimit/routes.json`, and its block in `deploy/shared/caddy/gateway.caddyfile` does `import address_limit signin`, so it is charged to the caller's network address the way the sign-in endpoints are. The logo route is `public` too (an `<img>` sends no token, and a logo is no one's data). Every other `/v1/apps*` route needs the person's token: reads in the `read` class, connect, reconnect, rename, choose and disconnect in the `upload` class, as `/v1/connectors` is.
+
+## R15. Owner-only approval for a personal connection
+
+A pause already records its tool calls, and a tool does not run before it is approved. So when `human_approval` builds the card for a connected-app call, it asks the port which connection the call would use (R4) and records that connection's id, owner and display name with the pause, beside the call. When the approved call runs, the tool checks it is still that connection and refuses with `account_changed` otherwise. The resume path (`/chat/resume`, `app/core/session_access.py` for shared conversations) refuses a decision on a pause holding a personal-connection call unless the decider is that connection's owner. This narrows who may approve, so it can only remove permission (Principle II); it never adds an approver.
