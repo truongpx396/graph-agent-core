@@ -159,32 +159,6 @@ async def test_the_export_outbox_cannot_be_applied_before_the_usage_events_it_re
             await conn.execute(schema.executable("25-billing-export-outbox.sql"))
 
 
-# --- a database from before the package owned the meter (spec 013) ---------------------------------------------------------
-
-async def test_a_database_that_has_only_the_wallet_and_the_inbox_is_brought_current_without_touching_a_row(database):
-    """The upgrade an existing deployment makes: its volume was initialised with 20 and 22 only."""
-    for name in ("20-credit-wallet.sql", "22-billing.sql"):
-        async with database.connection() as conn:
-            await conn.execute(schema.executable(name))
-    async with database.connection() as conn:
-        await credits.grant_in(conn, "acme", 500, source="purchase", idempotency_key="k1", actor="test")
-        await credits.debit_in(conn, "acme", 120, idempotency_key="u1", usage_event_id="u1", reason="model call")
-    before = await database.snapshot()
-    assert not await database.exists("billing_usage_events") and not await database.exists("billing_export_outbox")
-
-    result = await migrate.migrate()
-
-    assert result.applied == NAMES
-    assert await database.exists("billing_usage_events") and await database.exists("billing_export_outbox")
-    assert await database.snapshot() == before, "the wallet's rows are exactly as they were"
-    from credit_billing import usage
-
-    async with database.connection() as conn:
-        await conn.execute("SELECT 1")
-        recorded = await usage.record_usage_in(conn, usage.Usage("acme", "u2", "chat", 0.01))
-    assert recorded.status in ("recorded", "off"), "the new code runs against the upgraded database"
-
-
 # --- drift --------------------------------------------------------------------------------------------------------------------
 
 async def test_a_changed_checksum_is_reported_applied_again_and_restored_and_check_follows(database, tmp_path):

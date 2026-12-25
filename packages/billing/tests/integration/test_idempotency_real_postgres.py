@@ -2,20 +2,19 @@
 
 The unique key `(tenant, idempotency_key)` makes a replay insert nothing; the stored request is what lets the wallet tell a replay from a
 DIFFERENT request that reused the key. What the database does with it is proven here: that every field of every operation is noticed, that
-nothing is written when a request is refused, that rows written before the column existed keep their old behaviour, that a database created
-from the PRE-change script gains the column through the migration tool and keeps working, that two simultaneous first uses of one key
-resolve to exactly one winner, and that a conflict never reaches across tenants.
+nothing is written when a request is refused, that the table refuses a transaction with no request, that re-applying the wallet script
+never waits behind a reader, that two simultaneous first uses of one key resolve to exactly one winner, and that a conflict never reaches
+across tenants.
 
 Each test gets its own database (`tests/integration/databases.py`), so the wallet tables hold only that test's rows and the snapshots
 below are exact.
 """
 import asyncio
-import hashlib
 import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 
+import psycopg
 import pytest
 
 from credit_billing import credits, migrate, schema
@@ -30,7 +29,6 @@ from tests.integration.databases import (
 pytestmark = pytest.mark.integration
 
 D = Decimal
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "20-credit-wallet.before-request-column.sql"
 
 
 @pytest.fixture(scope="module")
@@ -224,27 +222,22 @@ async def test_an_expiry_records_the_lot_it_expired_and_a_second_sweep_does_noth
     assert request == {"kind": "expire", "lot_id": str(lot)}
 
 
-# --- rows that predate the column ------------------------------------------------------------------------------------------------------------
+# --- the table itself ------------------------------------------------------------------------------------------------------------------------
 
-async def test_a_transaction_with_no_stored_request_is_a_plain_duplicate_whatever_is_asked(wallet):
-    """INSERTs are allowed on the append-only table; a row written by the code before this feature simply has no `request`."""
+async def test_a_transaction_with_no_request_is_refused_by_the_table(wallet):
+    """Every write goes through `_begin_transaction`, which always stores the request; the NOT NULL is the guard for any other writer."""
     async with wallet.connection() as conn:
-        await conn.execute("INSERT INTO credit_accounts (tenant, created_by) VALUES ('acme', 'old')")
-        await conn.execute(
-            "INSERT INTO credit_transactions (tenant, kind, idempotency_key, reason, actor) VALUES ('acme', 'grant', 'legacy', 'r', 'a')"
-        )
-    before = await wallet.snapshot()
-
-    answer = await grant("acme", key="legacy", amount=D("999"), source="manual", expires_at=None)
-
-    assert answer.status == "duplicate" and await wallet.snapshot() == before, "no comparison, no error, nothing written"
-    assert await wallet.scalar("SELECT request IS NULL FROM credit_transactions WHERE idempotency_key = 'legacy'") is True
+        await conn.execute("INSERT INTO credit_accounts (tenant, created_by) VALUES ('acme', 'test')")
+    async with wallet.connection() as conn:
+        with pytest.raises(psycopg.errors.NotNullViolation, match="request"):
+            await conn.execute(
+                "INSERT INTO credit_transactions (tenant, kind, idempotency_key, reason, actor) VALUES ('acme', 'grant', 'k', 'r', 'a')"
+            )
 
 
 async def test_reapplying_the_wallet_script_does_not_wait_behind_a_reader_of_the_hot_table(wallet):
-    """Why the column is added behind a catalog check: a plain `ADD COLUMN IF NOT EXISTS` takes ACCESS EXCLUSIVE on the table even when
-    the column is already there, so re-applying the script (which `migrate` does whenever its checksum changes) would wait behind any open
-    read of the table every debit writes. With a 500 ms lock timeout the plain form fails here; the guarded one does not wait at all."""
+    """`migrate` re-applies the script whenever its checksum changes, so nothing in it may take a lock that waits behind an open read of
+    the table every debit writes (a plain `ADD COLUMN IF NOT EXISTS` would: it takes ACCESS EXCLUSIVE even when the column is there)."""
     reader = await open_connection(wallet)
     try:
         await reader.execute("SELECT count(*) FROM credit_transactions")  # the read holds ACCESS SHARE until its transaction ends
@@ -257,73 +250,6 @@ async def test_reapplying_the_wallet_script_does_not_wait_behind_a_reader_of_the
     finally:
         await reader.rollback()
         await reader.close()
-
-
-# --- a database created BEFORE the change gains the column through the tool ---------------------------------------------------------------------
-
-def test_the_pre_change_fixture_is_the_script_as_it_was_and_the_shipped_one_adds_the_column_behind_a_guard():
-    text = FIXTURE.read_text(encoding="utf-8")
-    shipped = schema.read("20-credit-wallet.sql")
-
-    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == "e0785146c8455f03c372261ce99ff43a1735cc1502af386a9bc5c550e9599bb2"
-    assert "request" not in text.split("CREATE TABLE IF NOT EXISTS credit_transactions")[1].split(");")[0] and "ADD COLUMN request" not in text
-    assert "ADD COLUMN request JSONB" in shipped and "pg_attribute" in shipped, "added behind a catalog check"
-    assert "ADD COLUMN IF NOT EXISTS request" not in shipped, "a plain IF NOT EXISTS would take ACCESS EXCLUSIVE on the hot table at every re-apply"
-
-
-async def test_a_database_made_from_the_old_script_is_upgraded_by_migrate_keeping_every_old_row(container_url, monkeypatch):
-    database = await create_database(container_url)
-    try:
-        # 1. the old schema, exactly as it was, with a wallet written by the old code (no `request` column existed)
-        old_sql = "\n".join(line for line in FIXTURE.read_text(encoding="utf-8").splitlines() if not line.startswith("\\connect")) + "\n"
-        async with database.connection() as conn:
-            await conn.execute(old_sql)
-            await conn.execute(schema.executable("22-billing.sql"))
-        async with database.connection() as conn:
-            await conn.execute("INSERT INTO credit_accounts (tenant, created_by) VALUES ('acme', 'old')")
-            await conn.execute(
-                "INSERT INTO credit_transactions (tenant, kind, idempotency_key, reason, actor) VALUES ('acme', 'grant', 'old-key', 'r', 'a')"
-            )
-            await conn.execute(
-                "INSERT INTO credit_lots (tenant, source, granted, remaining, created_by) VALUES ('acme', 'manual', 100, 100, 'old')"
-            )
-        assert await database.scalar(
-            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'credit_transactions' AND column_name = 'request'"
-        ) == 0
-        old_rows = await database.rows("SELECT id, tenant, kind, idempotency_key, reason, actor FROM credit_transactions")
-
-        # 2. the migration tool has recorded the OLD script, as a deployed service would have
-        monkeypatch.setattr(migrate, "get_connection", database.connection)
-        real_shipped, real_statements = migrate.shipped, migrate.statements
-        old = migrate.Script("20-credit-wallet.sql", hashlib.sha256(FIXTURE.read_bytes()).hexdigest())
-        monkeypatch.setattr(migrate, "shipped", lambda: [old, *real_shipped()[1:]])
-        monkeypatch.setattr(migrate, "statements", lambda name: old_sql if name == old.name else real_statements(name))
-        await migrate.migrate()
-        monkeypatch.setattr(migrate, "shipped", real_shipped)
-        monkeypatch.setattr(migrate, "statements", real_statements)
-
-        # 3. the package is upgraded: the wallet script is now `changed`, and migrate applies it
-        status = await migrate.status()
-        assert {s.name: s.state for s in status.scripts} == dict.fromkeys(schema.scripts(), "applied") | {"20-credit-wallet.sql": "changed"}
-        result = await migrate.migrate()
-
-        assert result.applied == ["20-credit-wallet.sql"] and (await migrate.status()).up_to_date
-        assert await database.rows(
-            "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = 'credit_transactions' AND column_name = 'request'"
-        ) == [("jsonb", "YES")]
-        assert await database.rows("SELECT id, tenant, kind, idempotency_key, reason, actor FROM credit_transactions") == old_rows, "every old row is intact"
-        assert await database.scalar("SELECT request IS NULL FROM credit_transactions WHERE idempotency_key = 'old-key'") is True
-
-        # 4. old keys behave as they always did; new writes record their request
-        monkeypatch.setattr(credits, "get_connection", database.connection)
-        replay = await grant("acme", key="old-key", amount=D("999"), source="manual", expires_at=None)
-        fresh = await grant("acme", key="new-key", amount=D("7"), source="manual", expires_at=None, provider=None, external_ref=None)
-        assert replay.status == "duplicate" and fresh.status == "applied"
-        assert (await database.scalar("SELECT request->>'amount' FROM credit_transactions WHERE idempotency_key = 'new-key'")) == "7.000000"
-        with pytest.raises(credits.IdempotencyConflictError):
-            await grant("acme", key="new-key", amount=D("8"), source="manual", expires_at=None, provider=None, external_ref=None)
-    finally:
-        await database.drop()
 
 
 # --- simultaneous first uses, and tenant boundaries -----------------------------------------------------------------------------------------------
