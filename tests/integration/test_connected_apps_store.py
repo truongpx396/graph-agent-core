@@ -1,0 +1,168 @@
+"""The connected apps store's statements against a REAL Postgres (postgres-init/50-connected-apps.sql; specs/038): what
+packages/connections/tests/test_store.py's fake connection can only echo.
+
+The script applies twice; the upsert's ON CONFLICT finds the account's unique index (an expression index Postgres must infer); one connection
+in use per person per app and per team per app; two tenants and two people never see each other's rows; the CHECKs refuse a personal row
+with no owner and a label too long; the flow store's GETDEL against a real Redis. Self-skips without Docker, like every `integration` test."""
+import uuid
+from contextlib import asynccontextmanager
+
+import psycopg
+import pytest
+import redis.asyncio as redis
+from psycopg import errors as pg_errors
+
+from connected_apps import migrate, store
+from tests.containers import ensure_postgres, ensure_redis
+from tests.integration.schema_reapply import reapply
+
+pytestmark = pytest.mark.integration
+
+SCRIPT = "50-connected-apps.sql"
+
+
+@pytest.fixture
+def appdata_url() -> str:
+    return ensure_postgres()["appdata_database_url"]  # a sync fixture: the helper runs its own loop
+
+
+@pytest.fixture
+async def connection(appdata_url):
+    await reapply(appdata_url, SCRIPT)  # the cached container may predate it
+
+    @asynccontextmanager
+    async def open_one():
+        # NOT autocommit: like the app's pool, one block is one transaction.
+        async with await psycopg.AsyncConnection.connect(appdata_url) as conn:
+            yield conn
+
+    return open_one
+
+
+def tenant() -> str:
+    return f"ca-{uuid.uuid4().hex}"
+
+
+async def connect(conn, t, *, owner="lan", account="sub-1", app="gmail", name="lan@example.com"):
+    return await store.upsert_connection(
+        conn, tenant=t, app=app, scope="personal" if owner else "team", owner=owner, provider_account_id=account, display_name=name,
+        granted_scopes=("mail.read",), sealed_secret=b"sealed", secret_key_id="k1", sealed_access_token=None, access_expires_at=None,
+        created_by=owner or "admin",
+    )
+
+
+async def test_the_script_applies_twice(appdata_url):
+    await reapply(appdata_url, SCRIPT)
+    await reapply(appdata_url, SCRIPT)
+
+
+async def test_the_packages_own_migrate_applies_the_schema_through_a_driver_twice(appdata_url):
+    for _ in range(2):  # what another host runs; the `connect` meta-command is psql's, and a driver must not be sent it
+        async with await psycopg.AsyncConnection.connect(appdata_url) as conn:
+            await conn.execute("SET LOCAL lock_timeout = '5s'")
+            assert await migrate.apply(conn) == ["001-connections.sql"]
+
+
+async def test_the_same_account_connected_again_is_one_row_that_keeps_its_name_and_in_use(connection):
+    t = tenant()
+    async with connection() as conn:
+        first, created = await connect(conn, t)
+        await store.rename(conn, tenant=t, owner="lan", connection_id=first.id, label="Work")
+        await store.choose_in_use(conn, tenant=t, owner="lan", connection_id=first.id)
+        await store.mark_needs_reconnect(conn, tenant=t, connection_id=first.id)
+    async with connection() as conn:
+        again, created_again = await connect(conn, t, name="Lan Nguyen")
+
+    assert created and not created_again
+    assert again.id == first.id and again.label == "Work" and again.in_use and again.status == "active" and again.display_name == "Lan Nguyen"
+
+
+async def test_the_team_and_a_person_connecting_the_same_account_are_two_rows(connection):
+    t = tenant()
+    async with connection() as conn:
+        mine, _ = await connect(conn, t, owner="lan")
+        team, created = await connect(conn, t, owner=None)
+
+    assert created and mine.id != team.id and team.scope == "team" and team.owner is None
+
+
+async def test_choosing_one_clears_the_other_and_the_index_refuses_two_in_use(connection):
+    t = tenant()
+    async with connection() as conn:
+        a, _ = await connect(conn, t, account="sub-a")
+        b, _ = await connect(conn, t, account="sub-b")
+        assert await store.choose_in_use(conn, tenant=t, owner="lan", connection_id=a.id)
+        assert await store.choose_in_use(conn, tenant=t, owner="lan", connection_id=b.id)
+        listed = {c.provider_account_id: c.in_use for c in await store.list_visible(conn, tenant=t, principal="lan")}
+
+    assert listed == {"sub-a": False, "sub-b": True}
+    with pytest.raises(pg_errors.UniqueViolation):
+        async with connection() as conn:
+            await conn.execute("UPDATE ca_connections SET in_use = true WHERE tenant = %s", (t,))
+
+
+async def test_two_tenants_and_two_people_never_see_each_others_connections(connection):
+    t1, t2 = tenant(), tenant()
+    async with connection() as conn:
+        lans, _ = await connect(conn, t1, owner="lan")
+        await connect(conn, t1, owner="minh", account="sub-m")
+        team, _ = await connect(conn, t1, owner=None, account="sub-t")
+        await connect(conn, t2, owner="lan")
+
+        seen_by_lan = {c.id for c in await store.list_visible(conn, tenant=t1, principal="lan")}
+        assert seen_by_lan == {lans.id, team.id}
+        assert await store.get_for_owner(conn, tenant=t1, principal="minh", connection_id=lans.id) is None
+        assert await store.get_for_owner(conn, tenant=t2, principal="lan", connection_id=lans.id) is None
+        assert await store.credentials(conn, tenant=t2, connection_id=lans.id) is None
+        assert not await store.rename(conn, tenant=t1, owner="minh", connection_id=lans.id, label="Mine now")
+        assert not await store.rename(conn, tenant=t1, owner=None, connection_id=lans.id, label="Team now")
+        assert await store.delete(conn, tenant=t1, owner="minh", connection_id=lans.id) is None
+        assert (await store.credentials(conn, tenant=t1, connection_id=lans.id)).sealed_secret == b"sealed"
+
+
+async def test_a_deleted_connection_leaves_its_events(connection):
+    t = tenant()
+    async with connection() as conn:
+        made, _ = await connect(conn, t)
+        await store.record_event(conn, tenant=t, connection_id=made.id, app="gmail", scope="personal", owner="lan", actor="lan", kind="connected")
+        gone = await store.delete(conn, tenant=t, owner="lan", connection_id=made.id)
+        await store.record_event(conn, tenant=t, connection_id=made.id, app="gmail", scope="personal", owner="lan", actor="lan", kind="disconnected")
+        cur = await conn.execute("SELECT kind FROM ca_connection_events WHERE tenant = %s ORDER BY id", (t,))
+        kinds = [row[0] for row in await cur.fetchall()]
+
+    assert gone is not None and gone.id == made.id
+    assert kinds == ["connected", "disconnected"]
+
+
+INSERT = "INSERT INTO ca_connections (id, tenant, app, scope, owner, provider_account_id, display_name, label, sealed_secret, secret_key_id, created_by) "
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        INSERT + "VALUES (gen_random_uuid(), %s, 'gmail', 'personal', NULL, 'a', 'n', NULL, 'x', 'k', 'x')",
+        INSERT + "VALUES (gen_random_uuid(), %s, 'gmail', 'team', 'lan', 'a', 'n', NULL, 'x', 'k', 'x')",
+        INSERT + "VALUES (gen_random_uuid(), %s, 'gmail', 'personal', 'lan', 'a', 'n', repeat('x', 61), 'x', 'k', 'x')",
+        "INSERT INTO ca_connection_events (tenant, app, scope, actor, kind) VALUES (%s, 'gmail', 'team', 'x', 'hacked')",
+    ],
+)
+async def test_the_checks_refuse_what_the_store_never_writes(connection, statement):
+    with pytest.raises(pg_errors.CheckViolation):
+        async with connection() as conn:
+            await conn.execute(statement, (tenant(),))
+
+
+async def test_the_flow_store_takes_a_flow_once_against_a_real_redis(monkeypatch):
+    from app import connections_integration
+
+    client = redis.Redis.from_url(ensure_redis()["redis_url"], decode_responses=True)
+    monkeypatch.setattr(connections_integration.redis_client, "get_client", lambda: client)
+    flows = connections_integration.RedisFlowStore()
+    state = uuid.uuid4().hex
+    try:
+        await flows.put(state, "flow", 60)
+        assert 0 < await client.ttl("ca:flow:" + state) <= 60
+        assert await flows.take(state) == "flow"
+        assert await flows.take(state) is None
+    finally:
+        await client.aclose()

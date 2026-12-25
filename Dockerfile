@@ -68,13 +68,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=requirements-lock.txt,target=/tmp/requirements-lock.txt \
     uv pip install -r /tmp/requirements-lock.txt
 
-# The billing package (spec 011): installed from its own directory, NOT through the lock file, which is a machine-generated freeze of a
+# The two self-contained packages, billing (spec 011) and connected apps (spec 038): each installed from its own directory, NOT through the lock file, which is a machine-generated freeze of a
 # real install of requirements.txt. --no-deps because everything it needs is already in the lock above. It is COPY'd, not
 # bind-mounted, because building it writes into its source tree; and the old `rm -rf ./packages` has nothing left to do, since this
 # stage is not the one that ships.
 COPY packages/billing/ /tmp/billing/
+COPY packages/connections/ /tmp/connections/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --no-deps /tmp/billing
+    uv pip install --no-deps /tmp/billing /tmp/connections
 
 # ---- runtime: what ships -----------------------------------------------------------------------------------------------------
 FROM base AS runtime

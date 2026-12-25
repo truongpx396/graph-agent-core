@@ -41,6 +41,7 @@ class AppDefinition:
     category: str                     # one of CATEGORIES (Communication, Productivity, Content & Files, Social, ...)
     description: str
     logo: str                         # file name under connected_apps/assets/logos/
+    tool_prefix: str                  # GMAIL_: every one of its Tool IDs starts with it
     method: OAuth2Method | SecretMethod
     scopes_allowed: frozenset[Scope]  # slackbot: {"team"}; slack, x: {"personal"}; the rest: both
     tools: tuple[ToolDefinition, ...]
@@ -113,7 +114,7 @@ Retention follows the deployment's other audit tables; no sweeper in the first v
 
 ## Waits briefly: a connect flow
 
-In the host's key-value store under `ca:flow:<state>`, for `CONNECTED_APPS_FLOW_TTL_SECONDS` (600), taken with get-and-delete:
+In the host's key-value store under `<state>` (the agent app's Redis adapter adds the prefix `ca:flow:`), for `CONNECTED_APPS_FLOW_TTL_SECONDS` (600), taken with get-and-delete:
 
 ```json
 {"tenant": "ecorp", "principal": "lan", "app": "gmail", "scope": "personal",

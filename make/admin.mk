@@ -86,6 +86,10 @@ appdata-migrate:  ## Bring an existing database up to the schema the app reads (
 billing-migrate:  ## Apply the billing schema scripts in order; safe to re-run
 	python -m credit_billing.cli.migrate $(ARGS)
 
+# This stack does not need it (`appdata-migrate` applies postgres-init/50-connected-apps.sql); it is the package's own way in, for another host.
+connections-migrate:  ## Apply the connected apps schema to CONNECTED_APPS_DATABASE_URL; safe to re-run
+	python -m connected_apps.migrate
+
 billing-migrate-status:  ## Show which billing schema scripts are applied, pending or changed (ARGS=--check exits 1 if any is not current)
 	python -m credit_billing.cli.migrate --status $(ARGS)
 

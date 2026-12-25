@@ -1,0 +1,68 @@
+# connected-apps
+
+A person connects their own accounts (Gmail, Google Drive, Sheets, Docs and Calendar, Notion, Slack, a Slack bot, a Telegram bot,
+X, a Facebook Page) and an agent acts through them, every write after a person approves it. This package is the part that does
+not depend on any one agent: the catalog of apps and their tools, the sealed credentials and the table they live in, and (in later
+pull requests) the connect flows, the token refresh and the provider calls.
+
+It imports nothing from the application that hosts it, so another project can install it as it is. `tests/test_boundary.py`
+fails the build on any import the package's own `pyproject.toml` does not declare.
+
+Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connected-apps/).
+
+## What is here so far
+
+Only the foundation (delivery PR 1): nothing a person can see, no route and no tool yet.
+
+| Module | What it is |
+|---|---|
+| `settings.py` | `ConnectedAppsSettings`: which apps a deployment offers, the sealing keys, the public URL, each provider's OAuth client |
+| `host.py` | What a host hands the package once at start-up (`configure`), and `Identity` |
+| `catalog/` | The types an app and its tools are described with, the registry (empty for now) and the rules every catalog entry must follow |
+| `vault.py` | Seals and opens a credential with the newest of the deployment's keys; an older key still opens what it sealed |
+| `store.py` | The only SQL the package runs: tenant in every statement, the owner in every read of a personal connection |
+| `migrate.py` | Applies `sql/` to a database, for a host that has no init scripts of its own |
+| `metrics.py` | Counters on the OpenTelemetry API |
+| `sql/001-connections.sql` | `ca_connections` and `ca_connection_events` |
+
+## What a host provides
+
+```python
+import connected_apps
+
+connected_apps.configure(
+    source=...,    # an object whose connection() is an async context manager over a psycopg AsyncConnection: one block, one transaction
+    flows=...,     # put(key, value, ttl_seconds) and take(key) (get and delete, atomically): Redis SET EX and GETDEL
+    settings=None, # ConnectedAppsSettings(); read from the environment when left out
+)
+```
+
+Until it is configured every entry point raises `ConnectionsNotConfiguredError`: the package never guesses a database.
+
+The schema is `sql/001-connections.sql`. A host with its own init scripts copies it (this repository keeps a byte-equal copy as
+`postgres-init/50-connected-apps.sql`, held equal by a test); any other host runs `python -m connected_apps.migrate` with
+`CONNECTED_APPS_DATABASE_URL` set. The script can be applied any number of times.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CONNECTED_APPS_ENABLED` | empty | comma-separated app ids this deployment offers; empty offers none |
+| `CONNECTED_APPS_KEYS` | empty | Fernet keys, newest first; empty means no app can be connected |
+| `CONNECTED_APPS_PUBLIC_URL` | empty | the public base a provider redirects back to (`<it>/v1/apps/oauth/callback`) |
+| `CONNECTED_APPS_FLOW_TTL_SECONDS` | 600 | how long a started connect may wait for its callback |
+| `CONNECTED_APPS_TIMEOUT_SECONDS` | 20 | per provider call |
+| `CONNECTED_APPS_RESULT_MAX_CHARS` | 12000 | a tool result is cut to this after scrubbing |
+| `GOOGLE_OAUTH_CLIENT_ID`/`_SECRET`, `NOTION_…`, `SLACK_…`, `X_…`, `FACEBOOK_APP_ID`/`_SECRET` | empty | each provider's OAuth client |
+
+Make a key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. To rotate, put the new
+key first and keep the old one after it until every row is resealed (a row records the id of the key that sealed it).
+
+## Tests
+
+```bash
+cd packages/connections && pytest -q     # hermetic, needs nothing running
+```
+
+The host's own tests hold the other side of the boundary (`tests/connections/` in this repository) and run the store against a
+real Postgres (`tests/integration/test_connected_apps_store.py`).

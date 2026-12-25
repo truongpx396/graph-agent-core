@@ -48,7 +48,7 @@ def test_every_domains_version_is_the_same_in_every_process():
         subprocess.run(
             [sys.executable, "-c", script],
             cwd=REPO,
-            env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": os.pathsep.join([str(REPO), str(REPO / "packages/billing/src")])},
+            env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": os.pathsep.join([str(REPO), str(REPO / "packages/billing/src"), str(REPO / "packages/connections/src")])},
             capture_output=True,
             text=True,
             check=True,
