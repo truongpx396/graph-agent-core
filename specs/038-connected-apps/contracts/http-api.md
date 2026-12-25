@@ -1,0 +1,102 @@
+# HTTP contract: connected apps (038)
+
+Phase 1 output of [plan.md](../plan.md).
+
+The package's handlers (`connected_apps.http`, research.md R11) implement these; a host mounts them. In the agent app they sit behind the front door under `/v1/apps`, tagged `apps` in `app/adapters/inbound/api/openapi.py`, each with a request in `bruno/apps/`. The identity is the host's: the agent app's verified `SecurityCtx` becomes `connected_apps.Identity`. A request without one is 401 before any handler runs.
+
+Errors use the host's error body. Every 404 for a connection means "not yours or not there"; the two cases are never told apart.
+
+## Reading
+
+### `GET /v1/apps`
+
+Query: `q?` (≤ 100), `category?`, `tab` = `all` | `connected` | `shared` (default `all`).
+
+```json
+{
+  "counts": {"all": 11, "connected": 2, "shared": 0},
+  "categories": [{"id": "communication", "name": "Communication", "count": 4}],
+  "apps": [
+    {"id": "googlecalendar", "name": "Google Calendar", "category": "productivity",
+     "logo_url": "/v1/apps/googlecalendar/logo", "tool_count": 5,
+     "configured": true, "active_connections": 1, "scopes_allowed": ["personal", "team"]}
+  ]
+}
+```
+
+`connected` counts the caller's own connections and the team's. `shared` counts team connections. An app not in `CONNECTED_APPS_ENABLED` is absent; one enabled but missing its client has `configured: false`. Front door class: `read`.
+
+### `GET /v1/apps/{app_id}`
+
+```json
+{
+  "id": "gmail", "name": "Gmail", "description": "…", "logo_url": "/v1/apps/gmail/logo",
+  "configured": true, "method": "oauth2", "scopes_allowed": ["personal", "team"],
+  "can_manage_team": false,
+  "accounts": {
+    "yours": [{"id": "6f1c…", "name": "lan@example.com", "label": null, "status": "active",
+               "in_use": true, "connected_at": "2026-12-23T08:00:00Z", "last_used_at": null,
+               "missing_scopes": []}],
+    "team":  []
+  },
+  "tools": [
+    {"tool_id": "GMAIL_CREATE_DRAFT", "title": "Create a draft", "description": "…",
+     "tier": "mutating", "asks_first": true,
+     "arguments": [{"name": "to", "type": "array<email>", "required": true, "description": "…"}]}
+  ]
+}
+```
+
+404 for an app id not offered. Front door class: `read`.
+
+### `GET /v1/apps/{app_id}/logo`
+
+The SVG from the package's assets, `Cache-Control: public, max-age=86400`. Public at the front door (no personal data, needed by `<img>` without a token).
+
+## Connecting
+
+### `POST /v1/apps/{app_id}/connections`
+
+Body for an OAuth app: `{"scope": "personal" | "team", "return_to": "/apps/gmail"}`.
+Body for a secret app: `{"scope": "personal" | "team", "secret": "<≤ 512>", "return_to": "…"}`.
+
+OAuth app, **200**:
+```json
+{"authorize_url": "https://accounts.google.com/o/oauth2/v2/auth?…"}
+```
+and `Set-Cookie: ca_flow=<random>; HttpOnly; Secure; SameSite=Lax; Path=/v1/apps/oauth/; Max-Age=600`. The client then navigates the window (or a new tab, for the in-chat card) to `authorize_url`.
+
+Secret app, **201**: the new account as in `accounts.yours[]`. **422** when the provider refuses the secret (`{"detail": "Telegram did not accept this bot token."}`), and nothing is stored.
+
+**403** `team` without `can_manage_team`; **409** a scope the app does not allow (`slackbot` with `personal`); **409** the app is not configured; **422** a `return_to` that is not a path on this site. Front door class: `upload`.
+
+### `GET /v1/apps/oauth/callback`
+
+Query: what the provider sends (`code`, `state`, or `error`). No bearer token; the `ca_flow` cookie is required. `public` in `routes.json`, and charged to the network address by `import address_limit signin` in the gateway Caddyfile.
+
+Always answers **303** to `return_to` with `?connected=<app_id>` or `?connect_error=<kind>`, where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `already_team`, and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/apps/connected`), that page says "Connected. You can close this tab."
+
+### `POST /v1/apps/connections/{connection_id}/reconnect`
+
+Body `{"return_to": "…"}`. As the OAuth start, for the same app and scope; the callback replaces this connection's credentials (FR-014). 404 for a connection that is not the caller's (or, for a team one, when the caller cannot manage the team). Front door class: `upload`.
+
+## Managing
+
+### `PATCH /v1/apps/connections/{connection_id}`
+
+Body: any of `{"label": "<1..60>" | null, "in_use": true}`. `in_use: false` is refused (choose another one instead). Returns the account. 404 as above. Front door class: `upload`.
+
+### `DELETE /v1/apps/connections/{connection_id}`
+
+Revokes at the provider where it can (research.md R13), deletes the credentials, writes the audit event. **200** with `{"revoked_at_provider": true | false | null}`: `null` when the provider has no revoke endpoint, `false` when the call failed (the local credentials are deleted all the same). 404 as above. Front door class: `upload`.
+
+## What a tool result looks like to a client
+
+A connected-app tool's result reaches the client the way every tool result does (the turn's events). A refusal is a JSON object in the result text that the web client recognises:
+
+```json
+{"connected_apps_refusal": {"kind": "not_connected", "app": "googlecalendar", "app_name": "Google Calendar",
+                            "message": "Google Calendar is not connected for you or your team."}}
+```
+
+The web client renders `not_connected` and `needs_reconnect` as the connect card (FR-046); every other kind is shown as text. The recordings in `tests/contract/` gain one sequence with this object, so the Paperclip adapter's replay sees it too.

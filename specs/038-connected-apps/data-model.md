@@ -1,0 +1,270 @@
+# Data model: connected apps (038)
+
+Phase 1 output of [plan.md](plan.md), from the entities in [spec.md](spec.md#key-entities).
+
+Three kinds of thing: what is **defined in code** (the catalog), what is **stored** (connections and their audit), and what **waits briefly** (a connect flow). Then the types at the two seams: what the package asks of its host, and what the agent's tools see through the port.
+
+## Defined in code: the catalog (`connected_apps.catalog`)
+
+```python
+Tier = Literal["read_only", "mutating", "outward"]
+Scope = Literal["personal", "team"]
+
+@dataclass(frozen=True)
+class OAuth2Method:
+    provider: Literal["google", "notion", "slack", "x", "facebook"]   # one token endpoint, one revoke endpoint per provider
+    scopes: tuple[str, ...]           # what THIS app asks for; Google apps share a client, not a scope list
+    extra_authorize_params: Mapping[str, str] = {}   # e.g. access_type=offline, include_granted_scopes=true
+    user_scopes: bool = False         # Slack: user token (the person) instead of bot token
+
+@dataclass(frozen=True)
+class SecretMethod:
+    field_label: str                  # "Bot token"
+    help: str                         # where to get one, shown in the dialog
+    # the package's provider module checks the secret and returns the account's id and display name
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    tool_id: str                      # GMAIL_SEND_EMAIL: ^[A-Z][A-Z0-9_]{2,63}$, prefixed with the app's prefix
+    title: str                        # "Send an email"
+    description: str                  # written for a person AND the model; reviewed like a prompt (make prompt-check)
+    tier: Tier
+    args: type[pydantic.BaseModel]    # bounded strings, closed enums, no free-form dicts
+    needs_scopes: frozenset[str]      # a connection without them gets `missing_scope`
+    describe: Callable[[Mapping[str, object], str], str]   # (raw args, account display name) -> the approval card's sentence
+    idempotency: Literal["target_key", "natural", "first_layer_only"]   # research.md R8, shown in the docs table and tested
+
+@dataclass(frozen=True)
+class AppDefinition:
+    id: str                           # gmail, googledrive, googlesheets, googledocs, googlecalendar, notion, slack, slackbot, telegram, x, facebook
+    name: str
+    category: str                     # one of CATEGORIES (Communication, Productivity, Content & Files, Social, ...)
+    description: str
+    logo: str                         # file name under connected_apps/assets/logos/
+    method: OAuth2Method | SecretMethod
+    scopes_allowed: frozenset[Scope]  # slackbot: {"team"}; slack, x: {"personal"}; the rest: both
+    tools: tuple[ToolDefinition, ...]
+```
+
+A test holds the catalog to its rules: unique ids, every Tool ID prefixed with its app's prefix, every write has `describe` and an `idempotency`, every string field of every args model has a `max_length`, no field is `dict` or `Any`, every scope a tool needs is one its app asks for.
+
+## Stored: Postgres
+
+The package owns its schema in `packages/connections/src/connected_apps/sql/` (numbered, re-runnable), applied by `connected_apps.migrate` the way `credit_billing.migrate` is. The agent app keeps a copy as `postgres-init/50-connected-apps.sql` for a fresh volume, held equal to the package's by a test (as `tests/core/test_billing_package_copies.py` does), and lists it in `deploy/shared/appdata-migrate.sh`.
+
+### `ca_connections`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | made by code (`uuid4`; a connection is not a tool write) |
+| `tenant` | `text NOT NULL` | Principle I: every statement filters on it |
+| `app` | `text NOT NULL` | a catalog id; a row for an app no longer in the catalog is listed as *Unavailable* |
+| `scope` | `text NOT NULL CHECK (scope IN ('personal','team'))` | |
+| `owner` | `text NULL` | the person's principal; `CHECK ((scope = 'personal') = (owner IS NOT NULL))` |
+| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack user or team id, Telegram bot id, X user id, Facebook Page id |
+| `display_name` | `text NOT NULL` | the provider's name for the account (an email, a workspace, `@bot`), at most 200 characters |
+| `label` | `text NULL` | the person's rename, 1 to 60 characters |
+| `granted_scopes` | `text[] NOT NULL` | what the provider actually granted |
+| `status` | `text NOT NULL CHECK (status IN ('active','needs_reconnect'))` | |
+| `in_use` | `boolean NOT NULL DEFAULT false` | at most one per (tenant, app, scope, owner): partial unique index |
+| `sealed_secret` | `bytea NOT NULL` | refresh token, long-lived token or pasted secret, sealed (research.md R6) |
+| `secret_key_id` | `text NOT NULL` | which key sealed it |
+| `sealed_access_token` | `bytea NULL` | the current access token, sealed, when the provider has a short-lived one |
+| `access_expires_at` | `timestamptz NULL` | |
+| `created_by` | `text NOT NULL` | |
+| `created_at`, `updated_at` | `timestamptz NOT NULL DEFAULT now()` | |
+| `last_used_at` | `timestamptz NULL` | set by a tool call, at most once a minute per connection |
+
+Indexes:
+- `UNIQUE (tenant, app, scope, COALESCE(owner, ''), provider_account_id)`: the same account connected again updates its row (FR-014).
+- `UNIQUE (tenant, app, scope, COALESCE(owner, '')) WHERE in_use`: one *in use* per person per app, one per team per app.
+- `(tenant, owner)` for the Connected tab.
+
+### A connection's states
+
+```text
+            connect (OAuth callback or checked secret)
+   (none) ───────────────────────────────────────────▶ active
+                                                        │  ▲
+          refresh refused, or no key opens the secret   │  │ reconnect (same row, new credentials)
+                                                        ▼  │
+                                                   needs_reconnect
+   active / needs_reconnect ── disconnect ──▶ (row deleted; a `disconnected` event stays)
+```
+
+`in_use` is independent of status: choosing another connection clears it on the old one in the same transaction. A connection that is `needs_reconnect` and `in_use` is still the one a call chooses, so the call says `needs_reconnect` rather than quietly falling back to the team's account.
+
+### `ca_connection_events`
+
+An audit trail; never holds a secret or a provider body.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `bigserial` PK | |
+| `tenant` | `text NOT NULL` | its own column (Principle I: a child table carries its tenant) |
+| `connection_id` | `uuid NULL` | kept after the connection is deleted |
+| `app`, `scope`, `owner` | `text` | copied, so the trail reads without the connection |
+| `actor` | `text NOT NULL` | who did it (a person, or `system` for a refresh) |
+| `kind` | `text NOT NULL CHECK (kind IN ('connected','reconnected','renamed','chosen','disconnected','revoke_failed','refresh_refused'))` | |
+| `at` | `timestamptz NOT NULL DEFAULT now()` | |
+| `detail` | `text NULL` | a status code or an error class, at most 200 characters |
+
+Retention follows the deployment's other audit tables; no sweeper in the first version.
+
+## Waits briefly: a connect flow
+
+In the host's key-value store under `ca:flow:<state>`, for `CONNECTED_APPS_FLOW_TTL_SECONDS` (600), taken with get-and-delete:
+
+```json
+{"tenant": "ecorp", "principal": "lan", "app": "gmail", "scope": "personal",
+ "reconnect": null, "verifier": "<PKCE code verifier>", "cookie_hash": "<sha256 of the ca_flow cookie>",
+ "return_to": "/apps/gmail", "created_at": "2026-12-25T10:00:00Z"}
+```
+
+`return_to` is a path on this site only (starts with `/`, not `//`), checked when the flow starts and again when it ends.
+
+## The package's host seam (`connected_apps.host`)
+
+What a host provides, once, at start-up (`connected_apps.configure(...)`):
+
+```python
+class ConnectionSource(Protocol):            # the host's pooled connection, as billing's `db.configure`
+    def connection(self) -> AbstractAsyncContextManager[psycopg.AsyncConnection]: ...
+
+class FlowStore(Protocol):
+    async def put(self, key: str, value: str, ttl_seconds: int) -> None: ...
+    async def take(self, key: str) -> str | None: ...          # get and delete, atomically
+
+@dataclass(frozen=True)
+class Identity:
+    tenant: str
+    principal: str
+    can_manage_team: bool                    # the host decides (CONNECTORS_ADMINS here)
+    system_run: bool = False                 # team connections only
+
+configure(source: ConnectionSource, flows: FlowStore, settings: ConnectedAppsSettings | None = None,
+          transport: httpx.AsyncBaseTransport | None = None) -> None
+```
+
+Unconfigured, every entry point raises `ConnectionsNotConfiguredError` (fail closed), as billing does.
+
+`ConnectedAppsSettings` (pydantic-settings, inherited by the agent's `Settings`, each with a `.env.example` entry):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `CONNECTED_APPS_ENABLED` | `""` (none) | comma-separated app ids this deployment offers |
+| `CONNECTED_APPS_KEYS` | `""` | Fernet keys, newest first; empty means no app can be connected |
+| `CONNECTED_APPS_PUBLIC_URL` | `""` | the public base the provider redirects to (`<it>/v1/apps/oauth/callback`) |
+| `CONNECTED_APPS_FLOW_TTL_SECONDS` | `600` | |
+| `CONNECTED_APPS_TIMEOUT_SECONDS` | `20` | per provider call |
+| `CONNECTED_APPS_RESULT_MAX_CHARS` | `12000` | a tool result is cut to this after scrubbing |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | `""` | one client for the five Google apps; separate from the mail watcher's `GMAIL_*` |
+| `NOTION_OAUTH_CLIENT_ID`, `NOTION_OAUTH_CLIENT_SECRET` | `""` | |
+| `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` | `""` | the Slack app both Slack apps install; separate from specs/030's `SLACK_BOT_TOKEN` |
+| `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | `""` | |
+| `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | `""` | |
+
+An app is *configured* when it is in `CONNECTED_APPS_ENABLED`, its provider's client is set (Telegram needs none), and the keys are set.
+
+## The agent's port (`app/ports/outbound/connected_apps.py`)
+
+Plain types, no import of the package (research.md R2):
+
+```python
+@dataclass(frozen=True)
+class ToolSpec:
+    tool_id: str; name: str            # name = tool_id.lower(), what the model calls
+    app: str; app_name: str
+    title: str; description: str
+    tier: Literal["read_only", "mutating", "outward"]
+    args_model: type[BaseModel]
+    describe: Callable[[Mapping[str, object], str], str]
+
+@dataclass(frozen=True)
+class AccountRef:
+    connection_id: str; app: str; scope: Literal["personal", "team"]; owner: str | None; display_name: str
+
+@dataclass(frozen=True)
+class Refusal:
+    kind: Literal["not_connected", "needs_reconnect", "missing_scope", "account_changed", "provider_unavailable", "provider_refused"]
+    app: str; app_name: str; message: str          # for the model and the person; never a provider body
+
+class ConnectedApps(Protocol):
+    def tool_specs(self, apps: Sequence[str]) -> list[ToolSpec]: ...              # configured apps only
+    async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef | Refusal: ...
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef,
+                  tool_call_id: str) -> str | Refusal: ...                        # str: scrubbed, bounded, framed
+
+connected_apps: Slot[ConnectedApps] = Slot("connected_apps")
+```
+
+## The first catalog
+
+Each line is `TOOL_ID` (tier): title, then its arguments. Bounds are in the args models; descriptions are written when the tool is built and reviewed with `make prompt-check`.
+
+**Gmail** (`gmail`, prefix `GMAIL_`)
+- `GMAIL_SEARCH_MESSAGES` (read_only): Search emails. `query` (Gmail search syntax, ≤ 500), `max_results` (1 to 25).
+- `GMAIL_GET_MESSAGE` (read_only): Read an email. `message_id`.
+- `GMAIL_CREATE_DRAFT` (mutating): Create a draft. `to[]` (emails, ≤ 20), `cc[]`, `subject` (≤ 300), `body` (≤ 20,000), `reply_to_message_id?`.
+- `GMAIL_SEND_EMAIL` (outward): Send an email. As the draft.
+- `GMAIL_REPLY_TO_THREAD` (outward): Reply in a thread. `message_id`, `body`, `reply_all` (bool).
+- `GMAIL_ADD_LABEL` (mutating): Label an email. `message_id`, `label` (≤ 100; created if missing).
+
+**Google Drive** (`googledrive`, `GDRIVE_`)
+- `GDRIVE_SEARCH_FILES` (read_only): `name_contains?`, `mime_type?` (enum: document, spreadsheet, presentation, pdf, folder, any), `max_results`.
+- `GDRIVE_GET_FILE_TEXT` (read_only): Read a file's text (Google formats exported to text; others by size limit). `file_id`.
+- `GDRIVE_CREATE_FOLDER` (mutating): `name`, `parent_id?`.
+- `GDRIVE_CREATE_TEXT_FILE` (mutating): `name`, `content` (≤ 100,000), `parent_id?`.
+- `GDRIVE_SHARE_FILE` (outward): `file_id`, `email`, `role` (enum: reader, commenter, writer), `notify` (bool).
+
+**Google Sheets** (`googlesheets`, `GSHEETS_`)
+- `GSHEETS_GET_VALUES` (read_only): `spreadsheet_id`, `range` (A1, ≤ 100).
+- `GSHEETS_CREATE_SPREADSHEET` (mutating): `title`.
+- `GSHEETS_APPEND_ROWS` (mutating): `spreadsheet_id`, `range`, `rows` (≤ 500 rows × 50 cells, each ≤ 5,000).
+- `GSHEETS_UPDATE_RANGE` (mutating): `spreadsheet_id`, `range`, `rows`.
+
+**Google Docs** (`googledocs`, `GDOCS_`)
+- `GDOCS_GET_TEXT` (read_only): `document_id`.
+- `GDOCS_CREATE_DOCUMENT` (mutating): `title`, `content?`.
+- `GDOCS_APPEND_TEXT` (mutating): `document_id`, `text` (≤ 50,000).
+
+**Google Calendar** (`googlecalendar`, `GCAL_`)
+- `GCAL_LIST_EVENTS` (read_only): `start`, `end` (ISO 8601, ≤ 62 days apart), `query?`.
+- `GCAL_FIND_FREE_TIME` (read_only): `start`, `end`, `duration_minutes` (15 to 480), `attendees[]?`.
+- `GCAL_CREATE_EVENT` (outward): `title`, `start`, `end`, `attendees[]` (≤ 50), `description?`, `location?`, `add_video_link` (bool).
+- `GCAL_UPDATE_EVENT` (outward): `event_id`, and any of the create fields.
+- `GCAL_CANCEL_EVENT` (outward): `event_id`, `notify_attendees` (bool).
+
+**Notion** (`notion`, `NOTION_`)
+- `NOTION_SEARCH` (read_only): `query`, `kind` (enum: page, database, any).
+- `NOTION_GET_PAGE` (read_only): `page_id` (text of the page, bounded).
+- `NOTION_QUERY_DATABASE` (read_only): `database_id`, `filter_property?`, `filter_equals?`, `max_results`.
+- `NOTION_CREATE_PAGE` (mutating): `parent_id`, `title`, `content` (Markdown subset, ≤ 50,000).
+- `NOTION_APPEND_TO_PAGE` (mutating): `page_id`, `content`.
+
+**Slack, as the person** (`slack`, `SLACK_`)
+- `SLACK_SEARCH_MESSAGES` (read_only): `query`, `max_results`.
+- `SLACK_LIST_CHANNELS` (read_only): `kind` (enum: public, private, im, any).
+- `SLACK_SEND_MESSAGE` (outward): `channel_id`, `text` (≤ 4,000), `thread_ts?`.
+
+**Slack bot** (`slackbot`, `SLACKBOT_`)
+- `SLACKBOT_LIST_CHANNELS` (read_only).
+- `SLACKBOT_READ_CHANNEL` (read_only): `channel_id`, `max_messages` (1 to 50).
+- `SLACKBOT_POST_MESSAGE` (outward): `channel_id`, `text`, `thread_ts?`.
+
+**Telegram** (`telegram`, `TELEGRAM_`)
+- `TELEGRAM_GET_BOT` (read_only): who the bot is.
+- `TELEGRAM_GET_CHAT` (read_only): `chat_id`.
+- `TELEGRAM_SEND_MESSAGE` (outward): `chat_id`, `text` (≤ 4,096), `silent` (bool).
+
+**X** (`x`, `X_`)
+- `X_GET_MY_POSTS` (read_only): `max_results` (5 to 100).
+- `X_CREATE_POST` (outward): `text` (≤ 280; longer is refused, not cut).
+- `X_REPLY_TO_POST` (outward): `post_id`, `text`.
+
+**Facebook Page** (`facebook`, `FB_`)
+- `FB_LIST_PAGE_POSTS` (read_only): `max_results`.
+- `FB_PUBLISH_PAGE_POST` (outward): `message` (≤ 10,000), `link?` (https only).
+- `FB_REPLY_TO_COMMENT` (outward): `comment_id`, `message`.
+
+43 tools in all: 19 read, 11 mutating, 13 outward.
