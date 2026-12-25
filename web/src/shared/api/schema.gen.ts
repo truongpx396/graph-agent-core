@@ -596,6 +596,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Apps
+         * @description The apps this deployment offers, with each tab's and each category's count, and how many accounts the caller can use with each.
+         */
+        get: operations["list_apps_v1_apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/apps/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App Detail
+         * @description An app's page: what it is, the caller's accounts and the team's, and every tool it gives the agent with its arguments.
+         */
+        get: operations["app_detail_v1_apps__app_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/apps/{app_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * App Logo
+         * @description The app's logo as an SVG. Needs no identity: it names a provider and nothing else.
+         */
+        get: operations["app_logo_v1_apps__app_id__logo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/system-runs": {
         parameters: {
             query?: never;
@@ -800,6 +860,205 @@ export interface components {
             /** @description The turn's `usage` event, as it was sent. Absent when it had none. */
             usage?: components["schemas"]["UsageEvent"] | null;
         };
+        /** AppAccount */
+        AppAccount: {
+            /**
+             * Id
+             * @description The connection's id.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The person's name for it, else the provider's (an email, a workspace, a bot).
+             */
+            name: string;
+            /**
+             * Label
+             * @description The person's name for it, when they gave one.
+             */
+            label: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "needs_reconnect";
+            /**
+             * In Use
+             * @description The account the agent uses for this app (one per person, one for the team).
+             */
+            in_use: boolean;
+            /**
+             * Connected At
+             * Format: date-time
+             */
+            connected_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /**
+             * Missing Scopes
+             * @description What the app asks for that the provider did not grant: the tools that need it are refused.
+             */
+            missing_scopes: string[];
+        };
+        /** AppAccounts */
+        AppAccounts: {
+            /**
+             * Yours
+             * @description The caller's own accounts.
+             */
+            yours: components["schemas"]["AppAccount"][];
+            /**
+             * Team
+             * @description The team's accounts, which anyone without their own uses.
+             */
+            team: components["schemas"]["AppAccount"][];
+        };
+        /** AppCategory */
+        AppCategory: {
+            /**
+             * Id
+             * @description The category's id, for `GET /v1/apps?category=`.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The category's name as the page shows it.
+             */
+            name: string;
+            /**
+             * Count
+             * @description How many apps in it match the search and the tab.
+             */
+            count: number;
+        };
+        /** AppCounts */
+        AppCounts: {
+            /** All */
+            all: number;
+            /**
+             * Connected
+             * @description Apps with an account of the caller's or the team's.
+             */
+            connected: number;
+            /**
+             * Shared
+             * @description Apps with an account of the team's.
+             */
+            shared: number;
+        };
+        /** AppDetailResponse */
+        AppDetailResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Logo Url */
+            logo_url: string;
+            /** Configured */
+            configured: boolean;
+            /**
+             * Method
+             * @description `oauth2`: the provider's sign-in page. `secret`: the person pastes a token (a Telegram bot).
+             * @enum {string}
+             */
+            method: "oauth2" | "secret";
+            /** Scopes Allowed */
+            scopes_allowed: ("personal" | "team")[];
+            /**
+             * Can Manage Team
+             * @description Whether this caller may connect, rename or remove the team's accounts (`CONNECTORS_ADMINS`).
+             */
+            can_manage_team: boolean;
+            accounts: components["schemas"]["AppAccounts"];
+            /** Tools */
+            tools: components["schemas"]["AppTool"][];
+        };
+        /** AppSummary */
+        AppSummary: {
+            /**
+             * Id
+             * @description The app's id (`gmail`, `notion`, ...).
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Category
+             * @description Its category's id.
+             */
+            category: string;
+            /**
+             * Logo Url
+             * @description Its logo, an SVG anyone may fetch.
+             */
+            logo_url: string;
+            /**
+             * Tool Count
+             * @description How many tools it gives the agent.
+             */
+            tool_count: number;
+            /**
+             * Configured
+             * @description False while the deployment has not finished setting it up (its OAuth client, the sealing keys): shown, not connectable.
+             */
+            configured: boolean;
+            /**
+             * Active Connections
+             * @description Accounts this caller can use with it (their own and the team's) that need no reconnect.
+             */
+            active_connections: number;
+            /**
+             * Scopes Allowed
+             * @description Who an account of it may be connected for.
+             */
+            scopes_allowed: ("personal" | "team")[];
+        };
+        /** AppTool */
+        AppTool: {
+            /**
+             * Tool Id
+             * @description The tool's id, `GMAIL_SEND_EMAIL`; the agent calls it by this name in lower case.
+             */
+            tool_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @description What it does, as the agent is told it.
+             */
+            description: string;
+            /**
+             * Tier
+             * @description `read_only` reads; `mutating` changes something of the account's; `outward` sends something to someone.
+             * @enum {string}
+             */
+            tier: "read_only" | "mutating" | "outward";
+            /**
+             * Asks First
+             * @description True for every change and send: the agent waits for a person's approval before it runs.
+             */
+            asks_first: boolean;
+            /** Arguments */
+            arguments: components["schemas"]["AppToolArgument"][];
+        };
+        /** AppToolArgument */
+        AppToolArgument: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @description `string`, `integer`, `boolean`, `email`, `array<...>` or `one of: a | b`.
+             */
+            type: string;
+            /** Required */
+            required: boolean;
+            /** Description */
+            description: string;
+        };
         /**
          * ApprovalField
          * @description One labelled part of what a call carries (a message, a reason), for a card to lay out under its label.
@@ -869,6 +1128,21 @@ export interface components {
              * @description One per tool call, in the same order.
              */
             items?: components["schemas"]["ApprovalItem"][];
+        };
+        /** AppsResponse */
+        AppsResponse: {
+            /** @description Each tab's count, after the search and the category. */
+            counts: components["schemas"]["AppCounts"];
+            /**
+             * Categories
+             * @description The categories with an app in the search and the tab.
+             */
+            categories: components["schemas"]["AppCategory"][];
+            /**
+             * Apps
+             * @description The apps in the search, the tab and the category, in catalog order.
+             */
+            apps: components["schemas"]["AppSummary"][];
         };
         /** BankCheck */
         BankCheck: {
@@ -3695,6 +3969,141 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_apps_v1_apps_get: {
+        parameters: {
+            query?: {
+                /** @description Words in the app's name, id or description. */
+                q?: string | null;
+                /** @description A category id from `categories`. */
+                category?: string | null;
+                /** @description `connected`: apps with an account of yours or the team's; `shared`: with the team's. */
+                tab?: "all" | "connected" | "shared";
+            };
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsResponse"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    app_detail_v1_apps__app_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The app's id, as `GET /v1/apps` lists it. */
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppDetailResponse"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This deployment does not offer that app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    app_logo_v1_apps__app_id__logo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The app's id, as `GET /v1/apps` lists it. */
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The app's logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

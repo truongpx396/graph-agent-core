@@ -1,0 +1,21 @@
+meta {
+  name: App detail
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/apps/{{appId}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.tools: isArray
+  res.body.accounts.yours: isArray
+}
+
+docs {
+  An app's page: your accounts and the team's, and every tool it gives the agent with its kind (`read_only`, `mutating`, `outward`), whether it asks first, and its arguments. 404 for an app this deployment does not offer.
+}

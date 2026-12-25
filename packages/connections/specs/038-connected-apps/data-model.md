@@ -119,7 +119,7 @@ In the host's key-value store under `<state>` (the agent app's Redis adapter add
 ```json
 {"tenant": "ecorp", "principal": "lan", "app": "gmail", "scope": "personal",
  "reconnect": null, "verifier": "<PKCE code verifier>", "cookie_hash": "<sha256 of the ca_flow cookie>",
- "return_to": "/apps/gmail", "created_at": "2026-12-25T10:00:00Z"}
+ "return_to": "/#/apps/gmail", "created_at": "2026-12-25T10:00:00Z"}
 ```
 
 `return_to` is a path on this site only (starts with `/`, not `//`), checked when the flow starts and again when it ends.

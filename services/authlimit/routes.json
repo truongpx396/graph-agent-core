@@ -17,6 +17,7 @@
     { "method": "*", "pattern": "/static/*", "class": "public" },
     { "method": "*", "pattern": "/.well-known/*", "class": "public" },
     { "method": "*", "pattern": "/billing/webhooks/*", "class": "public" },
+    { "method": "GET", "pattern": "/v1/apps/{app_id}/logo", "class": "public" },
 
     { "method": "POST", "pattern": "/chat/stream/queued", "class": "turn" },
     { "method": "POST", "pattern": "/chat/resume", "class": "turn" },
@@ -35,6 +36,8 @@
     { "method": "GET", "pattern": "/chat/approvals", "class": "read" },
     { "method": "GET", "pattern": "/v1/runtime", "class": "read" },
     { "method": "GET", "pattern": "/v1/connectors", "class": "read" },
+    { "method": "GET", "pattern": "/v1/apps", "class": "read" },
+    { "method": "GET", "pattern": "/v1/apps/{app_id}", "class": "read" },
     { "method": "GET", "pattern": "/v1/notices", "class": "read" },
     { "method": "GET", "pattern": "/v1/finance/holds/{invoice_id}/evidence", "class": "read" },
     { "method": "GET", "pattern": "/v1/finance/overview", "class": "read" },

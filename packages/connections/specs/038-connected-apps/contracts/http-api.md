@@ -8,6 +8,8 @@ Errors use the host's error body. Every 404 for a connection means "not yours or
 
 ## Reading
 
+The web client serves one page, `/`, and names its pages in the fragment (`/#/apps`, `/#/apps?q=mail&tab=connected`, `/#/apps/gmail`), so every `return_to` below is a fragment address on `/`.
+
 ### `GET /v1/apps`
 
 Query: `q?` (≤ 100), `category?`, `tab` = `all` | `connected` | `shared` (default `all`).
@@ -57,7 +59,7 @@ The SVG from the package's assets, `Cache-Control: public, max-age=86400`. Publi
 
 ### `POST /v1/apps/{app_id}/connections`
 
-Body for an OAuth app: `{"scope": "personal" | "team", "return_to": "/apps/gmail"}`.
+Body for an OAuth app: `{"scope": "personal" | "team", "return_to": "/#/apps/gmail"}`.
 Body for a secret app: `{"scope": "personal" | "team", "secret": "<≤ 512>", "return_to": "…"}`.
 
 OAuth app, **200**:
@@ -74,7 +76,7 @@ Secret app, **201**: the new account as in `accounts.yours[]`. **422** when the 
 
 Query: what the provider sends (`code`, `state`, or `error`). No bearer token; the `ca_flow` cookie is required. `public` in `routes.json`, and charged to the network address by `import address_limit signin` in the gateway Caddyfile.
 
-Always answers **303** to `return_to` with `?connected=<app_id>` or `?connect_error=<kind>`, where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `already_team`, and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/apps/connected`), that page says "Connected. You can close this tab."
+Always answers **303** to `return_to` with `connected=<app_id>` or `connect_error=<kind>` added to the query of its fragment (`/#/apps/gmail?connected=gmail`), where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `already_team`, and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/#/apps/connected`), that page says "Connected. You can close this tab."
 
 ### `POST /v1/apps/connections/{connection_id}/reconnect`
 

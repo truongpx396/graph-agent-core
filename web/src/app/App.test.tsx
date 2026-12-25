@@ -274,7 +274,7 @@ describe("the page", () => {
   it("keeps what asks for the person in the header, so the sidebar holds the domain and the conversations", async () => {
     const { element, container } = start({ "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [], resumable: true }]) });
     await waitFor(() => expect(element("#nav-needs-you .needs-you-count")?.textContent).toBe("1"));
-    expect([...container.querySelectorAll("nav[aria-label=Pages] button")].map((node) => node.id)).toEqual(["nav-chat", "nav-needs-you", "nav-notices", "nav-connectors"]);
+    expect([...container.querySelectorAll("nav[aria-label=Pages] button")].map((node) => node.id)).toEqual(["nav-chat", "nav-needs-you", "nav-notices", "nav-apps", "nav-connectors"]);
     expect(container.querySelector("#domainSidebar #needsYou, #domainSidebar #notices")).toBeNull();
     // jsdom lays nothing out, so this holds the classes that do it: the page is what scrolls, with a stacking context for what it holds.
     await userEvent.setup().click(element("#nav-needs-you"));

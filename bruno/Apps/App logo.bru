@@ -1,0 +1,20 @@
+meta {
+  name: App logo
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/apps/{{appId}}/logo
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.headers.content-type: eq image/svg+xml
+}
+
+docs {
+  The app's logo, an SVG. Public: it names a provider and nothing else, and an image cannot send a token. An app with no logo file yet gets a lettermark.
+}

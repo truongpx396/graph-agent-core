@@ -160,6 +160,87 @@ class FeedbackRequest(BaseModel):
         return self
 
 
+# --- Connected apps (specs/038 contracts/http-api.md) ---------------------------------------------------------------------------------
+
+AppTier = Literal["read_only", "mutating", "outward"]
+AppScope = Literal["personal", "team"]
+
+
+class AppCategory(BaseModel):
+    id: str = Field(..., description="The category's id, for `GET /v1/apps?category=`.")
+    name: str = Field(..., description="The category's name as the page shows it.")
+    count: int = Field(..., description="How many apps in it match the search and the tab.")
+
+
+class AppSummary(BaseModel):
+    id: str = Field(..., description="The app's id (`gmail`, `notion`, ...).")
+    name: str
+    category: str = Field(..., description="Its category's id.")
+    logo_url: str = Field(..., description="Its logo, an SVG anyone may fetch.")
+    tool_count: int = Field(..., description="How many tools it gives the agent.")
+    configured: bool = Field(..., description="False while the deployment has not finished setting it up (its OAuth client, the sealing keys): shown, not connectable.")
+    active_connections: int = Field(..., description="Accounts this caller can use with it (their own and the team's) that need no reconnect.")
+    scopes_allowed: list[AppScope] = Field(..., description="Who an account of it may be connected for.")
+
+
+class AppCounts(BaseModel):
+    all: int
+    connected: int = Field(..., description="Apps with an account of the caller's or the team's.")
+    shared: int = Field(..., description="Apps with an account of the team's.")
+
+
+class AppsResponse(BaseModel):
+    counts: AppCounts = Field(..., description="Each tab's count, after the search and the category.")
+    categories: list[AppCategory] = Field(..., description="The categories with an app in the search and the tab.")
+    apps: list[AppSummary] = Field(..., description="The apps in the search, the tab and the category, in catalog order.")
+
+
+class AppToolArgument(BaseModel):
+    name: str
+    type: str = Field(..., description="`string`, `integer`, `boolean`, `email`, `array<...>` or `one of: a | b`.")
+    required: bool
+    description: str
+
+
+class AppTool(BaseModel):
+    tool_id: str = Field(..., description="The tool's id, `GMAIL_SEND_EMAIL`; the agent calls it by this name in lower case.")
+    title: str
+    description: str = Field(..., description="What it does, as the agent is told it.")
+    tier: AppTier = Field(..., description="`read_only` reads; `mutating` changes something of the account's; `outward` sends something to someone.")
+    asks_first: bool = Field(..., description="True for every change and send: the agent waits for a person's approval before it runs.")
+    arguments: list[AppToolArgument]
+
+
+class AppAccount(BaseModel):
+    id: str = Field(..., description="The connection's id.")
+    name: str = Field(..., description="The person's name for it, else the provider's (an email, a workspace, a bot).")
+    label: str | None = Field(..., description="The person's name for it, when they gave one.")
+    status: Literal["active", "needs_reconnect"]
+    in_use: bool = Field(..., description="The account the agent uses for this app (one per person, one for the team).")
+    connected_at: datetime
+    last_used_at: datetime | None
+    missing_scopes: list[str] = Field(..., description="What the app asks for that the provider did not grant: the tools that need it are refused.")
+
+
+class AppAccounts(BaseModel):
+    yours: list[AppAccount] = Field(..., description="The caller's own accounts.")
+    team: list[AppAccount] = Field(..., description="The team's accounts, which anyone without their own uses.")
+
+
+class AppDetailResponse(BaseModel):
+    id: str
+    name: str
+    category: str
+    description: str
+    logo_url: str
+    configured: bool
+    method: Literal["oauth2", "secret"] = Field(..., description="`oauth2`: the provider's sign-in page. `secret`: the person pastes a token (a Telegram bot).")
+    scopes_allowed: list[AppScope]
+    can_manage_team: bool = Field(..., description="Whether this caller may connect, rename or remove the team's accounts (`CONNECTORS_ADMINS`).")
+    accounts: AppAccounts
+    tools: list[AppTool]
+
+
 class ConnectorView(BaseModel):
     id: str = Field(..., description="The connector's id, for the routes below.")
     kind: Literal["slack"] = Field(..., description="What it sends through. Only Slack's incoming webhook today.")

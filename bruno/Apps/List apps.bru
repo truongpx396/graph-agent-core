@@ -1,0 +1,27 @@
+meta {
+  name: List apps
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/apps
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~q: mail
+  ~category: communication
+  ~tab: connected
+}
+
+assert {
+  res.status: eq 200
+  res.body.apps: isArray
+  res.body.counts.all: isNumber
+}
+
+docs {
+  The connected apps this deployment offers (`CONNECTED_APPS_ENABLED`), each with its tool count and how many of your accounts and the team's it has. `counts` are the tabs' and `categories` the categories', each taken after the other filters. Staff only.
+}
