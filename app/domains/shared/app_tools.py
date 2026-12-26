@@ -4,7 +4,7 @@ chose, never one the model named.
 A read chooses the account when it runs. A write was given its account when it paused for approval (`agent` records it in
 `State.app_accounts`, the card shows it, and the approval id covers it), and runs only on that one: `run` refuses `account_changed` when it is
 no longer in use, and a write nobody was shown an account for is refused the same way. A write is exactly-once (`idempotent`) and a timeout is
-surfaced as a write that may have run (pattern 61). The tier is the catalog's and nothing here can lower it: no connected-app tool is
+surfaced as a write that may have run (`MutatingToolTimedOutError`). The tier is the catalog's and nothing here can lower it: no connected-app tool is
 auto-approvable (`build_graph` refuses one in `auto_approvable`).
 """
 import json
@@ -70,7 +70,7 @@ def _tool(spec: ToolSpec, policy: Policy) -> BaseTool:
             account = await port.account_for(ctx, spec.app)
             if isinstance(account, Refusal):
                 return _text(account)
-            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account))
+            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id))
         recorded = ((config.get("configurable") or {}).get(APP_ACCOUNTS_KEY) or {}).get(tool_call_id)
         if recorded is None:
             now = await port.account_for(ctx, spec.app)
@@ -80,7 +80,7 @@ def _tool(spec: ToolSpec, policy: Policy) -> BaseTool:
         account = AccountRef.from_record(recorded)
 
         async def call() -> str:
-            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account))
+            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id))
 
         return await idempotent(tool_call_id=tool_call_id, ctx=ctx, config=config, tool_name=spec.name, fn=call)
 
@@ -94,7 +94,9 @@ def _display(spec: ToolSpec) -> ToolDisplay:
         account = str(args.get(ACCOUNT_ARG) or NO_ACCOUNT)
         plain = {key: value for key, value in args.items() if key != ACCOUNT_ARG}
         text = spec.describe(plain, account) if spec.describe else spec.title
-        return Effect(text, target=f"{spec.app_name} ({account})", fields=(("Account", account),))
+        # A card with rows shows no sentence, so an app that lays out none has its sentence as one: "Account" alone would ask a person to approve they know not what.
+        rows = spec.rows(plain) if spec.rows else (("Action", text),)
+        return Effect(text, target=f"{spec.app_name} ({account})", fields=(("Account", account), *rows))
 
     return ToolDisplay(spec.title, describe=describe if spec.tier != "read_only" else None, connect=connect_prompt)
 

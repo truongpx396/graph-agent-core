@@ -180,6 +180,7 @@ class ToolSpec:
     tier: Literal["read_only", "mutating", "outward"]
     args_model: type[BaseModel]
     describe: Callable[[Mapping[str, object], str], str]
+    rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None   # the approval card's lines; None: the sentence `describe` makes
 
 @dataclass(frozen=True)
 class AccountRef:
@@ -194,7 +195,7 @@ class ConnectedApps(Protocol):
     def tool_specs(self, apps: Sequence[str]) -> list[ToolSpec]: ...              # configured apps only
     async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef | Refusal: ...
     async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *,
-                  account: AccountRef) -> str | Refusal: ...                      # str: scrubbed, bounded, framed; raises on a timeout
+                  account: AccountRef, call_id: str) -> str | Refusal: ...                      # str: scrubbed, bounded, framed; raises on a timeout
 
 connected_apps: Slot[ConnectedApps] = Slot("connected_apps", ConnectedApps)
 ```
@@ -202,20 +203,26 @@ connected_apps: Slot[ConnectedApps] = Slot("connected_apps", ConnectedApps)
 How a write's account travels (delivery PR 4): `agent` asks `account_for` for each connected-app write it is given and keeps the answer in
 `State.app_accounts` (call id → `AccountRef.as_record()`); `human_approval` shows each such call with the reserved argument `ACCOUNT_ARG`
 (the account's name, or "none connected"), so the card's `("Account", name)` field and the approval id both carry it; `tools` passes the
-records to the tool under `APP_ACCOUNTS_KEY`, and the tool runs on the recorded account, or refuses `account_changed` when there is none. No
-tool call id crosses the port: exactly-once is the host's `idempotent()`.
+records to the tool under `APP_ACCOUNTS_KEY`, and the tool runs on the recorded account, or refuses `account_changed` when there is none. The
+tool call's id crosses the port (delivery PR 7): exactly-once is the host's `idempotent()`, and the package makes from the id the key a provider
+recognises a second delivery by (research.md R8). It is mixed with the tenant and the connection, so it is never a provider's id on its own.
 
 ## The first catalog
 
-Each line is `TOOL_ID` (tier): title, then its arguments. Bounds are in the args models; descriptions are written when the tool is built and reviewed with `make prompt-check`.
+Each line is `TOOL_ID` (tier): title, then its arguments. Bounds are in the args models; descriptions are written when the tool is built and reviewed with `make prompt-check`. An optional argument (`?`) is required and
+nullable in the schema, as in every tool of this repository (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 74).
+
+Gmail and Google Calendar are **as built** (PR 7). They differ from the first design where the approval card would have hidden something: a write names what it
+acts on (a reply its recipients, a label its email's subject, a changed or cancelled event its title), and code compares that name with the real item before
+it writes, so a wrong id is refused instead of acting on something the person was not shown.
 
 **Gmail** (`gmail`, prefix `GMAIL_`)
 - `GMAIL_SEARCH_MESSAGES` (read_only): Search emails. `query` (Gmail search syntax, ≤ 500), `max_results` (1 to 25).
 - `GMAIL_GET_MESSAGE` (read_only): Read an email. `message_id`.
 - `GMAIL_CREATE_DRAFT` (mutating): Create a draft. `to[]` (emails, ≤ 20), `cc[]`, `subject` (≤ 300), `body` (≤ 20,000), `reply_to_message_id?`.
-- `GMAIL_SEND_EMAIL` (outward): Send an email. As the draft.
-- `GMAIL_REPLY_TO_THREAD` (outward): Reply in a thread. `message_id`, `body`, `reply_all` (bool).
-- `GMAIL_ADD_LABEL` (mutating): Label an email. `message_id`, `label` (≤ 100; created if missing).
+- `GMAIL_SEND_EMAIL` (outward): Send an email. As the draft, without `reply_to_message_id`.
+- `GMAIL_REPLY_TO_THREAD` (outward): Reply in a thread. `message_id`, `to[]`, `cc[]?`, `body`. No `reply_all`: the card shows who gets it.
+- `GMAIL_ADD_LABEL` (mutating): Label an email. `message_id`, `subject` (checked), `label` (≤ 100; created if missing; Gmail's own labels are refused: `TRASH` deletes).
 
 **Google Drive** (`googledrive`, `GDRIVE_`)
 - `GDRIVE_SEARCH_FILES` (read_only): `name_contains?`, `mime_type?` (enum: document, spreadsheet, presentation, pdf, folder, any), `max_results`.
@@ -236,11 +243,12 @@ Each line is `TOOL_ID` (tier): title, then its arguments. Bounds are in the args
 - `GDOCS_APPEND_TEXT` (mutating): `document_id`, `text` (≤ 50,000).
 
 **Google Calendar** (`googlecalendar`, `GCAL_`)
-- `GCAL_LIST_EVENTS` (read_only): `start`, `end` (ISO 8601, ≤ 62 days apart), `query?`.
+- `GCAL_LIST_EVENTS` (read_only): `start?`, `end?` (ISO 8601, ≤ 62 days apart; both null: today and the next 7 days), `query?`. Its answer says what the time is now and the calendar's time zone.
 - `GCAL_FIND_FREE_TIME` (read_only): `start`, `end`, `duration_minutes` (15 to 480), `attendees[]?`.
 - `GCAL_CREATE_EVENT` (outward): `title`, `start`, `end`, `attendees[]` (≤ 50), `description?`, `location?`, `add_video_link` (bool).
-- `GCAL_UPDATE_EVENT` (outward): `event_id`, and any of the create fields.
-- `GCAL_CANCEL_EVENT` (outward): `event_id`, `notify_attendees` (bool).
+- `GCAL_UPDATE_EVENT` (outward): `event_id`, `current_title` (checked), and any of the create fields.
+- `GCAL_CANCEL_EVENT` (outward): `event_id`, `title` (checked), `notify_attendees?` (bool; null: yes).
+- A time with no offset is in the calendar's own time zone.
 
 **Notion** (`notion`, `NOTION_`)
 - `NOTION_SEARCH` (read_only): `query`, `kind` (enum: page, database, any).

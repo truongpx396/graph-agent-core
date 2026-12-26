@@ -135,6 +135,7 @@ async def test_a_replayed_write_does_not_reach_the_provider_again(fake):
     again = await call(send, args, accounts=accounts)
 
     assert first == again == "ran MAIL_SEND" and len(fake.calls) == 1
+    assert fake.call_ids == ["call-1"]  # what the package marks the email with, for a delivery this layer did not see
 
 
 async def test_a_write_that_times_out_is_surfaced_as_one_that_may_have_run(fake, monkeypatch):

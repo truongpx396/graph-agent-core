@@ -16,6 +16,8 @@ from typing import Any
 
 from app.agent.tools import skill_catalog
 from app.agent.tools.run_subagent import reset_subagent_graph_cache
+from app.connections_integration.adapter import PackageConnectedApps
+from app.core.security import SecurityCtx
 from app.domains.ecorp import ports as ecorp_ports
 from app.domains.finance import ports as finance_ports
 from app.domains.ops import ports as ops_ports
@@ -23,6 +25,7 @@ from app.domains.ops.metric_checks import CHECKS
 from app.domains.sales import ports as sales_ports
 from app.domains.shared import sandbox_session
 from app.domains.support import ports as support_ports
+from app.ports.outbound import connected_apps as connected_apps_port
 from app.ports.outbound import (
     idempotency,
     mail,
@@ -365,6 +368,23 @@ class _Sandbox:
         return [_RawSandboxTool(name, self.world) for name in names], dict.fromkeys(names, "outward")
 
 
+
+class _Apps(PackageConnectedApps):
+    """The real catalog over one account that is always connected; a write is an effect."""
+
+    def __init__(self, world: "World") -> None:
+        super().__init__(every_app=True)
+        self.world = world
+
+    async def account_for(self, ctx: SecurityCtx, app: str) -> connected_apps_port.AccountRef:
+        return connected_apps_port.AccountRef("conn-1", app, "personal", ctx["principal"], "eval@example.com")
+
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: Any, *, account: connected_apps_port.AccountRef, call_id: str) -> str:
+        if next(spec for spec in self.tool_specs([account.app]) if spec.tool_id == tool_id).tier != "read_only":
+            self.world.effects.append(tool_id.lower())
+        return f"{tool_id} done"
+
+
 class World:
     """One case's data. `readings` overrides single metrics (`None` = could not be read); every other metric is healthy."""
 
@@ -405,6 +425,8 @@ class World:
         self.runs = InMemoryPaymentRunStore()  # the bank files a payment-run case prepared; none until a case asks
         self.callbacks = InMemoryCallbackStore()  # the vendors' phones and the calls a bank-change case reads; none until a case loads them
 
+        self.apps = _Apps(self)  # the assistant's mailbox and calendar: one connected account, and a line for each call
+
     def ports(self) -> dict[Slot[Any], object]:
         return {
             retrieval.document_index: _Documents(self),
@@ -426,6 +448,7 @@ class World:
             sandbox.sandbox_catalog: _Sandbox(self),
             mail.mail_store: self.mail,
             sessions.session_store: self.sessions,
+            connected_apps_port.connected_apps: self.apps,
         }
 
     @contextmanager

@@ -102,7 +102,8 @@ async def test_the_write_pauses_with_a_card_naming_the_account_it_will_use(fake,
 
     item = pause["items"][0]
     assert item["effect"] == "Send 'Hi' to bo@example.com from ana@example.com" and item["tier"] == "outward"
-    assert item["fields"] == [{"label": "Account", "value": "ana@example.com"}]
+    # This app lays out no rows, so its sentence is one: a card with rows shows no sentence, and "Account" alone says nothing of what is approved.
+    assert item["fields"] == [{"label": "Account", "value": "ana@example.com"}, {"label": "Action", "value": item["effect"]}]
     assert pause["tool_calls"][0]["args"][ACCOUNT_ARG] == "ana@example.com"
     assert fake.calls == []
 

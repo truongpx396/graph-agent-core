@@ -15,7 +15,7 @@ The code facts here were read from this repository on 2026-12-25: the billing pa
 | How credentials are protected, and how keys rotate | R6 |
 | Where a pending connect waits | R7 |
 | The duplicate story for every write (Principle IV) | R8 |
-| Google scopes, verification and the 7-day refresh token in Testing | R9 (verify) |
+| Google scopes, verification and the 7-day refresh token in Testing | R9 (Gmail and Calendar checked in the documentation; Drive, Sheets and Docs to verify) |
 | How many tools a small model can be given | R10 (measured in a task before the assistant ships with every app) |
 | How a non-FastAPI host serves the HTTP side | R11 |
 | How the web screens stay separable | R12 |
@@ -94,8 +94,8 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 
 | App | Write | Target-side key | If none |
 |---|---|---|---|
-| Google Calendar | create event | a client-chosen event `id` (base32hex, derived from `uuid5(tool_call_id)`); a duplicate insert is refused by Google **(verify the 409 status)** | n/a |
-| Google Calendar | update, cancel | naturally idempotent (same fields, same state) | n/a |
+| Google Calendar | create event | a client-chosen event `id` (base32hex of a `uuid5` over tenant, connection and call id); Google refuses a duplicate insert with 409, reason `duplicate` | n/a |
+| Google Calendar | update, cancel | naturally idempotent (same fields, same state; deleting a deleted event is 410, read as done) | the guests of a changed event may be emailed twice |
 | Google Drive | create folder or file | `appProperties.ca_call=<tool_call_id>`; search for it before create | n/a |
 | Google Drive | share | same permission twice is the same state | n/a |
 | Google Sheets | create | as Drive (a spreadsheet is a Drive file) | n/a |
@@ -103,8 +103,8 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 | Google Sheets | update range | naturally idempotent | n/a |
 | Google Docs | create | as Drive | n/a |
 | Google Docs | append text | none | first layer only; **disclosed** |
-| Gmail | create draft | a `Message-ID` header derived from `tool_call_id`; search drafts for it before create | n/a |
-| Gmail | send, reply | the same derived `Message-ID`; search Sent for it (`rfc822msgid:`) before sending | a search miss under replication lag can still send twice; **disclosed** |
+| Gmail | create draft | an `X-Connected-Apps-Call` header holding the call's key; the 10 newest drafts are read for it before create | more than 10 newer drafts between the two deliveries: a second draft; **disclosed** |
+| Gmail | send, reply | the same header, looked for in the 10 newest sent messages before sending | more than 10 newer sent messages, or a Sent list that lags, can still send twice; **disclosed** |
 | Gmail | label | naturally idempotent | n/a |
 | Notion | create page, append | none documented **(verify)** | first layer only; **disclosed** |
 | Slack, Slack bot | post | none (`chat.postMessage` has no key) | first layer only; **disclosed** |
@@ -112,20 +112,30 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 | X | post, reply | none **(verify)** | first layer only; **disclosed** |
 | Facebook | publish, reply | none | first layer only; **disclosed** |
 
+**Why not a derived `Message-ID` for Gmail** (the first design; changed in PR 7). Google does not document what it does with a `Message-ID` a client sets, and the reports there are say it is replaced and the client's kept as `X-Google-Original-Message-ID` ([comp.mail.sendmail](https://groups.google.com/g/comp.mail.sendmail/c/gkRdBwka4iw), [ConnectOnion](https://docs.connectonion.com/blog/gmail-kept-the-body-and-changed-the-id)). `rfc822msgid:` would then never find the first send, and the guard would look right and do nothing. The same reports say other headers survive. **Not yet seen on a real mailbox** (T077): if the header is dropped too, a second delivery sends twice.
+
 A tool's own timeout surfaces as `MutatingToolTimedOutError` and the agent is steered to a read tool (Gmail Sent, Calendar list, Drive search, the Page's posts) to check. Nothing is retried automatically.
 
 ## R9. Google: one client, scopes per app
 
-**Decision**: one Google OAuth client for the five Google apps. Each app asks for its own scopes (`include_granted_scopes=true`), so connecting Calendar does not ask for Gmail. Each Google app is still its own connection row, because a person may connect Gmail from one account and Calendar from another.
+**Decision**: one Google OAuth client for the five Google apps. Each app asks for its own scopes, so connecting Calendar does not ask for Gmail. `include_granted_scopes` is **not** sent (it was in the first design): with it, the token Calendar gets would also open the mailbox the person connected earlier. Each Google app is still its own connection row, because a person may connect Gmail from one account and Calendar from another.
 
-Scopes, chosen per tool (verify each against Google's scope list when the provider lands):
+Scopes, chosen per tool (Gmail and Calendar checked against Google's documentation on 2026-12-27; the other three when their provider lands):
 
-- Gmail: `gmail.readonly`, `gmail.compose`, `gmail.send`, `gmail.labels`. Search needs a read scope, and Google classes Gmail read scopes as restricted **(verify)**: production needs verification and a security assessment.
+- Gmail: `gmail.modify` alone. Labelling a message needs it (`gmail.labels` only manages the labels themselves), and it covers the other five tools, so asking for narrower scopes beside it asks for nothing less. Google classes it as **restricted**, as it does `gmail.readonly` and `gmail.compose`: production needs verification and a security assessment. An operator who wants less has to drop the label tool first.
 - Drive: searching the person's Drive needs `drive.readonly` (restricted **(verify)**); `drive.file` only covers files this app created or the person picked. The first version asks for `drive.file` + `drive.readonly`, and the quickstart records the verification cost.
 - Sheets, Docs: `spreadsheets`, `documents` (sensitive), plus `drive.file` for create.
-- Calendar: `calendar.events`, `calendar.freebusy`.
+- Calendar: `calendar.events`, and `calendar.freebusy` because `calendar.events` does not cover the free/busy query. How Google classes the two was not found in its documentation; the Cloud Console says it when they are added.
+- All: `openid` and `userinfo.email`, to name the account.
 
-**A development trap**: while the Google client's publishing status is *Testing*, refresh tokens expire after 7 days **(verify)**. A connection that dies after a week in development is this, not a bug; the quickstart says so.
+**A development trap**: while the consent screen is *External* and *Testing*, refresh tokens expire after 7 days (only a client asking for nothing but the name, email and profile scopes is exempt). A connection that dies after a week in development is this, not a bug; the quickstart says so. Other ends of a refresh token: six months unused, a password change when it holds Gmail scopes, and more than 100 live tokens for one account and client.
+
+**What else the documentation settled** (read 2026-12-27):
+
+- A person can untick a scope on the consent page, so what was granted is read from the token response's `scope`, never assumed from what was asked. A tool whose scope is missing answers `missing_scope`.
+- The `id_token` needs no signature check when it comes straight from the token endpoint over HTTPS. That is the only place `identify` takes one from.
+- **Revoking is per project, not per token**: it removes every scope the person granted the project and invalidates the tokens of all its clients. Disconnecting Gmail by revoking would therefore also kill the Calendar connection of the same Google account. Disconnect (T078, T081) must revoke only when no other connected Google app uses that account.
+- Not found: whether a web-server client may send PKCE (it is sent; the page for installed apps documents it), and whether a deleted event's id can be used again. Both are for the live run (T077).
 
 ## R10. How many tools a model is given
 

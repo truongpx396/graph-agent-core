@@ -25,13 +25,19 @@ def _account(connection: store.Connection) -> AccountRef:
 
 
 class PackageConnectedApps:
+    def __init__(self, *, every_app: bool = False) -> None:
+        """`every_app` offers the apps nobody configured here too: for a check of what the model is told, which must not depend on this machine's `.env`.
+        Such a tool still answers "not connected"."""
+        self._every_app = every_app
+
     def tool_specs(self, apps: Sequence[str]) -> list[ToolSpec]:
         settings, wanted = host.settings(), set(apps)
         return [
             ToolSpec(tool_id=tool.tool_id, name=tool.tool_id.lower(), app=entry.id, app_name=entry.name, title=tool.title,
-                     description=tool.description, tier=tool.tier, args_model=tool.args, describe=tool.describe)
+                     description=tool.description, tier=tool.tier, args_model=tool.args, describe=tool.describe,
+                     rows=tool.rows)
             for entry in registry.all_apps()
-            if entry.id in wanted and registry.is_configured(entry, settings)
+            if entry.id in wanted and (self._every_app or registry.is_configured(entry, settings))
             for tool in entry.tools
         ]
 
@@ -39,6 +45,6 @@ class PackageConnectedApps:
         found = await runner.account_for(identity(ctx), app)
         return _refusal(found) if isinstance(found, Refused) else _account(found)
 
-    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef) -> str | Refusal:
-        result = await runner.run(identity(ctx), tool_id, args, connection_id=account.connection_id)
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef, call_id: str) -> str | Refusal:
+        result = await runner.run(identity(ctx), tool_id, args, connection_id=account.connection_id, call_id=call_id)
         return _refusal(result) if isinstance(result, Refused) else frame_untrusted(result)

@@ -43,12 +43,13 @@ class ProviderConfig:
 
 
 PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
-    # (verify) offline access and a consent prompt are what make Google return a refresh token every time.
+    # Read 2026-12-27 (developers.google.com/identity/protocols/oauth2/web-server): offline access and a consent prompt are what make Google return a
+    # refresh token every time. No `include_granted_scopes`: it would give the Calendar connection's token whatever Gmail was granted before it.
     "google": ProviderConfig(
         authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
         token_url="https://oauth2.googleapis.com/token",
         revoke_url="https://oauth2.googleapis.com/revoke",
-        extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"}),
+        extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent"}),
     ),
     # (verify) Notion: no revoke endpoint, the person removes the integration in Notion.
     "notion": ProviderConfig(

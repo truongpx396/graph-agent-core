@@ -1,0 +1,71 @@
+"""The personal assistant: the domain that acts through the accounts a person connected (specs/038; docs/TOOL_PATTERNS.md 206).
+
+It has no store and no tool of its own. Its tools are the catalog's, for the apps in `APPS` that the deployment has configured, made in one place
+(`app/domains/shared/app_tools.py`): a read runs, and every write waits for the person, on a card that names the account. With no app configured it
+can only say so, so a deployment that does not use connected apps leaves it out of `ENABLED_DOMAINS`.
+
+Two choices in the manifest. No document search before each turn (`prefetch="never"`): it answers from a mailbox and a calendar, not from the company's
+pages. And `allowed_tools` stays empty, which exposes all of them: which apps are configured is read when a graph is built, not when this is imported.
+"""
+from dataclasses import dataclass
+from pathlib import Path
+
+from langchain_core.tools import BaseTool
+
+from app.agent.tools.builtin import SHARED_TOOL_CAPABILITIES, ask_clarification
+from app.agent.tools.display import SHARED_TOOL_DISPLAY
+from app.agent.tools.prompt_files import load_prompt
+from app.core.security import Policy
+from app.domains.shared.app_tools import AppTools, app_tools
+from app.domains.shared.policy import ActionAllowlistPolicy
+from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
+
+# Each provider's pull request adds its app here and its tools below. An app the deployment has not configured contributes no tool.
+APPS = ("gmail", "googlecalendar")
+
+# Named one by one, not read from the catalog: a tool the package gains is one this assistant may not use until somebody decides it may.
+ASSISTANT_POLICY = ActionAllowlistPolicy(
+    frozenset(
+        {
+            "gmail_search_messages", "gmail_get_message", "gmail_create_draft", "gmail_send_email", "gmail_reply_to_thread", "gmail_add_label",
+            "gcal_list_events", "gcal_find_free_time", "gcal_create_event", "gcal_update_event", "gcal_cancel_event",
+        }
+    )
+)
+
+
+def _apps() -> AppTools:
+    return app_tools(APPS, ASSISTANT_POLICY)
+
+
+@dataclass
+class _AssistantDomainPlugin:
+    def tools(self) -> list[BaseTool]:
+        return [*_apps().tools, ask_clarification]
+
+    def tool_capabilities(self) -> dict[str, str]:
+        return {**_apps().capabilities, "ask_clarification": SHARED_TOOL_CAPABILITIES["ask_clarification"]}
+
+    def tool_display(self) -> dict[str, ToolDisplay]:
+        return {**SHARED_TOOL_DISPLAY, **_apps().display}
+
+    def policy(self) -> Policy:
+        return ASSISTANT_POLICY
+
+
+ASSISTANT_DOMAIN_PLUGIN: DomainPlugin = _AssistantDomainPlugin()
+
+ASSISTANT_MANIFEST = AgentManifest(
+    name="assistant",
+    system_prompt=load_prompt(Path(__file__).with_name("prompt.md")),
+    # Nothing here may ever run without a person: each write acts as them (constitution Principle II; `build_graph` refuses it too).
+    auto_approvable=(),
+    display_name="Personal Assistant",
+    description=(
+        "Works in the accounts you connect on the Apps page: finds and reads your email, checks your calendar and finds free time, and drafts, sends, "
+        "replies and books once you approve. Every change waits for you."
+    ),
+    icon="user",
+    suggest_followups=False,
+    prefetch="never",
+)

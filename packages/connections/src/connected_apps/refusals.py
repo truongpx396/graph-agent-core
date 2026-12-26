@@ -26,5 +26,6 @@ class Refused:
     message: str
 
 
-def refused(kind: RefusalKind, app: str, app_name: str) -> Refused:
-    return Refused(kind=kind, app=app, app_name=app_name, message=_WORDS[kind].format(app=app_name))
+def refused(kind: RefusalKind, app: str, app_name: str, words: str | None = None) -> Refused:
+    """`words` replaces the kind's own when the package knows more (never the provider's text)."""
+    return Refused(kind=kind, app=app, app_name=app_name, message=(words or _WORDS[kind]).format(app=app_name))

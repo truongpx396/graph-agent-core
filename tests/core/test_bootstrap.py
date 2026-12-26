@@ -3,6 +3,7 @@
 `tests/conftest.py` has already called `wire()` by the time these run, and some autouse fixtures bind fakes over a slot, so the production
 adapters are read from `bootstrap.adapters()` rather than from the slots."""
 import importlib
+import importlib.util
 import pkgutil
 
 import app.domains
@@ -13,12 +14,14 @@ from tests.fakes.conformance import mismatches
 
 
 def _import_every_port_module() -> None:
-    """The platform's ports, and each business module's own (`app/domains/<module>/ports.py`)."""
+    """The platform's ports, and each business module's own (`app/domains/<module>/ports.py`), for a module that has one: a domain
+    made only of shared and connected-app tools (`assistant`) keeps no records, so it has no port."""
     for module in pkgutil.iter_modules(app.ports.outbound.__path__):
         importlib.import_module(f"app.ports.outbound.{module.name}")
     for module in pkgutil.iter_modules(app.domains.__path__):
-        if module.ispkg and module.name != "shared":
-            importlib.import_module(f"app.domains.{module.name}.ports")
+        name = f"app.domains.{module.name}.ports"
+        if module.ispkg and module.name != "shared" and importlib.util.find_spec(name) is not None:
+            importlib.import_module(name)
 
 
 def test_every_port_has_a_production_adapter_and_no_adapter_is_for_a_port_that_does_not_exist():

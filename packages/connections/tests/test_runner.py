@@ -47,10 +47,11 @@ class Provider:
     """A tool's runner: records the credential it was handed and answers `text`."""
 
     def __init__(self, text: str = "3 messages", error: Exception | None = None):
-        self.text, self.error, self.credentials = text, error, []
+        self.text, self.error, self.credentials, self.keys = text, error, [], []
 
-    async def __call__(self, credential: str, args: BaseModel, transport, timeout: float) -> str:
+    async def __call__(self, credential: str, args: BaseModel, transport, timeout: float, key) -> str:
         self.credentials.append(credential)
+        self.keys.append(key)
         if self.error:
             raise self.error
         return self.text
@@ -80,8 +81,12 @@ def reconfigure(**overrides) -> None:
                    transport=host.transport())
 
 
-async def search(connection, query: str = "invoice"):
-    return await runner.run(ANA, "MAIL_SEARCH", Search(query=query), connection_id=connection.id)
+async def search(connection, query: str = "invoice", call_id: str = "call-1"):
+    return await runner.run(ANA, "MAIL_SEARCH", Search(query=query), connection_id=connection.id, call_id=call_id)
+
+
+async def send(connection, call_id: str = "call-1"):
+    return await runner.run(ANA, "MAIL_SEND", Send(to="bo@example.com", subject="Hi"), connection_id=connection.id, call_id=call_id)
 
 
 async def test_a_fresh_access_token_is_used_without_a_refresh(memory, google, provider):
@@ -180,11 +185,49 @@ async def test_a_providers_failure_is_a_refusal_with_no_body(memory, provider, f
     assert result.kind == kind and "403" not in result.message and result.app_name == "Mail"
 
 
-async def test_a_timeout_is_not_turned_into_nothing_was_done(memory, provider):
+@pytest.mark.parametrize("lost", [httpx.ReadTimeout("slow"), httpx.RemoteProtocolError("closed")])
+async def test_a_write_whose_answer_was_lost_is_a_timeout_never_nothing_was_done(memory, monkeypatch, lost):
+    """A `TimeoutError`, whatever broke: the host tells the agent to check first for that type only, and any other reads as "failed, try again"."""
+    monkeypatch.setitem(runner.TOOL_RUNNERS, "MAIL_SEND", Provider(error=lost))
+
+    with pytest.raises(TimeoutError) as raised:
+        await send(await connect(memory))
+    assert "Mail did not confirm" in str(raised.value)
+
+
+async def test_a_read_whose_answer_was_lost_is_unavailable(memory, provider):
     provider.error = httpx.ReadTimeout("slow")
 
-    with pytest.raises(httpx.ReadTimeout):
-        await search(await connect(memory))
+    assert (await search(await connect(memory))).kind == "provider_unavailable"
+
+
+async def test_a_fresh_token_the_provider_refuses_marks_the_account(memory, provider):
+    """The person took the access back at the provider: the token has not expired, so no refresh would find out."""
+    provider.error = oauth.ProviderError("google", "refused", 401)
+    connection = await connect(memory)
+
+    assert (await search(connection)).kind == "needs_reconnect"
+    assert memory.rows[connection.id]["status"] == "needs_reconnect" and memory.events[0]["detail"] == "HTTP 401"
+
+
+async def test_an_id_the_provider_does_not_know_says_so(memory, provider):
+    provider.error = oauth.ProviderError("google", "refused", 404)
+
+    result = await search(await connect(memory))
+
+    assert result.kind == "provider_refused" and "nothing with that id" in result.message
+
+
+async def test_the_key_is_the_calls_own_and_the_same_each_time_it_is_delivered(memory, provider):
+    connection = await connect(memory)
+
+    for call_id in ("call-1", "call-1", "call-2"):
+        await search(connection, call_id=call_id)
+
+    first, again, other = provider.keys
+    assert first == again != other
+    # The same call id under another tenant or another account is another call.
+    assert len({runner.call_key("acme", "a", "call-1"), runner.call_key("acme", "b", "call-1"), runner.call_key("other", "a", "call-1")}) == 3
 
 
 async def test_a_connection_not_granted_what_the_tool_needs_is_missing_scope(memory, monkeypatch):
@@ -192,7 +235,7 @@ async def test_a_connection_not_granted_what_the_tool_needs_is_missing_scope(mem
     monkeypatch.setitem(runner.TOOL_RUNNERS, "MAIL_SEND", sender)
     connection = await connect(memory, granted=("mail.read",))
 
-    result = await runner.run(ANA, "MAIL_SEND", Send(to="bo@example.com", subject="Hi"), connection_id=connection.id)
+    result = await send(connection)
 
     assert result.kind == "missing_scope" and sender.credentials == []
 
@@ -235,7 +278,7 @@ async def test_a_system_run_never_acts_through_a_personal_account_it_was_handed(
     mine = await connect(memory)
     system = Identity(tenant="acme", principal="ana", can_manage_team=False, system_run=True)
 
-    result = await runner.run(system, "MAIL_SEARCH", Search(query="x"), connection_id=mine.id)
+    result = await runner.run(system, "MAIL_SEARCH", Search(query="x"), connection_id=mine.id, call_id="call-1")
 
     assert result.kind == "not_connected" and provider.credentials == []
 

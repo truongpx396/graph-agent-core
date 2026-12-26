@@ -41,6 +41,7 @@ class ToolSpec:
     tier: Tier
     args_model: type[BaseModel]
     describe: Callable[[Mapping[str, object], str], str] | None  # (args, account display name) -> the card's sentence; every write has one
+    rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None = None  # args -> what the call carries, as the card's labelled rows
 
 
 @dataclass(frozen=True)
@@ -86,9 +87,10 @@ class ConnectedApps(Protocol):
         """The account a call of this person's would use now: their own in use, else the team's in use, else a refusal."""
         ...
 
-    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef) -> str | Refusal:
-        """One call through `account`. The text is scrubbed, bounded and framed as untrusted data. Raises on a timeout: a write that timed out
-        may have run, and a refusal would say it did not."""
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef, call_id: str) -> str | Refusal:
+        """One call through `account`. The text is scrubbed, bounded and framed as untrusted data. `call_id` is the tool call's id, the same when the call is
+        delivered again: a write marks its target with it (constitution Principle IV). Raises `TimeoutError` when a write's answer was lost: it may have
+        run, and a refusal would say it did not."""
         ...
 
 

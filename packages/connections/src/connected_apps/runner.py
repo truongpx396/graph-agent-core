@@ -1,12 +1,12 @@
 """One tool call through a connected account (specs/038 US3): the account checked again, the credential, the provider, then scrub and bound.
 
 The host recorded which account a person saw when it approved a write; `run` acts on that one and refuses `account_changed` when it is no longer
-in use, so an approval never runs on an account nobody looked at. Only a provider's *answer* becomes a refusal (`ProviderError`): a timeout or a broken
-connection propagates, because a write that timed out may have reached the provider and "nothing was done" would be a lie (the host surfaces it
-as a write that may have run, pattern 61). The text is scrubbed before it is cut, so a cut can never leave half a token unscrubbed.
+in use, so an approval never runs on an account nobody looked at. Only a provider's *answer* becomes a refusal (`ProviderError`): a write that timed out
+or lost its connection raises `OutcomeUnknownError`, because it may have reached the provider and "nothing was done" would be a lie (the host surfaces
+it as a write that may have run: `MutatingToolTimedOutError`). The text is scrubbed before it is cut, so a cut can never leave half a token unscrubbed.
 """
 import time
-from collections.abc import Awaitable, Callable
+import uuid
 
 import httpx
 from pydantic import BaseModel
@@ -15,15 +15,12 @@ from connected_apps import accounts, host, store, tokens
 from connected_apps.catalog import AppDefinition, ToolDefinition, registry
 from connected_apps.host import Identity
 from connected_apps.metrics import TOOL_CALLS, TOOL_SECONDS
-from connected_apps.providers import oauth
+from connected_apps.providers import TOOL_RUNNERS, OutcomeUnknownError, oauth
 from connected_apps.refusals import Refused, refused
 from connected_apps.scrub import scrub
 
-# (credential, args, transport, timeout) -> the provider's answer as text. Raises oauth.ProviderError when the provider answered with a failure.
-ToolRunner = Callable[[str, BaseModel, httpx.AsyncBaseTransport | None, float], Awaitable[str]]
-
-# Filled by each provider's module, keyed by Tool ID. A catalog tool with no runner yet is `provider_unavailable`, never a crash.
-TOOL_RUNNERS: dict[str, ToolRunner] = {}
+# Names a call to its provider. Derived with the tenant and the connection, so a call id another tenant's model happened to be given names another write.
+_CALLS = uuid.UUID("6f3c1f0e-7f0b-5c1a-9d55-0c0a4e5b7a38")
 
 
 def lookup(tool_id: str) -> tuple[AppDefinition, ToolDefinition]:
@@ -42,11 +39,16 @@ async def account_for(identity: Identity, app_id: str) -> store.Connection | Ref
     return await accounts.choose(identity, entry)
 
 
-async def run(identity: Identity, tool_id: str, args: BaseModel, *, connection_id: str) -> str | Refused:
+def call_key(tenant: str, connection_id: str, call_id: str) -> uuid.UUID:
+    return uuid.uuid5(_CALLS, f"{tenant}/{connection_id}/{call_id}")
+
+
+async def run(identity: Identity, tool_id: str, args: BaseModel, *, connection_id: str, call_id: str) -> str | Refused:
+    """`call_id` is the host's id for this tool call, the same when it delivers the call again."""
     entry, definition = lookup(tool_id)
     outcome = "refused"
     try:
-        result = await _run(identity, entry, definition, args, connection_id)
+        result = await _run(identity, entry, definition, args, connection_id, call_id)
         if isinstance(result, str):
             outcome = "ok"
         elif result.kind in ("provider_unavailable", "provider_refused"):
@@ -56,7 +58,7 @@ async def run(identity: Identity, tool_id: str, args: BaseModel, *, connection_i
         TOOL_CALLS.add(1, {"app": entry.id, "tier": definition.tier, "outcome": outcome})
 
 
-async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinition, args: BaseModel, connection_id: str) -> str | Refused:
+async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinition, args: BaseModel, connection_id: str, call_id: str) -> str | Refused:
     chosen = await accounts.recorded(identity, entry, connection_id)
     if isinstance(chosen, Refused):
         return chosen
@@ -74,9 +76,19 @@ async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinit
     settings = host.settings()
     started = time.monotonic()
     try:
-        text = await runner(credential, args, host.transport(), settings.connected_apps_timeout_seconds)
+        text = await runner(credential, args, host.transport(), settings.connected_apps_timeout_seconds,
+                            call_key(identity.tenant, chosen.id, call_id))
     except oauth.ProviderError as exc:
+        if exc.status == 401:  # a token still fresh by its clock and refused: the person took the access back at the provider
+            await tokens.needs_reconnect(identity.tenant, chosen, "HTTP 401")
+            return refused("needs_reconnect", entry.id, entry.name)
+        if exc.status == 404:
+            return refused("provider_refused", entry.id, entry.name, "{app} has nothing with that id, or this account cannot see it.")
         return refused("provider_refused" if exc.failure == "refused" else "provider_unavailable", entry.id, entry.name)
+    except httpx.HTTPError as exc:
+        if definition.tier == "read_only":
+            return refused("provider_unavailable", entry.id, entry.name)
+        raise OutcomeUnknownError(f"{entry.name} did not confirm the request ({type(exc).__name__})") from None
     finally:
         TOOL_SECONDS.record(time.monotonic() - started, {"app": entry.id})
     async with host.connection() as conn:
