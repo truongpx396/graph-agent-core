@@ -19,7 +19,8 @@ from app.core.config import Settings
 from app.platform import sql_store
 
 REPO = Path(__file__).resolve().parents[2]
-SCANNED = [*sorted((REPO / "app").rglob("*.py")), *sorted((REPO / "packages" / "billing" / "src").rglob("*.py"))]
+SCANNED = [*sorted((REPO / "app").rglob("*.py")), *sorted((REPO / "packages" / "billing" / "src").rglob("*.py")),
+           *sorted((REPO / "packages" / "connections" / "src").rglob("*.py"))]
 POOL_CLASSES = {"AsyncConnectionPool", "ConnectionPool", "SelfHealingPool"}
 # What a direct connect() is called on; `client.connect(host)` and the like are not database connections.
 CONNECT_RECEIVERS = {"psycopg", "psycopg.AsyncConnection", "psycopg.Connection", "AsyncConnection", "Connection"}

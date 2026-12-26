@@ -1,0 +1,37 @@
+"""The apps this package knows, and which of them a deployment offers.
+
+Empty in delivery PR 1: each provider's pull request adds its apps to `_APPS`. `tests/test_catalog_rules.py` runs `catalog_problems` over
+whatever is here, so an app cannot be added that breaks a rule.
+"""
+from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
+from connected_apps.settings import ConnectedAppsSettings
+
+_APPS: tuple[AppDefinition, ...] = ()
+
+
+def all_apps() -> tuple[AppDefinition, ...]:
+    return _APPS
+
+
+def app(app_id: str) -> AppDefinition | None:
+    return next((candidate for candidate in _APPS if candidate.id == app_id), None)
+
+
+def tool(tool_id: str) -> ToolDefinition | None:
+    return next((candidate for entry in _APPS for candidate in entry.tools if candidate.tool_id == tool_id), None)
+
+
+def enabled_apps(settings: ConnectedAppsSettings) -> tuple[AppDefinition, ...]:
+    """The apps the deployment lists, in catalog order. An id the catalog does not know is skipped."""
+    wanted = set(settings.enabled_app_ids)
+    return tuple(entry for entry in _APPS if entry.id in wanted)
+
+
+def is_configured(entry: AppDefinition, settings: ConnectedAppsSettings) -> bool:
+    """Listed, sealing keys set, and (for an OAuth app) its provider's client set and a public URL to come back to. An app that is enabled
+    but not configured is shown greyed out with the reason; it is never offered to the agent."""
+    if entry.id not in settings.enabled_app_ids or not settings.keys:
+        return False
+    if isinstance(entry.method, OAuth2Method):
+        return settings.client_for(entry.method.provider) is not None and bool(settings.redirect_uri)
+    return True

@@ -10,9 +10,9 @@
 #   security.mk  scanners, SonarQube, DefectDojo
 #   admin.mk     sweeps, billing, budgets, people and tokens
 
-# Python finds the billing package and the ML service's `ml_service` by path, not by install: a path dependency does not belong in the lock file (spec 011 D20).
-# Absolute, so a target that `cd`s into packages/billing still finds them; pytest and mypy do the same.
-export PYTHONPATH := $(CURDIR)/packages/billing/src:$(CURDIR)/services/ml-service$(if $(PYTHONPATH),:$(PYTHONPATH))
+# Python finds the two packages (billing, connected apps) and the ML service's `ml_service` by path, not by install: a path dependency does not belong in the lock file (spec 011 D20).
+# Absolute, so a target that `cd`s into a package still finds them; pytest and mypy do the same.
+export PYTHONPATH := $(CURDIR)/packages/billing/src:$(CURDIR)/packages/connections/src:$(CURDIR)/services/ml-service$(if $(PYTHONPATH),:$(PYTHONPATH))
 
 # --- Compose ---
 # The compose files are in deploy/dev/ (docker-compose.yml `include`s the parts), but every path in them, the `include`s too, is relative to the repo root, and `.env` is read

@@ -3,7 +3,7 @@ name: CI
 # Every pull request and push to main. The branch ruleset requires ONE check, `ci-ok`, which stands for all of this (ENGINEERING_PATTERNS.md
 # pattern 107, which also holds the reasoning and history behind the jobs).
 #
-#   changes -+- lint, config, typecheck, test, billing-package, web, authlimit, openapi, security ------+
+#   changes -+- lint, config, typecheck, test, billing-package, connections-package, web, authlimit, openapi, security ------+
 #            +- test-integration, test-live, promptfoo, image   (skipped for documentation-only PRs) --+- ci-ok - promote - deploy (main only)
 #
 # Checks run in parallel (fast feedback is the point); only the release at the end is ordered. Not here, on purpose: deepeval and the red team
@@ -130,6 +130,24 @@ jobs:
       - run: pytest -q
         working-directory: packages/billing
 
+  # The connected apps package installed ALONE, as billing-package does for billing (specs/038): proves it depends on nothing undeclared.
+  connections-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install "./packages/connections[test]"
+      - name: The agent app is not importable from here
+        working-directory: packages/connections
+        run: python -c "import importlib.util, sys; sys.exit(1 if importlib.util.find_spec('app') else 0)"
+      - run: pytest -q
+        working-directory: packages/connections
+
   # The web client (web/). The API types it is written against are generated from openapi.json, so a contract change not regenerated fails here.
   web:
     runs-on: ubuntu-latest
@@ -250,7 +268,7 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           requirements: requirements-lock.txt requirements-test.txt
-          billing: "true"
+          packages: "true"
       - run: make test-integration
 
   # A real small model, the app and its workers, real crawl4ai renders and a Playwright browser run (tests/live/, GRAPH_PATTERNS.md pattern 50).
@@ -269,7 +287,7 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           requirements: requirements-lock.txt requirements-test.txt
-          billing: "true"
+          packages: "true"
       # The page the browser tests drive: the API serves it from web/dist, as the image does.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -313,7 +331,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-python
         with:
-          billing: "true"
+          packages: "true"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -468,6 +486,7 @@ jobs:
       - typecheck
       - test
       - billing-package
+      - connections-package
       - web
       - paperclip-adapter
       - authlimit

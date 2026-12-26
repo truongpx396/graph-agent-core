@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "connected-apps"
+version = "0.1.0"
+description = "Connected apps for an agent: a person or a team connects their own accounts (Google, Notion, Slack, Telegram, X, Facebook), the credentials are sealed and stored per tenant, and each app offers a small typed tool set. It imports nothing from the application that hosts it."
+readme = "README.md"
+requires-python = ">=3.11"
+# Everything the package imports, and nothing else (tests/test_boundary.py fails the build if a module imports anything this list, the standard library
+# and the package itself do not cover). Version ranges are packages/billing's where the two share a dependency.
+dependencies = [
+    "psycopg[binary,pool]>=3.1,<4",
+    "pydantic>=2.5,<3",
+    "pydantic-settings>=2.0,<3",
+    "httpx>=0.27,<1",
+    "cryptography>=43,<51",
+    "opentelemetry-api>=1.27,<2",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+connected_apps = ["py.typed", "sql/*.sql"]
+
+[tool.pytest.ini_options]
+# Run from this directory. Nothing here puts the application that hosts the package on the path, which is the point
+# (tests/test_boundary.py proves it is not needed).
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
