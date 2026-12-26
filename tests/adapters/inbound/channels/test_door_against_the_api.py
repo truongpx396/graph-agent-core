@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from app.adapters.inbound.api.main import app
+from app.adapters.inbound.api.routers import chat as chat_router
 from app.adapters.inbound.channels.door import Door, HeaderAuth
 from app.adapters.inbound.workers import streams
 from app.adapters.outbound.redis import queue
@@ -51,6 +52,10 @@ class _Sessions:
         return self.rows.get(thread_id) == (ctx["tenant"], ctx["principal"], domain)
 
 
+async def _nothing_pending(thread_id):
+    return None
+
+
 @pytest.fixture
 def world(monkeypatch):
     redis = AnsweringRedis([{"type": "token", "content": "the answer"}, {"type": "done"}])
@@ -59,6 +64,8 @@ def world(monkeypatch):
     monkeypatch.setattr(sessions, "claim_session", owned.claim)
     monkeypatch.setattr(sessions, "session_belongs_to", owned.belongs)
     monkeypatch.setattr(settings, "auth_mode", "headers")
+    # The resume route reads the pause to ask whose it is (specs/038 US7); not faked, that read waits 30 s for a Postgres.
+    monkeypatch.setattr(chat_router, "get_pending_approval", _nothing_pending)
     http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://api.test")
 
     def door(principal, *, tenant="ecorp", domain="ecorp"):
