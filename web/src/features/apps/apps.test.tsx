@@ -421,3 +421,38 @@ describe("managing an account", () => {
     expect(outcomeText({ error: "other_account" }, "Gmail")).toEqual({ text: expect.stringContaining("different account"), failed: false });
   });
 });
+
+describe("team accounts", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/#/apps/gmail"));
+
+  it("offers + Share under Team to someone who may manage it, and connects for the team", async () => {
+    const assign = vi.fn<(url: string) => void>();
+    vi.stubGlobal("location", { assign, hash: "#/apps/gmail", pathname: "/", search: "", href: "http://localhost/#/apps/gmail" });
+    const { api, user } = show({
+      "GET /v1/apps/gmail": () => json(detail({ can_manage_team: true })),
+      "POST /v1/apps/gmail/connections": () => json({ authorize_url: "https://accounts.google.com/o?state=s" }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "+ Share" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(api.sent("POST /v1/apps/gmail/connections")[0]?.body).toEqual({ scope: "team", return_to: "/#/apps/gmail" });
+  });
+
+  it("has no + Share for anyone else", async () => {
+    show({ "GET /v1/apps/gmail": () => json(detail()) });
+
+    await screen.findByText("Team");
+    expect(screen.queryByRole("button", { name: "+ Share" })).toBeNull();
+  });
+
+  it("a team-only app has no For you, and tells someone who may not connect it why", async () => {
+    const { user } = show({ "GET /v1/apps/gmail": () => json(detail({ scopes_allowed: ["team"] })) });
+
+    const connect = await screen.findByRole<HTMLButtonElement>("button", { name: "Connect New" });
+    expect(connect.disabled).toBe(true);
+    expect(connect.title).toContain("Only the people your administrator named");
+    await user.click(screen.getByRole("button", { name: "Connect for" }));
+    expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual([expect.stringContaining("For your team")]);
+  });
+});

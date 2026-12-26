@@ -119,6 +119,16 @@ async def test_the_account_is_part_of_what_was_approved(fake, drive):
     assert with_ana != with_team
 
 
+async def test_the_card_says_when_it_is_the_teams_account(fake, drive):
+    fake.accounts[(TEST_CTX["principal"], "mail")] = TEAM
+    turn, _ = drive(graph(call("mail_send", SEND_HI, "c1")))
+
+    item = paused(await turn())["items"][0]
+
+    assert item["effect"] == "Send 'Hi' to bo@example.com from the team's account team@example.com"
+    assert item["fields"][0] == {"label": "Account", "value": "the team's account team@example.com"}
+
+
 async def test_approval_runs_it_once_on_the_account_shown(fake, drive):
     turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content=DONE)))
     paused(await turn())
