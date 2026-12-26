@@ -1,6 +1,6 @@
 import { createHash, type KeyObject, sign } from "node:crypto";
 
-/** What the front door takes as a platform's user (specs/026-trusted-platforms/contracts/platform-token.md). */
+/** What the front door takes as a platform's user (specs/025-agent-runtime-contract/contracts/platform-token.md). */
 export const USER_ID = /^[A-Za-z0-9._@:|=+-]{1,128}$/;
 
 const TOKEN_SECONDS = 120;

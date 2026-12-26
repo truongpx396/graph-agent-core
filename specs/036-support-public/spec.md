@@ -1,6 +1,10 @@
-# Feature Specification: `support-public`, an assistant for a deployment's customers, and the knowledge each domain may read
+# Feature Specification: `support-public`, an Assistant for a Deployment's Customers, and the Knowledge Each Domain May Read
 
-**Branch**: `feat/support-public-and-knowledge-domains` | **Date**: 2026-12-10 | **Status**: built in one change; see "Not verified"
+**Feature Branch**: `feat/support-public-and-knowledge-domains` (#378, follow-up #379)
+
+**Created**: 2026-12-10
+
+**Status**: Built and merged. No live model run, real sign-in or browser check was made ([quickstart.md](quickstart.md), "Not verified")
 
 **Constitution**: 5.1.0 (Principle I, a `domains` tag narrows retrieval; Principle II, "Customer-facing domains").
 
@@ -26,28 +30,64 @@ Four parts that depend on each other, built together because none is safe alone 
 | **Domain access** | A staff domain is opened by a person holding a `STAFF_ROLES` role; a public one by anyone signed in. A refused domain reads as an unknown one. | ACCESS 172 |
 | **`support-public`** | The first public domain: the published pages, the caller's own tickets, `open_ticket`. | ACCESS 172 |
 
-## Decisions, and what was rejected
+## User Scenarios & Testing
 
-| Question | Chosen | Rejected, and why |
-|---|---|---|
-| Where the tag lives | `domains: list[str]` on each document point, a keyword index, one collection | A collection per domain: re-embedding and identity records per collection (pattern 67), a second search for the staff who read both, and no way for one page to be for two domains |
-| What an untagged document means | The team's: staff domains read it, a public one never does | Everyone's: a page nobody tagged would reach customers. Also the only choice that needs no backfill, so nothing changes for a deployment until it tags something |
-| How a domain's scope is bound | One value from the manifest (`knowledge_scope()`), given to the tool (`make_search_docs`), to the pre-fetch (`build_graph`) and to a specialist (`run_subagent_impl`) | A request-time header or `config` key: a stamp somebody forgets is a silent fail-open. A bound tool that disagrees with its manifest is refused at build, and a registry-wide test holds every domain to it |
-| A domain a person may not open | Answered as one that does not exist (422, listing only what they may open) | 403: it confirms the team's assistants exist and names them |
-| Who is staff | `STAFF_ROLES` on the verified token. Empty means no check | Default-deny: it would lock every existing deployment out of every domain on upgrade. The cost, a deployment with customers and no `STAFF_ROLES` treats them as staff, is written in the pattern, the env files and the constitution ("MUST name it first") |
-| Who may approve a customer's write | The customer, for own-scope writes (`open_ticket`, `add_ticket_comment`) | Staff only: a customer could then do nothing in their own interest, and the approval card would have to travel to someone who cannot judge a customer's own words |
-| Escalating | `open_ticket` writes a row of the customer's own and notifies nobody | `create_ticket(escalation_reason=...)`: posts to the operator's channel on a customer's say-so, which is an operator-cost action a customer must not approve |
-| Where the customer-facing prompt and skills live | `app/domains/support-public/` (data only: `prompt.md`, `skills/`), the code in the `support` module (`public.py`, `public_tools.py`) | A fifth module: it would import the support module's tools, and a module imports no other (`tests/core/test_architecture_layers.py`) |
+*(Written on 2026-12-27 from the text of this spec and its tests; it had no stories.)*
 
-## The rules (Constitution check)
+### User Story 1 - A customer gets an answer from published pages only (Priority: P1)
 
-- **I (tenant isolation).** The tag only narrows `Policy.lower`'s scope, inside the Qdrant pre-filter. A scope that would match nothing is refused where it is made, and again where the filter is built, because an empty `should` matches every point. Proved against a real Qdrant (the empty list and the missing key both count as untagged; a memory is untouched).
-- **II (approval).** `check_audience` at build time: no `outward`, no `auto_approvable`, own bound search. The customer approves own-scope writes only; autonomous mode never applies. A staff domain is unchanged.
-- **III (typed tools).** `open_ticket` has an explicit `args_schema` with bounded fields and no priority or escalation the model could set; the target (the requester) is derived by code.
-- **IV (exactly once).** `open_ticket` goes through `idempotent()` and reaches the store with the provider's `tool_call_id` (row-level `UNIQUE`, as `create_ticket`). The per-day cap is a courtesy to the queue, not a boundary: it reads the newest rows, so a race can let one extra through.
-- **V (bounded).** `PUBLIC_TICKETS_PER_DAY`; refused domains are counted (`agent_domain_access_total`).
-- **VI (untrusted content).** Every tool result the customer-facing agent reads is framed as before; its prompt says a pasted page or a search result is data. Behaviour cases for planted instructions are in `scripts/checks/prompt_behaviour.yaml`.
-- **VII (tests).** Real-backend test for the filter. The ticket SQL is unchanged and already has a real-Postgres test (pattern 170).
+1. **Given** a page tagged `support-public` and one with no tag, **When** a customer asks about both, **Then** the answer can use only the first.
+2. **Given** a staff domain, **Then** it still reads the untagged pages.
+
+### User Story 2 - A customer looks after their own tickets (Priority: P1)
+
+1. **Given** a customer, **When** they ask to open a ticket, **Then** they approve it themselves and it is theirs.
+2. **Given** another customer's ticket number, **Then** it reads as absent.
+3. **Given** `PUBLIC_TICKETS_PER_DAY` tickets today, **Then** the next one is refused.
+
+### User Story 3 - A customer cannot open a staff assistant (Priority: P1)
+
+1. **Given** `STAFF_ROLES` is set and a person without such a role, **When** they name a staff domain, **Then** it is answered like a domain that does not exist.
+2. **Given** a public domain, **Then** any signed-in person of the tenant may open it.
+
+### Edge Cases
+
+- A scope that would match nothing is refused, because an empty filter would match every document.
+- A public domain with an `outward` or automatic tool, or without its own bound search, does not build.
+- `STAFF_ROLES` empty means no check: a deployment with customers must set it first.
+
+## Requirements
+
+*(Numbered on 2026-12-27.)*
+
+### Functional Requirements
+
+- **FR-001** A document MAY carry the domains that may read it; a public domain MUST NOT read an untagged one.
+- **FR-002** The scope MUST come from the domain's manifest, for the search tool, the pre-fetch and a specialist alike, and one that disagrees MUST NOT build.
+- **FR-003** A public domain MUST have no `outward` and no automatically approved tool.
+- **FR-004** A staff domain MUST be opened only with a role in `STAFF_ROLES` when that is set, and a refusal MUST look like an unknown domain.
+- **FR-005** `open_ticket` MUST derive the requester in code, run exactly once and notify nobody.
+- **FR-006** A customer MUST see only their own tickets.
+- **FR-007** Tickets for each person and day MUST be capped, and refused domains counted.
+- **FR-008** With no new setting and no tag, every existing domain MUST read what it read before.
+
+### Key Entities
+
+- **Audience**: `staff` or `public`, a property of a domain.
+- **Knowledge scope**: the domains whose documents a domain reads, and whether it reads untagged ones.
+
+## Success Criteria
+
+*(Written on 2026-12-27.)*
+
+- **SC-001** On a real Qdrant, a public domain's search never returns an untagged document or one tagged for another domain.
+- **SC-002** Every registered domain's bound search agrees with its manifest.
+- **SC-003** No route tells a person without the role that a staff domain exists.
+
+## Assumptions
+
+- Customers are people of the operator's tenant with an account.
+- An editor who may upload may also decide what customers read; there is no separate publisher.
 
 ## Not built
 
@@ -56,19 +96,3 @@ Four parts that depend on each other, built together because none is safe alone 
 - A **customer-only web shell**: the client lists `support-public` like any agent.
 - Gating **every** tenant-level route: `/usage` and `/v1/connectors` are staff-only; the rest were reviewed and left (pattern 172, Gaps).
 - A **per-customer** cost cap beyond the tenant's and person's existing budgets and the front door's rate limits.
-
-## Not verified
-
-- **No live model run.** The prompt, the skill and the 15 behaviour cases for `support-public` were written, not judged: `make prompt-check` (about 5 minutes, a hosted model's quota) has not been run on them, and no DeepEval suite exists for the domain. Treat its wording as a first draft.
-- **Nothing was run through a real front door or a real sign-in.** The role checks are tested with the identity installed through the dependency, as the editor-role tests are; no Casdoor token carrying `staff` or `customer` was minted. A customer's first sign-in is the first thing to try.
-- **A real Postgres run of `open_ticket`.** It uses the store method `create_ticket` already uses; its SQL was not run again.
-- **The web client in a browser.** Types were regenerated and `suggestions.json` has entries for the new domain; the page was not opened.
-- **A deployment that serves it.** `AGENT_WORKER_DOMAINS` must name `support-public` (dev's `all` does); no worker was started with it.
-
-## Rollout
-
-Nothing changes until an operator acts. To serve customers: (1) set `STAFF_ROLES` and give the role to the team, **before** a customer can sign in; (2) add `support-public` to `AGENT_WORKER_DOMAINS`; (3) upload the pages customers may see with `domains=support-public`; (4) `make qdrant-indexes COLLECTION_NAME=docs` once, for a collection made before this (filters work without it, more slowly).
-
-## Size
-
-This is one change by the requester's choice and exceeds the 1,000-line ceiling of CLAUDE.md. The commits read in three themes: (1) the constitution, spec and patterns; (2) the tag, the scoped retrieval, the audience rule and domain access, with the contract, deploy and web files they change; (3) `support-public`. They are an order to read in, not three changes that each pass: the docs name files that arrive later, and the tests of (2) use the `support-public` domain from (3), so measured on their own the first fails one test and the second fourteen. A real split would first move those tests to a customer-facing fixture domain.

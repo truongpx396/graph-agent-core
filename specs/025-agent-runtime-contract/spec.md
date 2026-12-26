@@ -1,8 +1,18 @@
-# Feature Specification: a runtime contract an agent platform can drive
+# Feature Specification: A Runtime Contract an Agent Platform Can Drive
 
-**Feature Branch**: `feat/runtime-status-event` (step 1, #317), `feat/runtime-tool-approval-usage` (the rest of phase 1, #318), `feat/web-agent-work` (phase 2)
+**Feature Branches**: `feat/runtime-status-event` (step 1, #317), `feat/runtime-tool-approval-usage` (the rest of phase 1, #318), `feat/web-agent-work` (phase 2, #319 on), `feat/trusted-platforms`
+(#327, #328), `feat/paperclip-adapter` (#334)
 
-**Created**: 2026-11-28
+**Created**: 2026-11-28 (025), 2026-11-29 (026), 2026-12-01 (027)
+
+**Covers**: specs/025, specs/026 and specs/027: the contract a platform drives, how a platform with its own users is let in, and the first adapter written against both. Ids of 026 and 027 carry
+their number (`026-FR-003`); an id without one is 025's ([how grouped specs work](../README.md#grouped-specs)).
+
+| Part | Status | Input |
+|---|---|---|
+| 1. The contract (025) | below | below |
+| 2. Trusted platforms (026) | Built 2026-11-30 (rewritten that day). The exact rules: [contracts/platform-token.md](contracts/platform-token.md) | "when integration with other platform, the traffic would go directly to agent's apis (with knowned tenant/users)"; "the platforms have its own users"; "let it to be able to approve too by default too as it operates on its own tenant/user data any way" |
+| 3. The Paperclip adapter (027) | Built 2026-12-01 in `integrations/paperclip/`. Not run against a real Paperclip server | "first option and build the Paperclip adapter in this repo". The first option, as offered: only the Paperclip run's responsible user may approve; the adapter acts for that user and passes an approval on only if that same person accepted the card; no change to the runtime |
 
 **Status**: Phases 1 to 3 (the contract, the web UI, discovery) and the integration guide are built. The run API with callbacks waits for a consumer; [tasks.md](tasks.md) says what is left.
 
@@ -13,6 +23,17 @@
 Almost everything a good agent UI or an agent platform needs is a fact the runtime already knows and does not send: whether a worker has taken the turn, which tier a tool is, what a call did, what the turn cost. Each client would otherwise guess, and guess differently.
 
 **The stance: the runtime publishes facts, every client renders them.** The web UI, the Telegram bot, the CLI and any platform read one event vocabulary. No client computes risk, labels or state of its own.
+
+### Trusted platforms (026)
+
+Today every caller needs an account on this deployment's sign-in server. A platform with its own users cannot use the agent without creating an account for each of them here.
+
+Letting it call the API and state a tenant and user in headers would let anyone who can reach the API be anyone. Instead, an operator **registers** the platform once; the platform then signs for its own users, and the front door checks the signature.
+
+### The Paperclip adapter (027)
+
+Paperclip runs its agents through adapters. With one for this runtime, a Paperclip company can give a task to one of these agents and approve its
+writes in Paperclip, without accounts here for its people (specs/026).
 
 ## User Scenarios & Testing
 
@@ -67,6 +88,53 @@ A platform adapter is written against recorded turns and one guide, and a change
 - A worker older than the API runs the job (rolling deploy): it sends no `started`, and its first event counts as one.
 - A client written before an event type existed: it ignores a `type` it does not know.
 
+### User Story 026-1 - A platform's user needs no account here (Priority: P1)
+
+**Independent Test**: register a platform with a test key and run a turn for a user this deployment has never seen.
+
+1. **Given** a registered platform, **When** it sends a request signed for one of its users, **Then** the turn runs as that tenant and user of that platform.
+2. **Given** a request that is unsigned, signed with another key, expired, or naming a tenant the platform was not registered for, **Then** it is refused and nothing runs.
+
+### User Story 026-2 - The platform's user approves in the platform (Priority: P1)
+
+1. **Given** a paused turn, **When** the platform sends the user's answer, **Then** it is applied: approval is allowed by default.
+2. **Given** a platform registered with approval switched off, **When** it answers a pause, **Then** it is refused; it can still cancel.
+
+### User Story 026-3 - A platform reaches only its own data (Priority: P1)
+
+1. **Given** two platforms and the deployment's own tenants, **When** one platform sends any request, **Then** it can never read or change what belongs to another or to the deployment's own people, even if the names are the same.
+2. **Given** a domain the platform was not given, **When** it names it, **Then** it is refused.
+
+### User Story 026-4 - The operator stays in control (Priority: P2)
+
+1. **Given** a registered platform, **When** the operator removes it, **Then** every request it signs is refused.
+2. **Given** a platform sending too much, **Then** it is limited as a whole, and for each of its tenants and users.
+3. **Given** one of its users is blocked, **Then** that user is refused however recently the platform signed for them.
+
+### Edge Cases (026)
+
+- The same user id on two platforms, or on a platform and here, is two different people.
+- A platform's users cannot sign in to this web page: their approvals come only through the platform.
+- A platform with nobody to ask (a schedule, a routine) must ask for `unattended`, which declines.
+- A platform replaces its key.
+
+### User Story 027-1 - A task is answered (Priority: P1)
+
+1. **Given** an agent of this type assigned to a task, **When** Paperclip runs it, **Then** the task is sent to the runtime as the run's responsible
+   user and the answer appears on the task.
+2. **Given** a later comment, **When** the agent runs again, **Then** only what is new is sent, in the same conversation.
+
+### User Story 027-2 - A write waits for the person it is for (Priority: P1)
+
+1. **Given** a turn that pauses, **Then** a card on the task says what would happen and only the responsible user can answer it.
+2. **Given** that user accepts or declines, **Then** the answer is passed to the runtime, as that user.
+3. **Given** anyone else's answer, an answer an agent relayed, or one Paperclip made itself, **Then** nothing is passed on.
+4. **Given** an accepted card that does not say what is waiting, **Then** nothing is passed on and a new card is raised.
+
+### User Story 027-3 - A company reaches only its own tenant (Priority: P1)
+
+1. **Given** two companies on one Paperclip, **Then** each acts in the one tenant the host's operator gave it, whatever an agent's settings say.
+
 ## Requirements
 
 ### Functional Requirements
@@ -114,12 +182,58 @@ A platform adapter is written against recorded turns and one guide, and a change
 - **Approval request**: one pause: its id and its items.
 - **Runtime card**: the static description a platform reads before it drives the runtime.
 
+### Functional Requirements: trusted platforms (026)
+
+- **026-FR-001**: The front door MUST accept a request carrying a short-lived (at most 5 minutes) token signed by a registered platform and addressed to this deployment.
+- **026-FR-002**: The tenant MUST be one the registration lists. Tenant and user MUST be marked with the platform's name, so they can never equal a native one or another platform's.
+- **026-FR-003**: Platform traffic MUST pass the front door like any other. The API MUST NOT accept a caller's own statement of who it is.
+- **026-FR-004**: A platform MUST be able to approve and decline by default. A registration MAY switch this off.
+- **026-FR-005**: A platform MUST reach only the domains its registration lists. The operations domain is not among the defaults.
+- **026-FR-006**: Rate limits MUST apply for each of its tenants and users, and for the platform as a whole. Spend limits apply for each tenant.
+- **026-FR-007**: Removing a registration MUST end the platform's access. An operator MUST be able to block one of its users until unblocking them.
+- **026-FR-008**: Every approval answer MUST be recorded with the tenant and user, which name the platform.
+- **026-FR-009**: With no platform registered, behaviour MUST be unchanged.
+- **026-FR-010**: The integration guide MUST say what a platform promises: a person made every approval it sends.
+
+### Key Entities (026)
+
+- **Platform registration**: name, public key, tenants, domains, whether it may approve, limits.
+- **Platform token**: who the platform says is calling: tenant, user, when it expires.
+
+### Functional Requirements: the Paperclip adapter (027)
+
+- **027-FR-001** The server's address, the platform's key and each company's tenant and domains MUST come from a file only the host's operator writes,
+  never from an agent's settings.
+- **027-FR-002** Every request MUST be signed for the run's responsible user. With none, nothing is sent.
+- **027-FR-003** An answer MUST be passed on only when the card is this agent's, its addressee resolved it themself, it is the newest card of that pause,
+  it says what is waiting, and the pause it names still waits.
+- **027-FR-004** An approval answer MUST NOT be sent twice by the adapter.
+- **027-FR-005** Where no person can be asked (`approvals: unattended`; Paperclip without sign-in, unless the operator allows it), turns MUST be sent
+  `unattended`.
+- **027-FR-006** A task MUST NOT be closed while another pause on it waits for its card.
+- **027-FR-007** Nothing the model wrote may be rendered by Paperclip in a way that fetches without a click, and what a card shows to be approved MUST
+  be shown as plain text.
+- **027-FR-008** A stop from Paperclip, or the run's time limit, MUST stop the turn in the runtime.
+- **027-FR-009** No key or token may reach a log, a result or an error message.
+
 ## Success Criteria
 
 - **SC-001**: With no worker running, a client can say "waiting to start" instead of showing work in progress, for the whole wait.
 - **SC-002**: No approval can be applied to a request other than the one shown.
 - **SC-003**: A platform adapter needs no knowledge of this codebase beyond the OpenAPI document, the runtime card and the integration guide.
 - **SC-004**: The web UI shows no tool identifier or raw JSON by default.
+
+### Trusted platforms (026)
+
+- **026-SC-001**: A platform's first turn needs one registration and no account created here.
+- **026-SC-002**: No request a platform signs is ever served as a tenant it was not registered for.
+- **026-SC-003**: A removed platform is refused after one restart of the front door.
+- **026-SC-004**: With no registration, every existing test passes unchanged.
+
+### The Paperclip adapter (027)
+
+- A task that needs one write is finished with one answer from the person on one card.
+- No test can make the adapter pass on an answer 027-FR-003 refuses.
 
 ## Assumptions
 
@@ -128,8 +242,29 @@ A platform adapter is written against recorded turns and one guide, and a change
 - The web UI work is built in `web/` ([specs/023](../023-web-client/plan.md)), not in the page the plan first named.
 - A run API with callbacks (the plan's A9) waits for a consumer that needs it.
 
+### Trusted platforms (026)
+
+- A platform can keep a private key and sign tokens with it.
+- The operator trusts a platform it registers to ask a person before approving.
+- A platform's tenants are new and empty here: they see none of the deployment's data.
+
+### The Paperclip adapter (027)
+
+- The task is assigned to the agent, so that a card's answer wakes it.
+- Paperclip is trusted to record who answered a card. Everything on the host that runs as its server's user is trusted too: it can read the key.
+
 ## Not included
 
 - Steering a running turn and queued follow-ups: reported as unsupported.
 - A task board, run timeline or org chart: those belong in the platform.
 - A queue position: the server sends none.
+
+### Trusted platforms (026)
+
+- Platforms acting for people who already have accounts here ([plan.md](plan.md), "Later").
+- Letting a platform work inside one of the deployment's own tenants.
+- A way for a platform's users to sign in to this web page.
+
+### The Paperclip adapter (027)
+
+Multica; Paperclip's own tools for the agent; attachments; a change to the runtime's API.

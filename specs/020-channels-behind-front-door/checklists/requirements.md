@@ -35,3 +35,14 @@
 - **Not a clarification, but decides the shape of the plan (A4 / R1):** whether the authorization server can give the bot a sign-in for a person it created, without that sign-in being usable by anyone else. Unmeasured; the first item of `/speckit-plan`. If it fails, User Story 1 (the terminal) ships alone.
 - **Assumptions the maintainer may want to overrule before planning:** A3 (any Telegram user gets a person on first message, as today; no allow-list), A6 (channels follow the API's mode in header mode), A7 (Telegram people share their tenant's rate bucket).
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`.
+
+## Part 2: Telegram (021)
+
+*(Checked after the fact, 2026-12-27: 021 was written without a checklist.)*
+
+- [x] No [NEEDS CLARIFICATION] markers remain
+- [x] Every requirement has a story and a named test ([quickstart.md](../quickstart.md))
+- [x] Success criteria are measurable (021-SC-001 lists the safeguards that were removed one at a time)
+- [x] Scope is clearly bounded ("Not done (disclosed)" in [tasks.md](../tasks.md))
+- [ ] No implementation details: the requirements name Telegram's own fields and the bot's settings
+- [ ] Verified against the real systems: nothing was sent to or received from Telegram, and Casdoor was not run for this part

@@ -1,10 +1,11 @@
-# Feature Specification: Label Sets and Tiered Model Routing
+# Feature Specification: Label Sets, Tiered Model Routing and the Decision Interface
 
-> **Superseded in part by spec 016 (`specs/016-decide-api/`).** The wire described here, `POST /classify` with `task: "label"`, no longer exists, nor does `/classify` at all (the unused trained-head path went too); the same matcher is now asked through `POST /v1/decide` (`specs/016-decide-api/contracts/decide.md`), and `ROUTER_LABELSET` became `ROUTER_LABELS`. The label-set file format, cutoffs, indexes and failover below are unchanged.
+**Feature Branches**: `015-label-sets-and-tiered-routing` (#185), `016-decide-api` (#189)
 
-**Feature Branch**: `015-label-sets-and-tiered-routing`
+**Created**: 2026-10-22 (015), 2026-10-23 (016)
 
-**Created**: 2026-10-22
+**Covers**: specs/015 and specs/016. The second replaced the wire of the first while keeping its matcher, so they are one feature. Ids of 016 carry their number
+(`016-FR-001`); an id without one is 015's ([how grouped specs work](../README.md#grouped-specs)).
 
 **Status**: Implemented (one pull request, stacked on #179 until that merges; a separate small one guards gateway-side router aliases). `tasks.md` records what was built; `research.md` what was measured. Open, and only a person can close them: T113 (read the authored sentences), T122 (decide `shadow` then `on`), T123 (the constitution wording). **Nothing here shows that routing improves answers**: the router ships off, and `research.md` R4 says what it does to this repository's own prompts.
 
@@ -12,23 +13,21 @@
 
 > **Why this follows spec 014 and not an amendment of it.** Spec 014 built the seam (`route_model` may only advise, one strong alias, every failure is "local") and a harness, then tried the only signal it had, a trained head, and found that the labels could not support one (`specs/014-.../spec.md` Status; `ENGINEERING_PATTERNS.md` pattern 69). Nothing in this spec revisits that finding. It builds the signals that need no training, the two-valued seam becomes three-valued, and the rollout is staged so that evidence arrives before cost does.
 
+**Status of the 016 part**: built, one PR, on top of 015. **Scope decision (the owner's words, 2026-10-23):** "add
+`/v1/decide` as a replacement for `/classify`, the shape should be like working with the Jev API, but not yet integrate Jev."
+
+> **What 016 replaced.** Where the 015 text below says `POST /classify` with `task: "label"`, read `POST /v1/decide` ([contract](contracts/decide.md)): `/classify` no longer
+> exists, and `ROUTER_LABELSET` became `ROUTER_LABELS`. The label-set file format, the cutoffs, the indexes and the failover are unchanged.
+
 ## What this feature is, in one paragraph
 
 The ML service learns a second task on `POST /classify`: `task: "label"` takes the name of a **label set** (a reviewed JSON file of labels, each with a few example sentences) and answers which label a text is closest to and how close. There is no training: the service embeds the examples with the model that serves the request, averages each label's examples into one unit vector, and compares. The app uses it as one of two signals for routing. The other is a handful of **rules** over the prompt text (length, code, reasoning words, several questions). Each signal names the lowest tier it will accept; the turn goes to `min(ceiling, max(rules, label))` of three tiers (`local`, `medium`, `strong`), through the alias the operator configured for that tier. The router ships **off**; `shadow` computes, counts and logs every decision while the turn runs on the local model, so an operator reads what the router would have spent before it spends anything.
 
-## Decisions, each with the evidence or the reason
+## Why a decision interface (016)
 
-| # | Decision | Why |
-|---|---|---|
-| D1 | A label's vector is the **centroid** of its examples (mean of unit vectors, renormalised), not the best single example or the mean of the best two. | Measured on CLINC150 with bge-small, anchors being the first *k* training examples per intent, accuracy on 1,800 test items: k=3 0.778 vs 0.749 (max) vs 0.775 (top-2); k=5 0.795 vs 0.761 vs 0.781; k=10 0.863 vs 0.806 vs 0.834. Centroid also rejected the most out-of-scope items at the same 95% in-scope keep rate (78% vs 71% at k=10). Caveat: 150 fine-grained intents is a harder task than seven topics, and one centroid per label assumes a label is one cluster of meaning. |
-| D2 | The "no label" cutoff (`min_similarity`) is stored **in the label set, per model**, and a set is served only by a model that has an entry. | Similarity scales differ by model (the CLINC cutoffs were 0.69-0.75 for bge-small; MiniLM sits elsewhere), and the service's fallback is a different model. One app-side number would be wrong whenever the fallback answers. Same principle as a head bound to its model (014 FR-028). |
-| D3 | Examples are stored as **text**, and the serving model embeds them. | A stored vector is only valid for one model revision, and the failure of a wrong one is confident nonsense with no error. Text cannot go stale; the cost is embedding ~80 short sentences once per model load. |
-| D4 | The service returns facts (`label`, `similarity`, `runner_up`, `margin`); it never returns a tier. | The tier depends on the tenant's ceiling, which aliases exist and which are priced. The service receives the prompt and nothing else, by design (014 FR-031). The label-to-tier policy is app code. |
-| D5 | `combine = min(ceiling, max(rules, label))`, and a signal that is missing contributes `local`. | `max` is the cost-safe reading of "either signal can ask for more"; `min` with an operator ceiling bounds spend. A missing signal must not cancel the other one. |
-| D6 | Three tiers named `local`, `medium`, `strong`. `local` is the existing name for the default tier (the value is already stored in checkpoints and counted in metrics). | A rename would put two spellings of one thing in persisted state. In documents "low" and `local` are the same tier. |
-| D7 | A tier with no configured alias, or an unpriced one, **steps down** to the next lower tier. | Never spend more than the operator configured. Counted, so a misconfiguration is visible. |
-| D8 | `ROUTER_MODE=off\|shadow\|on`, default `off`. | The evidence in 014 is that routing quality could not be measured on the labels available. Shadow mode is how the quality question gets asked on real traffic without taking the risk. |
-| D9 | The head scoring path (`task: "route"`) stays in the service and leaves the app. | The head trainer is withdrawn (014 T070/T076). The service keeps the path so an accepted head can still be served and the harness can still evaluate it; the app stops calling it because nothing can make it answer. Removing the path is a separate decision. |
+Spec 015 gave the ML service a second task on `/classify`, with a wire shape of our own. A decision ("which topic is this?", "should a person take
+over?") is a thing with a hosted market and a documented wire format. Speaking that format locally means the application asks its questions once, in a
+shape another implementation also answers, and the day a hosted one is wanted the change is in one client function, not in every caller.
 
 ## User Scenarios & Testing
 
@@ -71,6 +70,20 @@ An operator sets the aliases for `medium` and `strong`, leaves `ROUTER_MODE=shad
 
 The same `decide` function the app runs is wrapped as a backend for the existing classifier runner, so its decisions are scored against labelled outcomes with the controls that exist. The expected result on today's outcomes is `INVALID`, with the explanation line; the value is that the next, better set of outcomes needs no new code.
 
+### User Story 016-1 - A caller asks a typed question, in a shape another implementation also answers (Priority: P1)
+
+*(Reconstructed 2026-12-27 from 016's requirements and contract; 016 was written without user stories.)*
+
+A developer describes a choice (a name, instructions, options with their meaning) and asks it through one client function. The local service answers from a label
+set today; a hosted service that speaks the same format could answer tomorrow, and only that function would change.
+
+**Acceptance Scenarios**:
+
+1. **Given** a question whose name is a label set and whose options are that set's labels, **When** it is asked, **Then** the answer names one option, or `null` when the
+   text is near none of them.
+2. **Given** a question of a type that is not built, or options that differ from the set's labels, **Then** it is refused with a stable error code before any model is asked.
+3. **Given** no model can answer, **Then** the answer is a 503 that says when to retry, and a routed turn is decided by the rules alone.
+
 ## Requirements
 
 ### ML service
@@ -102,6 +115,20 @@ The same `decide` function the app runs is wrapped as a backend for the existing
 - **FR-028** Metrics: `agent_model_route_total{outcome}` (what happened), `agent_model_route_tier_total{tier,mode,decided_by}` (what it chose). The log line carries tier, rule ids, label, a similarity decile, mode and latency, never text.
 - **FR-029** The classifier runner can score `decide` as a backend (`run(backend=...)`), using the same function and the same rule and label tables as the app.
 
+### The decision interface (016)
+
+- **016-FR-001** `POST /v1/decide` accepts `{model?, state, questions}` and answers `{model, answers, usage, x_served_by}` exactly as `contracts/decide.md` says; every
+  rejection is a 4xx with a stable `error.code`, before any model is asked.
+- **016-FR-002** Only `choice` is answered. `score`, `noul` and `assets` are 422, never silently ignored.
+- **016-FR-003** A question's name is a label set's name and its `criteria` keys equal the set's labels; a mismatch is a 400 that names the difference.
+- **016-FR-004** `choice` is `null` when the text is near none of the options. The answer carries no `confidence` and no `probabilities`.
+- **016-FR-005** The questions of one request are answered by one model, with one embedding pass.
+- **016-FR-006** No model able to answer is 503 `model_unavailable` with `Retry-After`; never a 500 and never a guess.
+- **016-FR-007** The app's client sends the question and the first 2,000 characters of the message and nothing else (pinned by a test), validates what comes
+  back (an answer to another question, a choice outside the options, a number out of range are errors), and reads only documented fields: an answer built
+  from the hosted interface's documentation, with no `x_` field, is understood.
+- **016-FR-008** No request text reaches a log; metrics carry the question's name only when the service knows it.
+
 ## Success Criteria
 
 - **SC-001** With the default settings every gateway call, state value and metric is what it was before this feature (a test compares the call keywords).
@@ -109,6 +136,17 @@ The same `decide` function the app runs is wrapped as a backend for the existing
 - **SC-003** The label task adds at most 50 ms p95 on the reference machine once warm. Not claimed from a laptop run through Docker Desktop (014 recorded 49.7-51.8 ms quiet there).
 - **SC-004** The report for the shipped set on `route-topics` test states in-scope accuracy with a confidence interval, the share of `none` sentences it rejects, and beats the majority-class control.
 - **SC-005** Nothing in this feature claims that routing improves answers. The rules-and-labels backend on the real outcomes is reported as it comes out (014 found it `INVALID`).
+
+- **016-SC-001** The behaviour of spec 015 is unchanged: the same matcher, cutoffs and failover answer, and the hermetic suite's service tests (the HTTP ones
+  moved to the new endpoint, the matcher ones untouched) pass.
+- **016-SC-002** Mutation check: every deliberate bug in `decide.py`, `Labeller.decide` and the client is caught (45 mutants, 45 killed, after closing three
+  boundary gaps the first run found).
+- **016-SC-003** Latency stays as spec 015 SC-003 states it (50 ms p95 on the reference machine, measured and recorded, not asserted on CI).
+
+## Assumptions
+
+- The serving model is one of the embedding models of spec 014, and label sets are global configuration, not tenant data.
+- The labels describe the kind of work a message asks for, not how hard it is; whether that predicts where a stronger model answers better is unproven.
 
 ## Not built, and disclosed
 
@@ -118,3 +156,12 @@ The same `decide` function the app runs is wrapped as a backend for the existing
 - **A multi-label or hierarchical set.** One label per text.
 - **Removing the head-serving path** (D9).
 - **A LiteLLM router alias as a chat alias.** Covered by a separate guard (the app prices it as a known $0), see `tasks.md`.
+
+### The decision interface (016)
+
+- **Jev itself.** The hosted interface was not called successfully: the supplied Opper key authenticates but the evaluation endpoint answers 402 until the
+  account has a card. Every hosted field in the contract is from documentation. The swap checklist is in the contract.
+- **`noul` and `score`.** A yes/no probability is a calibration problem (a fitted mapping from the two centroids' similarities, checked on held-out data);
+  an ordered scale needs a different matcher. Both are 422 until something needs them.
+- **Settings to point the app at another URL.** One client function changes at swap time, with the privacy and spend decisions beside it; shipping the
+  knobs first would ship a way to send user text to a third party without those decisions.

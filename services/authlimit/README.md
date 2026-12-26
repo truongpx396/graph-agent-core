@@ -26,7 +26,7 @@ On the MCP routes it runs **limit-only**: the MCP gateway verifies the token its
 A system with its own users signs for them: `AUTHLIMIT_PLATFORMS_FILE` names the registrations (name, public key, tenants, domains, whether it may approve, a
 limit). A token whose `iss` is a registered name is verified with that platform's key only, and the identity names the tenant and person as `<name>~<id>`. What the
 registration does not give is a 403, checked before revocation and the limiter. The exact rules:
-[`specs/026-trusted-platforms/contracts/platform-token.md`](../../specs/026-trusted-platforms/contracts/platform-token.md).
+[`specs/025-agent-runtime-contract/contracts/platform-token.md`](../../specs/025-agent-runtime-contract/contracts/platform-token.md).
 
 ## Failure policy
 

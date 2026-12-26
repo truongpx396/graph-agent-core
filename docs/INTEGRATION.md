@@ -57,7 +57,7 @@ Send `approved: true` only for a decision a person made. Nobody else's token can
 ### A platform with its own users
 
 Its users need no account here. An operator **registers** the platform once, with its public key; the platform then signs a short token for the user it is
-serving, and sends it like any access token. The rules are in [the contract](../specs/026-trusted-platforms/contracts/platform-token.md).
+serving, and sends it like any access token. The rules are in [the contract](../specs/025-agent-runtime-contract/contracts/platform-token.md).
 
 1. Make an RSA key (2048 bits or more) and keep the private half. Send the operator the public half, the tenants and the domains you need.
 2. The operator adds it to `platforms.json` and restarts the front door.
