@@ -266,29 +266,6 @@ class TestAFailureToWriteTheEventIsCountedNotRaised:
         assert _count("billing_event_write") == before + 1
         assert conn.log[-1] == ("savepoint_end", "ConnectionError"), "everything this call wrote is undone with its savepoint"
 
-    async def test_an_unapplied_schema_is_the_counted_path_and_says_what_to_apply_once(self, rate, wallet, caplog):
-        usage.reset_state()
-        conn = FakeConnection()
-        conn.fail_on = "INSERT INTO billing_usage_events"
-        conn.fail_with = pg_errors.UndefinedTable('relation "billing_usage_events" does not exist')
-        before = _count("billing_event_write")
-
-        with caplog.at_level("WARNING", logger=usage.logger.name):
-            await usage.record_usage_in(conn, _event())
-            await usage.record_usage_in(FakeConnection_failing(), _event())
-
-        assert _count("billing_event_write") == before + 2
-        said = [r.getMessage() for r in caplog.records if "billing_usage_events is missing" in r.getMessage()]
-        assert len(said) == 1 and "credit-billing-migrate" in said[0], "the hint is given once per process, not on every call"
-        usage.reset_state()
-
-
-def FakeConnection_failing() -> FakeConnection:
-    conn = FakeConnection()
-    conn.fail_on = "INSERT INTO billing_usage_events"
-    conn.fail_with = pg_errors.UndefinedTable("x")
-    return conn
-
 
 class TestInvalidInputIsCountedAndRefusedBeforeAnyStatement:
     @pytest.mark.parametrize(

@@ -1,13 +1,12 @@
 """The billing core's own counters and gauges (specs/011-billing-module-boundary,
 contracts/billing-core-boundary.md).
 
-Four counters used to live in `app/core/metrics.py`, which the billing code imported. They are here now with
-names, labels and help text unchanged, so dashboards and alerts keep working and the package needs no host
-metrics module. Spec 013 moved the rest the package now owns the same way: the usage export's counter and age
-gauge, the wallet reconciliation's counter and gauges, the credit gate's refusal counter, and
-`agent_cost_governance_degraded_total` for the paths billing counts (`billing_event_write`, `credit_debit`,
-`export_enqueue`, `credit_read`). The host keeps its own instrument of that name for its paths; they differ
-only by the scope label, which `sum by` and the alerts' `increase(...{path=...})` ignore.
+Every instrument the package emits is defined here, so it needs no host metrics module: the webhook and wallet
+counters, the usage export's counter and age gauge, the wallet reconciliation's counter and gauges, the credit
+gate's refusal counter, and `agent_cost_governance_degraded_total` for the paths billing counts
+(`billing_event_write`, `credit_debit`, `export_enqueue`, `credit_read`). The host keeps its own instrument of
+that name for its paths; they differ only by the scope label, which `sum by` and the alerts'
+`increase(...{path=...})` ignore.
 
 They use the OpenTelemetry **API** only. A library depends on the API and emits through whatever provider the
 process installed; the SDK, exporter, endpoint and `service.name` stay the process's concern
@@ -21,14 +20,12 @@ points. The copy is the price of the core not importing the host.
 
 **The meter scope is `credit_billing` and carries no version** (spec 011 D23):
 - The collector's Prometheus exporter turns the scope into an `otel_scope_name` label and does NOT merge
-  series, so one metric name under two scopes is two series (research.md P6). Until extraction the counters
-  kept the app's scope; a package other projects install shouldn't emit another project's, so it changed once,
-  here. Dashboards use `sum by`, so they carry across.
+  series, so one metric name under two scopes is two series (research.md P6). A package other projects install
+  shouldn't emit under another project's scope, and dashboards use `sum by`, so the scope label never matters.
 - A version in the scope would fork every series at every release.
 - The two alert rules on `agent_billing_webhook_total` are bare `increase(...)`, which can't count the FIRST
   sample of a series that didn't exist. So `initialise_webhook_series` creates every series they look at, at
-  0, when the process validates its configuration. That also closes an older gap: the first-ever quarantined
-  event for a provider was invisible.
+  0, when the process validates its configuration, so even the first-ever quarantined event for a provider is seen.
 
 Imports nothing from `app` (enforced by tests/billing/test_billing_core_boundary.py).
 """

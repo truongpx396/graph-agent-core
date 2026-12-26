@@ -264,12 +264,6 @@ async def test_with_no_fields_but_the_kind_any_other_difference_is_a_duplicate_a
     assert set(raised.value.differences) == {"kind"}
 
 
-async def test_a_row_with_no_stored_request_is_a_plain_duplicate_whatever_is_asked():
-    conn = WalletConnection({("acme", "K1"): ("tx-old", None)})
-
-    assert await begin(conn, GRANT | {"amount": "999.000000"}) == (None, "tx-old")
-
-
 async def test_the_same_key_in_another_tenant_is_a_new_transaction_not_a_conflict():
     conn = WalletConnection()
     await begin(conn, GRANT, tenant="acme")

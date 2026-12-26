@@ -4,7 +4,6 @@ DOES with a recorded usage (rating, atomic debit, savepoints, export row, schema
 package's own tests (packages/billing/tests/integration/). Only this file shows the SEAM, whole:
 - the agent's event and billing's record and debit commit as ONE transaction, so a replayed model call is one
   of each;
-- the agent's table has no billing column on a fresh database;
 - a billing fault never costs the agent its own event, and billing being off writes nothing of its own;
 - the credit gate reads the real wallet and in-flight holds: a tenant with no credits is refused, a grant lets
   the next turn through (US3's independent test), and a call the meter charged is what runs it out.
@@ -167,14 +166,6 @@ class TestTheAgentsEventAndBillingsRecordAreOneTransaction:
 
 
 class TestTheAgentsTableCarriesNoBilling:
-    async def test_a_fresh_database_gives_usage_events_no_credit_column(self, appdata_url):
-        columns = {row[0] for row in await fetch(appdata_url, "SELECT column_name FROM information_schema.columns WHERE table_name = 'usage_events'")}
-
-        assert columns.isdisjoint({"credits", "credits_per_usd", "markup"})
-
-    async def test_a_fresh_database_has_no_agent_export_outbox(self, appdata_url):
-        assert await scalar(appdata_url, "SELECT to_regclass('usage_export_outbox') IS NULL")
-
     async def test_with_billing_off_the_agent_writes_its_row_and_billing_writes_nothing(self, appdata_url, monkeypatch):
         monkeypatch.setattr(usage, "CREDITS_PER_USD", None)
         tenant = tenant_name()

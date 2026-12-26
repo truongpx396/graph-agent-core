@@ -8,9 +8,8 @@
 --
 -- Shape:
 --   credit_accounts      a tenant is on credit billing if and only if it has a row here. A tenant
---                        with no account is never debited and never gated, so adding this table
---                        changes nothing for an existing tenant until an operator (or a verified
---                        purchase webhook) opens one.
+--                        with no account is never debited and never gated; an operator (or a
+--                        verified purchase webhook) opens one.
 --   credit_lots          one row per grant, with a `remaining` cache so a debit is O(lots), not
 --                        O(every debit ever made). Debits consume the earliest-expiring lot first.
 --                        A tenant has at most one 'overdraft' lot, which holds what was consumed
@@ -37,8 +36,6 @@
 --   credit-billing-migrate        (or `make billing-migrate`; `--status` shows what is applied, `--check` gates a deploy)
 -- which applies this script, records its checksum, and is safe to re-run and to run twice at once. By hand, once:
 --   psql -U langfuse -d appdata -f postgres-init/20-credit-wallet.sql
--- Until then nothing breaks: no code path reads these tables for a tenant with no account, and
--- no tenant has one.
 \connect appdata
 
 CREATE TABLE IF NOT EXISTS credit_accounts (
@@ -85,27 +82,13 @@ CREATE TABLE IF NOT EXISTS credit_transactions (
     markup          NUMERIC(18, 6),
     reason          TEXT,
     actor           TEXT NOT NULL,
+    -- What the idempotency key stood for: a normalised description of the request (credit_billing/credits.py, spec 012),
+    -- written once with the row, so reusing the key for a DIFFERENT request is refused rather than answered "already applied".
+    request         JSONB NOT NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (tenant, idempotency_key),
     UNIQUE (id, tenant)
 );
-
--- What the idempotency key stood for: a normalised description of the request (credit_billing/credits.py, spec 012), written
--- once with the row. NULL means the row predates this column: its original request is unknowable, and the table is append-only
--- (a trigger refuses UPDATE) so it is never backfilled; a reused key on such a row behaves as it always did, a plain duplicate.
---
--- Added behind a catalog check, NOT as `ADD COLUMN IF NOT EXISTS`: that statement takes an ACCESS EXCLUSIVE lock on the table
--- even when the column is already there (measured: it waits behind any open reader), and this is the table every debit writes,
--- so re-applying this script would stall the wallet. The check reads the catalog and takes no table lock.
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_attribute
-        WHERE attrelid = to_regclass('credit_transactions') AND attname = 'request' AND NOT attisdropped
-    ) THEN
-        ALTER TABLE credit_transactions ADD COLUMN request JSONB;
-    END IF;
-END $$;
 
 CREATE TABLE IF NOT EXISTS credit_entries (
     id             BIGSERIAL PRIMARY KEY,
