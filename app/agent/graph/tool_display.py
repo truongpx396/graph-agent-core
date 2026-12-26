@@ -139,6 +139,22 @@ def outcome_of(message: ToolMessage | None) -> str:
     return "refused" if message.content == NO_CTX_REFUSAL else "ok"
 
 
+def connect_of(name: str, message: ToolMessage | None, display: Mapping[str, ToolDisplay]) -> dict[str, str] | None:
+    """What the person must connect before this call can run (the `tool_end` event's `connect`), or None. specs/038 FR-046."""
+    entry = display.get(name)
+    if entry is None or entry.connect is None or message is None or not isinstance(message.content, str):
+        return None
+    try:
+        prompt = entry.connect(message.content)
+    except Exception as exc:  # noqa: BLE001 - a card is a nicety: the step is still reported, and the model still has the refusal's words
+        logger.warning("tool_connect_failed", extra={"tool": name, "error_class": type(exc).__name__})
+        return None
+    if prompt is None:
+        return None
+    return {"kind": prompt.kind, "app": bounded(prompt.app, FIELD_CHARS), "app_name": bounded(prompt.app_name, FIELD_CHARS),
+            "message": bounded(prompt.message, EFFECT_CHARS)}
+
+
 def summary_of(name: str, message: ToolMessage | None, display: Mapping[str, ToolDisplay]) -> str | None:
     entry = display.get(name)
     if entry is None or entry.summarize is None or message is None or not isinstance(message.content, str):

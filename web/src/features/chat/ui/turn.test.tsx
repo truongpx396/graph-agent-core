@@ -2,14 +2,16 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Approval, Step } from "../model/entry";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type Approval, assistantEntry, type Step } from "../model/entry";
 import { ActivityRail } from "./ActivityRail";
 import { ApprovalCard } from "./ApprovalCard";
+import { AssistantMessage } from "./AssistantMessage";
 import { StatusLine, WAITING_AFTER_MS } from "./StatusLine";
 
 const step = (over: Partial<Step> = {}): Step => ({
   callId: "c1", tool: "search_docs", label: "Search the knowledge base", subject: null, tier: "read_only", subagent: null, parentCallId: null, autoApproved: false,
-  outcome: "ok", durationMs: 1200, summary: "6 results", ...over,
+  outcome: "ok", durationMs: 1200, summary: "6 results", connect: null, ...over,
 });
 
 const asked = (callId: string, subject: string) => step({ callId, tool: "run_subagent", label: "Ask a specialist", subject, summary: null });
@@ -202,5 +204,28 @@ describe("the approval card", () => {
 
     expect(container.querySelector(".approval-about")?.textContent).toBe("About the mail “Checkout is down <b>now</b>” from ann@customer.com");
     expect(container.querySelector(".approval-about b")).toBeNull();
+  });
+});
+
+const finishedWith = (steps: Step[]) => assistantEntry("a1", { status: null, steps, done: true });
+const shown = (steps: Step[]) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })}>
+      <AssistantMessage entry={finishedWith(steps)} onAsk={() => undefined} threadId="t1" />
+    </QueryClientProvider>,
+  ).container;
+
+describe("a step that needs an app connected first", () => {
+  const connect = { kind: "not_connected", app: "gmail", app_name: "Gmail", message: "Gmail is not connected for you or your team." };
+
+  it("shows one connect card per app under the steps", () => {
+    const container = shown([step({ callId: "c1", outcome: "refused", connect }), step({ callId: "c2", outcome: "refused", connect })]);
+
+    expect(container.querySelectorAll(".connect-card")).toHaveLength(1);
+    expect(container.querySelector(".connect-card")?.getAttribute("data-app")).toBe("gmail");
+  });
+
+  it("shows no card for a refusal of another kind", () => {
+    expect(shown([step({ outcome: "refused" })]).querySelector(".connect-card")).toBeNull();
   });
 });

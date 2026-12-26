@@ -29,7 +29,7 @@ from app.ports.outbound.connected_apps import (
     ToolSpec,
     connected_apps,
 )
-from app.ports.outbound.domains import Effect, ToolDisplay
+from app.ports.outbound.domains import ConnectPrompt, Effect, ToolDisplay
 
 _UNSEEN = "The {app} account changed after this was approved, so nothing was done. Ask again to use the account now chosen."
 
@@ -96,7 +96,20 @@ def _display(spec: ToolSpec) -> ToolDisplay:
         text = spec.describe(plain, account) if spec.describe else spec.title
         return Effect(text, target=f"{spec.app_name} ({account})", fields=(("Account", account),))
 
-    return ToolDisplay(spec.title, describe=describe if spec.tier != "read_only" else None)
+    return ToolDisplay(spec.title, describe=describe if spec.tier != "read_only" else None, connect=connect_prompt)
+
+
+def connect_prompt(result: str) -> ConnectPrompt | None:
+    """The refusal object of a call that needs the person to connect (or reconnect) the app, else None (any other result or refusal)."""
+    if not result.startswith('{"connected_apps_refusal"'):
+        return None
+    try:
+        refusal = json.loads(result)["connected_apps_refusal"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(refusal, dict) or refusal.get("kind") not in ("not_connected", "needs_reconnect"):
+        return None
+    return ConnectPrompt(kind=refusal["kind"], app=str(refusal["app"]), app_name=str(refusal["app_name"]), message=str(refusal["message"]))
 
 
 def is_connected_app_tool(tool: BaseTool) -> bool:

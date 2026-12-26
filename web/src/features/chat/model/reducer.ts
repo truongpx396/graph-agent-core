@@ -42,6 +42,7 @@ function stepFrom(event: Of<"tool_start">, position: number): Step {
     outcome: "running",
     durationMs: null,
     summary: null,
+    connect: null,
   };
 }
 
@@ -52,7 +53,7 @@ function finish(steps: Step[], event: Of<"tool_end">): Step[] {
     ? steps.findIndex((step) => step.callId === event.call_id && step.parentCallId === parent)
     : steps.findLastIndex((step) => step.tool === event.tool && step.outcome === "running");
   const outcome = event.outcome === "error" || event.outcome === "refused" ? event.outcome : "ok";
-  return steps.map((step, i) => (i === index ? { ...step, outcome, durationMs: event.duration_ms ?? null, summary: event.summary ?? null } : step));
+  return steps.map((step, i) => (i === index ? { ...step, outcome, durationMs: event.duration_ms ?? null, summary: event.summary ?? null, connect: event.connect ?? null } : step));
 }
 
 export function applyEvent(entry: AssistantEntry, event: ChatEvent): AssistantEntry {

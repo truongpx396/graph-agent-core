@@ -1,6 +1,7 @@
 import { retryLine } from "@/shared/lib/classes";
 import { AppDetailPage } from "./AppDetailPage";
 import { AppsPage } from "./AppsPage";
+import { ConnectedLanding } from "./ConnectedLanding";
 import { useAppsRoute } from "./route";
 
 /** The connected apps: the catalog, or one app's page, by the address's fragment. */
@@ -14,5 +15,6 @@ export function AppsPages({ ready, signedOut }: { ready: boolean; signedOut: boo
       </section>
     );
   }
+  if (route.page === "connected") return <ConnectedLanding outcome={route.outcome} enabled={ready} />;
   return route.page === "app" ? <AppDetailPage appId={route.appId} outcome={route.outcome} enabled={ready} /> : <AppsPage route={route} enabled={ready} />;
 }

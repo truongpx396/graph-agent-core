@@ -12,7 +12,7 @@ Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connecte
 
 ## What is here so far
 
-The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut. No real provider is registered yet (each provider's pull request adds its own catalog entries and fills `runner.TOOL_RUNNERS`).
+The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card). No real provider is registered yet (each provider's pull request adds its own catalog entries and fills `runner.TOOL_RUNNERS`).
 
 | Module | What it is |
 |---|---|

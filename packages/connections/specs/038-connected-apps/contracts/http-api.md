@@ -101,4 +101,13 @@ A connected-app tool's result reaches the client the way every tool result does 
                             "message": "Google Calendar is not connected for you or your team."}}
 ```
 
-The web client renders `not_connected` and `needs_reconnect` as the connect card (FR-046); every other kind is shown as text. The recordings in `tests/contract/` gain one sequence with this object, so the Paperclip adapter's replay sees it too.
+The web client renders `not_connected` and `needs_reconnect` as the connect card (FR-046); every other kind is shown as text.
+
+A client never sees a tool's result text, only the turn's events, so for those two kinds the call's `tool_end` event is `refused` (`kind: blocked`) and carries the same four fields as `connect` (delivery PR 5):
+
+```json
+{"type": "tool_end", "tool": "googlecalendar_find_event", "call_id": "call_1", "outcome": "refused", "kind": "blocked",
+ "connect": {"kind": "not_connected", "app": "googlecalendar", "app_name": "Google Calendar", "message": "Google Calendar is not connected for you or your team."}}
+```
+
+The card's **Connect** starts the flow in a new tab with `return_to=/#/apps/connected` (a page that says it worked); **Continue** sends "I connected Google Calendar. Please continue." as the person's own message. `connect` is not kept with an answer's steps, so a reopened conversation shows no card. `tests/contract/recordings/connect-first.json` is the recorded sequence, and the Paperclip adapter's replay reads it too.

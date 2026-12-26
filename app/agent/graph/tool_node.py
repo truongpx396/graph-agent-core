@@ -20,6 +20,7 @@ from app.agent.cost import metering
 from app.agent.graph.loop_guards import tool_capability
 from app.agent.graph.stream_events import STREAM_EVENT
 from app.agent.graph.tool_display import (
+    connect_of,
     label_of,
     outcome_of,
     result_message,
@@ -61,9 +62,15 @@ class AnnouncingToolNode(ToolNode):
             output = await super()._arun_one(call, input_type, config)
         message = result_message(output, call_id)
         outcome = outcome_of(message)
+        # A call that needs an account connected first said no: the step is refused, and the client shows a connect card (specs/038 FR-046).
+        connect = connect_of(name, message, self._display) if outcome == "ok" else None
+        if connect:
+            outcome = "refused"
         end: dict[str, Any] = {"type": "tool_end", "tool": name, "call_id": call_id, "outcome": outcome, "duration_ms": int((time.monotonic() - started) * 1000)}
         if outcome == "refused":
             end["kind"] = ErrorKind.BLOCKED.value
+        if connect:
+            end["connect"] = connect
         if outcome == "ok" and (summary := summary_of(name, message, self._display)):
             end["summary"] = summary
         await adispatch_custom_event(STREAM_EVENT, end, config=config)

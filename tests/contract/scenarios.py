@@ -176,11 +176,17 @@ async def budget_blocked(rt: Runtime, monkeypatch: Any) -> Steps:
     return [await rt.turn("Anything urgent?")]
 
 
+async def connect_first(rt: Runtime) -> Steps:
+    """A connected-app tool the person has not connected: its `tool_end` is `refused` and carries `connect`, for a connect card."""
+    rt.model.script = [Call([("find_meeting", {"day": "Friday"}, "call_1")]), Say("Connect Google Calendar first, then ask me again.")]
+    return [await rt.turn("When is my meeting on Friday?")]
+
+
 SCENARIOS: dict[str, Callable[..., Awaitable[Steps]]] = {
     function.__name__.replace("_", "-"): function
     for function in (
         plain_answer, tool_call, parallel_tools, approval_approved, approval_declined, stale_approval, cancel_mid_stream, cancel_while_paused,
         message_while_paused, unattended_write, answer_rewritten, dropped_connection, worker_takeover, approval_worker_takeover, worker_unreachable,
-        budget_blocked,
+        budget_blocked, connect_first,
     )
 }

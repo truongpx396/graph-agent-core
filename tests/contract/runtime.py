@@ -27,6 +27,7 @@ from app.agent.runtime import core as runtime_core
 from app.agent.runtime import stream as stream_module
 from app.agent.runtime.core import bind_domain
 from app.core.config import CHAT_MODEL
+from app.domains.shared.app_tools import connect_prompt
 from app.ports.outbound import cost as cost_ports
 from app.ports.outbound import models as model_ports
 from app.ports.outbound.domains import AgentManifest, Effect, ToolDisplay
@@ -115,6 +116,14 @@ async def create_ticket(title: str) -> str:
     return f'Created ticket #5001: "{title}".'
 
 
+@tool
+async def find_meeting(day: str) -> str:
+    """Find a meeting in the person's calendar."""
+    # What a connected-app tool answers when the person has not connected the app (specs/038 contracts/http-api.md).
+    return json.dumps({"connected_apps_refusal": {"kind": "not_connected", "app": "googlecalendar", "app_name": "Google Calendar",
+                                                  "message": "Google Calendar is not connected for you or your team."}})
+
+
 DISPLAY = {
     "lookup_ticket": ToolDisplay(
         label="Look up a ticket",
@@ -127,6 +136,7 @@ DISPLAY = {
         subject=lambda args: f'"{args["title"]}"',
         summarize=lambda result: "Ticket #5001 created",
     ),
+    "find_meeting": ToolDisplay(label="Find a meeting", connect=connect_prompt),
 }
 
 
@@ -184,7 +194,7 @@ class Runtime:
         self.spend = InMemoryUsageEventStore()
         self.worker_running = True
         manifest = AgentManifest(name="support", system_prompt="You run a support desk.", prefetch="never", suggest_followups=False)
-        domain = _Domain([lookup_ticket, create_ticket], {"lookup_ticket": "read_only", "create_ticket": "mutating"})
+        domain = _Domain([lookup_ticket, create_ticket, find_meeting], {"lookup_ticket": "read_only", "create_ticket": "mutating", "find_meeting": "read_only"})
         self.graph = build_graph(manifest, domain, GraphDeps(llm=self.model, cache_get=_no_cache, cache_set=_no_cache), MemorySaver())
 
         async def this_graph(*args: Any, **kwargs: Any) -> Any:
