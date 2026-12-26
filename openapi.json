@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.27.0"
+    "version": "4.28.0"
   },
   "servers": [
     {
@@ -2901,6 +2901,301 @@
         }
       }
     },
+    "/v1/apps": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "List Apps",
+        "description": "The apps this deployment offers, with each tab's and each category's count, and how many accounts the caller can use with each.",
+        "operationId": "list_apps_v1_apps_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words in the app's name, id or description.",
+              "title": "Q"
+            },
+            "description": "Words in the app's name, id or description."
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A category id from `categories`.",
+              "title": "Category"
+            },
+            "description": "A category id from `categories`."
+          },
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "connected",
+                "shared"
+              ],
+              "type": "string",
+              "description": "`connected`: apps with an account of yours or the team's; `shared`: with the team's.",
+              "default": "all",
+              "title": "Tab"
+            },
+            "description": "`connected`: apps with an account of yours or the team's; `shared`: with the team's."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff (`STAFF_ROLES`)."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{app_id}": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "App Detail",
+        "description": "An app's page: what it is, the caller's accounts and the team's, and every tool it gives the agent with its arguments.",
+        "operationId": "app_detail_v1_apps__app_id__get",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "description": "The app's id, as `GET /v1/apps` lists it.",
+              "title": "App Id"
+            },
+            "description": "The app's id, as `GET /v1/apps` lists it."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDetailResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff (`STAFF_ROLES`)."
+          },
+          "404": {
+            "description": "This deployment does not offer that app."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{app_id}/logo": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "App Logo",
+        "description": "The app's logo as an SVG. Needs no identity: it names a provider and nothing else.",
+        "operationId": "app_logo_v1_apps__app_id__logo_get",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "description": "The app's id, as `GET /v1/apps` lists it.",
+              "title": "App Id"
+            },
+            "description": "The app's id, as `GET /v1/apps` lists it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The app's logo.",
+            "content": {
+              "image/svg+xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/v1/system-runs": {
       "post": {
         "tags": [
@@ -3638,6 +3933,378 @@
         "title": "AnswerTrail",
         "description": "What an answer showed while it ran, kept when its turn ended (CHANNEL_PATTERNS.md 167): its steps, over any approval pause, and its `usage` event."
       },
+      "AppAccount": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The connection's id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The person's name for it, else the provider's (an email, a workspace, a bot)."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "The person's name for it, when they gave one."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "needs_reconnect"
+            ],
+            "title": "Status"
+          },
+          "in_use": {
+            "type": "boolean",
+            "title": "In Use",
+            "description": "The account the agent uses for this app (one per person, one for the team)."
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Connected At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "missing_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Scopes",
+            "description": "What the app asks for that the provider did not grant: the tools that need it are refused."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "label",
+          "status",
+          "in_use",
+          "connected_at",
+          "last_used_at",
+          "missing_scopes"
+        ],
+        "title": "AppAccount"
+      },
+      "AppAccounts": {
+        "properties": {
+          "yours": {
+            "items": {
+              "$ref": "#/components/schemas/AppAccount"
+            },
+            "type": "array",
+            "title": "Yours",
+            "description": "The caller's own accounts."
+          },
+          "team": {
+            "items": {
+              "$ref": "#/components/schemas/AppAccount"
+            },
+            "type": "array",
+            "title": "Team",
+            "description": "The team's accounts, which anyone without their own uses."
+          }
+        },
+        "type": "object",
+        "required": [
+          "yours",
+          "team"
+        ],
+        "title": "AppAccounts"
+      },
+      "AppCategory": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The category's id, for `GET /v1/apps?category=`."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The category's name as the page shows it."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many apps in it match the search and the tab."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "title": "AppCategory"
+      },
+      "AppCounts": {
+        "properties": {
+          "all": {
+            "type": "integer",
+            "title": "All"
+          },
+          "connected": {
+            "type": "integer",
+            "title": "Connected",
+            "description": "Apps with an account of the caller's or the team's."
+          },
+          "shared": {
+            "type": "integer",
+            "title": "Shared",
+            "description": "Apps with an account of the team's."
+          }
+        },
+        "type": "object",
+        "required": [
+          "all",
+          "connected",
+          "shared"
+        ],
+        "title": "AppCounts"
+      },
+      "AppDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "logo_url": {
+            "type": "string",
+            "title": "Logo Url"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "oauth2",
+              "secret"
+            ],
+            "title": "Method",
+            "description": "`oauth2`: the provider's sign-in page. `secret`: the person pastes a token (a Telegram bot)."
+          },
+          "scopes_allowed": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "personal",
+                "team"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes Allowed"
+          },
+          "can_manage_team": {
+            "type": "boolean",
+            "title": "Can Manage Team",
+            "description": "Whether this caller may connect, rename or remove the team's accounts (`CONNECTORS_ADMINS`)."
+          },
+          "accounts": {
+            "$ref": "#/components/schemas/AppAccounts"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/AppTool"
+            },
+            "type": "array",
+            "title": "Tools"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "category",
+          "description",
+          "logo_url",
+          "configured",
+          "method",
+          "scopes_allowed",
+          "can_manage_team",
+          "accounts",
+          "tools"
+        ],
+        "title": "AppDetailResponse"
+      },
+      "AppSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The app's id (`gmail`, `notion`, ...)."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Its category's id."
+          },
+          "logo_url": {
+            "type": "string",
+            "title": "Logo Url",
+            "description": "Its logo, an SVG anyone may fetch."
+          },
+          "tool_count": {
+            "type": "integer",
+            "title": "Tool Count",
+            "description": "How many tools it gives the agent."
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "description": "False while the deployment has not finished setting it up (its OAuth client, the sealing keys): shown, not connectable."
+          },
+          "active_connections": {
+            "type": "integer",
+            "title": "Active Connections",
+            "description": "Accounts this caller can use with it (their own and the team's) that need no reconnect."
+          },
+          "scopes_allowed": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "personal",
+                "team"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes Allowed",
+            "description": "Who an account of it may be connected for."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "category",
+          "logo_url",
+          "tool_count",
+          "configured",
+          "active_connections",
+          "scopes_allowed"
+        ],
+        "title": "AppSummary"
+      },
+      "AppTool": {
+        "properties": {
+          "tool_id": {
+            "type": "string",
+            "title": "Tool Id",
+            "description": "The tool's id, `GMAIL_SEND_EMAIL`; the agent calls it by this name in lower case."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "What it does, as the agent is told it."
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "read_only",
+              "mutating",
+              "outward"
+            ],
+            "title": "Tier",
+            "description": "`read_only` reads; `mutating` changes something of the account's; `outward` sends something to someone."
+          },
+          "asks_first": {
+            "type": "boolean",
+            "title": "Asks First",
+            "description": "True for every change and send: the agent waits for a person's approval before it runs."
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/AppToolArgument"
+            },
+            "type": "array",
+            "title": "Arguments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool_id",
+          "title",
+          "description",
+          "tier",
+          "asks_first",
+          "arguments"
+        ],
+        "title": "AppTool"
+      },
+      "AppToolArgument": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "`string`, `integer`, `boolean`, `email`, `array<...>` or `one of: a | b`."
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "required",
+          "description"
+        ],
+        "title": "AppToolArgument"
+      },
       "ApprovalField": {
         "properties": {
           "label": {
@@ -3771,6 +4438,37 @@
         ],
         "title": "ApprovalRequiredEvent",
         "description": "Terminal for this request: the turn is paused until `POST /chat/resume` approves or rejects the calls, all of them together."
+      },
+      "AppsResponse": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/AppCounts",
+            "description": "Each tab's count, after the search and the category."
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/AppCategory"
+            },
+            "type": "array",
+            "title": "Categories",
+            "description": "The categories with an app in the search and the tab."
+          },
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/AppSummary"
+            },
+            "type": "array",
+            "title": "Apps",
+            "description": "The apps in the search, the tab and the category, in catalog order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "counts",
+          "categories",
+          "apps"
+        ],
+        "title": "AppsResponse"
       },
       "BankCheck": {
         "properties": {
@@ -7178,6 +7876,10 @@
     {
       "name": "notices",
       "description": "What the team channel told the tenant (the mail watcher's alerts, a system run waiting, an escalation), for the people the operator made the team."
+    },
+    {
+      "name": "apps",
+      "description": "Connected apps: a person's or the team's own accounts (Gmail, Notion, Slack, ...) the agent acts through, every change and send after approval. Browse the catalog, an app's accounts and the tools it gives the agent."
     },
     {
       "name": "connectors",

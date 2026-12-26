@@ -73,21 +73,21 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 1
 
-- [ ] T024 [P] [US1] Write `packages/connections/tests/test_http_read.py` for `list_apps` and `app_detail`: counts for `all`/`connected`/`shared`; `q` (≤ 100) and `category` filters; an app not in `CONNECTED_APPS_ENABLED` is absent; an enabled app missing its client has `configured: false`; tools carry `tool_id`, `title`, `description`, `tier`, `asks_first` and `arguments`
-- [ ] T025 [P] [US1] Write `tests/adapters/inbound/api/test_apps_routes_read.py`: the routes need an identity (401 without one), map to the handlers, and 404 an unknown app id
-- [ ] T026 [P] [US1] Write `web/src/features/apps/apps.test.tsx` cases for the Apps page (tabs with counts, search keeps `?q=` in the URL, category filter, *Not set up* card) and the app page (header, *Read more*, tools search, expanding a row shows Description, Tool ID and the kind label *Reads* / *Changes* / *Sends*)
+- [x] T024 [P] [US1] Write `packages/connections/tests/test_http_read.py` for `list_apps` and `app_detail`: counts for `all`/`connected`/`shared`; `q` (≤ 100) and `category` filters; an app not in `CONNECTED_APPS_ENABLED` is absent; an enabled app missing its client has `configured: false`; tools carry `tool_id`, `title`, `description`, `tier`, `asks_first` and `arguments`
+- [x] T025 [P] [US1] Write `tests/adapters/inbound/api/test_apps_routes_read.py`: the routes need an identity (401 without one), map to the handlers, and 404 an unknown app id
+- [x] T026 [P] [US1] Write `web/src/features/apps/apps.test.tsx` cases for the Apps page (tabs with counts, search keeps `?q=` in the URL, category filter, *Not set up* card) and the app page (header, *Read more*, tools search, expanding a row shows Description, Tool ID and the kind label *Reads* / *Changes* / *Sends*)
 
 ### Implementation for User Story 1
 
-- [ ] T027 [US1] Implement `list_apps` and `app_detail` in `packages/connections/src/connected_apps/http.py` as plain async functions returning dataclasses (research.md R11); make T024 pass
-- [ ] T028 [US1] Add logo assets under `packages/connections/src/connected_apps/assets/logos/` (local SVGs, licence noted in the package README) and `logo(app_id)` in `http.py`
-- [ ] T029 [US1] Create `app/connections_integration/http.py` (maps `SecurityCtx` to `Identity`; `can_manage_team` from `CONNECTORS_ADMINS`, everyone while it is empty) and `app/adapters/inbound/api/routers/apps.py` with `GET /v1/apps`, `GET /v1/apps/{app_id}`, `GET /v1/apps/{app_id}/logo`; register the router in `app/adapters/inbound/api/main.py`; tag `apps` in `app/adapters/inbound/api/openapi.py`; make T025 pass
-- [ ] T030 [US1] Add the three routes to `services/authlimit/routes.json` (`GET /v1/apps*` class `read`, the logo `public`) and route `/v1/apps*` in `deploy/shared/caddy/gateway.caddyfile`; run `make authlimit-test`
-- [ ] T031 [P] [US1] Add `bruno/apps/list-apps.bru`, `bruno/apps/app-detail.bru`, `bruno/apps/app-logo.bru`; run `make openapi`, then `make web-api`
-- [ ] T032 [P] [US1] Implement `web/src/features/apps/api.ts`, `queries.ts`, `index.ts` over the generated types
-- [ ] T033 [US1] Implement `web/src/features/apps/AppsPage.tsx` and `AppCard.tsx` (tabs All/Connected/Shared with counts, search, categories with counts on the right, card grid: logo, name, "*n* tools", "*n* Active" in green) following spec.md "Context", in the client's Tailwind tokens, light and dark
-- [ ] T034 [US1] Implement `web/src/features/apps/AppDetailPage.tsx` and `ToolsList.tsx` (back link, header with two-line description and *Read more*, Tools with "Search tools…", accordion rows showing Description, Tool ID, kind label and arguments); the Connect button is a disabled placeholder until US2
-- [ ] T035 [US1] Add the **Apps** entry to the client's navigation and routes (`/apps`, `/apps/:appId`) in `web/src/app/App.tsx`; add `features/apps` to `web/src/test/architecture.test.ts` as importing only `shared/`; make T026 pass
+- [x] T027 [US1] Implement `list_apps` and `app_detail` in `packages/connections/src/connected_apps/http.py` as plain async functions returning dataclasses (research.md R11); make T024 pass
+- [x] T028 [US1] Add logo assets under `packages/connections/src/connected_apps/assets/logos/` (local SVGs, licence noted in the package README) and `logo(app_id)` in `http.py`
+- [x] T029 [US1] Create `app/connections_integration/http.py` (maps `SecurityCtx` to `Identity`; `can_manage_team` from `CONNECTORS_ADMINS`, everyone while it is empty) and `app/adapters/inbound/api/routers/apps.py` with `GET /v1/apps`, `GET /v1/apps/{app_id}`, `GET /v1/apps/{app_id}/logo`; register the router in `app/adapters/inbound/api/main.py`; tag `apps` in `app/adapters/inbound/api/openapi.py`; make T025 pass
+- [x] T030 [US1] Add the three routes to `services/authlimit/routes.json` (`GET /v1/apps*` class `read`, the logo `public`) and route `/v1/apps*` in `deploy/shared/caddy/gateway.caddyfile`; run `make authlimit-test`
+- [x] T031 [P] [US1] Add `bruno/apps/list-apps.bru`, `bruno/apps/app-detail.bru`, `bruno/apps/app-logo.bru`; run `make openapi`, then `make web-api`
+- [x] T032 [P] [US1] Implement `web/src/features/apps/api.ts`, `queries.ts`, `index.ts` over the generated types
+- [x] T033 [US1] Implement `web/src/features/apps/AppsPage.tsx` and `AppCard.tsx` (tabs All/Connected/Shared with counts, search, categories with counts on the right, card grid: logo, name, "*n* tools", "*n* Active" in green) following spec.md "Context", in the client's Tailwind tokens, light and dark
+- [x] T034 [US1] Implement `web/src/features/apps/AppDetailPage.tsx` and `ToolsList.tsx` (back link, header with two-line description and *Read more*, Tools with "Search tools…", accordion rows showing Description, Tool ID, kind label and arguments); the Connect button is a disabled placeholder until US2
+- [x] T035 [US1] Add the **Apps** entry to the client's navigation and routes (`/apps`, `/apps/:appId`) in `web/src/app/App.tsx`; add `features/apps` to `web/src/test/architecture.test.ts` as importing only `shared/`; make T026 pass
 
 **Checkpoint**: Apps can be browsed. Real apps appear as their provider phases land.
 
@@ -104,7 +104,7 @@ description: "Task list for connected apps (038)"
 - [ ] T036 [P] [US2] Write `packages/connections/tests/test_flows_oauth.py`: `start_connect` returns an authorize URL with PKCE (`S256`), the app's scopes only and a random `state`, and a cookie value whose SHA-256 is in the flow record; `complete_connect` refuses an unknown, reused (`take` returns None the second time) or expired state, a missing or different cookie (`browser_mismatch`), a `return_to` that is not a local path (must start with `/` and not `//`), and a provider `error` (`denied`); success upserts by provider account id and marks the first connection of that app *in use*
 - [ ] T037 [P] [US2] Write `packages/connections/tests/test_flows_secret.py`: `connect_secret` checks the secret with the provider before saving; a refused secret stores nothing; the secret is at most 512 characters
 - [ ] T038 [P] [US2] Write `packages/connections/tests/test_no_credential_leaks.py`: seed known token shapes (Google `ya29.`, Slack `xoxp-`/`xoxb-`, a Telegram `123456:ABC…` bot token, a refresh token) through a full connect, then assert none appears in any handler's return value, any log record captured, or any raised error's text
-- [ ] T039 [P] [US2] Write `tests/adapters/inbound/api/test_apps_routes_connect.py`: `POST /v1/apps/{id}/connections` returns `authorize_url` and sets `ca_flow` with `HttpOnly; Secure; SameSite=Lax; Path=/v1/apps/oauth/; Max-Age=600`; `GET /v1/apps/oauth/callback` answers 303 to `return_to?connected=<id>` or `?connect_error=<kind>` and clears the cookie; 409 for an unconfigured app
+- [ ] T039 [P] [US2] Write `tests/adapters/inbound/api/test_apps_routes_connect.py`: `POST /v1/apps/{id}/connections` returns `authorize_url` and sets `ca_flow` with `HttpOnly; Secure; SameSite=Lax; Path=/v1/apps/oauth/; Max-Age=600`; `GET /v1/apps/oauth/callback` answers 303 to `return_to` with `connected=<id>` or `connect_error=<kind>` added to its fragment's query (`/#/apps/gmail?connected=gmail`) and clears the cookie; 409 for an unconfigured app
 
 ### Implementation for User Story 2
 
@@ -164,7 +164,7 @@ description: "Task list for connected apps (038)"
 ### Implementation for User Story 4
 
 - [ ] T063 [US4] Make the tool return the refusal object for `not_connected` and `needs_reconnect` in `app/domains/shared/app_tools.py`; make T060 pass
-- [ ] T064 [US4] Implement `web/src/features/apps/ConnectCard.tsx` and `ConnectedLanding.tsx` (route `/apps/connected`: "Connected. You can close this tab."); the card starts the connect flow with `return_to=/apps/connected` in a new tab
+- [ ] T064 [US4] Implement `web/src/features/apps/ConnectCard.tsx` and `ConnectedLanding.tsx` (`#/apps/connected`: "Connected. You can close this tab."); the card starts the connect flow with `return_to=/#/apps/connected` in a new tab
 - [ ] T065 [US4] Render the card from the chat transcript where tool results are shown (`web/src/features/chat/ui/Steps.tsx` or `AssistantMessage.tsx`), and add the edge `chat → apps` to `web/src/test/architecture.test.ts`; make T062 pass
 
 **Checkpoint**: on-demand connection works end to end with the fake provider.

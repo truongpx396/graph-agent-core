@@ -12,7 +12,7 @@ Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connecte
 
 ## What is here so far
 
-Only the foundation (delivery PR 1): nothing a person can see, no route and no tool yet.
+The foundation (delivery PR 1) and the reading half of the HTTP contract (PR 2): the catalog and an app's page can be read; nothing can be connected yet, and no tool exists.
 
 | Module | What it is |
 |---|---|
@@ -21,6 +21,8 @@ Only the foundation (delivery PR 1): nothing a person can see, no route and no t
 | `catalog/` | The types an app and its tools are described with, the registry (empty for now) and the rules every catalog entry must follow |
 | `vault.py` | Seals and opens a credential with the newest of the deployment's keys; an older key still opens what it sealed |
 | `store.py` | The only SQL the package runs: tenant in every statement, the owner in every read of a personal connection |
+| `http.py` | What a host's routes answer, as plain functions over an `Identity`: the catalog with tab and category counts, an app's page (accounts and tools), its logo |
+| `assets/logos/` | One SVG per app, added with its provider; an app without one gets a lettermark |
 | `migrate.py` | Applies `sql/` to a database, for a host that has no init scripts of its own |
 | `metrics.py` | Counters on the OpenTelemetry API |
 | `sql/001-connections.sql` | `ca_connections` and `ca_connection_events` |

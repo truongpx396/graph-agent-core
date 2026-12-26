@@ -29,7 +29,7 @@ test = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-connected_apps = ["py.typed", "sql/*.sql"]
+connected_apps = ["py.typed", "sql/*.sql", "assets/logos/*.svg"]
 
 [tool.pytest.ini_options]
 # Run from this directory. Nothing here puts the application that hosts the package on the path, which is the point
