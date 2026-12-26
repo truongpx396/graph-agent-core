@@ -25,7 +25,8 @@ from connected_apps.catalog.gmail import (
     SearchMessages,
     SendEmail,
 )
-from connected_apps.providers.google.api import Google, runner, same_words
+from connected_apps.providers.api import runner, same_words
+from connected_apps.providers.google.api import Google
 from connected_apps.providers.google.mailtext import header, read
 from connected_apps.providers.types import ToolRunner
 
@@ -156,10 +157,10 @@ async def _label(gmail: Google, args: AddLabel, key: uuid.UUID) -> str:
 
 
 RUNNERS: dict[str, ToolRunner] = {
-    "GMAIL_SEARCH_MESSAGES": runner(BASE, _search),
-    "GMAIL_GET_MESSAGE": runner(BASE, _get),
-    "GMAIL_CREATE_DRAFT": runner(BASE, _draft),
-    "GMAIL_SEND_EMAIL": runner(BASE, _send),
-    "GMAIL_REPLY_TO_THREAD": runner(BASE, _reply),
-    "GMAIL_ADD_LABEL": runner(BASE, _label),
+    "GMAIL_SEARCH_MESSAGES": runner(Google, BASE, _search),
+    "GMAIL_GET_MESSAGE": runner(Google, BASE, _get),
+    "GMAIL_CREATE_DRAFT": runner(Google, BASE, _draft),
+    "GMAIL_SEND_EMAIL": runner(Google, BASE, _send),
+    "GMAIL_REPLY_TO_THREAD": runner(Google, BASE, _reply),
+    "GMAIL_ADD_LABEL": runner(Google, BASE, _label),
 }

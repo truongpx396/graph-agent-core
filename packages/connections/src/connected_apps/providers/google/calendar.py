@@ -19,7 +19,8 @@ from connected_apps.catalog.googlecalendar import (
     UpdateEvent,
 )
 from connected_apps.providers import oauth
-from connected_apps.providers.google.api import Google, runner, same_words
+from connected_apps.providers.api import runner, same_words
+from connected_apps.providers.google.api import Google
 from connected_apps.providers.types import ToolRunner
 
 BASE = "https://www.googleapis.com/calendar/v3"
@@ -215,9 +216,9 @@ async def _cancel(calendar: Google, args: CancelEvent, key: uuid.UUID) -> str:
 
 
 RUNNERS: dict[str, ToolRunner] = {
-    "GCAL_LIST_EVENTS": runner(BASE, _list),
-    "GCAL_FIND_FREE_TIME": runner(BASE, _free),
-    "GCAL_CREATE_EVENT": runner(BASE, _create),
-    "GCAL_UPDATE_EVENT": runner(BASE, _update),
-    "GCAL_CANCEL_EVENT": runner(BASE, _cancel),
+    "GCAL_LIST_EVENTS": runner(Google, BASE, _list),
+    "GCAL_FIND_FREE_TIME": runner(Google, BASE, _free),
+    "GCAL_CREATE_EVENT": runner(Google, BASE, _create),
+    "GCAL_UPDATE_EVENT": runner(Google, BASE, _update),
+    "GCAL_CANCEL_EVENT": runner(Google, BASE, _cancel),
 }

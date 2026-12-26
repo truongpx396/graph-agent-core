@@ -277,9 +277,11 @@ description: "Task list for connected apps (038)"
 
 ## Phase 12: Notion (US3) (PR 11)
 
-- [ ] T093 [P] [US3] Read Notion's current OAuth documentation (token expiry, refresh, revoke) and correct research.md R13; write `packages/connections/tests/providers/test_notion.py` for the five tools and the OAuth exchange
-- [ ] T094 [US3] Implement the Notion provider config, `catalog/notion.py` and `providers/notion.py` (`kind` enum page/database/any; content "Markdown subset, ≤ 50,000"); disconnect says to remove the integration in Notion if there is no revoke endpoint
+- [x] T093 [P] [US3] Read Notion's current OAuth documentation (token expiry, refresh, revoke) and correct research.md R13; write `packages/connections/tests/providers/test_notion.py` for the five tools and the OAuth exchange
+- [x] T094 [US3] Implement the Notion provider config, `catalog/notion.py` and `providers/notion.py` (`kind` enum page/database/any; content "Markdown subset, ≤ 50,000"); disconnect says to remove the integration in Notion if there is no revoke endpoint
 - [ ] T095 [US3] Add `packages/connections/src/connected_apps/assets/logos/notion.svg`; add `"notion"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
+
+*As built (PR 11)*: T095 is open for its last part: the logo and the app are in, and nothing has met the real Notion. `make prompt-check` and `make probe-tools` were **not** run; the assistant now sends 29 tools in 21,395 characters of schema, 5% over finance, so R10's measurement on a model is due before a sixth provider. Notion has a revoke endpoint, so disconnect uses it. What the documentation changed, and why: research.md R8 and R13, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 210.
 
 ---
 

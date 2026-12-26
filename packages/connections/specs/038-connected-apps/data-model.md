@@ -255,11 +255,12 @@ acts on, checked against the real one.
 - A time with no offset is in the calendar's own time zone.
 
 **Notion** (`notion`, `NOTION_`)
-- `NOTION_SEARCH` (read_only): `query`, `kind` (enum: page, database, any).
-- `NOTION_GET_PAGE` (read_only): `page_id` (text of the page, bounded).
-- `NOTION_QUERY_DATABASE` (read_only): `database_id`, `filter_property?`, `filter_equals?`, `max_results`.
-- `NOTION_CREATE_PAGE` (mutating): `parent_id`, `title`, `content` (Markdown subset, ≤ 50,000).
-- `NOTION_APPEND_TO_PAGE` (mutating): `page_id`, `content`.
+- As built (PR 11). An id is taken from an id or a link.
+- `NOTION_SEARCH` (read_only): `query?` (words in the title; null: changed last), `kind?` (enum: page, database), `max_results?` (1 to 50).
+- `NOTION_GET_PAGE` (read_only): `page_id`. Its title, its properties and its text as Markdown.
+- `NOTION_QUERY_DATABASE` (read_only): `database_id`, `filter_property?` with `filter_equals?`, `max_results?` (1 to 100). Its columns with their types, and its rows. Code makes the filter from the column's type.
+- `NOTION_CREATE_PAGE` (mutating): `parent_id` (a page or a database), `parent_title` (checked), `title`, `content?` (Markdown, ≤ 50,000). In a database it is a row with its title only.
+- `NOTION_APPEND_TO_PAGE` (mutating): `page_id`, `title` (checked), `content`.
 
 **Slack, as the person** (`slack`, `SLACK_`)
 - `SLACK_SEARCH_MESSAGES` (read_only): `query`, `max_results`.

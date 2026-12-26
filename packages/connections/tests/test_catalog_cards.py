@@ -29,6 +29,8 @@ CARDS = {
     "GSHEETS_APPEND_ROWS": (CELLS, ["Money", "Budget!A:B", "2 rows", "Rent | 1200", "=NOW() | x"]),
     "GSHEETS_UPDATE_RANGE": (CELLS, ["Money", "Budget!A:B", "2 rows", "Rent | 1200", "=NOW() | x"]),
     "GDOCS_CREATE_DOCUMENT": ({"title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
+    "NOTION_CREATE_PAGE": ({"parent_id": "x", "parent_title": "Plans", "title": "Notes", "content": "Hello"}, ["Plans", "Notes", "Hello"]),
+    "NOTION_APPEND_TO_PAGE": ({"page_id": "x", "title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
     "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
 

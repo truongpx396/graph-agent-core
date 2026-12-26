@@ -106,7 +106,7 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 | Gmail | create draft | an `X-Connected-Apps-Call` header holding the call's key; the 10 newest drafts are read for it before create | more than 10 newer drafts between the two deliveries: a second draft; **disclosed** |
 | Gmail | send, reply | the same header, looked for in the 10 newest sent messages before sending | more than 10 newer sent messages, or a Sent list that lags, can still send twice; **disclosed** |
 | Gmail | label | naturally idempotent | n/a |
-| Notion | create page, append | none documented **(verify)** | first layer only; **disclosed** |
+| Notion | create page, append | none: no key is documented, and Notion says a write answered 503 may have been saved | first layer only; **disclosed**. A 5xx is reported as an outcome nobody knows |
 | Slack, Slack bot | post | none (`chat.postMessage` has no key) | first layer only; **disclosed** |
 | Telegram | send | none | first layer only; **disclosed** |
 | X | post, reply | none **(verify)** | first layer only; **disclosed** |
@@ -139,7 +139,7 @@ Scopes, chosen per tool (checked against Google's documentation on 2026-12-27):
 
 ## R10. How many tools a model is given
 
-The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here. After PR 10 it is 24 tools for five apps, 18,225 characters of schema: under what finance sends today (20,467 for 21 tools), and still not measured on a model.
+The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here. After PR 10 it is 24 tools for five apps, 18,225 characters of schema: under what finance sends today (20,467 for 21 tools), and still not measured on a model. After PR 11 it is 29 tools for six apps, 21,395 characters: 5% over finance.
 
 **Decision**: (1) a domain binds only the apps its manifest names; (2) `CONNECTED_APPS_ENABLED` hides apps an operator has not set up, and an unconfigured app contributes no tools; (3) before the assistant domain ships with all apps, `make probe-tools` and `make prompt-check` run with the full set, and the result is recorded in the quickstart. If the measurement is bad, the fallback is narrower domains (a "mail and calendar" domain, a "docs" domain) rather than a generic router tool (R3).
 
@@ -159,7 +159,13 @@ The assistant domain that opts into all eleven apps would bind about 45 tools. A
 
 ## R13. Provider notes
 
-- **Notion**: public integration; during consent the person picks which pages to share, so "search" sees only those **(verify whether tokens expire and whether a refresh grant exists)**. Revoke: none at the API **(verify)**; disconnect tells the person to remove the integration in Notion's settings.
+- **Notion** (read 2026-12-27: developers.notion.com `docs/authorization`, `reference/revoke-token`, `reference/versioning`, `docs/upgrade-guide-2025-09-03`, `reference/post-page`, `reference/update-page-markdown`): a public connection; during consent the person picks which pages to share, so search sees only those.
+  - *Tokens*: the token endpoint takes JSON with HTTP Basic. The answer has an access and a refresh token and **no expiry**, and a refresh replaces both. So the access token is used until Notion refuses it, then renewed once; refreshing at every call, as for a provider that forgot to say, would replace the pair each time. No PKCE and no scopes are documented: what a connection may do is set in the developer portal.
+  - *Revoke*: there is an endpoint (the first design thought there was none). It takes an access token. Whether the refresh token goes with it is not documented.
+  - *Who*: the account is the workspace and the person, not `bot_id`: whether that is the same after signing in again is not documented, and a reconnect must end on the same account.
+  - *Version*: `2026-03-11`, not the newest (`2026-12-01`), whose database query answers with titles only unless each column is asked for. Notion says it has no plan to stop older versions.
+  - *Databases*: rows and columns are in a data source inside the database. Search gives the data source's id, a link the database's; both are taken.
+  - *Text*: pages are read and written as Markdown through Notion's own endpoints, so there is no block converter here.
 - **Slack (as the person)**: `oauth.v2.access` with user scopes returns `authed_user.access_token` (a user token) **(verify)**. Messages are posted as the person. Token rotation is optional per Slack app; both shapes handled. Revoke: `auth.revoke`.
 - **Slack bot**: same endpoint, bot scopes, returns the bot token and the workspace id. Team only. Revoke: `auth.revoke` with the bot token (uninstall is the workspace admin's).
 - **Telegram**: `getMe` checks a pasted token and gives the bot's username, which names the connection. A bot cannot message a person who has not started it; the send tool says so instead of failing silently. No revoke: disconnect forgets the token and says the token stays valid until revoked in BotFather.
