@@ -17,6 +17,7 @@ import sys
 import pytest
 
 from app.domains.registry import DOMAINS
+from app.ports.outbound.connected_apps import APP_ACCOUNTS_KEY, AccountRef
 from tests.conftest import TEST_CTX
 
 # Valid arguments for each write tool — exactly what the model would pass, minus
@@ -45,11 +46,21 @@ SAMPLE_ARGS: dict[str, dict] = {
     "hold_payment": {"invoice_id": "ERP-115", "reason": "likely_duplicate"},
     "release_hold": {"invoice_id": "ERP-115", "why": "the vendor confirmed by phone that it is a different invoice"},
     "record_callback": {"mail_id": "VB-1", "phone": "555-0100", "outcome": "confirmed", "note": "the vendor said it asked for the change"},
+    "gmail_create_draft": {"to": ["bao@example.com"], "subject": "Lunch", "body": "At noon?"},
+    "gmail_send_email": {"to": ["bao@example.com"], "subject": "Lunch", "body": "At noon?"},
+    "gmail_reply_to_thread": {"message_id": "m1", "to": ["bao@example.com"], "body": "Agreed."},
+    "gmail_add_label": {"message_id": "m1", "subject": "Invoice 7", "label": "To pay"},
+    "gcal_create_event": {"title": "Call", "start": "2026-12-28T10:00:00", "end": "2026-12-28T10:30:00"},
+    "gcal_update_event": {"event_id": "e1", "current_title": "Call", "location": "Room 2"},
+    "gcal_cancel_event": {"event_id": "e1", "title": "Call"},
     "run_command_in_sandbox": {"command": "echo hi"},
     "run_python_in_sandbox": {"script": "print('hi')"},
     "read_sandbox_file": {"path": "/workspace/out.txt"},
     "write_sandbox_file": {"path": "/workspace/out.txt", "content": "hi"},
 }
+
+# A connected-app write runs only on the account its approval recorded (specs/038 US3); the other tools ignore this.
+APPROVED = {"call-contract-1": AccountRef("conn-1", "any", "personal", TEST_CTX["principal"], "ana@example.com").as_record()}
 
 
 def _write_tools() -> list[tuple[str, object]]:
@@ -131,7 +142,7 @@ async def test_a_write_tool_runs_its_work_through_idempotent_with_its_call_id_an
     """Principle IV layer one: with a valid ctx the work goes through
     `idempotent()`, keyed by the injected call id and the tool's own name — the
     key a replayed call is recognized by."""
-    await _call(tool, {"configurable": {"ctx": TEST_CTX, "thread_id": "contract-thread"}})
+    await _call(tool, {"configurable": {"ctx": TEST_CTX, "thread_id": "contract-thread", APP_ACCOUNTS_KEY: APPROVED}})
 
     assert len(spies) == 1, f"{tool_id} called idempotent() {len(spies)} times, expected exactly once"
     assert spies[0]["tool_call_id"] == "call-contract-1"

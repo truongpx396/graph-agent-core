@@ -2,8 +2,8 @@
 
 A person connects their own accounts (Gmail, Google Drive, Sheets, Docs and Calendar, Notion, Slack, a Slack bot, a Telegram bot,
 X, a Facebook Page) and an agent acts through them, every write after a person approves it. This package is the part that does
-not depend on any one agent: the catalog of apps and their tools, the sealed credentials and the table they live in, and (in later
-pull requests) the connect flows, the token refresh and the provider calls.
+not depend on any one agent: the catalog of apps and their tools, the sealed credentials and the table they live in, the connect flows, the token refresh
+and the provider calls. Each app is added by its own pull request; Gmail and Google Calendar are built.
 
 It imports nothing from the application that hosts it, so another project can install it as it is. `tests/test_boundary.py`
 fails the build on any import the package's own `pyproject.toml` does not declare.
@@ -12,22 +12,22 @@ Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connecte
 
 ## What is here so far
 
-The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card), and the account a person approved is the one a call runs on, whoever approved it (PR 6). No real provider is registered yet (each provider's pull request adds its own catalog entries and fills `runner.TOOL_RUNNERS`).
+The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card), and the account a person approved is the one a call runs on, whoever approved it (PR 6). Gmail and Google Calendar are the first real apps (PR 7): eleven tools over one Google OAuth client. **They have not been run against the real Google yet**; the live check is [quickstart section 4](specs/038-connected-apps/quickstart.md#4-live-check-per-app).
 
 | Module | What it is |
 |---|---|
 | `settings.py` | `ConnectedAppsSettings`: which apps a deployment offers, the sealing keys, the public URL, each provider's OAuth client |
 | `host.py` | What a host hands the package once at start-up (`configure`), and `Identity` |
-| `catalog/` | The types an app and its tools are described with, the registry (empty for now) and the rules every catalog entry must follow |
+| `catalog/` | The types an app and its tools are described with, the registry and the rules every catalog entry must follow; `gmail.py`, `googlecalendar.py`, and `fields.py`, the argument types and card lines they share |
 | `vault.py` | Seals and opens a credential with the newest of the deployment's keys; an older key still opens what it sealed |
 | `store.py` | The only SQL the package runs: tenant in every statement, the owner in every read of a personal connection |
 | `http.py` | What a host's routes answer, as plain functions over an `Identity`: the catalog with tab and category counts, an app's page (accounts and tools), its logo |
 | `assets/logos/` | One SVG per app, added with its provider; an app without one gets a lettermark |
 | `flows.py` | Connecting: the OAuth start and callback (PKCE, a `ca_flow` cookie whose hash the flow keeps, single use) and the pasted secret |
-| `providers/` | `oauth.py`, each provider's endpoints, the code exchange, refresh and revoke; the registries a provider fills (`IDENTIFY`, `CHECK_SECRET`) |
+| `providers/` | `oauth.py`, each provider's endpoints, the code exchange, refresh and revoke; the registries a provider fills (`IDENTIFY`, `CHECK_SECRET`, `TOOL_RUNNERS`). `google/`: who connected (`account.py`), one place that calls Google (`api.py`), and what runs the tools (`gmail.py`, `calendar.py`, `mailtext.py`) |
 | `accounts.py` | Which account a call uses (`choose`): the person's own *in use*, else the team's, else none; a system run sees the team's only. `recorded`: the account an approval named, while it is still in use |
 | `tokens.py` | The credential a call uses: the access token while fresh, else one refresh per connection (an `asyncio.Lock` and a Postgres advisory lock), a rotated refresh token stored, a refused refresh marked `needs_reconnect` |
-| `runner.py` | One tool call: the account the approval named, or `account_changed`, the scope, the credential, the provider's runner (`TOOL_RUNNERS`), then scrub and bound |
+| `runner.py` | One tool call: the account the approval named, or `account_changed`, the scope, the credential, the provider's runner (`TOOL_RUNNERS`), then scrub and bound. `call_key` names the call to the provider, so a second delivery is recognised there |
 | `refusals.py` | Why a call did not run, as a kind and fixed words that never carry a provider's body |
 | `scrub.py` | Token shapes removed from every log record, error and result; `get_logger` for a module |
 | `migrate.py` | Applies `sql/` to a database, for a host that has no init scripts of its own |

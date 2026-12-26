@@ -231,13 +231,17 @@ def _type_of(schema: dict[str, Any], definitions: dict[str, Any]) -> str:
     return str(schema.get("type", "object"))
 
 
+def _nullable(schema: dict[str, Any]) -> bool:
+    return any(option.get("type") == "null" for option in schema.get("anyOf", ()))
+
+
 def arguments(model: type[BaseModel]) -> tuple[Argument, ...]:
     """The tool's arguments as the Apps page lists them, from the same model the agent's tool schema is built from."""
     schema = model.model_json_schema()
     required = set(schema.get("required", ()))
     definitions = schema.get("$defs", {})
     return tuple(
-        Argument(name=name, type=_type_of(prop, definitions), required=name in required, description=str(prop.get("description", "")))
+        Argument(name=name, type=_type_of(prop, definitions), required=name in required and not _nullable(prop), description=str(prop.get("description", "")))
         for name, prop in schema.get("properties", {}).items()
     )
 

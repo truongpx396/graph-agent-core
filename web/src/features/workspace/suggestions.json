@@ -103,5 +103,23 @@
       "route": "strong",
       "tools": ["find_duplicate_payments", "reconciliation_summary"]
     }
+  ],
+  "assistant": [
+    { "text": "What's on my calendar tomorrow?", "tools": ["gcal_list_events"] },
+    { "text": "When am I free for an hour this week?", "tools": ["gcal_list_events", "gcal_find_free_time"] },
+    { "text": "Find my unread emails from the last three days and tell me which need an answer.", "tools": ["gmail_search_messages", "gmail_get_message"] },
+    { "text": "Draft a reply to the last email I got. Don't send it.", "tools": ["gmail_search_messages", "gmail_get_message", "gmail_create_draft"] },
+    { "text": "Reply to the last email I got to say I'll look at it tomorrow.", "tools": ["gmail_search_messages", "gmail_get_message", "gmail_reply_to_thread"] },
+    { "text": "Email me a note, subject Test, saying the connection works.", "tools": ["gmail_send_email"] },
+    { "text": "Label the last invoice I received as To pay.", "tools": ["gmail_search_messages", "gmail_add_label"] },
+    { "text": "Block tomorrow from 9 to 10 for focused work.", "tools": ["gcal_list_events", "gcal_create_event"] },
+    { "text": "Move tomorrow's first event half an hour later.", "tools": ["gcal_list_events", "gcal_update_event"] },
+    { "text": "Cancel tomorrow's last event and tell the guests.", "tools": ["gcal_list_events", "gcal_cancel_event"] },
+    { "text": "Go through this week's unread emails: what needs an answer today? What can wait? What can I ignore?", "route": "medium", "tools": ["gmail_search_messages", "gmail_get_message"] },
+    {
+      "text": "Work through this week's meetings step by step, with the pros and cons of dropping each, and tell me how to free up a whole day.",
+      "route": "strong",
+      "tools": ["gcal_list_events"]
+    }
   ]
 }

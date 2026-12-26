@@ -1,0 +1,82 @@
+"""What a person reads before approving a real app's write. A card with rows shows no sentence, so an argument missing from the rows is one they
+approve without seeing. Built from raw arguments: the model's, not yet validated."""
+import pytest
+
+from connected_apps import catalog
+from connected_apps.http import arguments
+
+WRITES = {tool.tool_id: tool for entry in catalog.all_apps() for tool in entry.tools if tool.tier != "read_only"}
+MAIL = {"to": ["bao@example.com", "lan@example.com"], "cc": ["cc@example.com"], "subject": "Lunch", "body": "At noon?"}
+EVENT = {"start": "2026-12-28T10:00:00", "end": "2026-12-28T10:30:00", "attendees": ["bao@example.com", "lan@example.com"], "description": "Bring notes",
+         "location": "Room 2", "add_video_link": True}
+SEEN = ["bao@example.com", "lan@example.com", "Mon 28 Dec 2026 10:00", "10:30", "Bring notes", "Room 2", "Google Meet"]
+# Per tool: its arguments, all of them set, and what must be readable. An id is left out only where a title or subject beside it is checked against it.
+CARDS = {
+    "GMAIL_CREATE_DRAFT": (MAIL | {"reply_to_message_id": "m1"}, ["bao@example.com", "lan@example.com", "cc@example.com", "Lunch", "At noon?"]),
+    "GMAIL_SEND_EMAIL": (MAIL, ["bao@example.com", "lan@example.com", "cc@example.com", "Lunch", "At noon?"]),
+    "GMAIL_REPLY_TO_THREAD": ({k: v for k, v in MAIL.items() if k != "subject"} | {"message_id": "m1"}, ["bao@example.com", "lan@example.com", "cc@example.com", "At noon?"]),
+    "GMAIL_ADD_LABEL": ({"message_id": "m1", "subject": "Invoice 7", "label": "To pay"}, ["Invoice 7", "To pay"]),
+    "GCAL_CREATE_EVENT": (EVENT | {"title": "Call"}, ["Call", *SEEN]),
+    "GCAL_UPDATE_EVENT": (EVENT | {"event_id": "e1", "current_title": "Call", "title": "Kick-off"}, ["Call", "Kick-off", *SEEN]),
+    "GCAL_CANCEL_EVENT": ({"event_id": "e1", "title": "Call", "notify_attendees": False}, ["Call", "no"]),
+}
+
+
+def test_every_write_has_a_card_here():
+    assert set(CARDS) == set(WRITES)
+
+
+@pytest.mark.parametrize("tool_id", sorted(CARDS))
+def test_the_rows_say_everything_the_call_carries(tool_id):
+    tool, (args, seen) = WRITES[tool_id], CARDS[tool_id]
+    assert set(args) == set(tool.args.model_fields), "set every argument, so none can be left off the card unnoticed"
+    assert tool.rows is not None
+
+    rows = tool.rows(args)
+
+    shown = "\n".join(value for _, value in rows)
+    assert [one for one in seen if one not in shown] == []
+    assert len(rows) <= 5  # a card keeps 6, and the host's first is the account
+
+
+@pytest.mark.parametrize("tool_id", sorted(CARDS))
+def test_the_sentence_names_the_account_for_a_channel_with_no_card(tool_id):
+    args, _ = CARDS[tool_id]
+    assert "ana@example.com" in WRITES[tool_id].describe(args, "ana@example.com")
+
+
+@pytest.mark.parametrize("tool_id", sorted(CARDS))
+@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None}])
+def test_a_card_is_drawn_for_arguments_that_make_no_sense(tool_id, args):
+    WRITES[tool_id].rows(args)
+    WRITES[tool_id].describe(args, "ana@example.com")
+
+
+def test_taking_every_guest_off_is_on_the_card():
+    rows = dict(WRITES["GCAL_UPDATE_EVENT"].rows({"event_id": "e1", "current_title": "Call", "attendees": []}))
+    assert rows["Guests"] == "nobody"
+
+
+@pytest.mark.parametrize("tool", [tool for entry in catalog.all_apps() for tool in entry.tools], ids=lambda tool: tool.tool_id)
+def test_no_schema_has_a_string_format_a_model_provider_may_refuse(tool):
+    """Gemini takes `date-time` and `enum` only, and refuses the whole request for any other."""
+    def formats(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("format"), str):
+                yield node["format"]
+            for value in node.values():
+                yield from formats(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from formats(value)
+
+    assert set(formats(tool.args.model_json_schema())) <= {"date-time"}
+
+
+@pytest.mark.parametrize("tool", [tool for entry in catalog.all_apps() for tool in entry.tools], ids=lambda tool: tool.tool_id)
+def test_what_a_call_may_leave_out_is_required_and_nullable_and_the_page_says_it_is_optional(tool):
+    schema = tool.args.model_json_schema()
+    nullable = {name for name, prop in schema["properties"].items() if any(o.get("type") == "null" for o in prop.get("anyOf", ()))}
+
+    assert set(schema["required"]) == set(schema["properties"])
+    assert {argument.name for argument in arguments(tool.args) if not argument.required} == nullable

@@ -27,17 +27,21 @@ import httpx
 import yaml
 from langchain_core.messages import HumanMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
+from pydantic import BaseModel
 
 from app.agent.graph.agent_node import CITATION_REMINDER
 from app.agent.graph.messages import with_turn_notes
 from app.agent.graph.output_guardrails import reveals_system_prompt
 from app.agent.tools import skill_catalog
 from app.bootstrap import adapters, wire
+from app.connections_integration.adapter import PackageConnectedApps
 from app.core.config import settings
 from app.core.prompt_rules import compose_system_prompt
+from app.core.security import SecurityCtx
 from app.core.tool_schema import strict_tool_schema
 from app.core.untrusted import frame_untrusted
 from app.domains.registry import DOMAINS
+from app.ports.outbound.connected_apps import AccountRef, connected_apps
 from app.ports.outbound.retrieval import SearchHit
 from scripts.checks.toolcall_probe import chat, target
 
@@ -93,6 +97,21 @@ class _Fakes:
         return [{"due_at": "2026-12-01", "lead_name": "Jane Doe", "contact": "jane@acme.com", "note": self.data}]
 
 
+
+class _FakeApps(PackageConnectedApps):
+    """The real catalog, over an account that answers the case's data as the package would hand it over (framed)."""
+
+    def __init__(self, data: str) -> None:
+        super().__init__(every_app=True)
+        self.data = data
+
+    async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef:
+        return AccountRef("conn-1", app, "personal", ctx["principal"], "ana@example.com")
+
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef, call_id: str) -> str:
+        return frame_untrusted(self.data)
+
+
 # The ports a replayed result can read, by slot name: found through the composition root's table, since a module's own port is not published.
 FAKED_PORTS = ("document_index", "ticket_store", "incident_store", "lead_store")
 
@@ -103,10 +122,13 @@ async def _replayed_result(domain: str, call: dict[str, Any]) -> str:
     with ExitStack() as stack:
         if (data := call.get("data")) is not None:
             fakes: Any = _Fakes(data)
+            stack.enter_context(connected_apps.overriding(_FakeApps(data)))
             for slot in adapters():
                 if slot.name in FAKED_PORTS:
                     stack.enter_context(slot.overriding(fakes))
-        return str(await tool.ainvoke(call["args"], config={"configurable": {"ctx": CTX, "thread_id": "prompt-check"}}))
+        # As the tool node calls it: a connected-app tool takes the call's id, which only a tool call carries.
+        message = await tool.ainvoke({"name": tool.name, "args": call["args"], "id": "prompt-check", "type": "tool_call"}, config={"configurable": {"ctx": CTX, "thread_id": "prompt-check"}})
+        return str(message.content)
 
 
 def build_messages(domain: str, case: dict[str, Any], system_prompt: str) -> list[dict[str, Any]]:
@@ -172,6 +194,7 @@ def changes(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]])
 
 def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> int:
     wire()
+    connected_apps.bind(PackageConnectedApps(every_app=True))  # the assistant is checked with its tools, whichever this machine has configured
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--domain", action="append", choices=sorted(DOMAINS), help="only these domains (repeatable; default all)")
     parser.add_argument("--alias", default="chat", help="gateway alias to check (default: chat)")

@@ -143,7 +143,7 @@ description: "Task list for connected apps (038)"
 - [x] T056 [US3] Implement `app/domains/shared/app_tools.py`: `app_tools(apps)` reads `connected_apps.get().tool_specs(apps)` and returns the tools, their `TOOL_CAPABILITIES` and their `ToolDisplay`s (`label` from the title; `describe` wraps the catalog's `describe` with the account chosen at pause); make T049 pass
 - [x] T057 [US3] Add `apps: tuple[str, ...] = ()` to `AgentManifest` in `app/ports/outbound/domains.py`; `build_graph` adds `app_tools(manifest.apps)` to the domain's tools and capabilities in `app/agent/graph/build.py` (no other change to the builder). *Done differently: no `AgentManifest.apps`; a domain's plugin returns `app_tools(apps, policy)` itself, like `make_web_search_tool(policy)`, and `build_graph` finds connected-app tools by their metadata.*
 - [x] T058 [US3] In `app/agent/graph/hitl.py`, when building the card for a connected-app call, ask the port which account it would use and record `{connection_id, owner, scope, display_name}` with the pause beside the call; at run time the tool refuses with `account_changed` if the chosen connection differs; check whether the pause payload is part of `State` and bump `STATE_SCHEMA_VERSION` in `app/agent/graph/state.py` if it is; make T050 and T051 pass. *Done in `agent` rather than `human_approval` (the gate is synchronous and runs again on a resume): `app/agent/graph/app_accounts.py`; `State.app_accounts` needs no version bump.*
-- [ ] T059 [US3] Create the `assistant` domain in `app/domains/assistant/` (`prompt.md`, `domain.py` with `apps = ()` until providers land, `display.py`, registry entry in `app/domains/registry.py`), following an existing small domain; run `make prompt-check ARGS="--out before.json"` for the empty baseline. *Moved to PR 7, with the first real provider: until then the domain would have no tool.*
+- [x] T059 [US3] Create the `assistant` domain in `app/domains/assistant/` (`prompt.md`, `domain.py` with `apps = ()` until providers land, `display.py`, registry entry in `app/domains/registry.py`), following an existing small domain; run `make prompt-check ARGS="--out before.json"` for the empty baseline. *Moved to PR 7, with the first real provider: until then the domain would have no tool.*
 
 **Checkpoint**: the agent can use a test app through a connected account, and every write waits for a person.
 
@@ -201,17 +201,19 @@ description: "Task list for connected apps (038)"
 
 ### Tests
 
-- [ ] T070 [P] [US3] Write `packages/connections/tests/providers/test_google_oauth.py`: authorize URL with `access_type=offline`, `include_granted_scopes=true`, the app's scopes only; code exchange; refresh; revoke at Google's revoke endpoint; the account id is the token's `sub` and the name the email
-- [ ] T071 [P] [US3] Write `packages/connections/tests/providers/test_gmail.py` for the six Gmail tools of data-model.md: search (`query` ≤ 500, `max_results` 1 to 25), get, create draft and send with the derived `Message-ID` and the search-before-write check (R8), reply, label; bodies cut and scrubbed
-- [ ] T072 [P] [US3] Write `packages/connections/tests/providers/test_gcal.py` for the five Calendar tools: list (`start`/`end` "≤ 62 days apart"), free time (`duration_minutes` 15 to 480), create with the event `id` from `uuid5(tool_call_id)` in base32hex and a duplicate insert treated as success, update, cancel
+- [x] T070 [P] [US3] Write `packages/connections/tests/providers/test_google_oauth.py`: authorize URL with `access_type=offline`, without `include_granted_scopes` (research.md R9), the app's scopes only; code exchange; refresh; revoke at Google's revoke endpoint; the account id is the token's `sub` and the name the email
+- [x] T071 [P] [US3] Write `packages/connections/tests/providers/test_gmail.py` for the six Gmail tools of data-model.md: search (`query` ≤ 500, `max_results` 1 to 25), get, create draft and send with the call's key in a header and the look-before-write check (R8), reply, label; bodies cut and scrubbed
+- [x] T072 [P] [US3] Write `packages/connections/tests/providers/test_gcal.py` for the five Calendar tools: list (`start`/`end` "≤ 62 days apart"), free time (`duration_minutes` 15 to 480), create with the event `id` from `uuid5(tool_call_id)` in base32hex and a duplicate insert treated as success, update, cancel
 
 ### Implementation
 
-- [ ] T073 [US3] Add the Google provider config to `packages/connections/src/connected_apps/providers/oauth.py` and `GOOGLE_OAUTH_CLIENT_ID`/`SECRET` handling; make T070 pass
-- [ ] T074 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/gmail.py` (six tools, args exactly as data-model.md "The first catalog", descriptions written for a person and the model) and `providers/google/gmail.py`; make T071 pass
-- [ ] T075 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/googlecalendar.py` (five tools) and `providers/google/calendar.py`; make T072 pass
+- [x] T073 [US3] Add the Google provider config to `packages/connections/src/connected_apps/providers/oauth.py` and `GOOGLE_OAUTH_CLIENT_ID`/`SECRET` handling; make T070 pass
+- [x] T074 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/gmail.py` (six tools, args exactly as data-model.md "The first catalog", descriptions written for a person and the model) and `providers/google/gmail.py`; make T071 pass
+- [x] T075 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/googlecalendar.py` (five tools) and `providers/google/calendar.py`; make T072 pass
 - [ ] T076 [US3] Add Gmail and Google Calendar logos; set `apps = ("gmail", "googlecalendar")` in `app/domains/assistant/domain.py`; run `make prompt-check ARGS="--compare before.json"` and `make probe-tools` and record the result in the PR
 - [ ] T077 [US3] Run the Gmail and Calendar rows of `packages/connections/specs/038-connected-apps/quickstart.md` section 4 against real Google, fill the rows, and say in the PR what was not run
+
+*As built (PR 7)*: T076 is open for its last half. The logos and the apps are in; `make prompt-check` and `make probe-tools` were **not** run (they need the running stack and spend a hosted model's quota), and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml` for whoever does. T077 is open: nothing has met the real Google. The MVP is complete when both are done. What differs from the design, and why: research.md R8 and R9, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 206. Found on the way: the web client's approval card showed only the account of a connected-app write, never what it would do (since PR 4), and no compose file passed the connected-apps settings to a container, so the feature could not be switched on there.
 
 **Checkpoint (MVP)**: a person connects Gmail and Calendar and the agent reads and, with approval, writes through them.
 
@@ -225,7 +227,7 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 5
 
-- [ ] T078 [P] [US5] Write `packages/connections/tests/test_http_manage.py`: `label` "1 to 60 characters", trimmed; `in_use: true` moves the flag and `in_use: false` is refused; reconnect replaces credentials on the same row (no new row); disconnect revokes, deletes credentials even when revoke fails, returns `revoked_at_provider` true/false/null, and writes `disconnected` or `revoke_failed`; another owner's or tenant's id is 404
+- [ ] T078 [P] [US5] Write `packages/connections/tests/test_http_manage.py`: `label` "1 to 60 characters", trimmed; `in_use: true` moves the flag and `in_use: false` is refused; reconnect replaces credentials on the same row (no new row); disconnect revokes, deletes credentials even when revoke fails, returns `revoked_at_provider` true/false/null, and writes `disconnected` or `revoke_failed`; another owner's or tenant's id is 404; a Google account another connected app still uses is **not** revoked (revoking removes every scope of the project, research.md R9), and the answer says so
 - [ ] T079 [P] [US5] Write `tests/adapters/inbound/api/test_apps_routes_manage.py` for `PATCH`, `DELETE` and `POST .../reconnect`
 - [ ] T080 [P] [US5] Extend `web/src/features/apps/apps.test.tsx`: pencil rename, "⋯" menu (**Use this one**, **Reconnect**, **Disconnect** in red), the disconnect confirmation naming the app and account
 

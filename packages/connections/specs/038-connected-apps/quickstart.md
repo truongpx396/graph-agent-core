@@ -30,7 +30,7 @@ The redirect URI is the same for every provider: `<CONNECTED_APPS_PUBLIC_URL>/v1
 
 | Provider | Where | Development notes |
 |---|---|---|
-| Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the Gmail, Drive, Sheets, Docs and Calendar APIs; add yourself as a test user. **While the consent screen is in Testing, refresh tokens expire after 7 days (verify)**: a connection that dies after a week is this. |
+| Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the Gmail and Calendar APIs (Drive, Sheets and Docs when their provider lands); on the consent screen add the scopes `openid`, `userinfo.email`, `gmail.modify`, `calendar.events` and `calendar.freebusy`; add yourself as a test user. **While the screen is External and in Testing, refresh tokens expire after 7 days**: a connection that dies after a week is this. `gmail.modify` is a restricted scope, so going to production needs Google's verification and a security assessment. |
 | Notion | notion.so/my-integrations → New integration → Public | the person picks pages to share at consent |
 | Slack | api.slack.com/apps → one app, OAuth & Permissions | user scopes for "Slack", bot scopes for "Slack bot"; both redirect to the same URI |
 | X | developer.x.com → project → app → User authentication (OAuth 2.0, confidential client) | check the access tier that allows posting, and its price, before relying on it |
@@ -56,13 +56,20 @@ Each scenario names the user story it proves and what you should see. Hermetic c
 
 A row is filled when the app has been run once against its real provider: connect, one read, one write approved (where the app writes), disconnect. The date, who ran it, and what did not work go here. Until a row is filled, that app is "built, not run against the real provider", and the PR that built it says so.
 
+The first run of the two Google apps also settles what Google does not document (research.md R8 and R9). Note the answers in the row:
+
+- Send yourself an email, open it in Gmail, **Show original**: is `X-Connected-Apps-Call` there? Without it, a second delivery of one call sends twice.
+- Does the consent finish (it sends PKCE)? Does the page let you untick a scope, and does the tool then say what is missing?
+- Is the sender filled in (the tool sets no `From`)?
+- Cancel an event with a guest: does the guest get the email?
+
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|
-| Gmail | | | | | | |
+| Gmail | | | | | | built (PR 7), not run |
 | Google Drive | | | | | | |
 | Google Sheets | | | | | | |
 | Google Docs | | | | | | |
-| Google Calendar | | | | | | |
+| Google Calendar | | | | | | built (PR 7), not run |
 | Notion | | | | | | |
 | Slack (as the person) | | | | | | |
 | Slack bot | | | | | | |

@@ -26,7 +26,7 @@ def world(monkeypatch):
     memory, _ = configure(monkeypatch)
     reached: list[str] = []
 
-    async def provider(credential, args, transport, timeout):
+    async def provider(credential, args, transport, timeout, key):
         reached.append(credential)
         return "results"
 

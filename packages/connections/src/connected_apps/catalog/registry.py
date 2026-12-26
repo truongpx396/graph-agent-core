@@ -1,12 +1,14 @@
 """The apps this package knows, and which of them a deployment offers.
 
-Empty in delivery PR 1: each provider's pull request adds its apps to `_APPS`. `tests/test_catalog_rules.py` runs `catalog_problems` over
+Each provider's pull request adds its apps to `_APPS`, in the order the Apps page shows them. `tests/test_catalog_rules.py` runs `catalog_problems` over
 whatever is here, so an app cannot be added that breaks a rule.
 """
+from connected_apps.catalog.gmail import GMAIL
+from connected_apps.catalog.googlecalendar import GOOGLE_CALENDAR
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 from connected_apps.settings import ConnectedAppsSettings
 
-_APPS: tuple[AppDefinition, ...] = ()
+_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR)
 
 
 def all_apps() -> tuple[AppDefinition, ...]:

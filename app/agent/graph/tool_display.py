@@ -45,7 +45,13 @@ def bounded_lines(text: str, limit: int) -> str:
 
 
 def _fields(effect: Effect) -> list[dict[str, str]]:
-    return [{"label": bounded(label, FIELD_CHARS), "value": bounded_lines(value, FIELD_VALUE_CHARS)} for label, value in effect.fields[:MAX_FIELDS]]
+    return [{"label": bounded(label, FIELD_CHARS), "value": _row(value)} for label, value in effect.fields[:MAX_FIELDS]]
+
+
+def _row(value: str) -> str:
+    """A row's value. A cut one says how much a person is not shown: they are approving that too (an email of 20,000 characters shows its first 800)."""
+    shown, whole = bounded_lines(value, FIELD_VALUE_CHARS), bounded_lines(value, len(value) + 1)
+    return shown if shown == whole else f"{shown}\n[{len(whole) - len(shown) + 1:,} more characters are not shown here]"
 
 
 def label_of(name: str, display: Mapping[str, ToolDisplay]) -> str:

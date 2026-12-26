@@ -98,7 +98,7 @@ flowchart LR
 
     subgraph app_ring_sg["APPLICATION"]
         agent["app/agent<br/>graph, runtime, tools, cost"]
-        domains["app/domains<br/>ecorp, support, ops, sales"]
+        domains["app/domains<br/>ecorp, support, ops, sales, finance, assistant"]
         ingestion["app/ingestion<br/>chunking, extractors, ingestor"]
     end
 

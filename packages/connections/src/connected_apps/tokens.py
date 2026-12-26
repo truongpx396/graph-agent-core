@@ -42,7 +42,7 @@ async def credential(tenant: str, connection: store.Connection, entry: AppDefini
         async with _locks.setdefault(connection.id, asyncio.Lock()):
             return await _refresh(tenant, connection, entry, entry.method, vault)
     except VaultCannotOpenError:
-        await _needs_reconnect(tenant, connection, "vault_cannot_open")
+        await needs_reconnect(tenant, connection, "vault_cannot_open")
         raise NeedsReconnectError from None
 
 
@@ -91,7 +91,8 @@ async def _refresh(tenant: str, connection: store.Connection, entry: AppDefiniti
     return access
 
 
-async def _needs_reconnect(tenant: str, connection: store.Connection, detail: str) -> None:
+async def needs_reconnect(tenant: str, connection: store.Connection, detail: str) -> None:
+    """Mark the account and record why, in one transaction."""
     async with host.connection() as conn:
         await store.mark_needs_reconnect(conn, tenant=tenant, connection_id=connection.id)
         await store.record_event(conn, tenant=tenant, connection_id=connection.id, app=connection.app, scope=connection.scope,

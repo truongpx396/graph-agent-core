@@ -2,7 +2,7 @@
 
 Graph Agent Core: a production-shaped, multi-tenant, multi-domain LangGraph RAG agent. LiteLLM
 proxy → any OpenAI-compatible LLM (Ollama in dev), Qdrant, Postgres, Redis Streams, Langfuse,
-FastAPI. Six example domains (Ecorp, support, ops, sales, the customer-facing support-public and finance) run on one unmodified graph. Python 3.13.
+FastAPI. Seven example domains (Ecorp, support, ops, sales, the customer-facing support-public, finance and assistant, which acts through the accounts a person connected) run on one unmodified graph. Python 3.13.
 Finance is a payment-control assistant for a bookkeeping firm (a vendor's bank-change email held, a payment batch screened, the bank statement read against the books). It was built in `finance-agent`, a copy of this repository, and merged back with its history (`docs/ORIGIN.md`; its design is `docs/FINANCE_CONTROL.md`). The rule it is built around: the model never produces or changes a number, deterministic code does (`app/domains/finance/rules/reconciliation.py`), and what it cannot place is left for a person.
 
 Read these before changing behavior; they hold the reasoning this file deliberately omits:
@@ -135,8 +135,9 @@ they delete volumes or kill running processes.
   `tests/core/test_billing_package_copies.py`. Found by path (Makefile `PYTHONPATH`, pytest `pythonpath`);
   not in the lock file. The agent's own meter (`usage_events`, its caps, its gateway reconciliation) stays in `app/agent/`.
 - `packages/connections/` — connected apps (specs/038, whose docs moved here: `packages/connections/specs/038-connected-apps/`), the second
-  independent package (`connected_apps`), built one delivery PR at a time; so far the foundation: settings, the host seam
-  (`configure`), the catalog's types and rules, the vault (Fernet over `CONNECTED_APPS_KEYS`), the store and its schema. It
+  independent package (`connected_apps`), built one delivery PR at a time; so far settings, the host seam (`configure`), the vault (Fernet over `CONNECTED_APPS_KEYS`), the store,
+  the connect flows, `runner.py` (one tool call), and the first two apps, Gmail and Google Calendar: what a tool is in `catalog/`, what runs it in
+  `providers/google/` (TOOL_PATTERNS.md 206), bound by `app/domains/assistant/`, a module with no store of its own. It
   imports nothing from `app`; the app reaches it only through `app/connections_integration/` (which wires it to the appdata pool
   and Redis), `app/core/config.py` inherits its settings, and no module that defines a tool imports either
   (`tests/connections/test_connections_core_boundary.py`, and `packages/connections/tests/test_boundary.py`). Edit the package's

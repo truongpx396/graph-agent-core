@@ -21,7 +21,7 @@ mcp-serve-ops:  ## MCP server (fetch_metrics_summary, list_recent_incidents) ove
 agent-worker:  ## Agent queue worker for the Ecorp domain (run several to scale); AGENT_WORKER_DOMAINS=support,ops picks others
 	python -m app.adapters.inbound.workers.agent_worker
 
-agent-worker-all:  ## One agent worker serving every domain (ecorp, support, ops, sales, finance)
+agent-worker-all:  ## One agent worker serving every domain (ecorp, support, ops, sales, finance, assistant)
 	AGENT_WORKER_DOMAINS=all python -m app.adapters.inbound.workers.agent_worker
 
 ingest-worker:  ## Document-ingestion worker for POST /ingest/upload (run several to scale)
@@ -50,7 +50,7 @@ finance-batch:  ## Screen a payment batch for the team (docs/TOOL_PATTERNS.md 19
 
 ##@ Channels
 
-chat:  ## Interactive agent CLI; needs `make up` and a worker; AGENT_DOMAIN=support|ops|sales|finance picks another domain
+chat:  ## Interactive agent CLI; needs `make up` and a worker; AGENT_DOMAIN=support|ops|sales|finance|assistant picks another domain
 	python -m app.adapters.inbound.channels.cli.chat
 
 chat-hitl:  ## Interactive CLI with tool approval (same worker requirement as `make chat`)
