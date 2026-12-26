@@ -5,10 +5,13 @@ whatever is here, so an app cannot be added that breaks a rule.
 """
 from connected_apps.catalog.gmail import GMAIL
 from connected_apps.catalog.googlecalendar import GOOGLE_CALENDAR
+from connected_apps.catalog.googledocs import GOOGLE_DOCS
+from connected_apps.catalog.googledrive import GOOGLE_DRIVE
+from connected_apps.catalog.googlesheets import GOOGLE_SHEETS
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 from connected_apps.settings import ConnectedAppsSettings
 
-_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR)
+_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR, GOOGLE_DRIVE, GOOGLE_SHEETS, GOOGLE_DOCS)
 
 
 def all_apps() -> tuple[AppDefinition, ...]:

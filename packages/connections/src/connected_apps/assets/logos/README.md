@@ -10,3 +10,6 @@ does), unchanged, and taken from the provider's published brand assets. Note the
 |---|---|---|
 | `gmail.svg` | [Gmail icon (2020)](https://commons.wikimedia.org/wiki/File:Gmail_icon_(2020).svg), Google's own file as kept by Wikimedia Commons, 2026-12-27 | Too simple for copyright; a trademark of Google LLC |
 | `googlecalendar.svg` | [Google Calendar icon (2020)](https://commons.wikimedia.org/wiki/File:Google_Calendar_icon_(2020).svg), as above | As above |
+| `googledrive.svg` | [Google Drive icon (2020)](https://commons.wikimedia.org/wiki/File:Google_Drive_icon_(2020).svg), as above | As above |
+| `googlesheets.svg` | [Google Sheets 2020 logo](https://commons.wikimedia.org/wiki/File:Google_Sheets_2020_Logo.svg), as above | As above |
+| `googledocs.svg` | [Google Docs 2020 logo](https://commons.wikimedia.org/wiki/File:Google_Docs_2020_Logo.svg), as above | As above |

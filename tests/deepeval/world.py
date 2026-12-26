@@ -425,7 +425,7 @@ class World:
         self.runs = InMemoryPaymentRunStore()  # the bank files a payment-run case prepared; none until a case asks
         self.callbacks = InMemoryCallbackStore()  # the vendors' phones and the calls a bank-change case reads; none until a case loads them
 
-        self.apps = _Apps(self)  # the assistant's mailbox and calendar: one connected account, and a line for each call
+        self.apps = _Apps(self)  # the assistant's connected accounts, always there, and a line for each call
 
     def ports(self) -> dict[Slot[Any], object]:
         return {

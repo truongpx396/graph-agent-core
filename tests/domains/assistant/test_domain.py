@@ -18,7 +18,11 @@ TIERS = {
     "gmail_search_messages": "read_only", "gmail_get_message": "read_only", "gmail_create_draft": "mutating", "gmail_send_email": "outward",
     "gmail_reply_to_thread": "outward", "gmail_add_label": "mutating",
     "gcal_list_events": "read_only", "gcal_find_free_time": "read_only", "gcal_create_event": "outward", "gcal_update_event": "outward",
-    "gcal_cancel_event": "outward", "ask_clarification": "read_only",
+    "gcal_cancel_event": "outward",
+    "gdrive_search_files": "read_only", "gdrive_get_file_text": "read_only", "gdrive_create_folder": "mutating", "gdrive_create_text_file": "mutating",
+    "gdrive_share_file": "outward",
+    "gsheets_get_values": "read_only", "gsheets_create_spreadsheet": "mutating", "gsheets_append_rows": "mutating", "gsheets_update_range": "mutating",
+    "gdocs_get_text": "read_only", "gdocs_create_document": "mutating", "gdocs_append_text": "mutating", "ask_clarification": "read_only",
 }  # fmt: skip
 
 
@@ -60,6 +64,12 @@ def test_the_card_shows_whose_account_who_gets_it_and_what_it_says():
         "Account": "ana@example.com", "To": "bao@example.com", "Cc": "lan@example.com", "Subject": "Lunch", "Message": "Hi Bao,\nAt noon?"}
 
 
+def test_the_card_of_new_rows_shows_the_cells():
+    """The rows are a list of lists, which the host's own card lines have no words for: the catalog lays them out."""
+    assert card("gsheets_append_rows", spreadsheet_id="s1", title="Money", range="December", rows=[["Rent", "1200"], ["Power", "300"]]) == {
+        "Account": "ana@example.com", "Spreadsheet": "Money", "Below": "December", "New rows": "2 rows:\nRent | 1200\nPower | 300"}
+
+
 def test_a_message_too_long_for_the_card_says_how_much_is_missing():
     shown = card("gmail_send_email", to=["bao@example.com"], subject="s", body="x" * 5_000)["Message"]
 
@@ -80,4 +90,5 @@ def test_what_the_model_is_sent_is_small_enough_and_plain_json():
 
     schemas = [convert_to_openai_tool(tool) for tool in ASSISTANT_DOMAIN_PLUGIN.tools()]
 
-    assert len(json.dumps(schemas)) < 16_000 and all("tool_call_id" not in json.dumps(one) for one in schemas)
+    # Finance, which runs today, sends 20,467 characters for 21 tools: this is no heavier (measured 2026-12-27: 18,225 for 24).
+    assert len(json.dumps(schemas)) < 20_000 and all("tool_call_id" not in json.dumps(one) for one in schemas)
