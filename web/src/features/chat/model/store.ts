@@ -276,6 +276,7 @@ export const useChat = create<ChatState>((set, get) => {
         id: pending.approval_id ?? null,
         calls: pending.tool_calls as unknown as ToolCall[],
         items: pending.items ?? [],
+        approvableBy: pending.approvable_by ?? null,
       };
       set((state) => ({
         entries: [...state.entries, assistantEntry(entryId, { ...shown, ...pausedTrail(pending), approval })],
@@ -284,6 +285,10 @@ export const useChat = create<ChatState>((set, get) => {
     },
   };
 });
+
+/** Whose answer a pause needs when it is not this person's: the owner of the account it would act through. Null when they may answer it as any other. */
+export const someoneElses = (approval: AssistantEntry["approval"]): string | null =>
+  approval?.approvableBy && !approval.approvableBy.you ? approval.approvableBy.accounts.join(", ") : null;
 
 /** The pause waiting for the person, if any. */
 export function pendingApproval(state: ChatState): AssistantEntry["approval"] {

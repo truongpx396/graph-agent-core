@@ -29,12 +29,14 @@ from langgraph.types import Command
 from app.agent.graph.autonomy import may_ask_for_autonomy
 from app.agent.graph.hitl import (
     CANCEL_SENTINEL,
+    PAUSE_FACTS,
     paused_approval_async,
     resumability_error_async,
 )
 from app.agent.graph.messages import ANSWER_TRACE_KEY
 from app.agent.graph.state import AgentGraph
 from app.agent.graph.stream_events import STREAM_EVENT
+from app.agent.graph.tool_display import bounded
 from app.agent.runtime import cancelled_turn, hints
 from app.agent.runtime import core as runtime_module
 from app.agent.runtime.check_scores import CheckScores
@@ -60,6 +62,7 @@ from app.core.errors import (
     internal_error_envelope,
 )
 from app.core.security import SecurityCtx
+from app.core.session_access import may_answer
 from app.core.system_runs import THREAD_PREFIX, describe_start, parse_first_message
 
 logger = logging.getLogger(__name__)
@@ -569,7 +572,7 @@ async def _run_graph_stream(graph: AgentGraph, graph_input: dict[str, Any] | Com
                 "type": "approval_required",
                 "tool_calls": pending["tool_calls"],
                 # Absent from a pause an older build checkpointed.
-                **{key: pending[key] for key in ("approval_id", "items") if key in pending},
+                **{key: pending[key] for key in PAUSE_FACTS if key in pending},
             }
         elif state.next:
             # Nodes are still pending, but none is waiting at an interrupt: the stream ended while
@@ -984,6 +987,21 @@ async def _decline_every_pause(first_run: AsyncGenerator[dict[str, Any], None], 
                 yield event
 
 
+def answer_refusal(pending: dict[str, Any] | None, ctx: SecurityCtx) -> ErrorEnvelope | None:
+    """Why `ctx` may not approve or reject this pause although they may answer the conversation's others, or None (specs/038 US7, ACCESS_PATTERNS.md 205).
+    Counted and logged here, for both callers: the API before it queues the answer, and `astream_events_resume`."""
+    approvable_by = (pending or {}).get("approvable_by")
+    if may_answer(ctx["principal"], approvable_by):
+        return None
+    metrics.agent_human_approval_total.labels(decision="not_owner").inc()
+    logger.warning("approval_refused_not_owner", extra={"approval_id": (pending or {}).get("approval_id")})
+    accounts = bounded(", ".join((approvable_by or {}).get("accounts") or ["a personal account"]), 200)
+    return ErrorEnvelope(
+        code=ErrorCode.APPROVAL_OWNER_ONLY,
+        message=f"Only the owner of {accounts} can approve or reject this, because it would act through their account. Nothing was decided.",
+    )
+
+
 async def astream_events_resume(
     thread_id: str, *, approved: bool, ctx: SecurityCtx, approval_id: str | None = None, cancel_check: CancelCheck | None = None, admitted: bool = False
 ) -> AsyncGenerator[dict[str, Any], None]:
@@ -1018,6 +1036,10 @@ async def astream_events_resume(
     (`approval_superseded`) and nothing runs: a double click, an old tab or a job run again after a crash must not approve what nobody was
     shown (pattern 119). None answers whatever is pending, as before. The check and the resume are not one step; the worker's per-thread
     lock is what keeps another job from changing the pause between them.
+
+    A pause on a call that would act through somebody's personal account is refused to anyone but that person (`answer_refusal`), approving and
+    rejecting alike. The API asks the same question first, for a plain 403; this one is authoritative, because only here is the pause that is
+    answered the pause that was read.
     """
     refusal = None if admitted else await runtime_module.allowance_refusal(ctx)
     if refusal is not None:
@@ -1032,13 +1054,16 @@ async def astream_events_resume(
             yield {"type": "error", "content": envelope.message, **envelope.to_dict()}
             yield {"type": "done"}
             return
-        if approval_id is not None:
-            pending = await paused_approval_async(graph, {"configurable": {"thread_id": thread_id}})
-            if pending is None or pending["approval_id"] != approval_id:
-                metrics.agent_human_approval_total.labels(decision="superseded").inc()
-                envelope = ErrorEnvelope(code=ErrorCode.APPROVAL_SUPERSEDED, message="This request was replaced by a newer one, so nothing was decided.")
-                yield {"type": "error", "content": envelope.message, **envelope.to_dict()}
-                return
+        pending = await paused_approval_async(graph, {"configurable": {"thread_id": thread_id}})
+        if approval_id is not None and (pending is None or pending["approval_id"] != approval_id):
+            metrics.agent_human_approval_total.labels(decision="superseded").inc()
+            envelope = ErrorEnvelope(code=ErrorCode.APPROVAL_SUPERSEDED, message="This request was replaced by a newer one, so nothing was decided.")
+            yield {"type": "error", "content": envelope.message, **envelope.to_dict()}
+            return
+        not_theirs = answer_refusal(pending, ctx)
+        if not_theirs is not None:
+            yield {"type": "error", "content": not_theirs.message, **not_theirs.to_dict()}
+            return
 
         async with aclosing(
             _run_turn("chat-turn-stream-resume", graph, thread_id, ctx, lambda: Command(resume=approved), f"resume(approved={approved})", cancel_check, continuing=True)
@@ -1087,7 +1112,7 @@ async def astream_events_continue_turn(thread_id: str, ctx: SecurityCtx, cancel_
             # resume whose approved call had led to a second pause. Feeding `None` into an interrupted task supplies no resume value, so the pause
             # is told as the dead worker would have told it, for a person to answer.
             asked = next(intr.value for task in state.tasks for intr in task.interrupts)
-            yield {"type": "approval_required", "tool_calls": asked["tool_calls"], **{key: asked[key] for key in ("approval_id", "items") if key in asked}}
+            yield {"type": "approval_required", "tool_calls": asked["tool_calls"], **{key: asked[key] for key in PAUSE_FACTS if key in asked}}
             return
 
         async with aclosing(

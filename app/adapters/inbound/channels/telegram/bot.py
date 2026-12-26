@@ -53,6 +53,7 @@ from app.adapters.inbound.channels.telegram.reply import ReplySink
 from app.agent.runtime.sessions import TELEGRAM_THREAD_PREFIX
 from app.core import metrics
 from app.core.config import AGENT_DOMAIN, DEFAULT_TENANT, TELEGRAM_BOT_TOKEN, settings
+from app.core.errors import ErrorCode
 from app.domains.registry import DOMAINS
 from app.platform.logging_config import configure_logging
 
@@ -392,6 +393,13 @@ class Bot:
             await self._undo(pending, f"{outcome.text} Your decision was not applied; tap again to retry.")
             return
         await self.approvals.finish(pending)
+        if outcome.code == ErrorCode.APPROVAL_OWNER_ONLY.value:
+            # Somebody else's account: not this person's to answer, so no buttons come back and nothing says it was approved (specs/038 US7).
+            metrics.channel_telegram_approval_total.labels(outcome="not_owner").inc()
+            if pending.message_id is not None:
+                await self.api.edit_message(pending.chat_id, pending.message_id, f"{pending.text}\n\n🔒 Not decided.")
+            await self.api.send_message(pending.chat_id, outcome.text)
+            return
         metrics.channel_telegram_approval_total.labels(outcome="approved" if approve else "rejected").inc()
         await self._deliver(outcome, sink, door, pending.chat_id, pending.user_id, pending.thread_id)
 

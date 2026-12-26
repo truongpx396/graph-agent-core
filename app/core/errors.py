@@ -31,6 +31,7 @@ class ErrorCode(str, Enum):
     CHECKPOINT_INCOMPATIBLE = "checkpoint_incompatible"
     PENDING_APPROVAL = "pending_approval"
     APPROVAL_SUPERSEDED = "approval_superseded"  # a resume answered a pause that has since been replaced (specs/025)
+    APPROVAL_OWNER_ONLY = "approval_owner_only"  # the pause acts through somebody else's personal account: only they answer it (specs/038 US7)
     UNATTENDED_PAUSE = "unattended_pause"
     CANCELLED = "cancelled"
     COST_CEILING_EXCEEDED = "cost_ceiling_exceeded"
@@ -69,6 +70,7 @@ ERROR_KINDS: dict[ErrorCode, ErrorKind] = {
         (
             ErrorCode.MODERATION_BLOCKED,
             ErrorCode.PENDING_APPROVAL,
+            ErrorCode.APPROVAL_OWNER_ONLY,
             ErrorCode.UNATTENDED_PAUSE,
             ErrorCode.COST_CEILING_EXCEEDED,
             ErrorCode.TENANT_BUDGET_EXCEEDED,

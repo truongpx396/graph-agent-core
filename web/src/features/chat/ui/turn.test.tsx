@@ -107,11 +107,12 @@ const approval: Approval = {
   id: "apr_1",
   calls: [{ name: "create_ticket", args: { subject: "VPN down" } }],
   items: [{ call_id: "c1", tier: "mutating", title: "Create a support ticket", effect: 'Opens ticket "VPN down"', target: "Support queue", visible_to: "Support team", reversible: false }],
+  approvableBy: null,
 };
 
-function card(canDecide = true) {
+function card(canDecide = true, over: Partial<Approval> = {}) {
   const onDecide = vi.fn<(approved: boolean) => void>();
-  return { onDecide, user: userEvent.setup(), ...render(<ApprovalCard approval={approval} onDecide={onDecide} canDecide={canDecide} />) };
+  return { onDecide, user: userEvent.setup(), ...render(<ApprovalCard approval={{ ...approval, ...over }} onDecide={onDecide} canDecide={canDecide} />) };
 }
 
 describe("the approval card", () => {
@@ -158,9 +159,28 @@ describe("the approval card", () => {
     await user.keyboard("{Enter}{Escape}");
     expect(onDecide).not.toHaveBeenCalled();
   });
+
+  it("shows an approver a call on somebody else's account with whose it is, and no way to answer it", async () => {
+    const { user, onDecide, container } = card(true, { approvableBy: { accounts: ["lan@example.com"], you: false } });
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    expect(container.querySelector(".approval-question")?.textContent).toBe("This action is waiting for the owner of lan@example.com");
+    expect(container.querySelector(".approval-read-only")?.textContent).toContain("Only the owner of lan@example.com can answer it");
+    container.querySelector<HTMLElement>(".approval")?.focus();
+    await user.keyboard("{Enter}{Escape}");
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("lets the account's owner answer it", async () => {
+    const { user, onDecide } = card(true, { approvableBy: { accounts: ["lan@example.com"], you: true } });
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    expect(onDecide).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("lays out what a call carries as labelled rows, each on its own lines, instead of the one-line sentence", () => {
     const withRows: Approval = {
       id: "apr_2",
+      approvableBy: null,
       calls: [{ name: "log_incident", args: {} }],
       items: [
         {

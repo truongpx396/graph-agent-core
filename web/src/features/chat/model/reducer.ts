@@ -90,7 +90,7 @@ export function applyEvent(entry: AssistantEntry, event: ChatEvent): AssistantEn
       return {
         ...promote(working),
         status: null,
-        approval: { id: event.approval_id ?? null, calls: event.tool_calls, items: event.items ?? [] },
+        approval: { id: event.approval_id ?? null, calls: event.tool_calls, items: event.items ?? [], approvableBy: event.approvable_by ?? null },
       };
     case "done":
       return { ...promote(working), status: null, approval: null, done: true, messageId: event.message_id ?? null };

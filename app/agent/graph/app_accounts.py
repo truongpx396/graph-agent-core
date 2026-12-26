@@ -51,6 +51,17 @@ def make_resolver(writes: Mapping[str, str]) -> Resolver:
     return resolve
 
 
+def approvable_by(calls: Sequence[ToolCall], records: Mapping[str, Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Whose answer a pause on these calls needs (specs/038 US7), or None when any approver's will do: the owner of the personal account a call
+    would act through. All the calls of a pause are decided together, so one such call is enough. `principal` is None if two people's accounts
+    ever met in one pause, which the account choice cannot produce: nobody can answer that one, and stopping it still works."""
+    personal = [record for call in calls if (record := records.get(str(call.get("id")))) and record["scope"] == "personal"]
+    if not personal:
+        return None
+    owners = {record["owner"] for record in personal}
+    return {"principal": owners.pop() if len(owners) == 1 else None, "accounts": sorted({str(record["display_name"]) for record in personal})}
+
+
 def shown_calls(calls: Sequence[ToolCall], writes: Mapping[str, str], records: Mapping[str, Mapping[str, Any]]) -> list[ToolCall]:
     """The calls as the card shows them: each connected-app write with the account it will use under `ACCOUNT_ARG`. Copies: the message's own
     calls are untouched, so the tool never receives the reserved argument."""

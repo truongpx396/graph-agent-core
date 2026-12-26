@@ -26,6 +26,11 @@ describe("applyEvent", () => {
     expect(after(token("bad"), { type: "retry" })).toMatchObject({ draft: "", answer: "", status: "Rewriting the answer…" });
   });
 
+  it("keeps whose answer a pause needs, as the server says it", () => {
+    const pause: ChatEvent = { type: "approval_required", tool_calls: [], approval_id: "apr_1", items: [], approvable_by: { accounts: ["lan@example.com"], you: false } };
+    expect(after(pause).approval?.approvableBy).toEqual({ accounts: ["lan@example.com"], you: false });
+  });
+
   it("commits text from before AND after an approval pause, and keeps the pause's identity", () => {
     const pause: ChatEvent = { type: "approval_required", tool_calls: [{ name: "remember", args: {} }], approval_id: "apr_1", items: [] };
     const paused = after(token("I'll remember that."), pause);

@@ -473,6 +473,19 @@ class TestTappingAButton:
 
         assert len(door.resumes) == 2 and api.sent_texts()[-1] == "Saved."
 
+    async def test_a_pause_only_somebody_else_may_answer_says_whose_it_is_and_brings_no_buttons_back(self):
+        """specs/038 US7: the API's refusal is about this pause, so another tap would be refused the same way."""
+        refused = [{"type": "error", "content": "Only the owner of lan@example.com can approve or reject this.", "code": "approval_owner_only"}]
+        bot, api, door, store = make_bot(FakeDoor(resumes=[refused]))
+        token = await pending_token(bot, door, store)
+        approved = _count(metrics.channel_telegram_approval_total, outcome="approved")
+
+        await bot.handle_update(tap(token))
+
+        assert "Only the owner of lan@example.com" in api.sent_texts()[-1]
+        assert "Approved" not in api.of("edit")[-1][3] and api.of("edit")[-1][4] == {"inline_keyboard": []}
+        assert _count(metrics.channel_telegram_approval_total, outcome="approved") == approved
+
     async def test_the_buttons_answer_the_pause_they_were_shown_for_and_say_what_it_would_do(self):
         item = {"call_id": "c1", "tier": "mutating", "title": "Save a note", "effect": 'Saves "buy tea"', "target": "Notebook", "visible_to": "Only you", "reversible": False}
         asked = {"type": "approval_required", "tool_calls": [{"name": "add_note", "args": {"title": "buy tea"}}], "approval_id": "apr_1", "items": [item]}
