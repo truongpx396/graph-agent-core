@@ -2,8 +2,8 @@
 chose, never one the model named.
 
 A read chooses the account when it runs. A write was given its account when it paused for approval (`agent` records it in
-`State.app_accounts`, the card shows it, and the approval id covers it), and runs only on that one: `run` refuses `account_changed` when the
-choice moved, and a write nobody was shown an account for is refused the same way. A write is exactly-once (`idempotent`) and a timeout is
+`State.app_accounts`, the card shows it, and the approval id covers it), and runs only on that one: `run` refuses `account_changed` when it is
+no longer in use, and a write nobody was shown an account for is refused the same way. A write is exactly-once (`idempotent`) and a timeout is
 surfaced as a write that may have run (pattern 61). The tier is the catalog's and nothing here can lower it: no connected-app tool is
 auto-approvable (`build_graph` refuses one in `auto_approvable`).
 """

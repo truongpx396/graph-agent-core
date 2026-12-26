@@ -1,5 +1,5 @@
 """A fake for `ConnectedApps` (`app/ports/outbound/connected_apps.py`): specs, accounts and answers the test sets, and every call recorded. Like the
-package, `run` refuses `account_changed` when the account chosen now is not the one it was handed."""
+package, `run` acts on the account it was handed while it is in use for this caller or for the team, and refuses `account_changed` once it is not."""
 from collections.abc import Sequence
 
 from pydantic import BaseModel
@@ -23,7 +23,8 @@ class FakeConnectedApps:
 
     async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef) -> str | Refusal:
         now = self.accounts.get((ctx["principal"], account.app))
-        if isinstance(now, AccountRef) and now.connection_id != account.connection_id:
+        teams = {found.connection_id for found in self.accounts.values() if isinstance(found, AccountRef) and found.scope == "team"}
+        if isinstance(now, AccountRef) and account.connection_id not in {now.connection_id, *teams}:
             return Refusal("account_changed", account.app, account.app.title(), "The account changed after this was approved, so nothing was done.")
         self.calls.append((ctx["principal"], tool_id, args.model_dump(), account))
         answer = self.answers.get(tool_id, f"ran {tool_id}")

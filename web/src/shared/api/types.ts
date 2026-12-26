@@ -14,6 +14,7 @@ export type LiveTurn = Schemas["LiveTurn"];
 export type PlaybookProgress = Schemas["PlaybookProgress"];
 export type PlaybookStep = Schemas["PlaybookStep"];
 export type ApprovalItem = Schemas["ApprovalItem"];
+export type ApprovableBy = Schemas["ApprovableBy"];
 export type Tier = ApprovalItem["tier"];
 export type UsageEvent = Schemas["UsageEvent"];
 export type RuntimeCard = Schemas["RuntimeCard"];

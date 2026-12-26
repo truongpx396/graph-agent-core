@@ -119,7 +119,7 @@ after 15 seconds of silence, so set your read timeout well above that. The `X-Re
 event: `done`, `approval_required` or `error`.
 
 Before a stream starts, a refusal is an HTTP status: 401, 403, 429 or 503 from the door (`{code, message, details}`), 404 for a conversation that is
-not yours, 422 for a bad request.
+not yours, 422 for a bad request. `POST /chat/resume` has one 403 of its own, `approval_owner_only` (see Approvals).
 
 ### Events
 
@@ -146,6 +146,8 @@ not yours, 422 for a bad request.
 - `approval_required` carries `approval_id` and one item for each call: `call_id`, `tier`, `title`, `effect`, `target`, `visible_to`, `reversible`.
   Show those. The raw arguments are in `tool_calls`.
 - All the calls of a pause are decided together. Arguments cannot be edited.
+- `approvable_by` is there when a call would act through somebody's own connected account: `accounts` names it, and `you` says whether that person is the
+  caller. When `you` is false, show the pause without buttons: approving or rejecting it is a 403 `approval_owner_only`. Cancelling still works.
 - Answer with `POST /chat/resume` and the same `X-Domain`: `{"thread_id": …, "approved": true, "approval_id": …}`. **Always send `approval_id`.**
   Without it the answer applies to whatever pause is waiting when a worker takes it.
 - The answer has its own stream. It may pause again. `approval_superseded` means another pause replaced yours and nothing was decided: read the
@@ -197,7 +199,7 @@ Switch on `code`, show `message`, and use `details.kind` for the tone: `blocked`
 
 | Code | Kind |
 |---|---|
-| `tenant_budget_exceeded`, `personal_budget_exceeded`, `insufficient_credits`, `moderation_blocked`, `pending_approval`, `thread_busy` | `blocked` |
+| `tenant_budget_exceeded`, `personal_budget_exceeded`, `insufficient_credits`, `moderation_blocked`, `pending_approval`, `approval_owner_only`, `thread_busy` | `blocked` |
 | `timeout`, `internal`, `budget_check_unavailable`, `no_progress` | `failed` |
 | `approval_superseded`, `checkpoint_lost`, `worker_unreachable`, `worker_lost` | `lost` |
 | `cancelled` | none |

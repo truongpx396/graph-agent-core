@@ -206,6 +206,40 @@ async def test_an_account_other_than_the_one_approved_is_account_changed(memory,
     assert result.kind == "account_changed" and provider.credentials == []
 
 
+async def test_the_teams_account_a_teammate_approved_runs_although_they_have_their_own(memory, provider):
+    """The card named the team's account. Choosing again for the person who approved it found their own, and refused every such approval."""
+    team = await connect(memory, scope="team", account="team@example.com")
+    await connect(memory, account="ana@example.com")
+
+    assert await search(team) == "3 messages" and len(provider.credentials) == 1
+
+
+async def test_a_team_account_replaced_since_it_was_approved_is_account_changed(memory, provider):
+    old = await connect(memory, scope="team", account="old-team@example.com", in_use=False)
+    await connect(memory, scope="team", account="team@example.com")
+
+    result = await search(old)
+
+    assert result.kind == "account_changed" and provider.credentials == []
+
+
+async def test_somebody_elses_personal_account_never_runs_for_me(memory, provider):
+    """The last line of defence behind the owner-only approval: Bo's connection id in Ana's hands reaches nothing."""
+    bos = await connect(memory, owner="bo", account="bo@example.com")
+    await connect(memory, account="ana@example.com")
+
+    assert (await search(bos)).kind == "account_changed" and provider.credentials == []
+
+
+async def test_a_system_run_never_acts_through_a_personal_account_it_was_handed(memory, provider):
+    mine = await connect(memory)
+    system = Identity(tenant="acme", principal="ana", can_manage_team=False, system_run=True)
+
+    result = await runner.run(system, "MAIL_SEARCH", Search(query="x"), connection_id=mine.id)
+
+    assert result.kind == "not_connected" and provider.credentials == []
+
+
 async def test_a_tool_whose_provider_is_not_built_yet_is_unavailable(memory):
     result = await search(await connect(memory))
 

@@ -173,6 +173,9 @@ export interface paths {
          *     `astream_events_resume`'s own docstring for why. It must belong to the
          *     conversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so
          *     approving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.
+         *
+         *     A pause on a call that would act through somebody's personal account is that person's to answer: anyone else who may answer this conversation's
+         *     approvals gets a 403, for approving and rejecting alike (specs/038 US7). `POST /chat/cancel` still stops it. The worker asks again before it resumes.
          */
         post: operations["chat_resume_chat_resume_post"];
         delete?: never;
@@ -1140,6 +1143,22 @@ export interface components {
             description: string;
         };
         /**
+         * ApprovableBy
+         * @description Whose answer a pause needs, when a call would act through somebody's personal account (specs/038): that person's, whatever roles anyone else holds.
+         */
+        ApprovableBy: {
+            /**
+             * Accounts
+             * @description The accounts the calls would act through, as their owner's provider names them (an email address).
+             */
+            accounts: string[];
+            /**
+             * You
+             * @description Whether that person is the caller. False: show the pause without a way to approve or reject it (either is a 403).
+             */
+            you: boolean;
+        };
+        /**
          * ApprovalField
          * @description One labelled part of what a call carries (a message, a reason), for a card to lay out under its label.
          */
@@ -1208,6 +1227,8 @@ export interface components {
              * @description One per tool call, in the same order.
              */
             items?: components["schemas"]["ApprovalItem"][];
+            /** @description Set when only one person may answer; absent when anyone who may answer the conversation's approvals may. */
+            approvable_by?: components["schemas"]["ApprovableBy"] | null;
         };
         /** AppsResponse */
         AppsResponse: {
@@ -1712,11 +1733,6 @@ export interface components {
             message_id?: string | null;
         };
         /**
-         * ErrorCode
-         * @enum {string}
-         */
-        ErrorCode: "timeout" | "moderation_blocked" | "checkpoint_lost" | "checkpoint_incompatible" | "pending_approval" | "approval_superseded" | "unattended_pause" | "cancelled" | "cost_ceiling_exceeded" | "tenant_budget_exceeded" | "personal_budget_exceeded" | "budget_check_unavailable" | "insufficient_credits" | "provider_budget_exceeded" | "model_unpriced" | "embedding_identity_mismatch" | "thread_busy" | "no_progress" | "worker_lost" | "worker_unreachable" | "unauthenticated" | "forbidden" | "rate_limited" | "auth_unavailable" | "internal";
-        /**
          * ErrorEvent
          * @description Terminal. `code`, `message` and `details` are the canonical error envelope (app/core/errors.py): switch on `code`, or on `details.kind`
          *     (`blocked`: a rule said no; `failed`: something went wrong; `lost`: what was waited for or answered is gone; a cancel has none). Every error the API and the
@@ -1748,8 +1764,11 @@ export interface components {
          * @description The envelope the front door answers with, for an error the API itself reports over plain HTTP (the streaming routes report theirs as an `error` event).
          */
         ErrorResponse: {
-            /** @description What went wrong, as a stable code a client can switch on. */
-            code: components["schemas"]["ErrorCode"];
+            /**
+             * Code
+             * @description What went wrong, as a stable code a client can switch on. Ignore a value you do not know: the list grows.
+             */
+            code: string;
             /**
              * Message
              * @description Written for the person; never an exception's text.
@@ -2195,6 +2214,8 @@ export interface components {
              * @description One per tool call, in order: the same as the `approval_required` event's.
              */
             items?: components["schemas"]["ApprovalItem"][];
+            /** @description Set when only one person may answer: the owner of the account a call would act through. */
+            approvable_by?: components["schemas"]["ApprovableBy"] | null;
             /** @description What the turn did before it paused: its steps and the time it worked, the same shape an answer's `trail` has once the turn ends. Null when none was kept or it could not be read. */
             trail?: components["schemas"]["AnswerTrail"] | null;
         };
@@ -2530,6 +2551,29 @@ export interface components {
              * @default false
              */
             auto_approve: boolean;
+        };
+        /**
+         * SessionBusyResponse
+         * @description The one refusal a session's delete answers with. Its own model: a route that promised every code broke its clients whenever any code was added.
+         */
+        SessionBusyResponse: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "thread_busy";
+            /**
+             * Message
+             * @description Written for the person; never an exception's text.
+             */
+            message: string;
+            /**
+             * Details
+             * @description Extra fields for some codes.
+             */
+            details?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** SessionMessage */
         SessionMessage: {
@@ -3210,6 +3254,15 @@ export interface operations {
                     "text/event-stream": unknown;
                 };
             };
+            /** @description `approval_owner_only`: a call would act through somebody else's personal account, and only they may approve or reject it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3478,7 +3531,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["SessionBusyResponse"];
                 };
             };
             /** @description Validation Error */

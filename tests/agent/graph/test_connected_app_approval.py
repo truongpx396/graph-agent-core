@@ -82,8 +82,8 @@ def drive(monkeypatch):
         async def turn(text="send Bo a hello"):
             return [e async for e in stream_module.astream_events_turn(text, thread, TEST_CTX)]
 
-        async def answer(approved):
-            return [e async for e in stream_module.astream_events_resume(thread, approved=approved, ctx=TEST_CTX)]
+        async def answer(approved, ctx=TEST_CTX):
+            return [e async for e in stream_module.astream_events_resume(thread, approved=approved, ctx=ctx)]
 
         return turn, answer
 
@@ -149,6 +149,32 @@ async def test_a_write_with_no_account_says_so_on_the_card_and_runs_nothing(fake
     await answer(True)
 
     assert pause["tool_calls"][0]["args"][ACCOUNT_ARG] == "none connected" and fake.calls == []
+
+
+TEAMMATE = {**TEST_CTX, "principal": "a-teammate"}
+
+
+@pytest.mark.parametrize("approved", [True, False], ids=["approve", "reject"])
+async def test_the_worker_refuses_an_answer_by_anyone_but_the_accounts_owner_and_the_pause_stays(fake, drive, approved):
+    """The API asked first, before the job was queued; the pause may be another one by now, so the worker's answer is the one that counts."""
+    turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content=DONE)))
+    assert paused(await turn())["approvable_by"] == {"principal": TEST_CTX["principal"], "accounts": ["ana@example.com"]}
+
+    refused = await answer(approved, TEAMMATE)
+
+    assert [e["type"] for e in refused] == ["error"] and refused[0]["code"] == "approval_owner_only" and fake.calls == []
+    assert (await answer(True))[-1]["type"] == "done" and len(fake.calls) == 1  # still waiting, for the owner
+
+
+async def test_a_teammate_with_an_account_of_their_own_approves_a_call_on_the_teams(fake, drive):
+    fake.accounts[(TEST_CTX["principal"], "mail")] = TEAM
+    fake.accounts[(TEAMMATE["principal"], "mail")] = AccountRef("conn-mate", "mail", "personal", TEAMMATE["principal"], "mate@example.com")
+    turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content=DONE)))
+    assert "approvable_by" not in paused(await turn())
+
+    assert (await answer(True, TEAMMATE))[-1]["type"] == "done"
+
+    assert fake.calls == [(TEAMMATE["principal"], "MAIL_SEND", SEND_HI, TEAM)]
 
 
 async def test_a_read_runs_without_asking(fake, drive):

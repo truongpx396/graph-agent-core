@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.30.0"
+API_VERSION = "4.31.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -71,6 +71,9 @@ API_VERSION = "4.30.0"
 #         `GET /v1/apps/{app_id}/logo` (public). New routes; nothing existing changes.
 # 4.29.0: connecting an app (specs/038 PR 3): `POST /v1/apps/{app_id}/connections` (an OAuth app's sign-in page and the `ca_flow` cookie, or a secret app's
 #         account) and `GET /v1/apps/oauth/callback` (public, always 303). An app's page says a secret app's `secret_label` and `secret_help`. Additive.
+# 4.30.0: a connected-app call whose app must be connected first says so on `tool_end` (`connect`, optional; specs/038 PR 5).
+# 4.31.0: a pause on a call that would act through somebody's personal account says whose answer it needs (`approvable_by`, on `approval_required` and on
+#         `pending_approval`, optional), and `POST /chat/resume` answers 403 `approval_owner_only` to anyone else (specs/038 PR 6).
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

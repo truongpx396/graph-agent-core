@@ -12,7 +12,7 @@ Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connecte
 
 ## What is here so far
 
-The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card). No real provider is registered yet (each provider's pull request adds its own catalog entries and fills `runner.TOOL_RUNNERS`).
+The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card), and the account a person approved is the one a call runs on, whoever approved it (PR 6). No real provider is registered yet (each provider's pull request adds its own catalog entries and fills `runner.TOOL_RUNNERS`).
 
 | Module | What it is |
 |---|---|
@@ -25,9 +25,9 @@ The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), co
 | `assets/logos/` | One SVG per app, added with its provider; an app without one gets a lettermark |
 | `flows.py` | Connecting: the OAuth start and callback (PKCE, a `ca_flow` cookie whose hash the flow keeps, single use) and the pasted secret |
 | `providers/` | `oauth.py`, each provider's endpoints, the code exchange, refresh and revoke; the registries a provider fills (`IDENTIFY`, `CHECK_SECRET`) |
-| `accounts.py` | Which account a call uses: the person's own *in use*, else the team's, else none; a system run sees the team's only |
+| `accounts.py` | Which account a call uses (`choose`): the person's own *in use*, else the team's, else none; a system run sees the team's only. `recorded`: the account an approval named, while it is still in use |
 | `tokens.py` | The credential a call uses: the access token while fresh, else one refresh per connection (an `asyncio.Lock` and a Postgres advisory lock), a rotated refresh token stored, a refused refresh marked `needs_reconnect` |
-| `runner.py` | One tool call: the account checked again (`account_changed`), the scope, the credential, the provider's runner (`TOOL_RUNNERS`), then scrub and bound |
+| `runner.py` | One tool call: the account the approval named, or `account_changed`, the scope, the credential, the provider's runner (`TOOL_RUNNERS`), then scrub and bound |
 | `refusals.py` | Why a call did not run, as a kind and fixed words that never carry a provider's body |
 | `scrub.py` | Token shapes removed from every log record, error and result; `get_logger` for a module |
 | `migrate.py` | Applies `sql/` to a database, for a host that has no init scripts of its own |
