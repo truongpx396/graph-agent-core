@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@/features/workspace";
-import { connectApp, getApp, listApps } from "./api";
+import { changeAccount, connectApp, disconnectAccount, getApp, listApps, reconnectAccount } from "./api";
 import type { Tab } from "./route";
 
 export const APPS_KEY = "apps";
@@ -33,4 +33,17 @@ export function useConnect(appId: string) {
       else void client.invalidateQueries({ queryKey: [APPS_KEY] });
     },
   });
+}
+
+export type Disconnected = Awaited<ReturnType<typeof disconnectAccount>>;
+
+/** Rename, choose, reconnect and disconnect one account. A change rereads the app and the catalog; a failed one does too, since a 404 means it is already gone. */
+export function useManageAccount(appId: string) {
+  const client = useQueryClient();
+  const reread = () => client.invalidateQueries({ queryKey: [APPS_KEY] });
+  return {
+    change: useMutation({ mutationKey: [APPS_KEY, appId, "change"], mutationFn: changeAccount, onSettled: reread }),
+    reconnect: useMutation({ mutationFn: reconnectAccount, onSuccess: (started) => window.location.assign(started.authorize_url) }),
+    disconnect: useMutation({ mutationFn: disconnectAccount, onSettled: reread }),
+  };
 }

@@ -86,6 +86,7 @@ class ToolView:
 class Account:
     id: str
     name: str
+    account: str  # the provider's own name for it, which a rename does not change
     label: str | None
     status: str
     in_use: bool
@@ -180,7 +181,7 @@ def offered_app(app_id: str, settings: ConnectedAppsSettings) -> AppDefinition:
 def _account(connection: store.Connection, entry: AppDefinition) -> Account:
     asked = entry.method.scopes if isinstance(entry.method, OAuth2Method) else ()
     return Account(
-        id=connection.id, name=connection.name, label=connection.label, status=connection.status, in_use=connection.in_use,
+        id=connection.id, name=connection.name, account=connection.display_name, label=connection.label, status=connection.status, in_use=connection.in_use,
         connected_at=connection.created_at, last_used_at=connection.last_used_at,
         missing_scopes=tuple(scope for scope in asked if scope not in connection.granted_scopes),
     )

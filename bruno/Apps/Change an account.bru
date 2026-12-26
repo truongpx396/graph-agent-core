@@ -1,0 +1,27 @@
+meta {
+  name: Change an account
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/v1/apps/connections/{{connectionId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "label": "Work",
+    "in_use": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.in_use: eq true
+}
+
+docs {
+  Renames one of your accounts (`label`, 1 to 60 characters; null goes back to the provider's name), makes it the one the agent uses (`in_use: true`), or both. Take the id from "App detail". Somebody else's account is the same 404 as one that does not exist; a team account needs someone `CONNECTORS_ADMINS` names.
+}

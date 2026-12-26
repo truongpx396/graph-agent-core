@@ -21,7 +21,7 @@ def _refusal(found: Refused) -> Refusal:
 
 
 def _account(connection: store.Connection) -> AccountRef:
-    return AccountRef(connection_id=connection.id, app=connection.app, scope=connection.scope, owner=connection.owner, display_name=connection.name)
+    return AccountRef(connection_id=connection.id, app=connection.app, scope=connection.scope, owner=connection.owner, display_name=connection.full_name)
 
 
 class PackageConnectedApps:

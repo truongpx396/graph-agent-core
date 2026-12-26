@@ -227,15 +227,17 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 5
 
-- [ ] T078 [P] [US5] Write `packages/connections/tests/test_http_manage.py`: `label` "1 to 60 characters", trimmed; `in_use: true` moves the flag and `in_use: false` is refused; reconnect replaces credentials on the same row (no new row); disconnect revokes, deletes credentials even when revoke fails, returns `revoked_at_provider` true/false/null, and writes `disconnected` or `revoke_failed`; another owner's or tenant's id is 404; a Google account another connected app still uses is **not** revoked (revoking removes every scope of the project, research.md R9), and the answer says so
-- [ ] T079 [P] [US5] Write `tests/adapters/inbound/api/test_apps_routes_manage.py` for `PATCH`, `DELETE` and `POST .../reconnect`
-- [ ] T080 [P] [US5] Extend `web/src/features/apps/apps.test.tsx`: pencil rename, "⋯" menu (**Use this one**, **Reconnect**, **Disconnect** in red), the disconnect confirmation naming the app and account
+- [x] T078 [P] [US5] Write `packages/connections/tests/test_http_manage.py`: `label` "1 to 60 characters", trimmed; `in_use: true` moves the flag and `in_use: false` is refused; reconnect replaces credentials on the same row (no new row); disconnect revokes, deletes credentials even when revoke fails, returns `revoked_at_provider` true/false/null, and writes `disconnected` or `revoke_failed`; another owner's or tenant's id is 404; a Google account another connected app still uses is **not** revoked (revoking removes every scope of the project, research.md R9), and the answer says so
+- [x] T079 [P] [US5] Write `tests/adapters/inbound/api/test_apps_routes_manage.py` for `PATCH`, `DELETE` and `POST .../reconnect`
+- [x] T080 [P] [US5] Extend `web/src/features/apps/apps.test.tsx`: pencil rename, "⋯" menu (**Use this one**, **Reconnect**, **Disconnect** in red), the disconnect confirmation naming the app and account
 
 ### Implementation for User Story 5
 
-- [ ] T081 [US5] Implement `rename`, `choose`, `reconnect`, `disconnect` in `packages/connections/src/connected_apps/http.py` and the revoke dispatch in `providers/oauth.py`; make T078 pass
-- [ ] T082 [US5] Add `PATCH /v1/apps/connections/{connection_id}`, `DELETE /v1/apps/connections/{connection_id}`, `POST /v1/apps/connections/{connection_id}/reconnect` to the router, all `upload` in `services/authlimit/routes.json`, Bruno requests, `make openapi`, `make web-api`; make T079 pass
-- [ ] T083 [US5] Make `AccountsList.tsx` editable (rename, menu, confirmation); make T080 pass
+- [x] T081 [US5] Implement `rename`, `choose`, `reconnect`, `disconnect` in `packages/connections/src/connected_apps/http.py` and the revoke dispatch in `providers/oauth.py`; make T078 pass
+- [x] T082 [US5] Add `PATCH /v1/apps/connections/{connection_id}`, `DELETE /v1/apps/connections/{connection_id}`, `POST /v1/apps/connections/{connection_id}/reconnect` to the router, all `upload` in `services/authlimit/routes.json`, Bruno requests, `make openapi`, `make web-api`; make T079 pass
+- [x] T083 [US5] Make `AccountsList.tsx` editable (rename, menu, confirmation); make T080 pass
+
+*As built (PR 8)*: the actions are in `manage.py` (`flows.py` for the reconnect), not `http.py`, which already held the catalog. Decided while building: access is withdrawn **before** the row is deleted, so a crash between the two leaves something that says "reconnect" instead of access nobody here remembers; a reconnect signed in to another account changes nothing (`other_account`); disconnecting the account in use hands over to the person's next one, or the agent would fall through to the team's; a name loses invisible characters, since the approval card shows it. **Known gap**: the check that a Google account is still used looks inside the tenant only (Principle I), so the same Google account connected in two tenants of one deployment loses both when one is disconnected.
 
 ---
 

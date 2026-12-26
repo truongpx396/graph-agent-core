@@ -36,7 +36,7 @@ Query: `q?` (≤ 100), `category?`, `tab` = `all` | `connected` | `shared` (defa
   "configured": true, "method": "oauth2", "scopes_allowed": ["personal", "team"],
   "can_manage_team": false,
   "accounts": {
-    "yours": [{"id": "6f1c…", "name": "lan@example.com", "label": null, "status": "active",
+    "yours": [{"id": "6f1c…", "name": "lan@example.com", "account": "lan@example.com", "label": null, "status": "active",
                "in_use": true, "connected_at": "2026-12-23T08:00:00Z", "last_used_at": null,
                "missing_scopes": []}],
     "team":  []
@@ -48,6 +48,8 @@ Query: `q?` (≤ 100), `category?`, `tab` = `all` | `connected` | `shared` (defa
   ]
 }
 ```
+
+`name` is the person's name for the account, else the provider's; `account` is always the provider's, so a renamed account still says which one it is. An approval card shows both (`Work (lan@example.com)`).
 
 404 for an app id not offered. Front door class: `read`.
 
@@ -76,21 +78,21 @@ Secret app, **201**: the new account as in `accounts.yours[]`. **422** when the 
 
 Query: what the provider sends (`code`, `state`, or `error`). No bearer token; the `ca_flow` cookie is required. `public` in `routes.json`, and charged to the network address by `import address_limit signin` in the gateway Caddyfile.
 
-Always answers **303** to `return_to` with `connected=<app_id>` or `connect_error=<kind>` added to the query of its fragment (`/#/apps/gmail?connected=gmail`), where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `already_team`, and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/#/apps/connected`), that page says "Connected. You can close this tab."
+Always answers **303** to `return_to` with `connected=<app_id>` or `connect_error=<kind>` added to the query of its fragment (`/#/apps/gmail?connected=gmail`), where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `other_account` (a reconnect that came back signed in to another account), and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/#/apps/connected`), that page says "Connected. You can close this tab."
 
 ### `POST /v1/apps/connections/{connection_id}/reconnect`
 
-Body `{"return_to": "…"}`. As the OAuth start, for the same app and scope; the callback replaces this connection's credentials (FR-014). 404 for a connection that is not the caller's (or, for a team one, when the caller cannot manage the team). Front door class: `upload`.
+Body `{"return_to": "…"}`. As the OAuth start, for the same app and scope; the callback replaces this connection's credentials (FR-014). Signing in to a different account changes nothing (`connect_error=other_account`), and an account disconnected meanwhile does not come back (`expired`). **409** for a secret app: connecting the same bot again with its new token restores its row. 404 for a connection that is not the caller's (or, for a team one, when the caller cannot manage the team). Front door class: `upload`.
 
 ## Managing
 
 ### `PATCH /v1/apps/connections/{connection_id}`
 
-Body: any of `{"label": "<1..60>" | null, "in_use": true}`. `in_use: false` is refused (choose another one instead). Returns the account. 404 as above. Front door class: `upload`.
+Body: any of `{"label": "<1..60>" | null, "in_use": true}`. `in_use: false` is refused (choose another one instead), and so is a body that changes nothing (422). `label: null` goes back to the provider's name; characters that cannot be seen are dropped from a name, because the approval card shows it. Returns the account. 404 as above. Front door class: `upload`.
 
 ### `DELETE /v1/apps/connections/{connection_id}`
 
-Revokes at the provider where it can (research.md R13), deletes the credentials, writes the audit event. **200** with `{"revoked_at_provider": true | false | null}`: `null` when the provider has no revoke endpoint, `false` when the call failed (the local credentials are deleted all the same). 404 as above. Front door class: `upload`.
+Revokes at the provider where it can (research.md R13), deletes the credentials, writes the audit event. **200** with `{"revoked_at_provider": true | false | null, "still_used": true | false}`: `false` when the provider did not confirm (the local credentials are deleted all the same); `null` when it was not asked, because it has no revoke endpoint or, with `still_used: true`, because another account here acts through the same sign-in and this provider withdraws all of them at once (Google). When the account was *In use*, the next one of the same group takes its place. 404 as above. Front door class: `upload`.
 
 ## What a tool result looks like to a client
 

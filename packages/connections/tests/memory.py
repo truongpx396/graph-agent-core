@@ -115,6 +115,21 @@ class MemoryStore:
                 row["in_use"] = row["id"] == connection_id
         return True
 
+    async def get_for_owner(self, conn, *, tenant, principal, connection_id):
+        return next((c for c in await self.list_visible(conn, tenant=tenant, principal=principal) if c.id == connection_id), None)
+
+    async def rename(self, conn, *, tenant, owner, connection_id, label):
+        self.rows[connection_id]["label"] = None if label is None else store.clean_label(label)
+        return True
+
+    async def shares_account(self, conn, *, tenant, connection_id, provider_account_id, apps):
+        return any(r["tenant"] == tenant and r["provider_account_id"] == provider_account_id and r["app"] in apps and r["id"] != connection_id
+                   for r in self.rows.values())
+
+    async def delete(self, conn, *, tenant, owner, connection_id):
+        row = self._row(tenant, connection_id)
+        return self._connection(self.rows.pop(connection_id)) if row and row["owner"] == owner else None
+
     async def record_event(self, conn, **event):
         self.events.append(event)
 
@@ -153,7 +168,7 @@ class MemoryStore:
 
     def install(self, monkeypatch) -> None:
         for name in ("upsert_connection", "list_visible", "choose_in_use", "record_event", "credentials", "replace_credentials",
-                     "mark_needs_reconnect", "lock_connection", "touch"):
+                     "mark_needs_reconnect", "lock_connection", "touch", "get_for_owner", "rename", "shares_account", "delete"):
             monkeypatch.setattr(store, name, getattr(self, name))
 
 
