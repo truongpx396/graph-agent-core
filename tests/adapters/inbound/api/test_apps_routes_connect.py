@@ -84,7 +84,8 @@ async def test_the_callback_from_another_browser_stores_nothing(client, world):
     assert rows.rows == {}
 
 
-async def test_a_callback_with_no_flow_needs_no_identity_and_says_expired():
+async def test_a_callback_with_no_flow_needs_no_identity_and_says_expired(world):
+    # `world` binds the in-memory flow store: without it the route reached the real one (Redis) and passed only on a machine running it.
     app = FastAPI()
     app.include_router(router.router)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://api.example.com") as http:
