@@ -8,8 +8,9 @@ Being a submodule of `app.connections_integration`, importing this runs the pack
 """
 from typing import Literal
 
-from app.core.config import CONNECTORS_ADMINS
-from app.core.security import SecurityCtx
+from app.core.config import CONNECTORS_ADMINS, settings
+from app.core.security import SecurityCtx, roles_of
+from app.core.system_runs import StartRules
 from connected_apps import flows
 from connected_apps import http as package_http
 from connected_apps.host import Identity
@@ -29,7 +30,11 @@ COOKIE_PATH = flows.COOKIE_PATH
 
 
 def identity(ctx: SecurityCtx) -> Identity:
-    return Identity(tenant=ctx["tenant"], principal=ctx["principal"], can_manage_team=not CONNECTORS_ADMINS or ctx["principal"] in CONNECTORS_ADMINS)
+    """Also what the agent's adapter uses. A system run is the service account whose verified token carries a role the operator named for
+    system runs (app/core/system_runs.py): it may use only the team's accounts, and connect none."""
+    system_run = bool(roles_of(ctx) & StartRules.from_settings(settings).roles)
+    return Identity(tenant=ctx["tenant"], principal=ctx["principal"], system_run=system_run,
+                    can_manage_team=not system_run and (not CONNECTORS_ADMINS or ctx["principal"] in CONNECTORS_ADMINS))
 
 
 async def list_apps(ctx: SecurityCtx, *, q: str | None, category: str | None, tab: Tab) -> AppList:

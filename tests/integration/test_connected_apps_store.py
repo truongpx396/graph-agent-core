@@ -3,16 +3,25 @@ packages/connections/tests/test_store.py's fake connection can only echo.
 
 The script applies twice; the upsert's ON CONFLICT finds the account's unique index (an expression index Postgres must infer); one connection
 in use per person per app and per team per app; two tenants and two people never see each other's rows; the CHECKs refuse a personal row
-with no owner and a label too long; the flow store's GETDEL against a real Redis. Self-skips without Docker, like every `integration` test."""
+with no owner and a label too long; a refused refresh's mark commits; the refresh lock holds a second transaction; the flow store's GETDEL against
+a real Redis. Self-skips without Docker, like every `integration` test."""
+import asyncio
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
+import httpx
 import psycopg
 import pytest
 import redis.asyncio as redis
+from cryptography.fernet import Fernet
 from psycopg import errors as pg_errors
 
-from connected_apps import migrate, store
+import connected_apps
+from connected_apps import host, migrate, store, tokens
+from connected_apps.settings import ConnectedAppsSettings
+from connected_apps.vault import Vault
+from tests.connections.memory_world import MAIL
 from tests.containers import ensure_postgres, ensure_redis
 from tests.integration.schema_reapply import reapply
 
@@ -166,3 +175,51 @@ async def test_the_flow_store_takes_a_flow_once_against_a_real_redis(monkeypatch
         assert await flows.take(state) is None
     finally:
         await client.aclose()
+
+
+async def test_a_refused_refresh_leaves_the_account_marked_and_the_event_written(connection, monkeypatch):
+    # The mark is written on the refresh's own transaction: raising out of that block would roll it back and the next call would spend the
+    # refused refresh token again.
+    keys = Fernet.generate_key().decode()
+    settings = ConnectedAppsSettings(_env_file=None, connected_apps_enabled="mail", connected_apps_keys=keys,
+                                     connected_apps_public_url="https://api.example.com", google_oauth_client_id="id", google_oauth_client_secret="s")
+
+    class Source:
+        def connection(self):
+            return connection()
+
+    monkeypatch.setattr(host, "_host", None)
+    connected_apps.configure(source=Source(), flows=None, settings=settings,  # type: ignore[arg-type]  # a refresh never takes a flow
+                             transport=httpx.MockTransport(lambda request: httpx.Response(400, json={"error": "invalid_grant"})))
+    vault, t = Vault.from_settings(settings), tenant()
+    sealed, key_id = vault.seal("refresh-token")
+    async with connection() as conn:
+        created, _ = await store.upsert_connection(
+            conn, tenant=t, app="mail", scope="personal", owner="lan", provider_account_id="sub-1", display_name="lan@example.com",
+            granted_scopes=("mail.read",), sealed_secret=sealed, secret_key_id=key_id, sealed_access_token=vault.seal("old")[0],
+            access_expires_at=datetime.now(UTC) - timedelta(minutes=1), created_by="lan",
+        )
+
+    with pytest.raises(tokens.NeedsReconnectError):
+        await tokens.credential(t, created, MAIL)
+
+    async with connection() as conn:
+        (status,) = await (await conn.execute("SELECT status FROM ca_connections WHERE tenant = %s", (t,))).fetchone()
+        kinds = [row[0] for row in await (await conn.execute("SELECT kind FROM ca_connection_events WHERE tenant = %s", (t,))).fetchall()]
+    assert status == "needs_reconnect" and kinds == ["refresh_refused"]
+
+
+async def test_the_refresh_lock_holds_a_second_transaction_until_the_first_ends(connection):
+    t, connection_id = tenant(), str(uuid.uuid4())
+    async with connection() as first:
+        await store.lock_connection(first, tenant=t, connection_id=connection_id)
+        with pytest.raises(pg_errors.LockNotAvailable):
+            async with connection() as second:
+                await second.execute("SET LOCAL lock_timeout = '200ms'")
+                await store.lock_connection(second, tenant=t, connection_id=connection_id)
+        async with connection() as other:  # another connection's key is not held
+            await other.execute("SET LOCAL lock_timeout = '200ms'")
+            await store.lock_connection(other, tenant=t, connection_id=str(uuid.uuid4()))
+    async with connection() as after:  # released with the first transaction
+        await after.execute("SET LOCAL lock_timeout = '200ms'")
+        await asyncio.wait_for(store.lock_connection(after, tenant=t, connection_id=connection_id), 5)
