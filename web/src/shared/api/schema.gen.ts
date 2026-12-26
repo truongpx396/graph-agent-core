@@ -616,6 +616,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/apps/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Oauth Callback
+         * @description Where the provider sends the browser after its sign-in. Needs no identity: the flow it finishes says whose it is, and it is honoured only
+         *     in the browser that started it (the `ca_flow` cookie). Always answers 303; nothing is stored on any failure. Charged to the caller's address at the door.
+         */
+        get: operations["oauth_callback_v1_apps_oauth_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/apps/{app_id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect
+         * @description Connect an account. An `oauth2` app answers 200 with the provider's sign-in page and sets the `ca_flow` cookie that binds the flow to this
+         *     browser; a `secret` app takes `secret`, checks it with the provider and answers 201 with the account.
+         */
+        post: operations["connect_v1_apps__app_id__connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/apps/{app_id}": {
         parameters: {
             query?: never;
@@ -931,6 +973,34 @@ export interface components {
              */
             count: number;
         };
+        /** AppConnectRequest */
+        AppConnectRequest: {
+            /**
+             * Scope
+             * @description `personal`: only you can use it. `team`: teammates without their own use it (needs `can_manage_team`).
+             * @enum {string}
+             */
+            scope: "personal" | "team";
+            /**
+             * Return To
+             * @description Where the browser comes back after the provider's sign-in: a path on this site.
+             * @default /#/apps
+             */
+            return_to: string;
+            /**
+             * Secret
+             * @description A `secret` app's token (a Telegram bot token). Omit for an `oauth2` app.
+             */
+            secret?: string | null;
+        };
+        /** AppConnectStarted */
+        AppConnectStarted: {
+            /**
+             * Authorize Url
+             * @description The provider's sign-in page. Send the browser there; it comes back to `return_to`.
+             */
+            authorize_url: string;
+        };
         /** AppCounts */
         AppCounts: {
             /** All */
@@ -966,6 +1036,16 @@ export interface components {
              * @enum {string}
              */
             method: "oauth2" | "secret";
+            /**
+             * Secret Label
+             * @description A `secret` app's field, for example `Bot token`; null for `oauth2`.
+             */
+            secret_label: string | null;
+            /**
+             * Secret Help
+             * @description Where a person gets that secret; null for `oauth2`.
+             */
+            secret_help: string | null;
             /** Scopes Allowed */
             scopes_allowed: ("personal" | "team")[];
             /**
@@ -4028,6 +4108,104 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    oauth_callback_v1_apps_oauth_callback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to `return_to`, with `connected=<app>` or `connect_error=<kind>` in its fragment's query. */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_v1_apps__app_id__connections_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The app's id, as `GET /v1/apps` lists it. */
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnectStarted"];
+                };
+            };
+            /** @description A `secret` app: the account, checked with the provider and stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppAccount"];
+                };
+            };
+            /** @description Not staff, or `team` without `can_manage_team`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This deployment does not offer that app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The app is not set up, does not allow that scope, or is connected the other way (sign-in or secret). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `return_to` is not a path on this site, or the provider refused the secret. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

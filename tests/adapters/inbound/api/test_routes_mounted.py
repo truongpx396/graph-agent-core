@@ -37,6 +37,8 @@ EXPECTED = {
     ("GET", "/v1/apps"),
     ("GET", "/v1/apps/{app_id}"),
     ("GET", "/v1/apps/{app_id}/logo"),
+    ("GET", "/v1/apps/oauth/callback"),
+    ("POST", "/v1/apps/{app_id}/connections"),
     ("POST", "/v1/connectors"),
     ("PUT", "/v1/connectors/{connector_id}"),
     ("DELETE", "/v1/connectors/{connector_id}"),

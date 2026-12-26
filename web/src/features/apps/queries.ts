@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@/features/workspace";
-import { getApp, listApps } from "./api";
+import { connectApp, getApp, listApps } from "./api";
 import type { Tab } from "./route";
 
 export const APPS_KEY = "apps";
@@ -21,4 +21,16 @@ export function useApps(filters: { q: string; category: string | null; tab: Tab 
 export function useApp(appId: string, enabled: boolean) {
   const scope = useScope();
   return useQuery({ queryKey: [APPS_KEY, ...scope, "app", appId], queryFn: () => getApp(appId), enabled });
+}
+
+/** Connect an account. A sign-in page is followed at once (the page leaves); an account connected by secret rereads the app and the catalog. */
+export function useConnect(appId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof connectApp>[1]) => connectApp(appId, body),
+    onSuccess: (result) => {
+      if ("authorize_url" in result) window.location.assign(result.authorize_url);
+      else void client.invalidateQueries({ queryKey: [APPS_KEY] });
+    },
+  });
 }

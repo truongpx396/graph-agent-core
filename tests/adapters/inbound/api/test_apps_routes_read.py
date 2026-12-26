@@ -33,8 +33,9 @@ class _Recorder:
         account = package_http.Account("c1", "Work", "Work", "active", True, NOW, None, ("mail.send",))
         tool = package_http.ToolView("MAIL_SEND", "Send", "Send one.", "outward", True, (package_http.Argument("to", "array<email>", True, ""),))
         return package_http.AppDetail(
-            "mail", "Mail", "communication", "Email.", "/v1/apps/mail/logo", True, "oauth2", ("personal", "team"), identity.can_manage_team,
-            (account,), (), (tool,),
+            id="mail", name="Mail", category="communication", description="Email.", logo_url="/v1/apps/mail/logo", configured=True, method="oauth2",
+            secret_label=None, secret_help=None, scopes_allowed=("personal", "team"), can_manage_team=identity.can_manage_team,
+            yours=(account,), team=(), tools=(tool,),
         )
 
 

@@ -1,0 +1,161 @@
+"""OAuth 2.0 with each provider: the authorize URL (with PKCE), the code exchange, refresh and revoke (specs/038 research.md R5, R13).
+
+One config per provider. The endpoints below are each provider's documented ones as of this writing and are marked (verify): the first pull
+request that connects a real account of that provider checks them (tasks T070, T093, T096, T102, T105) and corrects this table.
+
+Every call goes through the host's transport (tests pass a fake), has `CONNECTED_APPS_TIMEOUT_SECONDS`, and on failure raises
+`ProviderError` with a status class and nothing of the response: a provider's error body can echo the code or token it refused.
+"""
+import base64
+import hashlib
+import secrets
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Literal
+from urllib.parse import urlencode
+
+import httpx
+
+from connected_apps.settings import Provider
+
+Failure = Literal["unavailable", "refused"]
+
+
+class ProviderError(Exception):
+    """A provider call failed. `failure` is `unavailable` (no answer, a timeout, a 5xx: try later) or `refused` (a 4xx: it said no)."""
+
+    def __init__(self, provider: str, failure: Failure, status: int | None = None) -> None:
+        self.provider, self.failure, self.status = provider, failure, status
+        super().__init__(f"{provider} {'did not answer' if failure == 'unavailable' else 'refused the request'}" + (f" (HTTP {status})" if status else ""))
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    authorize_url: str
+    token_url: str
+    revoke_url: str | None
+    scope_separator: str = " "
+    # How the client authenticates at the token endpoint: in the form body, or as HTTP Basic (Notion, X).
+    client_auth: Literal["body", "basic"] = "body"
+    pkce: bool = True
+    extra_authorize_params: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+
+
+PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
+    # (verify) offline access and a consent prompt are what make Google return a refresh token every time.
+    "google": ProviderConfig(
+        authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        token_url="https://oauth2.googleapis.com/token",
+        revoke_url="https://oauth2.googleapis.com/revoke",
+        extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"}),
+    ),
+    # (verify) Notion: no revoke endpoint, the person removes the integration in Notion.
+    "notion": ProviderConfig(
+        authorize_url="https://api.notion.com/v1/oauth/authorize",
+        token_url="https://api.notion.com/v1/oauth/token",
+        revoke_url=None,
+        client_auth="basic",
+        pkce=False,
+        extra_authorize_params=MappingProxyType({"owner": "user"}),
+    ),
+    # (verify) Slack separates scopes with commas, and user scopes go in `user_scope`.
+    "slack": ProviderConfig(
+        authorize_url="https://slack.com/oauth/v2/authorize",
+        token_url="https://slack.com/api/oauth.v2.access",
+        revoke_url="https://slack.com/api/auth.revoke",
+        scope_separator=",",
+        pkce=False,
+    ),
+    "x": ProviderConfig(  # (verify)
+        authorize_url="https://x.com/i/oauth2/authorize",
+        token_url="https://api.x.com/2/oauth2/token",
+        revoke_url="https://api.x.com/2/oauth2/revoke",
+        client_auth="basic",
+    ),
+    "facebook": ProviderConfig(  # (verify) revoked with DELETE /me/permissions, not a revoke URL
+        authorize_url="https://www.facebook.com/v19.0/dialog/oauth",
+        token_url="https://graph.facebook.com/v19.0/oauth/access_token",
+        revoke_url=None,
+        scope_separator=",",
+        pkce=False,
+    ),
+})
+
+
+def _auth(config: ProviderConfig, client_id: str, client_secret: str) -> httpx.BasicAuth | None:
+    """HTTP Basic for a provider that wants it; none for one that takes the client in the form body (added by the caller)."""
+    return httpx.BasicAuth(client_id, client_secret) if config.client_auth == "basic" else None
+
+
+def new_verifier() -> str:
+    return secrets.token_urlsafe(64)
+
+
+def challenge(verifier: str) -> str:
+    """RFC 7636 S256: base64url(sha256(verifier)) without padding."""
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+
+
+def authorize_url(
+    provider: Provider, *, client_id: str, redirect_uri: str, scopes: tuple[str, ...], state: str, verifier: str,
+    extra: Mapping[str, str] = MappingProxyType({}), user_scopes: bool = False,
+) -> str:
+    config = PROVIDERS[provider]
+    params: dict[str, str] = {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "state": state}
+    if scopes:
+        params["user_scope" if user_scopes else "scope"] = config.scope_separator.join(scopes)
+    if config.pkce:
+        params |= {"code_challenge": challenge(verifier), "code_challenge_method": "S256"}
+    params |= dict(config.extra_authorize_params) | dict(extra)
+    return f"{config.authorize_url}?{urlencode(params)}"
+
+
+async def _post_token(provider: Provider, form: dict[str, str], client_id: str, client_secret: str,
+                      transport: httpx.AsyncBaseTransport | None, timeout: float) -> dict[str, Any]:
+    config = PROVIDERS[provider]
+    auth = _auth(config, client_id, client_secret)
+    if config.client_auth == "body":
+        form = form | {"client_id": client_id, "client_secret": client_secret}
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=timeout, auth=auth) as client:
+            response = await client.post(config.token_url, data=form, headers={"Accept": "application/json"})
+    except httpx.HTTPError:
+        raise ProviderError(provider, "unavailable") from None
+    if response.status_code >= 500:
+        raise ProviderError(provider, "unavailable", response.status_code)
+    try:
+        body = response.json()
+    except ValueError:
+        raise ProviderError(provider, "unavailable", response.status_code) from None
+    # Slack answers 200 with `"ok": false` when it refuses.
+    if response.status_code >= 400 or not isinstance(body, dict) or body.get("ok") is False or "error" in body:
+        raise ProviderError(provider, "refused", response.status_code)
+    return body
+
+
+async def exchange_code(provider: Provider, *, code: str, redirect_uri: str, verifier: str, client_id: str, client_secret: str,
+                        transport: httpx.AsyncBaseTransport | None, timeout: float) -> dict[str, Any]:
+    form = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri}
+    if PROVIDERS[provider].pkce:
+        form["code_verifier"] = verifier
+    return await _post_token(provider, form, client_id, client_secret, transport, timeout)
+
+
+async def refresh(provider: Provider, *, refresh_token: str, client_id: str, client_secret: str,
+                  transport: httpx.AsyncBaseTransport | None, timeout: float) -> dict[str, Any]:
+    return await _post_token(provider, {"grant_type": "refresh_token", "refresh_token": refresh_token}, client_id, client_secret, transport, timeout)
+
+
+async def revoke(provider: Provider, *, token: str, client_id: str, client_secret: str,
+                 transport: httpx.AsyncBaseTransport | None, timeout: float) -> bool | None:
+    """True when the provider confirmed, False when it failed, None when it has no revoke endpoint (the caller says what the person must do)."""
+    config = PROVIDERS[provider]
+    if config.revoke_url is None:
+        return None
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=timeout, auth=_auth(config, client_id, client_secret)) as client:
+            response = await client.post(config.revoke_url, data={"token": token})
+    except httpx.HTTPError:
+        return False
+    return response.status_code < 400

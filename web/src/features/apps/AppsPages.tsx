@@ -14,5 +14,5 @@ export function AppsPages({ ready, signedOut }: { ready: boolean; signedOut: boo
       </section>
     );
   }
-  return route.page === "app" ? <AppDetailPage appId={route.appId} enabled={ready} /> : <AppsPage route={route} enabled={ready} />;
+  return route.page === "app" ? <AppDetailPage appId={route.appId} outcome={route.outcome} enabled={ready} /> : <AppsPage route={route} enabled={ready} />;
 }

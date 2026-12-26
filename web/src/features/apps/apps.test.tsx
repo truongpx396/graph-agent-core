@@ -32,6 +32,8 @@ const catalog = (apps: object[] = [summary(), summary({ id: "notion", name: "Not
 const LONG = "Gmail is Google's email service. ".repeat(8);
 const detail = (overrides: object = {}) => ({
   id: "gmail",
+  secret_label: null,
+  secret_help: null,
   name: "Gmail",
   category: "communication",
   description: LONG,
@@ -153,7 +155,7 @@ describe("the Apps page", () => {
 describe("an app's page", () => {
   beforeEach(() => window.history.replaceState(null, "", "/#/apps/gmail"));
 
-  it("shows the header with a folded description and Read more, the accounts, and a Connect button that waits", async () => {
+  it("shows the header with a folded description and Read more, and the accounts with when they were used", async () => {
     const { user, view } = show({ "GET /v1/apps/gmail": () => json(detail()) });
 
     expect(await screen.findByRole("heading", { name: "Gmail" })).toBeTruthy();
@@ -162,7 +164,8 @@ describe("an app's page", () => {
     await user.click(screen.getByRole("button", { name: "Read more" }));
     expect(description?.className).not.toContain("line-clamp-2");
     expect(view.container.querySelector(".app-account")?.textContent).toContain("✓ In use");
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Connect account" }).disabled).toBe(true);
+    expect(view.container.querySelector(".app-account")?.textContent).toMatch(/Connected .*ago/);
+    expect(screen.getByRole("button", { name: "Connect New" })).toBeTruthy();
   });
 
   it("expands a tool to its description, Tool ID, kind and arguments", async () => {
@@ -228,12 +231,103 @@ describe("an app's page", () => {
   });
 });
 
+describe("connecting an account", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/#/apps/gmail"));
+  const none: { yours: object[]; team: object[] } = { yours: [], team: [] };
+
+  it("starts a sign-in for you and sends the browser to the provider, coming back to this app", async () => {
+    const assign = vi.fn<(url: string) => void>();
+    vi.stubGlobal("location", { assign, hash: "#/apps/gmail", pathname: "/", search: "", href: "http://localhost/#/apps/gmail" });
+    const { api, user } = show({
+      "GET /v1/apps/gmail": () => json(detail({ accounts: none })),
+      "POST /v1/apps/gmail/connections": () => json({ authorize_url: "https://accounts.google.com/o/oauth2/v2/auth?state=s" }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Connect account" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?state=s"));
+    expect(api.sent("POST /v1/apps/gmail/connections")[0]?.body).toEqual({ scope: "personal", return_to: "/#/apps/gmail" });
+  });
+
+  it("offers For you and For your team with their lines, and says why the team is not this person's to connect", async () => {
+    const { user } = show({ "GET /v1/apps/gmail": () => json(detail({ can_manage_team: false })) });
+
+    await user.click(await screen.findByRole("button", { name: "Connect for" }));
+
+    const [mine, team] = screen.getAllByRole("menuitem");
+    expect(mine?.textContent).toBe("For youOnly you can use this connection");
+    expect((team as HTMLButtonElement).disabled).toBe(true);
+    expect(team?.textContent).toContain("Only the people your administrator named");
+  });
+
+  it("asks a secret app for its secret in a password field, and shows the account once it is accepted", async () => {
+    let accounts = none;
+    const bot = () => detail({ method: "secret", secret_label: "Bot token", secret_help: "From BotFather.", accounts });
+    const { api, user, view } = show({
+      "GET /v1/apps/gmail": () => json(bot()),
+      "POST /v1/apps/gmail/connections": () => {
+        accounts = { yours: [{ id: "b1", name: "@helper_bot", label: null, status: "active", in_use: true, connected_at: "2026-12-26T00:00:00Z", last_used_at: null, missing_scopes: [] }], team: [] };
+        return json(accounts.yours[0], 201);
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Connect account" }));
+
+    const field = screen.getByLabelText("Bot token");
+    expect((field as HTMLInputElement).type).toBe("password");
+    expect(screen.getByText("From BotFather.")).toBeTruthy();
+    await user.type(field, "123:abc");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    await waitFor(() => expect(view.container.querySelector(".app-account")?.textContent).toContain("@helper_bot"));
+    expect(api.sent("POST /v1/apps/gmail/connections")[0]?.body).toEqual({ scope: "personal", return_to: "/#/apps/gmail", secret: "123:abc" });
+    expect(view.container.querySelector(".app-secret-form")).toBeNull();
+  });
+
+  it("shows the server's reason when a secret is refused, and keeps the form", async () => {
+    const { user, view } = show({
+      "GET /v1/apps/gmail": () => json(detail({ method: "secret", secret_label: "Bot token", accounts: none })),
+      "POST /v1/apps/gmail/connections": () => json({ detail: "Telegram did not accept this bot token." }, 422),
+    });
+    await user.click(await screen.findByRole("button", { name: "Connect account" }));
+    await user.type(screen.getByLabelText("Bot token"), "nope");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(await screen.findByText("Telegram did not accept this bot token.")).toBeTruthy();
+    expect(view.container.querySelector(".app-secret-form")).not.toBeNull();
+  });
+
+  it("an app not set up cannot be connected", async () => {
+    show({ "GET /v1/apps/gmail": () => json(detail({ configured: false, accounts: none })) });
+
+    expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Connect account" })).disabled).toBe(true);
+  });
+
+  it.each([
+    ["connected=gmail", "Connected. The agent can now use Gmail through this account.", false],
+    ["connect_error=denied", "You didn't allow access in Gmail, so nothing was connected.", false],
+    ["connect_error=browser_mismatch", "That sign-in was started in another browser, so nothing was connected. Start it again here.", false],
+    ["connect_error=provider_error", "Gmail had a problem, so nothing was connected. Try again in a moment.", true],
+  ])("says what came back from the provider (%s), in words, and only a provider error as a failure", async (query, words, failed) => {
+    window.history.replaceState(null, "", `/#/apps/gmail?${query}`);
+    const { user, view } = show({ "GET /v1/apps/gmail": () => json(detail()) });
+
+    const said = await screen.findByRole("status");
+    expect(said.textContent).toContain(words);
+    expect(said.className.includes("bg-danger-soft")).toBe(failed);
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/apps/gmail"));
+    expect(view.container.querySelector(".app-outcome")).toBeNull();
+  });
+});
+
 describe("the route", () => {
   it("reads the list, its filters and an app from the fragment, and ignores what is not one", () => {
     expect(readRoute("#/apps")).toEqual({ page: "list", q: "", category: null, tab: "all" });
     expect(readRoute("#/apps?q=mail&category=communication&tab=shared")).toEqual({ page: "list", q: "mail", category: "communication", tab: "shared" });
     expect(readRoute("#/apps?tab=everyone")).toEqual({ page: "list", q: "", category: null, tab: "all" });
-    expect(readRoute("#/apps/gmail")).toEqual({ page: "app", appId: "gmail" });
+    expect(readRoute("#/apps/gmail")).toEqual({ page: "app", appId: "gmail", outcome: null });
+    expect(readRoute("#/apps/gmail?connected=gmail")).toEqual({ page: "app", appId: "gmail", outcome: { connected: "gmail" } });
+    expect(readRoute("#/apps/gmail?connect_error=denied")).toEqual({ page: "app", appId: "gmail", outcome: { error: "denied" } });
     expect(readRoute("#/apps/Gmail%2F..")).toEqual({ page: "list", q: "", category: null, tab: "all" });
   });
 });

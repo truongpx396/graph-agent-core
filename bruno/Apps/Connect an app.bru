@@ -1,0 +1,27 @@
+meta {
+  name: Connect an app
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/v1/apps/{{appId}}/connections
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "scope": "personal",
+    "return_to": "/#/apps/{{appId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.authorize_url: isString
+}
+
+docs {
+  Start connecting your own account. An OAuth app answers with the provider's sign-in page (`authorize_url`) and sets the `ca_flow` cookie: open the URL in the same browser, or the callback refuses it (`connect_error=browser_mismatch`). A secret app (a Telegram bot) takes `"secret": "<bot token>"` instead and answers 201 with the account. `"scope": "team"` needs someone `CONNECTORS_ADMINS` names (or anyone while it is empty).
+}

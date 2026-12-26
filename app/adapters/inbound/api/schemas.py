@@ -227,6 +227,16 @@ class AppAccounts(BaseModel):
     team: list[AppAccount] = Field(..., description="The team's accounts, which anyone without their own uses.")
 
 
+class AppConnectRequest(BaseModel):
+    scope: AppScope = Field(..., description="`personal`: only you can use it. `team`: teammates without their own use it (needs `can_manage_team`).")
+    return_to: str = Field("/#/apps", max_length=500, description="Where the browser comes back after the provider's sign-in: a path on this site.")
+    secret: str | None = Field(None, max_length=512, description="A `secret` app's token (a Telegram bot token). Omit for an `oauth2` app.")
+
+
+class AppConnectStarted(BaseModel):
+    authorize_url: str = Field(..., description="The provider's sign-in page. Send the browser there; it comes back to `return_to`.")
+
+
 class AppDetailResponse(BaseModel):
     id: str
     name: str
@@ -235,6 +245,8 @@ class AppDetailResponse(BaseModel):
     logo_url: str
     configured: bool
     method: Literal["oauth2", "secret"] = Field(..., description="`oauth2`: the provider's sign-in page. `secret`: the person pastes a token (a Telegram bot).")
+    secret_label: str | None = Field(..., description="A `secret` app's field, for example `Bot token`; null for `oauth2`.")
+    secret_help: str | None = Field(..., description="Where a person gets that secret; null for `oauth2`.")
     scopes_allowed: list[AppScope]
     can_manage_team: bool = Field(..., description="Whether this caller may connect, rename or remove the team's accounts (`CONNECTORS_ADMINS`).")
     accounts: AppAccounts

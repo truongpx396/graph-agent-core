@@ -222,6 +222,7 @@ CALLER_ROUTES = [
     ("GET", "/v1/connectors", None),
     ("GET", "/v1/apps", None),
     ("GET", "/v1/apps/gmail", None),
+    ("POST", "/v1/apps/gmail/connections", {"scope": "personal"}),
     ("POST", "/v1/connectors", {"name": "n", "webhook_url": "https://hooks.slack.com/services/T/B/x"}),
     ("PUT", "/v1/connectors/c1", {"name": "n"}),
     ("DELETE", "/v1/connectors/c1", None),
@@ -255,7 +256,7 @@ def test_the_real_app_answers_a_refusal_in_the_envelope_because_the_handler_is_r
 
 # The documented routes that do NOT build a ctx. The first three are public pages; the last is a job's event stream, which the front door
 # verifies (class `read`) but which carries no tenant-scoped data of its own that the API looks up by caller.
-NO_CALLER_NEEDED = {("GET", "/"), ("GET", "/health"), ("GET", "/health/ready"), ("GET", "/ingest/stream/{job_id}"), ("GET", "/v1/apps/{app_id}/logo")}
+NO_CALLER_NEEDED = {("GET", "/"), ("GET", "/health"), ("GET", "/health/ready"), ("GET", "/ingest/stream/{job_id}"), ("GET", "/v1/apps/{app_id}/logo"), ("GET", "/v1/apps/oauth/callback")}
 
 
 def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs_no_caller():
