@@ -7,10 +7,26 @@ Staff only, like the Connectors page: an app connected here acts as a person or 
 from dataclasses import asdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from fastapi import (
+    APIRouter,
+    Cookie,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.adapters.inbound.api.deps import get_staff_ctx
-from app.adapters.inbound.api.schemas import AppDetailResponse, AppsResponse
+from app.adapters.inbound.api.schemas import (
+    AppAccount,
+    AppConnectRequest,
+    AppConnectStarted,
+    AppDetailResponse,
+    AppsResponse,
+)
 from app.connections_integration import http as apps
 from app.core.security import SecurityCtx
 
@@ -36,6 +52,52 @@ async def list_apps(
     """The apps this deployment offers, with each tab's and each category's count, and how many accounts the caller can use with each."""
     listed = await apps.list_apps(ctx, q=q, category=category, tab=tab)
     return AppsResponse.model_validate(asdict(listed))
+
+
+# Beside `/v1/apps/{app_id}/logo` the paths differ only in their last part, so neither shadows the other; `oauth` is never a catalog id.
+@router.get(
+    "/v1/apps/oauth/callback", response_class=RedirectResponse, status_code=303,
+    responses={303: {"description": "Back to `return_to`, with `connected=<app>` or `connect_error=<kind>` in its fragment's query."}},
+)
+async def oauth_callback(request: Request, ca_flow: Annotated[str | None, Cookie(include_in_schema=False)] = None) -> RedirectResponse:
+    """Where the provider sends the browser after its sign-in. Needs no identity: the flow it finishes says whose it is, and it is honoured only
+    in the browser that started it (the `ca_flow` cookie). Always answers 303; nothing is stored on any failure. Charged to the caller's address at the door."""
+    query = {key: value[:2000] for key, value in request.query_params.items() if key in ("state", "code", "error")}
+    done = await apps.complete_connect(query, ca_flow)
+    response = RedirectResponse(done.redirect(), status_code=303)
+    response.delete_cookie(apps.COOKIE_NAME, path=apps.COOKIE_PATH, secure=True, httponly=True, samesite="lax")
+    return response
+
+
+@router.post(
+    "/v1/apps/{app_id}/connections",
+    response_model=AppConnectStarted,
+    responses={
+        201: {"model": AppAccount, "description": "A `secret` app: the account, checked with the provider and stored."},
+        **_NOT_STAFF,
+        403: {"description": "Not staff, or `team` without `can_manage_team`."},
+        404: {"description": "This deployment does not offer that app."},
+        409: {"description": "The app is not set up, does not allow that scope, or is connected the other way (sign-in or secret)."},
+        422: {"description": "`return_to` is not a path on this site, or the provider refused the secret."},
+    },
+)
+async def connect(app_id: AppId, req: AppConnectRequest, ctx: SecurityCtx = Depends(get_staff_ctx)) -> Response:
+    """Connect an account. An `oauth2` app answers 200 with the provider's sign-in page and sets the `ca_flow` cookie that binds the flow to this
+    browser; a `secret` app takes `secret`, checks it with the provider and answers 201 with the account."""
+    try:
+        if req.secret is not None:
+            account = await apps.connect_secret(ctx, app_id, scope=req.scope, secret=req.secret)
+            return JSONResponse(AppAccount.model_validate(asdict(account)).model_dump(mode="json"), status_code=201)
+        started = await apps.start_connect(ctx, app_id, scope=req.scope, return_to=req.return_to)
+    except apps.AppNotOfferedError as exc:
+        raise HTTPException(status_code=404, detail="This deployment does not offer that app.") from exc
+    except apps.ConnectRefusedError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    response = JSONResponse(AppConnectStarted(authorize_url=started.authorize_url).model_dump())
+    response.set_cookie(
+        apps.COOKIE_NAME, started.cookie, max_age=started.cookie_max_age, path=apps.COOKIE_PATH, secure=True, httponly=True, samesite="lax",
+    )
+    return response
 
 
 @router.get("/v1/apps/{app_id}", response_model=AppDetailResponse, responses={**_NOT_STAFF, 404: {"description": "This deployment does not offer that app."}})

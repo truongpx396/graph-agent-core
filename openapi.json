@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.28.0"
+    "version": "4.29.0"
   },
   "servers": [
     {
@@ -3047,6 +3047,154 @@
         }
       }
     },
+    "/v1/apps/oauth/callback": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Oauth Callback",
+        "description": "Where the provider sends the browser after its sign-in. Needs no identity: the flow it finishes says whose it is, and it is honoured only\nin the browser that started it (the `ca_flow` cookie). Always answers 303; nothing is stored on any failure. Charged to the caller's address at the door.",
+        "operationId": "oauth_callback_v1_apps_oauth_callback_get",
+        "responses": {
+          "303": {
+            "description": "Back to `return_to`, with `connected=<app>` or `connect_error=<kind>` in its fragment's query."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/apps/{app_id}/connections": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Connect",
+        "description": "Connect an account. An `oauth2` app answers 200 with the provider's sign-in page and sets the `ca_flow` cookie that binds the flow to this\nbrowser; a `secret` app takes `secret`, checks it with the provider and answers 201 with the account.",
+        "operationId": "connect_v1_apps__app_id__connections_post",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "description": "The app's id, as `GET /v1/apps` lists it.",
+              "title": "App Id"
+            },
+            "description": "The app's id, as `GET /v1/apps` lists it."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppConnectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConnectStarted"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "A `secret` app: the account, checked with the provider and stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppAccount"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not staff, or `team` without `can_manage_team`."
+          },
+          "404": {
+            "description": "This deployment does not offer that app."
+          },
+          "409": {
+            "description": "The app is not set up, does not allow that scope, or is connected the other way (sign-in or secret)."
+          },
+          "422": {
+            "description": "`return_to` is not a path on this site, or the provider refused the secret."
+          }
+        }
+      }
+    },
     "/v1/apps/{app_id}": {
       "get": {
         "tags": [
@@ -4061,6 +4209,58 @@
         ],
         "title": "AppCategory"
       },
+      "AppConnectRequest": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "team"
+            ],
+            "title": "Scope",
+            "description": "`personal`: only you can use it. `team`: teammates without their own use it (needs `can_manage_team`)."
+          },
+          "return_to": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Return To",
+            "description": "Where the browser comes back after the provider's sign-in: a path on this site.",
+            "default": "/#/apps"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret",
+            "description": "A `secret` app's token (a Telegram bot token). Omit for an `oauth2` app."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "title": "AppConnectRequest"
+      },
+      "AppConnectStarted": {
+        "properties": {
+          "authorize_url": {
+            "type": "string",
+            "title": "Authorize Url",
+            "description": "The provider's sign-in page. Send the browser there; it comes back to `return_to`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "authorize_url"
+        ],
+        "title": "AppConnectStarted"
+      },
       "AppCounts": {
         "properties": {
           "all": {
@@ -4121,6 +4321,30 @@
             "title": "Method",
             "description": "`oauth2`: the provider's sign-in page. `secret`: the person pastes a token (a Telegram bot)."
           },
+          "secret_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Label",
+            "description": "A `secret` app's field, for example `Bot token`; null for `oauth2`."
+          },
+          "secret_help": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Help",
+            "description": "Where a person gets that secret; null for `oauth2`."
+          },
           "scopes_allowed": {
             "items": {
               "type": "string",
@@ -4157,6 +4381,8 @@
           "logo_url",
           "configured",
           "method",
+          "secret_label",
+          "secret_help",
           "scopes_allowed",
           "can_manage_team",
           "accounts",

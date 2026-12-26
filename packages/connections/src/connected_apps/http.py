@@ -103,6 +103,8 @@ class AppDetail:
     logo_url: str
     configured: bool
     method: Literal["oauth2", "secret"]
+    secret_label: str | None  # a secret app's field ("Bot token") and where to get one, for the connect dialog
+    secret_help: str | None
     scopes_allowed: tuple[str, ...]
     can_manage_team: bool
     yours: tuple[Account, ...]
@@ -184,6 +186,11 @@ def _account(connection: store.Connection, entry: AppDefinition) -> Account:
     )
 
 
+def account_view(connection: store.Connection) -> Account:
+    """A stored connection as the app page lists it (a newly connected one, for the host to return)."""
+    return _account(connection, offered_app(connection.app, host.settings()))
+
+
 async def app_detail(identity: Identity, app_id: str) -> AppDetail:
     settings = host.settings()
     entry = offered_app(app_id, settings)
@@ -191,6 +198,8 @@ async def app_detail(identity: Identity, app_id: str) -> AppDetail:
     return AppDetail(
         id=entry.id, name=entry.name, category=category_id(entry.category), description=entry.description, logo_url=logo_url(entry.id),
         configured=is_configured(entry, settings), method="oauth2" if isinstance(entry.method, OAuth2Method) else "secret",
+        secret_label=None if isinstance(entry.method, OAuth2Method) else entry.method.field_label,
+        secret_help=None if isinstance(entry.method, OAuth2Method) else entry.method.help,
         scopes_allowed=tuple(sorted(entry.scopes_allowed)), can_manage_team=identity.can_manage_team,
         yours=tuple(_account(c, entry) for c in mine if c.scope == "personal"),
         team=tuple(_account(c, entry) for c in mine if c.scope == "team"),

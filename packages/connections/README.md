@@ -12,7 +12,7 @@ Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connecte
 
 ## What is here so far
 
-The foundation (delivery PR 1) and the reading half of the HTTP contract (PR 2): the catalog and an app's page can be read; nothing can be connected yet, and no tool exists.
+The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2) and connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept. No real provider is registered yet (each provider's pull request adds its own), and no tool exists.
 
 | Module | What it is |
 |---|---|
@@ -23,6 +23,9 @@ The foundation (delivery PR 1) and the reading half of the HTTP contract (PR 2):
 | `store.py` | The only SQL the package runs: tenant in every statement, the owner in every read of a personal connection |
 | `http.py` | What a host's routes answer, as plain functions over an `Identity`: the catalog with tab and category counts, an app's page (accounts and tools), its logo |
 | `assets/logos/` | One SVG per app, added with its provider; an app without one gets a lettermark |
+| `flows.py` | Connecting: the OAuth start and callback (PKCE, a `ca_flow` cookie whose hash the flow keeps, single use) and the pasted secret |
+| `providers/` | `oauth.py`, each provider's endpoints, the code exchange, refresh and revoke; the registries a provider fills (`IDENTIFY`, `CHECK_SECRET`) |
+| `scrub.py` | Token shapes removed from every log record, error and result; `get_logger` for a module |
 | `migrate.py` | Applies `sql/` to a database, for a host that has no init scripts of its own |
 | `metrics.py` | Counters on the OpenTelemetry API |
 | `sql/001-connections.sql` | `ca_connections` and `ca_connection_events` |

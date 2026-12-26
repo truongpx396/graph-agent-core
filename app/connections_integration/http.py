@@ -6,8 +6,11 @@ every staff member while it is empty (this app has no role model; docs/CHANNEL_P
 
 Being a submodule of `app.connections_integration`, importing this runs the package's wiring first.
 """
+from typing import Literal
+
 from app.core.config import CONNECTORS_ADMINS
 from app.core.security import SecurityCtx
+from connected_apps import flows
 from connected_apps import http as package_http
 from connected_apps.host import Identity
 
@@ -16,6 +19,13 @@ AppList = package_http.AppList
 AppDetail = package_http.AppDetail
 Tab = package_http.Tab
 QUERY_MAX = package_http.QUERY_MAX
+Account = package_http.Account
+Scope = Literal["personal", "team"]
+Started = flows.Started
+Completed = flows.Completed
+ConnectRefusedError = flows.ConnectRefusedError
+COOKIE_NAME = flows.COOKIE_NAME
+COOKIE_PATH = flows.COOKIE_PATH
 
 
 def identity(ctx: SecurityCtx) -> Identity:
@@ -28,6 +38,20 @@ async def list_apps(ctx: SecurityCtx, *, q: str | None, category: str | None, ta
 
 async def app_detail(ctx: SecurityCtx, app_id: str) -> AppDetail:
     return await package_http.app_detail(identity(ctx), app_id)
+
+
+async def start_connect(ctx: SecurityCtx, app_id: str, *, scope: Scope, return_to: str) -> Started:
+    return await flows.start_connect(identity(ctx), app_id, scope, return_to)
+
+
+async def connect_secret(ctx: SecurityCtx, app_id: str, *, scope: Scope, secret: str) -> Account:
+    connection = await flows.connect_secret(identity(ctx), app_id, scope, secret)
+    return package_http.account_view(connection)
+
+
+async def complete_connect(query: dict[str, str], cookie: str | None) -> Completed:
+    """The provider's redirect back: no identity here, the flow record says whose it is (connected_apps/flows.py)."""
+    return await flows.complete_connect(query, cookie)
 
 
 def logo(app_id: str) -> bytes:

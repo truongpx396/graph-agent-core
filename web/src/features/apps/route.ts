@@ -1,17 +1,23 @@
 import { useSyncExternalStore } from "react";
 
 // Where in the Apps pages the person is. The address's fragment carries it, like every page here (app/view.ts): `#/apps`, `#/apps?q=mail&tab=connected`,
-// `#/apps/gmail`. So a search, a tab and an app can be linked to, and the back button works.
+// `#/apps/gmail`, and `#/apps/gmail?connected=gmail` on the way back from a provider. So a search, a tab and an app can be linked to, and the back button works.
 export type Tab = "all" | "connected" | "shared";
-export type AppsRoute = { page: "list"; q: string; category: string | null; tab: Tab } | { page: "app"; appId: string };
+/** How a connect came back from the provider (contracts/http-api.md, the callback): an app id, or the kind of failure. */
+export type ConnectOutcome = { connected: string } | { error: string } | null;
+export type AppsRoute = { page: "list"; q: string; category: string | null; tab: Tab } | { page: "app"; appId: string; outcome: ConnectOutcome };
 
 const TABS = new Set<string>(["all", "connected", "shared"]);
 
 export function readRoute(hash: string = window.location.hash): AppsRoute {
   const [path = "", query = ""] = hash.split("?");
   const id = /^#\/apps\/([a-z][a-z0-9]{1,31})$/.exec(path)?.[1];
-  if (id) return { page: "app", appId: id };
   const params = new URLSearchParams(query);
+  if (id) {
+    const connected = params.get("connected");
+    const error = params.get("connect_error");
+    return { page: "app", appId: id, outcome: connected ? { connected } : error ? { error } : null };
+  }
   const tab = params.get("tab");
   return { page: "list", q: params.get("q") ?? "", category: params.get("category"), tab: tab !== null && TABS.has(tab) ? (tab as Tab) : "all" };
 }
