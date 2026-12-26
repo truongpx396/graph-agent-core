@@ -193,11 +193,17 @@ class Refusal:
 class ConnectedApps(Protocol):
     def tool_specs(self, apps: Sequence[str]) -> list[ToolSpec]: ...              # configured apps only
     async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef | Refusal: ...
-    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef,
-                  tool_call_id: str) -> str | Refusal: ...                        # str: scrubbed, bounded, framed
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *,
+                  account: AccountRef) -> str | Refusal: ...                      # str: scrubbed, bounded, framed; raises on a timeout
 
-connected_apps: Slot[ConnectedApps] = Slot("connected_apps")
+connected_apps: Slot[ConnectedApps] = Slot("connected_apps", ConnectedApps)
 ```
+
+How a write's account travels (delivery PR 4): `agent` asks `account_for` for each connected-app write it is given and keeps the answer in
+`State.app_accounts` (call id → `AccountRef.as_record()`); `human_approval` shows each such call with the reserved argument `ACCOUNT_ARG`
+(the account's name, or "none connected"), so the card's `("Account", name)` field and the approval id both carry it; `tools` passes the
+records to the tool under `APP_ACCOUNTS_KEY`, and the tool runs on the recorded account, or refuses `account_changed` when there is none. No
+tool call id crosses the port: exactly-once is the host's `idempotent()`.
 
 ## The first catalog
 

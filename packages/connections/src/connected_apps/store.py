@@ -241,6 +241,13 @@ async def replace_credentials(
     return await cur.fetchone() is not None
 
 
+async def lock_connection(conn: psycopg.AsyncConnection[Any], *, tenant: str, connection_id: str) -> None:
+    """Hold this connection's refresh for the rest of the caller's transaction, across processes: two calls that both find the access token expired
+    must not both spend the refresh token (a provider that rotates it accepts it once). A transaction-level advisory lock, so a dead process cannot
+    leave it held; keyed by tenant and id, in a key space of its own."""
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"connected_apps:{tenant}:{connection_id}",))
+
+
 async def touch(conn: psycopg.AsyncConnection[Any], *, tenant: str, connection_id: str) -> None:
     """Record a use, at most once a minute per connection, so a busy account is not one write per call."""
     key = _uuid(connection_id)

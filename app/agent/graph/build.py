@@ -42,6 +42,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from app.agent.graph.agent_node import make_graph_node_agent
+from app.agent.graph.app_accounts import connected_writes, make_resolver
 from app.agent.graph.audience import check_audience
 from app.agent.graph.autonomy import AutonomyPolicy, auto_approvable_tools
 from app.agent.graph.cache import (
@@ -133,6 +134,8 @@ from app.core.config import (
 from app.core.knowledge_scope import KnowledgeScope
 from app.core.prompt_rules import compose_system_prompt, prompt_version
 from app.core.security import SecurityCtx
+from app.ports.outbound.connected_apps import APP_ACCOUNTS_KEY
+from app.ports.outbound.connected_apps import METADATA_KEY as CONNECTED_APP_KEY
 from app.ports.outbound.retrieval import CacheScope, answer_cache
 
 logger = logging.getLogger(__name__)
@@ -323,6 +326,9 @@ def build_graph(
     tool_capabilities = domain.tool_capabilities()
     check_audience(manifest, domain_tools, tool_capabilities)
     valid_tool_names = frozenset(t.name for t in domain_tools)
+    # Connected-app tools (specs/038): their writes get the account they will use chosen by `agent` and shown at the pause.
+    connected_names = frozenset(t.name for t in domain_tools if (t.metadata or {}).get(CONNECTED_APP_KEY))
+    app_writes = connected_writes(domain_tools, tool_capabilities)
     # A skill may name a tool as required; only ones THIS domain has can ever be demanded.
     skill_required_tools = tuple(m for m in SKILL_REQUIRED_TOOL_MARKERS if m in valid_tool_names)
 
@@ -337,7 +343,11 @@ def build_graph(
     system_prompt = compose_system_prompt(manifest.system_prompt)
     version = prompt_version(system_prompt, [convert_to_openai_tool(t) for t in domain_tools])
     auto_tools = auto_approvable_tools(
-        manifest.auto_approvable, tool_capabilities, valid_tool_names, AUTO_APPROVE_TOOLS if auto_approve_tools is None else auto_approve_tools
+        manifest.auto_approvable,
+        tool_capabilities,
+        valid_tool_names,
+        AUTO_APPROVE_TOOLS if auto_approve_tools is None else auto_approve_tools,
+        connected=connected_names,
     )
     autonomy = AutonomyPolicy(auto_tools, tool_capabilities, valid_tool_names, MAX_AUTO_APPROVALS_PER_TURN)
     logger.info("graph built", extra={"domain": manifest.name, "prompt_version": version, "auto_approve": sorted(auto_tools)})
@@ -386,6 +396,7 @@ def build_graph(
         read_only_llm=read_only_llm,
         read_only_tool_names=read_only_names,
         autonomy=autonomy,
+        app_accounts=make_resolver(app_writes) if app_writes else None,
         count_resent_tokens=profile.count_resent_tokens,
         context_overhead=overhead_tokens(system_prompt, domain_tools),
         read_only_context_overhead=overhead_tokens(system_prompt, [t for t in domain_tools if t.name in read_only_names]),
@@ -405,7 +416,13 @@ def build_graph(
     tool_node = AnnouncingToolNode(domain_tools, capabilities=tool_capabilities, display=tool_display, handle_tool_errors=friendly_tool_error)
 
     async def graph_node_tools(state: State, config: RunnableConfig) -> Any:
-        config = patch_config(config, configurable={AUTO_APPROVED_CONFIG_KEY: tuple(state.get("auto_approved_calls") or ())})
+        config = patch_config(
+            config,
+            configurable={
+                AUTO_APPROVED_CONFIG_KEY: tuple(state.get("auto_approved_calls") or ()),
+                APP_ACCOUNTS_KEY: dict(state.get("app_accounts") or {}),
+            },
+        )
         return number_tool_sources(await tool_node.ainvoke(state, config), state.get("citations") or [])
 
     builder = StateGraph(State)
@@ -431,7 +448,7 @@ def build_graph(
     add("agent", graph_node_agent, retry_policy=AGENT_RETRY_POLICY)
     add("tools", graph_node_tools)
     approval_facts = functools.partial(approval_request, capabilities=tool_capabilities, display=tool_display)
-    add("human_approval", make_graph_node_human_approval(deps.interrupt or interrupt, approval_facts))
+    add("human_approval", make_graph_node_human_approval(deps.interrupt or interrupt, approval_facts, app_writes or None))
     add("tool_batch_guard", graph_node_tool_batch_guard_bound)
     # These announce what the client should see and what the checks found (`stream_events.py`) instead of the runtime recognising them by name.
     add("check_output", announcing(graph_node_check_output_bound, judged_the_answer))

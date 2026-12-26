@@ -5,10 +5,12 @@ from app.domains.finance import ports as finance_ports
 from app.ports.outbound import approval_hints as approval_hint_ports
 from app.ports.outbound import checkpointing as checkpointing_ports
 from app.ports.outbound import classification as classification_ports
+from app.ports.outbound import connected_apps as connected_app_ports
 from app.ports.outbound import connectors as connector_ports
 from app.ports.outbound import cost as cost_ports
 from app.ports.outbound import feedback as feedback_ports
 from app.ports.outbound import hints as hint_ports
+from app.ports.outbound import idempotency as idempotency_ports
 from app.ports.outbound import mail as mail_ports
 from app.ports.outbound import models as model_ports
 from app.ports.outbound import notices as notice_ports
@@ -22,6 +24,7 @@ from tests.fakes.actions import InMemoryActionStore
 from tests.fakes.approval_hints import RecordingApprovalHints
 from tests.fakes.callbacks import InMemoryCallbackStore
 from tests.fakes.conformance import mismatches
+from tests.fakes.connected_apps import FakeConnectedApps
 from tests.fakes.connectors import InMemoryConnectorStore, RecordingConnectorSink
 from tests.fakes.cost import (
     InMemoryBudgetHoldStore,
@@ -39,6 +42,7 @@ from tests.fakes.notices import InMemoryNoticeStore
 from tests.fakes.payment_runs import InMemoryPaymentRunStore
 from tests.fakes.payment_screen import InMemoryPaymentScreenStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
+from tests.fakes.tool_call_ledger import InMemoryToolCallLedger
 from tests.fakes.trails import InMemoryAnswerTrailStore
 
 FAKES = [
@@ -61,6 +65,8 @@ FAKES = [
     (mail_ports.mail_source, ScriptedMailSource),
     (mail_ports.mail_store, InMemoryMailStore),
     (notice_ports.notice_store, InMemoryNoticeStore),
+    (connected_app_ports.connected_apps, FakeConnectedApps),
+    (idempotency_ports.tool_call_ledger, InMemoryToolCallLedger),
     (finance_ports.ledger_store, InMemoryLedgerStore),
     (finance_ports.action_store, InMemoryActionStore),
     (finance_ports.payment_screen_store, InMemoryPaymentScreenStore),

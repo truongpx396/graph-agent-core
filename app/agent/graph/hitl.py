@@ -9,13 +9,14 @@ pause passes a stand-in there; nothing patches a module attribute.
 """
 import functools
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, Literal, cast
 
 from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import StateSnapshot
 
+from app.agent.graph.app_accounts import shown_calls
 from app.agent.graph.messages import (
     CANCELLED_BY_REQUEST,
     REJECTED_BY_REVIEWER,
@@ -145,10 +146,13 @@ def _record_auto_approval(tool_calls: list[ToolCall], items: list[dict[str, Any]
 
 
 def make_graph_node_human_approval(
-    interrupt_fn: Callable[[Any], Any], facts: Callable[[list[ToolCall]], dict[str, Any]] = _UNBOUND_FACTS
+    interrupt_fn: Callable[[Any], Any],
+    facts: Callable[[list[ToolCall]], dict[str, Any]] = _UNBOUND_FACTS,
+    connected_writes: Mapping[str, str] | None = None,
 ) -> Callable[[State], dict[str, Any]]:
     """Factory over the function that pauses the graph (see the module docstring) and the one that says what the pause asks about
-    (`tool_display.approval_request`, bound to the domain by `build_graph`)."""
+    (`tool_display.approval_request`, bound to the domain by `build_graph`). `connected_writes` (tool name -> app) are the connected-app writes:
+    the pause shows each with the account `agent` recorded for it (`app_accounts.shown_calls`), so the card and the approval id carry it."""
 
     def graph_node_human_approval(state: State) -> dict[str, Any]:
         """Pause the graph and ask a human to approve pending tool calls.
@@ -170,11 +174,12 @@ def make_graph_node_human_approval(
         if tool_calls and all(tc["id"] in planned for tc in tool_calls):
             _record_auto_approval(tool_calls, facts(tool_calls)["items"])
             return {"approved": True}
+        shown = shown_calls(tool_calls, connected_writes, state.get("app_accounts") or {}) if connected_writes else tool_calls
         decision = interrupt_fn(
             {
                 "action": "approve_tool_calls",
-                "tool_calls": [{"name": tc["name"], "args": tc["args"]} for tc in tool_calls],
-                **facts(tool_calls),
+                "tool_calls": [{"name": tc["name"], "args": tc["args"]} for tc in shown],
+                **facts(shown),
             }
         )
         if decision == CANCEL_SENTINEL:

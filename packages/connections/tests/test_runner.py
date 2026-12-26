@@ -1,0 +1,223 @@
+"""A tool call through a connected account: the credential (fresh, refreshed once, or needing reconnect), the provider, scrub then bound."""
+import asyncio
+from datetime import timedelta
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+from cryptography.fernet import Fernet
+from pydantic import BaseModel
+
+from connected_apps import host, runner, tokens
+from connected_apps.host import Identity
+from connected_apps.providers import oauth
+from connected_apps.refusals import Refused
+from connected_apps.vault import Vault
+
+from .memory import (
+    BOT,
+    GOOGLE_ACCESS,
+    GOOGLE_REFRESH,
+    TELEGRAM_TOKEN,
+    Search,
+    Send,
+    configure,
+    connect,
+    settings,
+)
+
+ANA = Identity(tenant="acme", principal="ana", can_manage_team=False)
+NEW_ACCESS = "ya29" + ".a0NEWfakeaccesstoken0123456789abcd"
+ROTATED = "1/" + "/0gROTATEDfakerefreshtoken0123456789"
+
+
+class Google:
+    """The token endpoint: counts refreshes and answers what the test set."""
+
+    def __init__(self, status: int = 200, body: dict | None = None, delay: float = 0.0):
+        self.status, self.body, self.delay, self.refreshes = status, body or {"access_token": NEW_ACCESS, "expires_in": 3600}, delay, []
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.refreshes.append(parse_qs(request.content.decode())["refresh_token"][0])
+        await asyncio.sleep(self.delay)
+        return httpx.Response(self.status, json=self.body)
+
+
+class Provider:
+    """A tool's runner: records the credential it was handed and answers `text`."""
+
+    def __init__(self, text: str = "3 messages", error: Exception | None = None):
+        self.text, self.error, self.credentials = text, error, []
+
+    async def __call__(self, credential: str, args: BaseModel, transport, timeout: float) -> str:
+        self.credentials.append(credential)
+        if self.error:
+            raise self.error
+        return self.text
+
+
+@pytest.fixture
+def google():
+    return Google()
+
+
+@pytest.fixture
+def memory(monkeypatch, google):
+    return configure(monkeypatch, transport=httpx.MockTransport(google))[0]
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    found = Provider()
+    monkeypatch.setitem(runner.TOOL_RUNNERS, "MAIL_SEARCH", found)
+    return found
+
+
+def reconfigure(**overrides) -> None:
+    """Same keys and stores, one setting changed (a model_copy would skip validation and leave a key unwrapped)."""
+    keys = host.settings().connected_apps_keys.get_secret_value()
+    host.configure(source=host._current().source, flows=host.flows(), settings=settings(**({"connected_apps_keys": keys} | overrides)),
+                   transport=host.transport())
+
+
+async def search(connection, query: str = "invoice"):
+    return await runner.run(ANA, "MAIL_SEARCH", Search(query=query), connection_id=connection.id)
+
+
+async def test_a_fresh_access_token_is_used_without_a_refresh(memory, google, provider):
+    connection = await connect(memory)
+
+    assert await search(connection) == "3 messages"
+    assert provider.credentials == [GOOGLE_ACCESS] and google.refreshes == []
+    assert memory.rows[connection.id]["last_used_at"] is not None
+
+
+async def test_a_token_about_to_expire_is_refreshed_first_and_the_new_one_is_stored(memory, google, provider):
+    connection = await connect(memory, expires_in=timedelta(seconds=30))
+
+    await search(connection)
+
+    assert google.refreshes == [GOOGLE_REFRESH] and provider.credentials == [NEW_ACCESS]
+    assert Vault.from_settings(host.settings()).open(memory.rows[connection.id]["sealed_access_token"])[0] == NEW_ACCESS
+    assert memory.locks == [connection.id]  # the cross-process lock was taken for the refresh
+
+
+async def test_a_rotated_refresh_token_replaces_the_old_one(memory, google, provider):
+    google.body = {"access_token": NEW_ACCESS, "expires_in": 3600, "refresh_token": ROTATED}
+    connection = await connect(memory, access=None, expires_in=None)
+
+    await search(connection)
+
+    assert Vault.from_settings(host.settings()).open(memory.rows[connection.id]["sealed_secret"])[0] == ROTATED
+
+
+async def test_two_calls_that_both_find_the_token_expired_make_one_refresh(memory, google, provider):
+    google.delay = 0.05
+    connection = await connect(memory, expires_in=timedelta(seconds=-5))
+
+    await asyncio.gather(search(connection), search(connection))
+
+    assert google.refreshes == [GOOGLE_REFRESH] and provider.credentials == [NEW_ACCESS, NEW_ACCESS]
+
+
+async def test_a_refused_refresh_marks_the_account_and_records_why_and_calls_nothing(memory, google, provider):
+    google.status, google.body = 400, {"error": "invalid_grant"}
+    connection = await connect(memory, expires_in=timedelta(seconds=-5))
+
+    result = await search(connection)
+
+    assert isinstance(result, Refused) and result.kind == "needs_reconnect"
+    assert memory.rows[connection.id]["status"] == "needs_reconnect" and provider.credentials == []
+    assert [e["kind"] for e in memory.events] == ["refresh_refused"] and memory.events[0]["actor"] == "system"
+
+
+async def test_an_unanswered_refresh_is_unavailable_and_changes_nothing(memory, google, provider):
+    google.status = 503
+    connection = await connect(memory, expires_in=timedelta(seconds=-5))
+
+    result = await search(connection)
+
+    assert result.kind == "provider_unavailable" and memory.rows[connection.id]["status"] == "active" and memory.events == []
+
+
+async def test_a_secret_no_key_opens_needs_reconnect(memory, provider):
+    connection = await connect(memory, expires_in=timedelta(seconds=-5))
+    reconfigure(connected_apps_keys=Fernet.generate_key().decode())
+
+    result = await search(connection)
+
+    assert result.kind == "needs_reconnect" and memory.rows[connection.id]["status"] == "needs_reconnect"
+
+
+async def test_a_pasted_secret_is_the_credential(memory, monkeypatch):
+    connection = await connect(memory, app="bot", secret=TELEGRAM_TOKEN, access=None, expires_in=None, granted=())
+
+    assert await tokens.credential("acme", connection, BOT) == TELEGRAM_TOKEN
+
+
+async def test_the_result_is_scrubbed_before_it_is_cut(memory, provider):
+    # A token straddling the cut: cut first, its head would survive as a fragment the scrubber no longer recognizes.
+    provider.text = "x" * 990 + NEW_ACCESS + " tail"
+    connection = await connect(memory)
+    reconfigure(connected_apps_result_max_chars=1000)
+
+    result = await search(connection)
+
+    assert "ya29" not in result and "a0NEW" not in result and result.startswith("x" * 990) and "[cut:" in result
+
+
+async def test_a_short_result_is_not_marked_cut(memory, provider):
+    assert "[cut:" not in await search(await connect(memory))
+
+
+@pytest.mark.parametrize(("failure", "kind"), [("refused", "provider_refused"), ("unavailable", "provider_unavailable")])
+async def test_a_providers_failure_is_a_refusal_with_no_body(memory, provider, failure, kind):
+    provider.error = oauth.ProviderError("google", failure, 403)
+    connection = await connect(memory)
+
+    result = await search(connection)
+
+    assert result.kind == kind and "403" not in result.message and result.app_name == "Mail"
+
+
+async def test_a_timeout_is_not_turned_into_nothing_was_done(memory, provider):
+    provider.error = httpx.ReadTimeout("slow")
+
+    with pytest.raises(httpx.ReadTimeout):
+        await search(await connect(memory))
+
+
+async def test_a_connection_not_granted_what_the_tool_needs_is_missing_scope(memory, monkeypatch):
+    sender = Provider()
+    monkeypatch.setitem(runner.TOOL_RUNNERS, "MAIL_SEND", sender)
+    connection = await connect(memory, granted=("mail.read",))
+
+    result = await runner.run(ANA, "MAIL_SEND", Send(to="bo@example.com", subject="Hi"), connection_id=connection.id)
+
+    assert result.kind == "missing_scope" and sender.credentials == []
+
+
+async def test_an_account_other_than_the_one_approved_is_account_changed(memory, provider):
+    approved = await connect(memory, account="old@example.com", in_use=False)
+    await connect(memory, account="new@example.com")
+
+    result = await search(approved)
+
+    assert result.kind == "account_changed" and provider.credentials == []
+
+
+async def test_a_tool_whose_provider_is_not_built_yet_is_unavailable(memory):
+    result = await search(await connect(memory))
+
+    assert result.kind == "provider_unavailable"
+
+
+async def test_account_for_an_app_not_in_the_catalog_is_not_connected(memory):
+    result = await runner.account_for(ANA, "nope")
+
+    assert isinstance(result, Refused) and result.kind == "not_connected"
+
+
+def test_a_tool_id_not_in_the_catalog_is_the_hosts_bug(memory):
+    with pytest.raises(LookupError):
+        runner.lookup("NOPE_TOOL")

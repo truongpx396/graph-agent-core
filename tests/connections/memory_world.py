@@ -12,3 +12,5 @@ _spec.loader.exec_module(_memory)
 
 configure = _memory.configure
 MAIL, BOT, TEAMONLY = _memory.MAIL, _memory.BOT, _memory.TEAMONLY
+connect = _memory.connect
+Search = _memory.Search
