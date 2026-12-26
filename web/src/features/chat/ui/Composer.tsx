@@ -1,6 +1,6 @@
 import { type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { control, cx } from "@/shared/lib/classes";
-import { COMPACT_COMMAND, pendingApproval, useChat } from "../model/store";
+import { COMPACT_COMMAND, pendingApproval, someoneElses, useChat } from "../model/store";
 import { ContextMeter } from "./ContextMeter";
 import { Steps } from "./Steps";
 import { useAttachment } from "./useAttachment";
@@ -15,6 +15,8 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
   const busy = useChat((state) => state.turn !== null);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const asking = useChat((state) => pendingApproval(state) !== null);
+  // Somebody else's account: this person cannot answer it, but an approver can still stop it to go on.
+  const owner = useChat((state) => someoneElses(pendingApproval(state)));
   const reconnecting = useChat((state) => state.reconnecting);
   const send = useChat((state) => state.send);
   const autonomous = useChat((state) => state.autonomous);
@@ -76,7 +78,10 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
           Reconnecting… picks up where it left off
         </output>
       )}
-      {asking && mayAnswer && <div className="basis-full text-xs text-muted">Answer the request above to send another message.</div>}
+      {asking && mayAnswer && owner !== null && (
+        <div className="basis-full text-xs text-muted">The request above is waiting for the owner of {owner}. Stop it to send another message.</div>
+      )}
+      {asking && mayAnswer && owner === null && <div className="basis-full text-xs text-muted">Answer the request above to send another message.</div>}
       {asking && !mayAnswer && <div className="basis-full text-xs text-muted">A request in this conversation is waiting for an approver.</div>}
       {text.startsWith("/") && (
         <div id="commandHint" className="basis-full text-xs text-muted">

@@ -16,7 +16,7 @@ from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import StateSnapshot
 
-from app.agent.graph.app_accounts import shown_calls
+from app.agent.graph.app_accounts import approvable_by, shown_calls
 from app.agent.graph.messages import (
     CANCELLED_BY_REQUEST,
     REJECTED_BY_REVIEWER,
@@ -96,7 +96,7 @@ def paused_request(state: StateSnapshot) -> dict[str, Any] | None:
 
 async def paused_approval_async(graph: AgentGraph, config: RunnableConfig) -> dict[str, Any] | None:
     """Is `config`'s thread parked at a real human_approval interrupt? Returns `None` if not (the common case),
-    else `{"tool_calls": [...], "resumable": bool, "approval_id": str | None, "items": [...]}`. A pause checkpointed by an older build has no
+    else `{"tool_calls": [...], "resumable": bool, "approval_id": str | None, "items": [...], "approvable_by": {...} | None}`. A pause checkpointed by an older build has no
     identity and no items.
 
     Two callers need the same shape for opposite reasons:
@@ -125,9 +125,13 @@ async def paused_approval_async(graph: AgentGraph, config: RunnableConfig) -> di
         "resumable": _resumability_error_from_state(state) is None,
         "approval_id": asked.get("approval_id"),
         "items": asked.get("items", []),
+        "approvable_by": asked.get("approvable_by"),  # whose answer it needs (app_accounts.approvable_by); None: any approver's
         "requested_at": state.created_at,  # when the pause was checkpointed
     }
 
+
+# What a pause tells a client besides its calls, each present only when the pause has it (an older build's pause has none of them).
+PAUSE_FACTS = ("approval_id", "items", "approvable_by")
 
 CANCEL_SENTINEL = "cancelled"  # app/agent/runtime/stream.py::cancel_run resumes a paused run with this value
 
@@ -174,12 +178,16 @@ def make_graph_node_human_approval(
         if tool_calls and all(tc["id"] in planned for tc in tool_calls):
             _record_auto_approval(tool_calls, facts(tool_calls)["items"])
             return {"approved": True}
-        shown = shown_calls(tool_calls, connected_writes, state.get("app_accounts") or {}) if connected_writes else tool_calls
+        accounts = state.get("app_accounts") or {}
+        shown = shown_calls(tool_calls, connected_writes, accounts) if connected_writes else tool_calls
+        only = approvable_by(tool_calls, accounts)
         decision = interrupt_fn(
             {
                 "action": "approve_tool_calls",
                 "tool_calls": [{"name": tc["name"], "args": tc["args"]} for tc in shown],
                 **facts(shown),
+                # Only when somebody's own account is behind a call: any other pause looks as it always did.
+                **({"approvable_by": only} if only else {}),
             }
         )
         if decision == CANCEL_SENTINEL:

@@ -258,6 +258,19 @@ class TestADecisionTheDoorRefused:
 
 
 class TestADecisionTheApiAnswered:
+    async def test_a_pause_only_somebody_else_may_answer_says_whose_it_is_and_does_not_offer_to_retry(self):
+        """specs/038 US7. It was reported as "Approved, but the agent reported a problem", which is the one thing that did not happen."""
+        refused = {"type": "error", "content": "Only the owner of lan@example.com can approve or reject this.", "code": "approval_owner_only"}
+        flow = Flow(door=FakeDoor(pauses={"t-1": pause()}, resumes=[[refused]]))
+        token = await flow.ask()
+        approved = _count(metrics.channel_slack_approval_total, outcome="approved")
+
+        await flow.bot.on_interaction(flow.click(token))
+
+        shown = str(flow.slack.updates[-1])
+        assert "Only the owner of lan@example.com" in shown and "Approved" not in shown and "actions" not in shown
+        assert _count(metrics.channel_slack_approval_total, outcome="approved") == approved
+
     async def test_a_pause_that_was_answered_elsewhere_runs_nothing_and_says_so(self):
         """Answered in the chat first, or replaced by a later pause: the API refuses it by its id, and that is the end of it."""
         door = FakeDoor(pauses={"t-1": pause()}, resumes=[[{"type": "error", "content": "That approval was already answered.", "code": "approval_superseded"}]])

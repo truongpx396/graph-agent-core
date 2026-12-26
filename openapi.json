@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.30.0"
+    "version": "4.31.0"
   },
   "servers": [
     {
@@ -472,7 +472,7 @@
           "chat"
         ],
         "summary": "Chat Resume",
-        "description": "Continue a turn paused at human_approval — the HTTP counterpart to\n`astream_events_resume`. Always routed through the same Redis queue as a\nnew turn (pattern 43), not run in-process: a resume can execute a real\ntool call and run more LLM turns, so handling it in the SSE-serving tier\nwould reintroduce the work `POST /chat/stream/queued` exists to move\noff. Any worker in `domain`'s own pool can pick this up — the shared\ncheckpoint lives in Postgres, not a worker's process memory. `domain`\nmust match the original turn's (the caller is expected to keep sending\nthe same `X-Domain` for a given thread_id).\n\n`approval_id` names the pause being answered (`approval_required`'s, or `pending_approval`'s). If another pause is waiting by the time a worker\ntakes the job, nothing runs and the stream says `approval_superseded`.\n\n`ctx` is re-supplied here, not reused from the original pause — see\n`astream_events_resume`'s own docstring for why. It must belong to the\nconversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so\napproving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.",
+        "description": "Continue a turn paused at human_approval — the HTTP counterpart to\n`astream_events_resume`. Always routed through the same Redis queue as a\nnew turn (pattern 43), not run in-process: a resume can execute a real\ntool call and run more LLM turns, so handling it in the SSE-serving tier\nwould reintroduce the work `POST /chat/stream/queued` exists to move\noff. Any worker in `domain`'s own pool can pick this up — the shared\ncheckpoint lives in Postgres, not a worker's process memory. `domain`\nmust match the original turn's (the caller is expected to keep sending\nthe same `X-Domain` for a given thread_id).\n\n`approval_id` names the pause being answered (`approval_required`'s, or `pending_approval`'s). If another pause is waiting by the time a worker\ntakes the job, nothing runs and the stream says `approval_superseded`.\n\n`ctx` is re-supplied here, not reused from the original pause — see\n`astream_events_resume`'s own docstring for why. It must belong to the\nconversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so\napproving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.\n\nA pause on a call that would act through somebody's personal account is that person's to answer: anyone else who may answer this conversation's\napprovals gets a 403, for approving and rejecting alike (specs/038 US7). `POST /chat/cancel` still stops it. The worker asks again before it resumes.",
         "operationId": "chat_resume_chat_resume_post",
         "parameters": [
           {
@@ -626,6 +626,28 @@
                             "error": "#/components/schemas/ErrorEvent"
                           }
                         }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`approval_owner_only`: a call would act through somebody else's personal account, and only they may approve or reject it.",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/ErrorResponse"
                       }
                     }
                   }
@@ -1479,7 +1501,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/SessionBusyResponse"
                 }
               }
             }
@@ -4531,6 +4553,30 @@
         ],
         "title": "AppToolArgument"
       },
+      "ApprovableBy": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Accounts",
+            "description": "The accounts the calls would act through, as their owner's provider names them (an email address)."
+          },
+          "you": {
+            "type": "boolean",
+            "title": "You",
+            "description": "Whether that person is the caller. False: show the pause without a way to approve or reject it (either is a 403)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts",
+          "you"
+        ],
+        "title": "ApprovableBy",
+        "description": "Whose answer a pause needs, when a call would act through somebody's personal account (specs/038): that person's, whatever roles anyone else holds."
+      },
       "ApprovalField": {
         "properties": {
           "label": {
@@ -4655,6 +4701,17 @@
             "type": "array",
             "title": "Items",
             "description": "One per tool call, in the same order."
+          },
+          "approvable_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovableBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when only one person may answer; absent when anyone who may answer the conversation's approvals may."
           }
         },
         "type": "object",
@@ -5546,37 +5603,6 @@
         "title": "DoneEvent",
         "description": "Terminal: the turn finished."
       },
-      "ErrorCode": {
-        "type": "string",
-        "enum": [
-          "timeout",
-          "moderation_blocked",
-          "checkpoint_lost",
-          "checkpoint_incompatible",
-          "pending_approval",
-          "approval_superseded",
-          "unattended_pause",
-          "cancelled",
-          "cost_ceiling_exceeded",
-          "tenant_budget_exceeded",
-          "personal_budget_exceeded",
-          "budget_check_unavailable",
-          "insufficient_credits",
-          "provider_budget_exceeded",
-          "model_unpriced",
-          "embedding_identity_mismatch",
-          "thread_busy",
-          "no_progress",
-          "worker_lost",
-          "worker_unreachable",
-          "unauthenticated",
-          "forbidden",
-          "rate_limited",
-          "auth_unavailable",
-          "internal"
-        ],
-        "title": "ErrorCode"
-      },
       "ErrorEvent": {
         "properties": {
           "type": {
@@ -5635,8 +5661,37 @@
       "ErrorResponse": {
         "properties": {
           "code": {
-            "$ref": "#/components/schemas/ErrorCode",
-            "description": "What went wrong, as a stable code a client can switch on."
+            "type": "string",
+            "title": "Code",
+            "description": "What went wrong, as a stable code a client can switch on. Ignore a value you do not know: the list grows.",
+            "x-extensible-enum": [
+              "timeout",
+              "moderation_blocked",
+              "checkpoint_lost",
+              "checkpoint_incompatible",
+              "pending_approval",
+              "approval_superseded",
+              "approval_owner_only",
+              "unattended_pause",
+              "cancelled",
+              "cost_ceiling_exceeded",
+              "tenant_budget_exceeded",
+              "personal_budget_exceeded",
+              "budget_check_unavailable",
+              "insufficient_credits",
+              "provider_budget_exceeded",
+              "model_unpriced",
+              "embedding_identity_mismatch",
+              "thread_busy",
+              "no_progress",
+              "worker_lost",
+              "worker_unreachable",
+              "unauthenticated",
+              "forbidden",
+              "rate_limited",
+              "auth_unavailable",
+              "internal"
+            ]
           },
           "message": {
             "type": "string",
@@ -6439,6 +6494,17 @@
             "title": "Items",
             "description": "One per tool call, in order: the same as the `approval_required` event's."
           },
+          "approvable_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovableBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when only one person may answer: the owner of the account a call would act through."
+          },
           "trail": {
             "anyOf": [
               {
@@ -7080,6 +7146,40 @@
           "tier"
         ],
         "title": "RuntimeTool"
+      },
+      "SessionBusyResponse": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "thread_busy",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Written for the person; never an exception's text."
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details",
+            "description": "Extra fields for some codes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SessionBusyResponse",
+        "description": "The one refusal a session's delete answers with. Its own model: a route that promised every code broke its clients whenever any code was added."
       },
       "SessionMessage": {
         "properties": {

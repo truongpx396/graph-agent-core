@@ -5,7 +5,8 @@
 // request appears must not have approved it.
 //
 // A person who may only read the team's conversation (`canDecide` false) is shown what is waiting, in the same words, and no way to answer it: the
-// server refuses their answer (404), so the buttons were a promise the page could not keep.
+// server refuses their answer (404), so the buttons were a promise the page could not keep. An approver is shown the same for a call that would act
+// through somebody else's personal account, with whose it is: only that person may answer it (403 for anyone else, ACCESS_PATTERNS.md 205).
 //
 // What a call carries is laid out as labelled rows when the server sent them (`items[].fields`: a message, a reason, a description), each on its own lines as the writer
 // wrote them, so what a person is asked to approve can be read, not decoded from one run-on sentence. A call with none shows the sentence, as before.
@@ -13,6 +14,7 @@ import type { KeyboardEvent } from "react";
 import type { RunMail } from "@/shared/api";
 import { button, cx } from "@/shared/lib/classes";
 import type { Approval } from "../model/entry";
+import { someoneElses } from "../model/store";
 import { Icon, TIER_NAMES } from "./icons";
 
 interface ItemView {
@@ -94,7 +96,7 @@ function About({ mail }: { mail: RunMail }) {
 export function ApprovalCard({
   approval,
   onDecide,
-  canDecide = true,
+  canDecide: mayAnswer = true,
   mail = null,
 }: {
   approval: Approval;
@@ -103,6 +105,8 @@ export function ApprovalCard({
   /** The mail the conversation's run is about, when its start card names one. */
   mail?: RunMail | null;
 }) {
+  const owner = someoneElses(approval);
+  const canDecide = mayAnswer && owner === null;
   const onKeyDown = (event: KeyboardEvent) => {
     if (!canDecide) return;
     if (event.key === "Escape") {
@@ -129,9 +133,7 @@ export function ApprovalCard({
           ? items.length === 1
             ? "Approve this action?"
             : `Approve these ${items.length} actions?`
-          : items.length === 1
-            ? "This action is waiting for an approver"
-            : `These ${items.length} actions are waiting for an approver`}
+          : `${items.length === 1 ? "This action is" : `These ${items.length} actions are`} waiting for ${owner === null ? "an approver" : `the owner of ${owner}`}`}
       </h2>
       {mail && <About mail={mail} />}
       <ul className="divide-y divide-line">
@@ -160,7 +162,9 @@ export function ApprovalCard({
           <span className="ml-auto hidden text-[0.7rem] text-muted group-focus:inline">⏎ approve · esc decline</span>
         </div>
       ) : (
-        <p className="approval-read-only text-xs text-muted">Only the team's approvers can answer it.</p>
+        <p className="approval-read-only text-xs text-muted">
+          {owner === null ? "Only the team's approvers can answer it." : `Only the owner of ${owner} can answer it, because it would act through their account.`}
+        </p>
       )}
     </section>
   );

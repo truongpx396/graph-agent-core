@@ -14,6 +14,7 @@ Fake graphs and patched budget functions: this proves each entry point asks the 
 what it took, not how a real checkpointer behaves.
 """
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -119,7 +120,7 @@ class TestResume:
 
         class _Graph:
             async def aget_state(self, cfg):
-                raise AssertionError("not used")
+                return SimpleNamespace(next=(), tasks=(), values={})  # no pause that names whose answer it needs
 
         async def init():
             return _Graph()

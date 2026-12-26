@@ -1,7 +1,7 @@
 """One tool call through a connected account (specs/038 US3): the account checked again, the credential, the provider, then scrub and bound.
 
-The host recorded which account a person saw when it approved a write; `run` chooses again and refuses `account_changed` when the choice moved,
-so an approval never runs on an account nobody looked at. Only a provider's *answer* becomes a refusal (`ProviderError`): a timeout or a broken
+The host recorded which account a person saw when it approved a write; `run` acts on that one and refuses `account_changed` when it is no longer
+in use, so an approval never runs on an account nobody looked at. Only a provider's *answer* becomes a refusal (`ProviderError`): a timeout or a broken
 connection propagates, because a write that timed out may have reached the provider and "nothing was done" would be a lie (the host surfaces it
 as a write that may have run, pattern 61). The text is scrubbed before it is cut, so a cut can never leave half a token unscrubbed.
 """
@@ -57,11 +57,9 @@ async def run(identity: Identity, tool_id: str, args: BaseModel, *, connection_i
 
 
 async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinition, args: BaseModel, connection_id: str) -> str | Refused:
-    chosen = await accounts.choose(identity, entry)
+    chosen = await accounts.recorded(identity, entry, connection_id)
     if isinstance(chosen, Refused):
         return chosen
-    if chosen.id != connection_id:
-        return refused("account_changed", entry.id, entry.name)
     if definition.needs_scopes - set(chosen.granted_scopes):
         return refused("missing_scope", entry.id, entry.name)
     runner = TOOL_RUNNERS.get(definition.tool_id)

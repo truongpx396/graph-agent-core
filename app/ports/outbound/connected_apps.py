@@ -2,8 +2,8 @@
 
 Plain types, no import of `connected_apps` (research.md R2): the adapter (`app/connections_integration/adapter.py`) turns the package's catalog,
 account choice and calls into these. Which account a call uses is chosen by code (`account_for`), never by the model: `AccountRef` is in no tool's
-arguments. A write's account is chosen when the call pauses for approval and recorded with it; `run` refuses `account_changed` when the choice
-moved before the person approved, so an approval never runs on an account nobody saw.
+arguments. A write's account is chosen when the call pauses for approval and recorded with it; `run` acts on it or refuses `account_changed` when it
+is no longer in use, so an approval never runs on an account nobody saw.
 """
 from __future__ import annotations
 

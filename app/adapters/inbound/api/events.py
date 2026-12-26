@@ -158,6 +158,13 @@ class ApprovalItem(BaseModel):
     reversible: bool = Field(description="False unless the call changes nothing or can be taken back.")
 
 
+class ApprovableBy(BaseModel):
+    """Whose answer a pause needs, when a call would act through somebody's personal account (specs/038): that person's, whatever roles anyone else holds."""
+
+    accounts: list[str] = Field(description="The accounts the calls would act through, as their owner's provider names them (an email address).")
+    you: bool = Field(description="Whether that person is the caller. False: show the pause without a way to approve or reject it (either is a 403).")
+
+
 class RetryEvent(BaseModel):
     """Not terminal. Discard everything streamed so far: the answer was rejected or replaced, or the model's stream broke and was started again, and fresh tokens (or a corrected one) follow."""
 
@@ -192,6 +199,7 @@ class ApprovalRequiredEvent(BaseModel):
     tool_calls: list[ToolCall]
     approval_id: str | None = Field(default=None, description="The identity of this pause. Send it with the answer.")
     items: list[ApprovalItem] = Field(default_factory=list, description="One per tool call, in the same order.")
+    approvable_by: ApprovableBy | None = Field(default=None, description="Set when only one person may answer; absent when anyone who may answer the conversation's approvals may.")
 
 
 class DoneEvent(BaseModel):

@@ -179,13 +179,15 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 7
 
-- [ ] T066 [P] [US7] Write `tests/adapters/inbound/api/test_resume_personal_connection.py`: the 403, the owner's approval, the team-connection case, and that a rejection by a non-owner is refused too (a decision either way is the owner's)
-- [ ] T067 [P] [US7] Extend `web/src/features/chat/ui/` tests for `ApprovalCard.tsx`: a card for someone else's personal account is read-only for a non-owner and says who can approve it
+- [x] T066 [P] [US7] Write `tests/adapters/inbound/api/test_resume_personal_connection.py`: the 403, the owner's approval, the team-connection case, and that a rejection by a non-owner is refused too (a decision either way is the owner's)
+- [x] T067 [P] [US7] Extend `web/src/features/chat/ui/` tests for `ApprovalCard.tsx`: a card for someone else's personal account is read-only for a non-owner and says who can approve it
 
 ### Implementation for User Story 7
 
-- [ ] T068 [US7] In the resume path (`app/adapters/inbound/api/routers/chat.py`, and `app/core/session_access.py` if the decision belongs there), refuse a decision on a pause that holds a personal-connection call unless the decider is that connection's owner; log and count the refusal; make T066 pass
-- [ ] T069 [US7] Expose `approvable_by` on the pause payload for connected-app calls and make `ApprovalCard.tsx` honour it; make T067 pass; confirm the CLI, Telegram and Slack approval paths go through the same resume check (they are clients of `/chat/resume`) and add one test per channel that the refusal text reaches the person
+- [x] T068 [US7] In the resume path (`app/adapters/inbound/api/routers/chat.py`, and `app/core/session_access.py` if the decision belongs there), refuse a decision on a pause that holds a personal-connection call unless the decider is that connection's owner; log and count the refusal; make T066 pass
+- [x] T069 [US7] Expose `approvable_by` on the pause payload for connected-app calls and make `ApprovalCard.tsx` honour it; make T067 pass; confirm the CLI, Telegram and Slack approval paths go through the same resume check (they are clients of `/chat/resume`) and add one test per channel that the refusal text reaches the person
+
+*As built*: the rule is asked twice, by the API (403 `approval_owner_only`) and by the worker (`astream_events_resume`). A client is told `approvable_by: {accounts, you}`, never the person's id. Cancelling stays with the conversation's approvers: it runs nothing. A team account approved by a teammate who has their own runs on the team's (`accounts.recorded`); before this it was refused as `account_changed`. docs/ACCESS_PATTERNS.md 205.
 
 **Checkpoint**: P1 stories done with a fake provider; safe to connect real ones.
 

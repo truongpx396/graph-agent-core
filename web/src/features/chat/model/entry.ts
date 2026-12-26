@@ -1,4 +1,4 @@
-import type { ApprovalItem, Citation, ConnectPrompt, PendingApproval, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
+import type { ApprovableBy, ApprovalItem, Citation, ConnectPrompt, PendingApproval, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
 import { usageFrom } from "./usage";
 
 /** One tool call of a turn, in the server's words. */
@@ -30,6 +30,8 @@ export interface Approval {
   calls: ToolCall[];
   /** One per call, in order. Empty for a pause an older server recorded. */
   items: ApprovalItem[];
+  /** Set when a call would act through somebody's personal account: only that person may answer, and the server says whether it is `you`. */
+  approvableBy: ApprovableBy | null;
 }
 
 export interface Usage {

@@ -28,12 +28,22 @@ describe("a conversation the team shares", () => {
 
   it("lets a reader write when the operator allows it, but never tells them to answer a request they cannot see", () => {
     useChat.getState().open("team-1", { canSend: true, canApprove: false });
-    useChat.setState({ entries: [assistantEntry("a1", { approval: { id: "x", calls: [], items: [] } })], turn: { id: "t", entryId: "a1", phase: "paused", since: 0, abort: new AbortController() } as never });
+    useChat.setState({ entries: [assistantEntry("a1", { approval: { id: "x", calls: [], items: [], approvableBy: null } })], turn: { id: "t", entryId: "a1", phase: "paused", since: 0, abort: new AbortController() } as never });
     const { container } = render(<Composer domainName="Inbox" />);
     expect(container.querySelector("#input")).not.toBeNull();
     expect(container.querySelector("#stop")).toBeNull();
     expect(container.textContent).toContain("waiting for an approver");
     expect(container.textContent).not.toContain("Answer the request above");
+  });
+
+  it("tells an approver whose answer a request on somebody's own account needs, and leaves them the way to stop it", () => {
+    useChat.getState().open("team-1", { canSend: true, canApprove: true });
+    const approval = { id: "x", calls: [], items: [], approvableBy: { accounts: ["lan@example.com"], you: false } };
+    useChat.setState({ entries: [assistantEntry("a1", { approval })], turn: { id: "t", entryId: "a1", phase: "paused", since: 0, abort: new AbortController() } as never });
+    const { container } = render(<Composer domainName="Inbox" />);
+    expect(container.textContent).toContain("waiting for the owner of lan@example.com");
+    expect(container.textContent).not.toContain("Answer the request above");
+    expect(container.querySelector("#stop")).not.toBeNull();
   });
 
   it("is the person's own, in full, when the list did not say it was the team's", () => {
