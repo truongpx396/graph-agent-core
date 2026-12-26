@@ -1,7 +1,8 @@
 // The class names `msg`, `status`, `tool-activity-line`, `draft-text`, `answer-text`, `citations` and `citation-item` are what the
 // browser tests find things by (tests/live/): style with the utilities beside them, keep the names.
 import { useState } from "react";
-import type { Citation } from "@/shared/api";
+import { ConnectCard } from "@/features/apps";
+import type { Citation, ConnectPrompt } from "@/shared/api";
 import { button, chip, cx } from "@/shared/lib/classes";
 import type { AssistantEntry, Notice } from "../model/entry";
 import { usageText } from "../model/usage";
@@ -49,6 +50,12 @@ function NoticeLine({ notice }: { notice: Notice }) {
   );
 }
 
+/** One card per app, however many of its calls were refused: the first one's words. */
+function connectPrompts(steps: AssistantEntry["steps"]): ConnectPrompt[] {
+  const seen = new Set<string>();
+  return steps.flatMap((step) => (step.connect && !seen.has(step.connect.app) && seen.add(step.connect.app) ? [step.connect] : []));
+}
+
 export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantEntry; onAsk: (text: string) => void; threadId: string }) {
   const { status, started, since, steps, done, workedMs, draft, answer, notice, clarification, approval, declined, usage, citations, followups, muted, messageId, rating } = entry;
   // One element for what is committed and what is still streaming, so committing a draft changes nothing on screen.
@@ -59,6 +66,9 @@ export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantE
   return (
     <div className="msg assistant my-2 max-w-[85%] rounded-xl border border-line bg-elevated px-3.5 py-2.5 shadow-card wrap-anywhere">
       <ActivityRail steps={steps} done={done} workedMs={workedMs} />
+      {connectPrompts(steps).map((prompt) => (
+        <ConnectCard key={prompt.app} prompt={prompt} onContinue={onAsk} />
+      ))}
       {status && <StatusLine status={status} started={started} since={since} />}
       {clarification && (
         <div className={cx("clarification", box)}>

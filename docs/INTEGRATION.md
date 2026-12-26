@@ -131,7 +131,7 @@ not yours, 422 for a bad request.
 | `token` | A piece of the answer | Append it |
 | `retry` | The text since the last pause (or the start) is taken back | Discard it |
 | `tool_start` | A call began: `call_id`, `label`, `tier`, `args`, sometimes `subject`; a subagent's own call also `subagent` and `parent_call_id` | Show the label, not the tool's name. Show a subagent's call under the call `parent_call_id` names |
-| `tool_end` | It ended: `outcome` is `ok`, `error` or `refused`; `duration_ms`, sometimes `summary` | Pair it by `call_id` (with `parent_call_id`, if it has one), never by order |
+| `tool_end` | It ended: `outcome` is `ok`, `error` or `refused`; `duration_ms`, sometimes `summary`; on a connected-app call whose app must be connected first, `connect` (`kind`, `app`, `app_name`, `message`): offer to connect it, and the person asks again | Pair it by `call_id` (with `parent_call_id`, if it has one), never by order |
 | `approval_required` | **Terminal.** Paused for a person | Store it, then ask |
 | `compacted` | Older history was summarised | Nothing |
 | `citations` | The sources the answer cited | Show them |
@@ -319,3 +319,4 @@ Values that differ on every run (times, ids, positions) are replaced with fixed 
 | [approval-worker-takeover](../tests/contract/recordings/approval-worker-takeover.json) | A worker dies after the approved call ran |
 | [worker-unreachable](../tests/contract/recordings/worker-unreachable.json) | No worker takes the job; it is withdrawn and sent again |
 | [budget-blocked](../tests/contract/recordings/budget-blocked.json) | A spending limit refuses the turn |
+| [connect-first](../tests/contract/recordings/connect-first.json) | A connected-app tool whose app the person has not connected: `tool_end` carries `connect` |

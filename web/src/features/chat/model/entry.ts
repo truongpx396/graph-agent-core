@@ -1,4 +1,4 @@
-import type { ApprovalItem, Citation, PendingApproval, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
+import type { ApprovalItem, Citation, ConnectPrompt, PendingApproval, RunStartView, SessionMessage, Tier, ToolCall, TrailStep } from "@/shared/api";
 import { usageFrom } from "./usage";
 
 /** One tool call of a turn, in the server's words. */
@@ -20,6 +20,8 @@ export interface Step {
   outcome: "running" | "ok" | "error" | "refused";
   durationMs: number | null;
   summary: string | null;
+  /** A connected-app call whose app must be connected first: shown as a connect card. Only while the turn is live; a kept step has none. */
+  connect: ConnectPrompt | null;
 }
 
 /** A pause: what it asks about, and the id an answer to it names. */
@@ -129,6 +131,8 @@ function keptStep(step: TrailStep): Step {
     outcome: step.outcome === "ok" || step.outcome === "refused" ? step.outcome : "error",
     durationMs: step.duration_ms ?? null,
     summary: step.summary ?? null,
+    // Not kept: by the time a conversation is reopened the app may long be connected, and an old card would ask again.
+    connect: null,
   };
 }
 

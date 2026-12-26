@@ -1450,6 +1450,20 @@ export interface components {
              */
             type: "compacted";
         };
+        /**
+         * ConnectPromptEvent
+         * @description What the person must connect before a call can run. Offer to connect `app`; once done, the person asks again.
+         */
+        ConnectPromptEvent: {
+            /** Kind */
+            kind: string;
+            /** App */
+            app: string;
+            /** App Name */
+            app_name: string;
+            /** Message */
+            message: string;
+        };
         /** ConnectorCreate */
         ConnectorCreate: {
             /**
@@ -2777,6 +2791,8 @@ export interface components {
              * @description One line about the result ("6 results"), when the tool has one to give.
              */
             summary?: string | null;
+            /** @description On a `refused` connected-app call: the app the person must connect (or reconnect) first. Show a connect card (specs/038). */
+            connect?: components["schemas"]["ConnectPromptEvent"] | null;
         };
         /**
          * ToolStartEvent

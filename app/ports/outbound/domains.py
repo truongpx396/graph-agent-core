@@ -43,6 +43,16 @@ class Effect:
 
 
 @dataclass(frozen=True)
+class ConnectPrompt:
+    """A call that could not run until the person connects an account (specs/038 FR-046): a client shows a connect card instead of a plain step."""
+
+    kind: Literal["not_connected", "needs_reconnect"]
+    app: str  # the app's id, what the client opens the connect flow for
+    app_name: str
+    message: str
+
+
+@dataclass(frozen=True)
 class ToolDisplay:
     """How a person is told about a tool (specs/025). Code beside the tool, never model output: the runtime states these facts and every client renders
     them, so none of them shows a tool id, parses arguments or guesses a risk. What a call's arguments or result put into the words is scrubbed and
@@ -56,6 +66,8 @@ class ToolDisplay:
     # says so while no call of the tool ran is a false report (`output_guardrails.claimed_but_not_run`, specs/037). Only a write whose false report costs something, and
     # only wording that cannot be about someone else's action or a plan.
     claims: tuple[str, ...] = ()
+    # The tool's result -> what the person must connect before it can run, or None. Set by connected-app tools only (`app/domains/shared/app_tools.py`).
+    connect: Callable[[str], ConnectPrompt | None] | None = None
 
 
 class DomainPlugin(Protocol):

@@ -157,15 +157,15 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 4
 
-- [ ] T060 [P] [US4] Write `tests/connections/test_refusal_shape.py`: `not_connected` and `needs_reconnect` produce exactly `{"connected_apps_refusal": {"kind", "app", "app_name", "message"}}` from contracts/http-api.md, with no provider call made
-- [ ] T061 [P] [US4] Add a recorded sequence with a `not_connected` result under `tests/contract/recordings/` (`make contract-record`) and check the Paperclip adapter's replay still passes (`cd integrations/paperclip && npm test`)
-- [ ] T062 [P] [US4] Write `web/src/features/apps/ConnectCard.test.tsx` and extend `web/src/features/chat/ui/turn.test.tsx`: a tool result carrying the refusal object renders the card (logo, name, **Connect** or **Reconnect**); **Continue** sends "I connected <app name>. Please continue." only on click; other refusal kinds render as text
+- [x] T060 [P] [US4] Write `tests/connections/test_refusal_shape.py`: `not_connected` and `needs_reconnect` produce exactly `{"connected_apps_refusal": {"kind", "app", "app_name", "message"}}` from contracts/http-api.md, with no provider call made
+- [x] T061 [P] [US4] Add a recorded sequence with a `not_connected` result under `tests/contract/recordings/` (`make contract-record`) and check the Paperclip adapter's replay still passes (`cd integrations/paperclip && npm test`)
+- [x] T062 [P] [US4] Write `web/src/features/apps/ConnectCard.test.tsx` and extend `web/src/features/chat/ui/turn.test.tsx`: a tool result carrying the refusal object renders the card (logo, name, **Connect** or **Reconnect**); **Continue** sends "I connected <app name>. Please continue." only on click; other refusal kinds render as text
 
 ### Implementation for User Story 4
 
-- [ ] T063 [US4] Make the tool return the refusal object for `not_connected` and `needs_reconnect` in `app/domains/shared/app_tools.py`; make T060 pass
-- [ ] T064 [US4] Implement `web/src/features/apps/ConnectCard.tsx` and `ConnectedLanding.tsx` (`#/apps/connected`: "Connected. You can close this tab."); the card starts the connect flow with `return_to=/#/apps/connected` in a new tab
-- [ ] T065 [US4] Render the card from the chat transcript where tool results are shown (`web/src/features/chat/ui/Steps.tsx` or `AssistantMessage.tsx`), and add the edge `chat → apps` to `web/src/test/architecture.test.ts`; make T062 pass
+- [x] T063 [US4] Make the tool return the refusal object for `not_connected` and `needs_reconnect` in `app/domains/shared/app_tools.py`; make T060 pass. *The refusal object itself landed in PR 4; this PR makes the two connect kinds reach the client as `tool_end.connect` (a client never sees result text), through a `ToolDisplay.connect` hook.*
+- [x] T064 [US4] Implement `web/src/features/apps/ConnectCard.tsx` and `ConnectedLanding.tsx` (`#/apps/connected`: "Connected. You can close this tab."); the card starts the connect flow with `return_to=/#/apps/connected` in a new tab
+- [x] T065 [US4] Render the card from the chat transcript where tool results are shown (`web/src/features/chat/ui/Steps.tsx` or `AssistantMessage.tsx`), and add the edge `chat → apps` to `web/src/test/architecture.test.ts`; make T062 pass
 
 **Checkpoint**: on-demand connection works end to end with the fake provider.
 
