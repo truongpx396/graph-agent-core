@@ -472,15 +472,17 @@ def build_graph(
         # (it expired only with SEMANTIC_CACHE_TTL_SECONDS, an hour, which is how long a safety fix took to reach a cached question). A test's injected
         # `cache_get`/`cache_set` is used as given.
         cache_scope = f"{manifest.name}@{version}"
-        # SEMANTIC_CACHE_ENABLED false makes both nodes return at once; they stay in the graph so the topology does not depend on a setting.
+        # SEMANTIC_CACHE_ENABLED or the manifest's `cache_answers` false makes both nodes return at once; they stay in the graph so the topology does not
+        # depend on a setting.
+        caches = SEMANTIC_CACHE_ENABLED and manifest.cache_answers
         add(
             "check_semantic_cache",
-            make_graph_node_check_semantic_cache(deps.cache_get or functools.partial(default_cache_get, domain=cache_scope), enabled=SEMANTIC_CACHE_ENABLED),
+            make_graph_node_check_semantic_cache(deps.cache_get or functools.partial(default_cache_get, domain=cache_scope), enabled=caches),
         )
         add(
             "write_semantic_cache",
             make_graph_node_write_semantic_cache(
-                deps.cache_set or functools.partial(default_cache_set, domain=cache_scope), tool_capabilities, enabled=SEMANTIC_CACHE_ENABLED
+                deps.cache_set or functools.partial(default_cache_set, domain=cache_scope), tool_capabilities, enabled=caches
             ),
         )
     if profile.include_compaction:

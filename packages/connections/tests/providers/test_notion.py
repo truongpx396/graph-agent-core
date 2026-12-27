@@ -67,8 +67,36 @@ async def test_a_search_lists_pages_and_databases_with_their_titles(fake):
 async def test_with_no_words_what_changed_last_comes_first_and_nothing_found_says_why(fake):
     fake.on("POST", "/v1/search", {"results": []})
 
-    assert "Only pages the person shared" in await run_tool(fake, "NOTION_SEARCH")
+    assert "Nothing is shared with this connection" in await run_tool(fake, "NOTION_SEARCH")
     assert body(fake.requests[0]) == {"page_size": 10, "sort": {"timestamp": "last_edited_time", "direction": "descending"}}
+
+
+async def test_words_in_no_title_list_what_changed_last_instead_of_ending_the_search(fake):
+    fake.on("POST", "/v1/search", lambda request: {"results": [] if "query" in body(request) else [page("Agent live check"), table()]})
+    fake.on("GET", f"/v1/pages/{PAGE}/markdown", {"markdown": "The office moves\non 15 January." + " More." * 50})
+
+    text = await run_tool(fake, "NOTION_SEARCH", query="office {move}", kind="page")
+
+    assert "No title matches 'office {move}'" in text and "titles only" in text and f"- id {PAGE} | Agent live check | page" in text
+    assert "| begins: The office moves on 15 January. More." in text and len(text.splitlines()[1]) < 300 and "begins" not in text.splitlines()[2]
+    only_pages = {"page_size": 10, "filter": {"property": "object", "value": "page"}}
+    assert [body(r) for r in fake.requests[:2]] == [
+        only_pages | {"query": "office {move}"}, only_pages | {"sort": {"timestamp": "last_edited_time", "direction": "descending"}}]
+
+
+async def test_a_page_whose_text_cannot_be_read_is_still_listed(fake):
+    fake.on("POST", "/v1/search", lambda request: {"results": [] if "query" in body(request) else [page("Plan")]})
+    fake.on("GET", f"/v1/pages/{PAGE}/markdown", 404)
+
+    text = await run_tool(fake, "NOTION_SEARCH", query="budget")
+
+    assert text.splitlines()[1] == f"- id {PAGE} | Plan | page | changed 2026-12-20"
+
+
+async def test_a_connection_that_sees_nothing_says_how_to_share_a_page_with_it(fake):
+    fake.on("POST", "/v1/search", {"results": []})
+
+    assert "Nothing is shared with this connection" in await run_tool(fake, "NOTION_SEARCH", query="plan")
 
 
 async def test_a_page_is_read_as_its_title_its_properties_and_its_text(fake):
@@ -147,6 +175,16 @@ async def test_a_row_is_made_under_the_databases_own_title_column(fake):
 
     assert body(fake.requests[-1]) == {
         "parent": {"type": "data_source_id", "data_source_id": TABLE}, "properties": {"Task": {"title": [{"type": "text", "text": {"content": "Rent"}}]}}}
+
+
+@pytest.mark.parametrize(("content", "sent"), [
+    ("# Before\n- pack", "<p />\n# Before\n- pack"), ("\n# Before", "<p />\n\n# Before"), ("# moving  List\n- pack", "# moving  List\n- pack"),
+    ("Intro\n# Before", "Intro\n# Before"), ("## Before", "## Before"), ("#tag", "#tag")])
+async def test_a_heading_that_starts_a_new_pages_text_is_not_lost_as_its_title(fake, content, sent):
+    """Notion drops a leading `# heading` that is the only one, even when it is given a title: the person had approved a text with it."""
+    await run_tool(fake, "NOTION_CREATE_PAGE", parent_id=PAGE, parent_title="Plan", title="Moving list", content=content)
+
+    assert body(fake.requests[-1])["markdown"] == sent
 
 
 async def test_text_goes_to_the_end_of_the_page_the_card_named(fake):

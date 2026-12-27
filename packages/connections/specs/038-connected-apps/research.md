@@ -165,7 +165,7 @@ The assistant domain that opts into all eleven apps would bind about 45 tools. A
   - *Who*: the account is the workspace and the person, not `bot_id`: whether that is the same after signing in again is not documented, and a reconnect must end on the same account.
   - *Version*: `2026-03-11`, not the newest (`2026-12-01`), whose database query answers with titles only unless each column is asked for. Notion says it has no plan to stop older versions.
   - *Databases*: rows and columns are in a data source inside the database. Search gives the data source's id, a link the database's; both are taken.
-  - *Text*: pages are read and written as Markdown through Notion's own endpoints, so there is no block converter here.
+  - *Text*: pages are read and written as Markdown through Notion's own endpoints, so there is no block converter here. A new page's text that starts with its only `# heading` loses it, also when a title is given (found live, not documented): docs/TOOL_PATTERNS.md 212.
 - **Slack (as the person)**: `oauth.v2.access` with user scopes returns `authed_user.access_token` (a user token) **(verify)**. Messages are posted as the person. Token rotation is optional per Slack app; both shapes handled. Revoke: `auth.revoke`.
 - **Slack bot**: same endpoint, bot scopes, returns the bot token and the workspace id. Team only. Revoke: `auth.revoke` with the bot token (uninstall is the workspace admin's).
 - **Telegram**: `getMe` checks a pasted token and gives the bot's username, which names the connection. A bot cannot message a person who has not started it; the send tool says so instead of failing silently. No revoke: disconnect forgets the token and says the token stays valid until revoked in BotFather.

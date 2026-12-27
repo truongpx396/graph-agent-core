@@ -4,6 +4,7 @@ A database is a container; its rows and columns are in a *data source* inside it
 Search gives the data source's id and a link the database's, so either is taken here. Both writes are exactly-once only through the host's own guard: Notion
 documents no key, and says a write answered 503 may have been saved (reference/errors), which `Api.write` reports as an outcome nobody knows.
 """
+import asyncio
 import re
 import uuid
 from collections.abc import Mapping
@@ -24,6 +25,7 @@ from connected_apps.providers.types import AccountInfo, ToolRunner
 
 BASE = "https://api.notion.com/v1"
 _MARKDOWN = {"markdown_version": "v2"}
+_BEGINS_PAGES, _BEGINS_CHARS = 5, 160  # Notion allows about three requests a second, with bursts
 _NOT_THAT_KIND = (400, 404)  # an id of something else: 404, or 400 when Notion knows it as the other kind
 _YES, _NO = frozenset({"yes", "true", "1", "checked"}), frozenset({"no", "false", "0", "unchecked"})
 _AS_TEXT = frozenset({"title", "rich_text", "url", "email", "phone_number", "select", "status", "date"})
@@ -106,23 +108,43 @@ def _cells(properties: Mapping[str, Any], *, title: bool) -> list[str]:
     return [f"{name}: {value}" for name, prop in properties.items() if (title or prop.get("type") != "title") and (value := _value(prop))]
 
 
+async def _begins(notion: Notion, item: Mapping[str, Any]) -> str:
+    """How a page's text starts. Nothing for a database, or for a page that cannot be read: it is a hint beside a title, not an answer."""
+    if item.get("object") != "page":
+        return ""
+    try:
+        body = await notion.read(f"/pages/{item.get('id')}/markdown", params=_MARKDOWN)
+    except oauth.ProviderError:
+        return ""
+    return " ".join(str(body.get("markdown") or "").split())[:_BEGINS_CHARS]
+
+
 async def _search(notion: Notion, args: Search, key: uuid.UUID) -> str:
     asked: dict[str, Any] = {"page_size": args.max_results or 10}
-    if args.query:
-        asked["query"] = args.query
-    else:
-        asked["sort"] = {"timestamp": "last_edited_time", "direction": "descending"}
     if args.kind:
         asked["filter"] = {"property": "object", "value": "data_source" if args.kind == "database" else "page"}
-    found = await notion.read("/search", json=asked)
+    latest = asked | {"sort": {"timestamp": "last_edited_time", "direction": "descending"}}
+    found = await notion.read("/search", json=asked | {"query": args.query} if args.query else latest)
+    no_title = bool(args.query) and not found.get("results")
+    if no_title:
+        # Notion looks at titles only. A person names a page by what it is about, and "nothing matches" was then read as "it does not exist" (seen live).
+        found = await notion.read("/search", json=latest)
+    items: list[dict[str, Any]] = found.get("results") or []
+    # No title says what was asked for, so the choice among these must rest on their text: a small model takes the first title that sounds right.
+    begins = [""] * len(items)
+    if no_title:
+        begins[:_BEGINS_PAGES] = await asyncio.gather(*(_begins(notion, item) for item in items[:_BEGINS_PAGES]))
     lines = [
         f"- id {item.get('id')} | {_title(item) or '(no title)'} | {'database' if item.get('object') == 'data_source' else 'page'}"
-        f" | changed {str(item.get('last_edited_time') or 'unknown')[:10]}"
-        for item in found.get("results") or []
+        f" | changed {str(item.get('last_edited_time') or 'unknown')[:10]}" + (f" | begins: {start}" if start else "")
+        for item, start in zip(items, begins, strict=True)
     ]
     if not lines:
-        return "Nothing matches. Only pages the person shared with this connection can be found: in Notion, a page's own menu adds the connection."
-    return "\n".join([f"{len(lines)} found:", *lines, *(["More match than are listed."] if found.get("has_more") else [])])
+        return "Nothing is shared with this connection. Only pages the person shared with it can be found: in Notion, a page's own menu adds the connection."
+    about = f"{len(lines)} found:"
+    if no_title:
+        about = f"No title matches {args.query!r}, and Notion searches titles only, not the text. These {len(lines)} changed last; one may be about it:"
+    return "\n".join([about, *lines, *(["More match than are listed."] if found.get("has_more") else [])])
 
 
 async def _page(notion: Notion, args: GetPage, key: uuid.UUID) -> str:
@@ -192,6 +214,13 @@ async def _query(notion: Notion, args: QueryDatabase, key: uuid.UUID) -> str:
     return "\n".join([*about, *(lines or ["No row matches."]), *(["More rows match than are listed."] if found.get("has_more") else [])])
 
 
+def _body(title: str, content: str) -> str:
+    """The text of a new page as Notion must be sent it. Notion drops a leading `# heading` that is the text's only one, taking it for the page's title even when
+    it is given a title (seen live; its documentation says so only of a page sent without one). An empty paragraph in front keeps it; `<p />` is Notion's."""
+    leading = re.match(r"\s*#[ \t]+(.+)", content)
+    return content if leading is None or same_words(leading[1], title) else f"<p />\n{content}"
+
+
 async def _create(notion: Notion, args: CreatePage, key: uuid.UUID) -> str:
     title_column = "title"
     try:
@@ -210,7 +239,7 @@ async def _create(notion: Notion, args: CreatePage, key: uuid.UUID) -> str:
         return another("page or database", args.parent_title, _title(parent))
     page: dict[str, Any] = {"parent": where, "properties": {title_column: {"title": [{"type": "text", "text": {"content": args.title}}]}}}
     if args.content:
-        page |= {"markdown": args.content, **_MARKDOWN}
+        page |= {"markdown": _body(args.title, args.content), **_MARKDOWN}
     made = await notion.write("POST", "/pages", json=page)
     return f"Made the page {args.title!r} (id {made.get('id')})." + (f" {made['url']}" if made.get("url") else "")
 

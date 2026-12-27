@@ -13,6 +13,8 @@ from app.domains.assistant.domain import (
 )
 from app.domains.registry import DOMAINS
 from app.ports.outbound.connected_apps import ACCOUNT_ARG, connected_apps
+from connected_apps.catalog import registry
+from tests.connections.memory_world import configure
 
 TIERS = {
     "gmail_search_messages": "read_only", "gmail_get_message": "read_only", "gmail_create_draft": "mutating", "gmail_send_email": "outward",
@@ -44,7 +46,14 @@ def test_nothing_runs_without_a_person_and_no_document_is_searched_first():
     assert ASSISTANT_MANIFEST.auto_approvable == () and ASSISTANT_MANIFEST.prefetch == "never" and ASSISTANT_MANIFEST.audience == "staff"
 
 
-def test_with_no_app_configured_it_can_only_ask():
+def test_no_answer_is_replayed_since_a_mailbox_or_a_page_changes_between_two_questions():
+    assert ASSISTANT_MANIFEST.cache_answers is False
+
+
+def test_with_no_app_configured_it_can_only_ask(monkeypatch):
+    real_apps = registry._APPS
+    configure(monkeypatch, connected_apps_enabled="")  # not this machine's `.env`, which may configure them
+    monkeypatch.setattr(registry, "_APPS", real_apps)
     with connected_apps.overriding(PackageConnectedApps()):
         assert [tool.name for tool in ASSISTANT_DOMAIN_PLUGIN.tools()] == ["ask_clarification"]
 
