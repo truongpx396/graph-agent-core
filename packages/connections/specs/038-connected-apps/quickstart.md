@@ -67,14 +67,20 @@ The first run of the Google apps (2026-12-27, one test account, the dev stack in
 - On demand (V7): the connect card, the new tab, and **Continue** finish the task.
 - Disconnecting one of several Google apps leaves the access listed at Google, because they share one sign-in; the page says so.
 
+The first run of Notion (the same day, one test workspace) settled:
+
+- The consent finishes without PKCE, and with `https://localhost:8443` as the redirect host. **It preselects the person's first workspace**, on a reconnect too: pick the right one in the corner.
+- A reconnect that adds a page keeps the same row. After a disconnect the agent has no access, and Notion's consent page still has the pages that were shared ticked.
+- A new row of a database has its text, and accents and line breaks are as they were approved.
+- A new page whose text starts with its only `# heading` lost it; an empty paragraph in front keeps it.
+
 Still open:
 
 - Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
 - Disconnect the last Google app: is the access gone from the Google account?
-- Notion: does the consent finish without PKCE? Reconnect the same account: is it the same row? After a disconnect, is the connection gone from Notion's settings?
-- Notion: add a row with text to a database (the documentation shows Markdown under a page only). Does it have its text?
+- Notion: is the connection still listed in Notion's own settings after a disconnect? (Its consent page still had the shared pages ticked.)
 
-What the run found and what was changed: docs/TOOL_PATTERNS.md 211. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
+What the run found and what was changed: docs/TOOL_PATTERNS.md 211 and 212. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
 
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|
@@ -83,7 +89,7 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211. "Not withdra
 | Google Sheets | yes | yes | create, add rows, change a cell | not run | 2026-12-27, dev stack | |
 | Google Docs | yes | yes | create, add text | yes, not withdrawn | 2026-12-27, dev stack | reconnected from the card in the conversation |
 | Google Calendar | yes | events, free time | create, change, cancel | not run | 2026-12-27, dev stack | no guest was invited |
-| Notion | | | | | | built (PR 11), not run: no client registered |
+| Notion | yes | search, page, database | page, row, add text | yes | 2026-12-27, dev stack | reconnected with one more page, and again after the disconnect |
 | Slack (as the person) | | | | | | |
 | Slack bot | | | | | | |
 | Telegram | | | | | | |

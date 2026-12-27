@@ -4,7 +4,7 @@ It has no store and no tool of its own. Its tools are the catalog's, for the app
 (`app/domains/shared/app_tools.py`): a read runs, and every write waits for the person, on a card that names the account. With no app configured it
 can only say so, so a deployment that does not use connected apps leaves it out of `ENABLED_DOMAINS`.
 
-Two choices in the manifest. No document search before each turn (`prefetch="never"`): it answers from the person's own accounts, not from the company's
+Three choices in the manifest. No answer is replayed (`cache_answers`): what it reads changes between two questions. No document search before each turn (`prefetch="never"`): it answers from the person's own accounts, not from the company's
 pages. And `allowed_tools` stays empty, which exposes all of them: which apps are configured is read when a graph is built, not when this is imported.
 """
 from dataclasses import dataclass
@@ -72,4 +72,6 @@ ASSISTANT_MANIFEST = AgentManifest(
     icon="user",
     suggest_followups=False,
     prefetch="never",
+    # "What are my last three emails?" asked again is a new question: the cache answered it from an hour ago, and still did after a reconnect (pattern 212).
+    cache_answers=False,
 )

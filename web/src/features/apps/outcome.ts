@@ -9,7 +9,7 @@ export function outcomeText(outcome: ConnectOutcome, appName: string): { text: s
     denied: `You didn't allow access in ${appName}, so nothing was connected.`,
     expired: "That sign-in took too long or was already used. Connect again.",
     browser_mismatch: "That sign-in was started in another browser, so nothing was connected. Start it again here.",
-    other_account: "You signed in with a different account, so nothing was changed. Reconnect again with the account you chose.",
+    other_account: "You signed in with a different account or workspace, so nothing was changed. Reconnect again and pick the one listed here.",
   };
   // Only the provider's own error is a failure (web/DESIGN.md: a refusal is not one), so only it is said in the danger tone.
   const text = words[outcome.error];
