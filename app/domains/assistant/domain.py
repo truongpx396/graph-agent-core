@@ -21,7 +21,7 @@ from app.domains.shared.policy import ActionAllowlistPolicy
 from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 # Each provider's pull request adds its app here and its tools below. An app the deployment has not configured contributes no tool.
-APPS = ("gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs", "notion", "slack", "slackbot")
+APPS = ("gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs", "notion", "slack", "slackbot", "telegram")
 
 # Named one by one, not read from the catalog: a tool the package gains is one this assistant may not use until somebody decides it may.
 ASSISTANT_POLICY = ActionAllowlistPolicy(
@@ -35,6 +35,7 @@ ASSISTANT_POLICY = ActionAllowlistPolicy(
             "notion_search", "notion_get_page", "notion_query_database", "notion_create_page", "notion_append_to_page",
             "slack_search_messages", "slack_list_channels", "slack_send_message",
             "slackbot_list_channels", "slackbot_read_channel", "slackbot_post_message",
+            "telegram_get_bot", "telegram_get_chat", "telegram_send_message",
         }
     )
 )
@@ -68,7 +69,7 @@ ASSISTANT_MANIFEST = AgentManifest(
     auto_approvable=(),
     display_name="Personal Assistant",
     description=(
-        "Works in the accounts you connect on the Apps page: finds and reads your email, calendar, files, documents, notes and Slack messages, and sends, books, "
+        "Works in the accounts you connect on the Apps page: finds and reads your email, calendar, files, documents, notes and Slack messages, writes through your Telegram bot, and sends, books, "
         "writes and shares once you approve. Every change waits for you."
     ),
     icon="user",

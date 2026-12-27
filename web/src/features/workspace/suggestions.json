@@ -133,6 +133,8 @@
     { "text": "Send a Slack message to our general channel: the office closes at 4 today.", "tools": ["slack_list_channels", "slack_send_message"] },
     { "text": "What is new in the channels our Slack bot is in?", "tools": ["slackbot_list_channels", "slackbot_read_channel"] },
     { "text": "Have the Slack bot post in our general channel: the release is out.", "tools": ["slackbot_list_channels", "slackbot_post_message"] },
+    { "text": "Which Telegram bot of mine can you write through?", "tools": ["telegram_get_bot"] },
+    { "text": "Send a message with my Telegram bot: the office closes at 4 today. Ask me for the chat.", "tools": ["telegram_get_chat", "telegram_send_message"] },
     { "text": "Go through this week's unread emails: what needs an answer today? What can wait? What can I ignore?", "route": "medium", "tools": ["gmail_search_messages", "gmail_get_message"] },
     {
       "text": "Work through this week's meetings step by step, with the pros and cons of dropping each, and tell me how to free up a whole day.",

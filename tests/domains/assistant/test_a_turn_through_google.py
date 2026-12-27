@@ -13,13 +13,13 @@ from app.connections_integration.adapter import PackageConnectedApps
 from app.domains.assistant.domain import ASSISTANT_DOMAIN_PLUGIN, ASSISTANT_MANIFEST
 from app.ports.outbound import idempotency
 from app.ports.outbound.connected_apps import connected_apps
-from connected_apps.catalog import registry
+from connected_apps.catalog import OAuth2Method, registry
 from tests.agent.fakes import call, queue_llm
 from tests.conftest import TEST_CTX
 from tests.connections.memory_world import configure, connect
 from tests.fakes.tool_call_ledger import InMemoryToolCallLedger
 
-SCOPES = tuple(scope for entry in registry.all_apps() for scope in entry.method.scopes)
+SCOPES = tuple(scope for entry in registry.all_apps() if isinstance(entry.method, OAuth2Method) for scope in entry.method.scopes)
 REAL_APPS = registry.all_apps()
 BOOK = {"title": "Call", "start": "2026-12-28T10:00:00", "end": "2026-12-28T10:30:00", "attendees": ["bao@example.com"]}
 

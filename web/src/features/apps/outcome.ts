@@ -1,3 +1,4 @@
+import type { AppDetail } from "@/shared/api";
 import type { Disconnected } from "./queries";
 import type { ConnectOutcome } from "./route";
 
@@ -17,10 +18,14 @@ export function outcomeText(outcome: ConnectOutcome, appName: string): { text: s
 }
 
 /** What disconnecting did. The account is always gone from here; what differs is whether the provider still lists the access. */
-export function disconnectedText(name: string, appName: string, done: Disconnected): string {
+export function disconnectedText(name: string, app: Pick<AppDetail, "name" | "method" | "secret_label" | "secret_help">, done: Disconnected): string {
+  const appName = app.name;
   const gone = `${name} is disconnected, and the agent can no longer use it.`;
   if (done.still_used) return `${gone} The provider still lists the access, because another account connected here uses the same sign-in. It is withdrawn when the last one is disconnected.`;
   if (done.revoked_at_provider === true) return gone;
   if (done.revoked_at_provider === false) return `${gone} ${appName} did not confirm that access was withdrawn, so it may still list it: remove it in that account's own settings.`;
+  if (app.method === "secret") {
+    return `${gone} The ${(app.secret_label ?? "secret").toLowerCase()} itself still works for whoever has it, until it is replaced where it was made. ${app.secret_help ?? ""}`.trim();
+  }
   return `${gone} ${appName} has no way to withdraw access from here: remove it in ${appName}'s own settings.`;
 }

@@ -27,7 +27,7 @@ class Api:
     credential: str
     transport: httpx.AsyncBaseTransport | None
     timeout: float
-    provider: ClassVar[Provider]
+    provider: ClassVar[Provider | Literal["telegram"]]  # Telegram has no OAuth, so it is no `Provider`
     headers: ClassVar[dict[str, str]] = {}
 
     @staticmethod

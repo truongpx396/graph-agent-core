@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from connected_apps import flows, host
-from connected_apps.catalog import registry
+from connected_apps.catalog import SecretMethod, registry
 from connected_apps.catalog.gmail import MODIFY
 from connected_apps.catalog.googlecalendar import EVENTS, FREEBUSY
 from connected_apps.catalog.googlefiles import (
@@ -16,7 +16,7 @@ from connected_apps.catalog.googlefiles import (
     SPREADSHEETS,
 )
 from connected_apps.host import Identity
-from connected_apps.providers import IDENTIFY, oauth
+from connected_apps.providers import CHECK_SECRET, IDENTIFY, oauth
 from connected_apps.vault import Vault
 
 from ..memory import GOOGLE_ACCESS, GOOGLE_REFRESH, configure
@@ -101,5 +101,7 @@ async def test_revoke_posts_the_token_to_googles_revoke_endpoint():
     assert str(seen[0].url) == "https://oauth2.googleapis.com/revoke" and parse_qs(seen[0].content.decode()) == {"token": ["t-1"]}
 
 
-def test_every_oauth_app_in_the_catalog_can_be_connected():
-    assert {entry.id for entry in registry.all_apps()} <= set(IDENTIFY)
+def test_every_app_in_the_catalog_can_be_connected():
+    by_secret = {entry.id for entry in registry.all_apps() if isinstance(entry.method, SecretMethod)}
+
+    assert by_secret == set(CHECK_SECRET) and {entry.id for entry in registry.all_apps()} - by_secret == set(IDENTIFY)

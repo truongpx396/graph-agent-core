@@ -33,6 +33,7 @@ The redirect URI is the same for every provider: `<CONNECTED_APPS_PUBLIC_URL>/v1
 | Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the API of each app you offer (Gmail, Calendar, Drive, Sheets, Docs; Sheets and Docs also need the Drive API, which makes their files); on the consent screen add the scopes `openid`, `userinfo.email`, and per app `gmail.modify`, `calendar.events` and `calendar.freebusy`, `drive.file` and `drive.readonly`, `spreadsheets` and `drive.file`, `documents` and `drive.file`; add yourself as a test user. **While the screen is External and in Testing, refresh tokens expire after 7 days**: a connection that dies after a week is this. `gmail.modify` and `drive.readonly` are restricted scopes, so going to production needs Google's verification and a security assessment. |
 | Notion | Notion's developer portal → a new public connection | give it the capabilities **read, insert and update content** (adding to a page needs update), and user information with email if accounts should show one. The person picks the pages to share at consent |
 | Slack | api.slack.com/apps → one app **of its own** (not the approvals bot's, specs/030), OAuth & Permissions | **User** token scopes for "Slack": `search:read`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `users:read`, `chat:write`. **Bot** token scopes for "Slack bot": `channels:read`, `channels:history`, `users:read`, `chat:write`. Leave token rotation and PKCE off (neither can be turned off again). The redirect URL must be https. The client id and secret are under Basic Information. After connecting the bot, invite it to a channel (`/invite @its-name`) |
+| Telegram | @BotFather in Telegram: `/newbot`, or `/token` for a bot you have | no client: add `telegram` to `CONNECTED_APPS_ENABLED`, and each person pastes their bot's token on the Apps page. Do not use the deployment's own bot (`TELEGRAM_BOT_TOKEN`). Open the bot and press Start before it can write to you. A group's or a channel's @name can be given as it is; your own chat's number is `message.chat.id` in the bot's `getUpdates` |
 | X | developer.x.com → project → app → User authentication (OAuth 2.0, confidential client) | check the access tier that allows posting, and its price, before relying on it |
 | Facebook | developers.facebook.com → app → Facebook Login | development mode works for the app's admins and testers; others need App Review |
 
@@ -93,7 +94,7 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211 and 212. "Not
 | Notion | yes | search, page, database | page, row, add text | yes | 2026-12-27, dev stack | reconnected with one more page, and again after the disconnect |
 | Slack (as the person) | | | | | | built (PR 12), not run: no client registered |
 | Slack bot | | | | | | built (PR 12), not run: no client registered |
-| Telegram | | | | | | |
+| Telegram | | | | | | built (PR 13), not run |
 | X | | | | | | |
 | Facebook Page | | | | | | |
 

@@ -207,6 +207,20 @@ async def test_a_write_answered_503_may_have_been_saved(fake):
         await run_tool(fake, "NOTION_APPEND_TO_PAGE", page_id=PAGE, title="Plan", content="Next")
 
 
+@pytest.mark.parametrize("database", [BASE_ID, TABLE])
+async def test_a_database_read_as_a_page_says_which_tool_reads_it(fake, database):
+    assert "read it with notion_query_database" in await run_tool(fake, "NOTION_GET_PAGE", page_id=database)
+
+
+async def test_a_page_that_is_not_there_is_not_called_a_database(fake):
+    gone = "00000000-e8ac-4eff-bc8f-57f56486db54"
+    for path in ("pages", "data_sources", "databases"):
+        fake.on("GET", f"/v1/{path}/{gone}", 404)
+
+    with pytest.raises(oauth.ProviderError):
+        await run_tool(fake, "NOTION_GET_PAGE", page_id=gone)
+
+
 @pytest.mark.parametrize("given", [
     PAGE, PAGE.replace("-", ""), f"https://www.notion.so/acme/Cafe-plan-{PAGE.replace('-', '')}?pvs=4", f"https://app.notion.com/p/{PAGE.replace('-', '')}",
     f"https://www.notion.so/{TABLE.replace('-', '')}?v={BASE_ID.replace('-', '')}&p={PAGE.replace('-', '')}&pm=s", f"https://www.notion.so/{PAGE.replace('-', '')}#{BASE_ID.replace('-', '')}"])

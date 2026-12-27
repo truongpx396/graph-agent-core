@@ -4,7 +4,14 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.adapters.inbound.api.events import ApprovableBy, ApprovalItem, Tier, UsageEvent
 from app.core.config import (
@@ -13,6 +20,7 @@ from app.core.config import (
     CHAT_MESSAGE_MAX_CHARS,
 )
 from app.core.errors import ErrorCode
+from app.core.scrubbing import without_bot_tokens
 from app.core.system_runs import LABELS, PLAYBOOK_PATTERN, REF_PATTERN, Label
 
 # A conversation id becomes part of several Redis keys and a checkpoint's primary key. No character pattern: a Telegram conversation id embeds a principal
@@ -21,7 +29,10 @@ THREAD_ID_MAX_LENGTH = 200
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS, description="The user's message to the agent.")
+    # Here, before the turn is queued: past this point the text is in Redis, a checkpoint, a trace and the model's context (specs/038).
+    message: Annotated[str, AfterValidator(without_bot_tokens)] = Field(
+        ..., min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS, description="The user's message to the agent."
+    )
     thread_id: str = Field(
         default_factory=lambda: str(uuid.uuid4()),
         min_length=1,

@@ -148,12 +148,27 @@ async def _search(notion: Notion, args: Search, key: uuid.UUID) -> str:
 
 
 async def _page(notion: Notion, args: GetPage, key: uuid.UUID) -> str:
-    page = await notion.read(f"/pages/{args.page_id}")
+    try:
+        page = await notion.read(f"/pages/{args.page_id}")
+    except oauth.ProviderError as exc:
+        if exc.status not in _NOT_THAT_KIND or not await _is_database(notion, args.page_id):
+            raise
+        return "That is a database, not a page: read it with notion_query_database."  # a link does not say which, and "nothing with that id" ended the search
     body = await notion.read(f"/pages/{args.page_id}/markdown", params=_MARKDOWN)
     lines = [f"Title: {_title(page) or '(no title)'}", *_cells(page.get("properties") or {}, title=False)]
     if body.get("truncated"):
         lines.append("This is only part of the page: it is very long.")
     return "\n".join([*lines, "", str(body.get("markdown") or "").strip() or "(no text)"])
+
+
+async def _is_database(notion: Notion, item_id: str) -> bool:
+    try:
+        await _table(notion, item_id)
+    except oauth.ProviderError:
+        return False
+    except _SeveralTablesError:
+        pass
+    return True
 
 
 async def _table(notion: Notion, item_id: str) -> dict[str, Any]:

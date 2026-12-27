@@ -34,6 +34,7 @@ CARDS = {
     "NOTION_APPEND_TO_PAGE": ({"page_id": "x", "title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
     "SLACK_SEND_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00"]),
     "SLACKBOT_POST_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00"]),
+    "TELEGRAM_SEND_MESSAGE": ({"chat_id": "42", "chat_name": "Bao Tran (@bao)", "text": "Hello", "silent": True}, ["Bao Tran (@bao)", "Hello", "none"]),
     "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
 
@@ -94,7 +95,7 @@ def test_what_a_call_may_leave_out_is_required_and_nullable_and_the_page_says_it
     schema = tool.args.model_json_schema()
     nullable = {name for name, prop in schema["properties"].items() if any(o.get("type") == "null" for o in prop.get("anyOf", ()))}
 
-    assert set(schema["required"]) == set(schema["properties"])
+    assert set(schema.get("required", ())) == set(schema["properties"])
     assert {argument.name for argument in arguments(tool.args) if not argument.required} == nullable
 
 
