@@ -93,7 +93,8 @@ async def _update(sheets: Google, args: UpdateRange, key: uuid.UUID) -> str:
 
 
 async def _create(drive: Google, args: CreateSpreadsheet, key: uuid.UUID) -> str:
-    return made("spreadsheet", await create(drive, key, name=args.title, mime_type=SPREADSHEET))
+    # Said here as well as in the description: a model that was given the columns added the rows alone, and then said the columns were there.
+    return made("spreadsheet", await create(drive, key, name=args.title, mime_type=SPREADSHEET)) + "\nIt is empty: the column names go in as its first row."
 
 
 RUNNERS: dict[str, ToolRunner] = {

@@ -30,7 +30,7 @@ class _Recorder:
         self.identities.append(identity)
         if app_id != "mail":
             raise package_http.AppNotOfferedError(app_id)
-        account = package_http.Account("c1", "Work", "lan@example.com", "Work", "active", True, NOW, None, ("mail.send",))
+        account = package_http.Account("c1", "Work", "lan@example.com", "Work", "active", True, NOW, None, ("mail.send",), ("Send",))
         tool = package_http.ToolView("MAIL_SEND", "Send", "Send one.", "outward", True, (package_http.Argument("to", "array<email>", True, ""),))
         return package_http.AppDetail(
             id="mail", name="Mail", category="communication", description="Email.", logo_url="/v1/apps/mail/logo", configured=True, method="oauth2",

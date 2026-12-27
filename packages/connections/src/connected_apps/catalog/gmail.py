@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 from pydantic import Field
 
-from connected_apps.catalog.fields import Args, Email, people, rows, text
+from connected_apps.catalog.fields import Args, Email, Prose, people, prose, rows, text
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 
 MODIFY = "https://www.googleapis.com/auth/gmail.modify"
@@ -29,7 +29,7 @@ class SendEmail(Args):
     to: list[Email] = Field(min_length=1, max_length=20, description="Plain email addresses")
     cc: list[Email] | None = Field(max_length=20, description="Null for nobody")
     subject: str = Field(max_length=300)
-    body: str = Field(min_length=1, max_length=20_000, description="The whole message, as plain text")
+    body: Prose = Field(min_length=1, max_length=20_000, description="The whole message, as plain text")
 
 
 class CreateDraft(SendEmail):
@@ -40,7 +40,7 @@ class ReplyToThread(Args):
     message_id: str = Field(min_length=1, max_length=100, description="The id of the email to answer")
     to: list[Email] = Field(min_length=1, max_length=20, description="Who gets the reply: normally the sender, and the others only to reply to all")
     cc: list[Email] | None = Field(max_length=20, description="Null for nobody")
-    body: str = Field(min_length=1, max_length=20_000, description="The whole reply, as plain text")
+    body: Prose = Field(min_length=1, max_length=20_000, description="The whole reply, as plain text")
 
 
 class AddLabel(Args):
@@ -50,7 +50,7 @@ class AddLabel(Args):
 
 
 def _mail(args: Mapping[str, object]) -> tuple[tuple[str, str], ...]:
-    return rows(("To", people(args, "to")), ("Cc", people(args, "cc")), ("Subject", text(args, "subject")), ("Message", text(args, "body")))
+    return rows(("To", people(args, "to")), ("Cc", people(args, "cc")), ("Subject", text(args, "subject")), ("Message", prose(args, "body")))
 
 
 def _to(args: Mapping[str, object]) -> str:
@@ -75,17 +75,17 @@ GMAIL = AppDefinition(
         ToolDefinition(
             "GMAIL_CREATE_DRAFT", "Create a draft", "Write a draft in the connected mailbox. Nothing is sent: the person finishes and sends it in Gmail.",
             "mutating", CreateDraft, _NEEDS, idempotency="target_key", rows=_mail,
-            describe=lambda args, account: f"Write a draft to {_to(args)} in {account}: {text(args, 'subject')!r}. {text(args, 'body')}",
+            describe=lambda args, account: f"Write a draft to {_to(args)} in {account}: {text(args, 'subject')!r}. {prose(args, 'body')}",
         ),
         ToolDefinition(
             "GMAIL_SEND_EMAIL", "Send an email", "Send a new email from the connected mailbox. To answer an email, use gmail_reply_to_thread.",
             "outward", SendEmail, _NEEDS, idempotency="target_key", rows=_mail,
-            describe=lambda args, account: f"Send an email from {account} to {_to(args)}: {text(args, 'subject')!r}. {text(args, 'body')}",
+            describe=lambda args, account: f"Send an email from {account} to {_to(args)}: {text(args, 'subject')!r}. {prose(args, 'body')}",
         ),
         ToolDefinition(
             "GMAIL_REPLY_TO_THREAD", "Reply to an email", "Answer an email in its own conversation, from the connected mailbox. Read the email first.",
             "outward", ReplyToThread, _NEEDS, idempotency="target_key", rows=_mail,
-            describe=lambda args, account: f"Reply from {account} to {_to(args)}: {text(args, 'body')}",
+            describe=lambda args, account: f"Reply from {account} to {_to(args)}: {prose(args, 'body')}",
         ),
         ToolDefinition(
             "GMAIL_ADD_LABEL", "Label an email", "Put one of the person's own labels on an email. It does not move, archive or delete the email.",

@@ -66,6 +66,13 @@ export function AccountRow({ app, account, canChange, onDisconnected }: { app: A
           )}
         </>
       )}
+      {/* Google's page starts with every box unticked, and it comes back as "connected" whatever was left out. */}
+      {account.blocked_tools.length > 0 && account.status === "active" && (
+        <p className="app-account-partial basis-full text-xs text-ink-2">
+          Not everything was allowed, so the agent can't use: {account.blocked_tools.join(", ")}.
+          {canChange && app.method === "oauth2" && " Reconnect and allow every item to fix it."}
+        </p>
+      )}
       {open === "menu" && (
         <ul role="menu" className="absolute top-full right-0 z-10 mt-1 w-52 rounded-xl border border-line bg-elevated p-1 shadow-lg">
           {!account.in_use && (

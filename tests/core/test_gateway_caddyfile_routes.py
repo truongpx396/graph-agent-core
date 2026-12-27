@@ -84,3 +84,13 @@ def test_a_path_with_an_escape_a_backslash_a_dot_segment_or_a_double_slash_is_no
 def test_the_way_back_from_signing_in_is_public_whatever_its_query_holds(request_uri):
     (guard,) = set(GUARD.findall(GATEWAY_CADDY))
     assert not re.search(guard, request_uri)
+
+
+def test_a_connected_app_callback_on_plain_localhost_is_passed_on_to_the_door():
+    """Google accepts a redirect URI on `localhost`; the cookie the flow needs belongs to `api.localhost`. Without this site the way back is a dead end."""
+    dev = (REPO / "deploy" / "dev" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+    site = dev.split("\nhttps://localhost:8443 {", 1)[1]
+
+    assert "@apps_callback path /v1/apps/oauth/callback\n" in site
+    assert "redir @apps_callback https://api.localhost:8443{uri} 303\n" in site
+    assert "access_log" not in site and "log {" not in site, "the callback's query holds the sign-in's code"

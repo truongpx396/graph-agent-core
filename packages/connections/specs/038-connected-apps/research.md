@@ -139,7 +139,7 @@ Scopes, chosen per tool (checked against Google's documentation on 2026-12-27):
 
 ## R10. How many tools a model is given
 
-The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here. After PR 10 it is 24 tools for five apps, 18,225 characters of schema: under what finance sends today (20,467 for 21 tools), and still not measured on a model. After PR 11 it is 29 tools for six apps, 21,395 characters: 5% over finance.
+The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here. After PR 10 it is 24 tools for five apps, 18,225 characters of schema: under what finance sends today (20,467 for 21 tools), and still not measured on a model. After PR 11 it is 29 tools for six apps, 21,395 characters: 5% over finance. Measured with those 29 on the hosted `chat` model (2026-12-27, `scripts/checks/prompt_behaviour.py`): 22 of the assistant's 24 cases pass. One failure reads the calendar before it drafts an email that asks about noon; the other quotes the prompt, which the output check stops. The local model has not been measured.
 
 **Decision**: (1) a domain binds only the apps its manifest names; (2) `CONNECTED_APPS_ENABLED` hides apps an operator has not set up, and an unconfigured app contributes no tools; (3) before the assistant domain ships with all apps, `make probe-tools` and `make prompt-check` run with the full set, and the result is recorded in the quickstart. If the measurement is bad, the fallback is narrower domains (a "mail and calendar" domain, a "docs" domain) rather than a generic router tool (R3).
 

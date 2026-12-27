@@ -93,6 +93,7 @@ class Account:
     connected_at: datetime
     last_used_at: datetime | None
     missing_scopes: tuple[str, ...]
+    blocked_tools: tuple[str, ...]  # the titles of the tools that need one of them
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,7 @@ def _account(connection: store.Connection, entry: AppDefinition) -> Account:
         id=connection.id, name=connection.name, account=connection.display_name, label=connection.label, status=connection.status, in_use=connection.in_use,
         connected_at=connection.created_at, last_used_at=connection.last_used_at,
         missing_scopes=tuple(scope for scope in asked if scope not in connection.granted_scopes),
+        blocked_tools=tuple(tool.title for tool in entry.tools if tool.needs_scopes - set(connection.granted_scopes)),
     )
 
 

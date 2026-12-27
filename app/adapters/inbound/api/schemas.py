@@ -221,6 +221,7 @@ class AppAccount(BaseModel):
     connected_at: datetime
     last_used_at: datetime | None
     missing_scopes: list[str] = Field(..., description="What the app asks for that the provider did not grant: the tools that need it are refused.")
+    blocked_tools: list[str] = Field(..., description="The titles of those tools, for a person to read. A reconnect that allows everything clears it.")
 
 
 class AppAccounts(BaseModel):
