@@ -265,11 +265,13 @@ description: "Task list for connected apps (038)"
 
 **Goal**: three more Google apps. Read the current scope classification first and correct research.md R9.
 
-- [ ] T088 [P] [US3] Write `packages/connections/tests/providers/test_gdrive.py`, `test_gsheets.py`, `test_gdocs.py` for the tools in data-model.md, including Drive's `appProperties.ca_call` search-before-create (R8), Sheets append's first-layer-only behaviour, and the text export bound
-- [ ] T089 [P] [US3] Implement `catalog/googledrive.py` and `providers/google/drive.py` (five tools; `role` enum reader/commenter/writer)
-- [ ] T090 [P] [US3] Implement `catalog/googlesheets.py` and `providers/google/sheets.py` (four tools; `rows` "≤ 500 rows × 50 cells, each ≤ 5,000")
-- [ ] T091 [P] [US3] Implement `catalog/googledocs.py` and `providers/google/docs.py` (three tools; append `text` ≤ 50,000)
+- [x] T088 [P] [US3] Write `packages/connections/tests/providers/test_gdrive.py`, `test_gsheets.py`, `test_gdocs.py` for the tools in data-model.md, including Drive's `appProperties.ca_call` search-before-create (R8), Sheets append's first-layer-only behaviour, and the text export bound
+- [x] T089 [P] [US3] Implement `catalog/googledrive.py` and `providers/google/drive.py` (five tools; `role` enum reader/commenter/writer)
+- [x] T090 [P] [US3] Implement `catalog/googlesheets.py` and `providers/google/sheets.py` (four tools; `rows` "≤ 500 rows × 50 cells, each ≤ 5,000")
+- [x] T091 [P] [US3] Implement `catalog/googledocs.py` and `providers/google/docs.py` (three tools; append `text` ≤ 50,000)
 - [ ] T092 [US3] Logos; add the three apps to `app/domains/assistant/domain.py`; `make prompt-check`, `make probe-tools` with the larger tool set and record the result (research.md R10); run their quickstart rows against real Google
+
+*As built (PR 10)*: T092 is open for its second half. The logos and the apps are in, and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml`; `make prompt-check` and `make probe-tools` were **not** run (the running stack and a hosted model's quota), and nothing has met the real Google. What was measured: the assistant now sends 24 tools in 18,225 characters of schema, less than finance's 21 tools (20,467). What differs from the design, and why: data-model.md "The first catalog", research.md R8 and R9, docs/TOOL_PATTERNS.md 209.
 
 ---
 

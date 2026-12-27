@@ -224,23 +224,27 @@ it writes, so a wrong id is refused instead of acting on something the person wa
 - `GMAIL_REPLY_TO_THREAD` (outward): Reply in a thread. `message_id`, `to[]`, `cc[]?`, `body`. No `reply_all`: the card shows who gets it.
 - `GMAIL_ADD_LABEL` (mutating): Label an email. `message_id`, `subject` (checked), `label` (≤ 100; created if missing; Gmail's own labels are refused: `TRASH` deletes).
 
+Google Drive, Sheets and Docs are **as built** (PR 10). A file is named by its id or its link, and code takes the id out of the link. As above, a write carries the name or title of what it
+acts on, checked against the real one.
+
 **Google Drive** (`googledrive`, `GDRIVE_`)
-- `GDRIVE_SEARCH_FILES` (read_only): `name_contains?`, `mime_type?` (enum: document, spreadsheet, presentation, pdf, folder, any), `max_results`.
-- `GDRIVE_GET_FILE_TEXT` (read_only): Read a file's text (Google formats exported to text; others by size limit). `file_id`.
-- `GDRIVE_CREATE_FOLDER` (mutating): `name`, `parent_id?`.
-- `GDRIVE_CREATE_TEXT_FILE` (mutating): `name`, `content` (≤ 100,000), `parent_id?`.
-- `GDRIVE_SHARE_FILE` (outward): `file_id`, `email`, `role` (enum: reader, commenter, writer), `notify` (bool).
+- `GDRIVE_SEARCH_FILES` (read_only): `query?` (words in the name or the text; null: changed last), `kind?` (enum: document, spreadsheet, presentation, pdf, folder), `folder_id?`, `max_results?` (1 to 50).
+- `GDRIVE_GET_FILE_TEXT` (read_only): `file_id`. Google Docs, Sheets (the first sheet) and Slides exported to text, and plain text files; at most 1,000,000 bytes are read. No PDF, picture or Office file.
+- `GDRIVE_CREATE_FOLDER` (mutating): `name`, `parent_id?` with `parent_name?` (checked).
+- `GDRIVE_CREATE_TEXT_FILE` (mutating): `name`, `content` (≤ 100,000), `parent_id?` with `parent_name?` (checked).
+- `GDRIVE_SHARE_FILE` (outward): `file_id`, `name` (checked), `email`, `role` (enum: reader, commenter, writer), `notify?` (bool; null: yes). Only a file made here: Google lets this app share no other (research.md R9).
 
 **Google Sheets** (`googlesheets`, `GSHEETS_`)
-- `GSHEETS_GET_VALUES` (read_only): `spreadsheet_id`, `range` (A1, ≤ 100).
+- `GSHEETS_GET_VALUES` (read_only): `spreadsheet_id`, `range?` (A1, ≤ 100; null: `A1:Z200` of the first sheet). Its answer gives the title and the sheets' names, which a write needs.
 - `GSHEETS_CREATE_SPREADSHEET` (mutating): `title`.
-- `GSHEETS_APPEND_ROWS` (mutating): `spreadsheet_id`, `range`, `rows` (≤ 500 rows × 50 cells, each ≤ 5,000).
-- `GSHEETS_UPDATE_RANGE` (mutating): `spreadsheet_id`, `range`, `rows`.
+- `GSHEETS_APPEND_ROWS` (mutating): `spreadsheet_id`, `title` (checked), `range`, `rows` (≤ 500 rows × 50 cells, each ≤ 5,000).
+- `GSHEETS_UPDATE_RANGE` (mutating): `spreadsheet_id`, `title` (checked), `range`, `rows`.
+- A cell is sent as text; code makes a plain number a number and leaves the rest a text. **A formula is never written**, and a date stays a text.
 
 **Google Docs** (`googledocs`, `GDOCS_`)
 - `GDOCS_GET_TEXT` (read_only): `document_id`.
-- `GDOCS_CREATE_DOCUMENT` (mutating): `title`, `content?`.
-- `GDOCS_APPEND_TEXT` (mutating): `document_id`, `text` (≤ 50,000).
+- `GDOCS_CREATE_DOCUMENT` (mutating): `title`, `content?` (plain text, ≤ 50,000).
+- `GDOCS_APPEND_TEXT` (mutating): `document_id`, `title` (checked), `text` (≤ 50,000), at the end of the first tab.
 
 **Google Calendar** (`googlecalendar`, `GCAL_`)
 - `GCAL_LIST_EVENTS` (read_only): `start?`, `end?` (ISO 8601, ≤ 62 days apart; both null: today and the next 7 days), `query?`. Its answer says what the time is now and the calendar's time zone.

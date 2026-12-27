@@ -15,7 +15,7 @@ The code facts here were read from this repository on 2026-12-25: the billing pa
 | How credentials are protected, and how keys rotate | R6 |
 | Where a pending connect waits | R7 |
 | The duplicate story for every write (Principle IV) | R8 |
-| Google scopes, verification and the 7-day refresh token in Testing | R9 (Gmail and Calendar checked in the documentation; Drive, Sheets and Docs to verify) |
+| Google scopes, verification and the 7-day refresh token in Testing | R9 (all five checked in the documentation; none run live) |
 | How many tools a small model can be given | R10 (measured in a task before the assistant ships with every app) |
 | How a non-FastAPI host serves the HTTP side | R11 |
 | How the web screens stay separable | R12 |
@@ -96,12 +96,12 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 |---|---|---|---|
 | Google Calendar | create event | a client-chosen event `id` (base32hex of a `uuid5` over tenant, connection and call id); Google refuses a duplicate insert with 409, reason `duplicate` | n/a |
 | Google Calendar | update, cancel | naturally idempotent (same fields, same state; deleting a deleted event is 410, read as done) | the guests of a changed event may be emailed twice |
-| Google Drive | create folder or file | `appProperties.ca_call=<tool_call_id>`; search for it before create | n/a |
-| Google Drive | share | same permission twice is the same state | n/a |
-| Google Sheets | create | as Drive (a spreadsheet is a Drive file) | n/a |
+| Google Drive | create folder or file | `appProperties.ca_call=<the call's key>`; searched for before create | a search that lags behind a file made a moment before: a second file; **disclosed** |
+| Google Drive | share | who has access is read first, so a second delivery finds it done and emails nobody | on a shared drive Google does not list them: the email may be sent twice |
+| Google Sheets | create | as Drive: made through the Drive API, because the Sheets API takes no key | as Drive |
 | Google Sheets | append rows | none | first layer only; **disclosed** |
 | Google Sheets | update range | naturally idempotent | n/a |
-| Google Docs | create | as Drive | n/a |
+| Google Docs | create | as Drive, with its text in the same request (Drive imports plain text) | as Drive |
 | Google Docs | append text | none | first layer only; **disclosed** |
 | Gmail | create draft | an `X-Connected-Apps-Call` header holding the call's key; the 10 newest drafts are read for it before create | more than 10 newer drafts between the two deliveries: a second draft; **disclosed** |
 | Gmail | send, reply | the same header, looked for in the 10 newest sent messages before sending | more than 10 newer sent messages, or a Sent list that lags, can still send twice; **disclosed** |
@@ -120,11 +120,11 @@ A tool's own timeout surfaces as `MutatingToolTimedOutError` and the agent is st
 
 **Decision**: one Google OAuth client for the five Google apps. Each app asks for its own scopes, so connecting Calendar does not ask for Gmail. `include_granted_scopes` is **not** sent (it was in the first design): with it, the token Calendar gets would also open the mailbox the person connected earlier. Each Google app is still its own connection row, because a person may connect Gmail from one account and Calendar from another.
 
-Scopes, chosen per tool (Gmail and Calendar checked against Google's documentation on 2026-12-27; the other three when their provider lands):
+Scopes, chosen per tool (checked against Google's documentation on 2026-12-27):
 
 - Gmail: `gmail.modify` alone. Labelling a message needs it (`gmail.labels` only manages the labels themselves), and it covers the other five tools, so asking for narrower scopes beside it asks for nothing less. Google classes it as **restricted**, as it does `gmail.readonly` and `gmail.compose`: production needs verification and a security assessment. An operator who wants less has to drop the label tool first.
-- Drive: searching the person's Drive needs `drive.readonly` (restricted **(verify)**); `drive.file` only covers files this app created or the person picked. The first version asks for `drive.file` + `drive.readonly`, and the quickstart records the verification cost.
-- Sheets, Docs: `spreadsheets`, `documents` (sensitive), plus `drive.file` for create.
+- Drive: `drive.readonly` to search and read the person's files (**restricted**, so the same verification as Gmail) and `drive.file` (non-sensitive) to make files. `drive.file` reaches only what this app made or was handed, so **the assistant cannot change, delete or share a file the person already had**. The full `drive` scope could, and costs no more to verify (it is restricted too); it is not asked for, because a wrong or injected call could then share or overwrite anything in the Drive. An operator who wants "share any file" has to choose that. Whether an app with these two scopes may add a file to a folder it did not make is not in the documentation: the tool tries, and explains a refusal.
+- Sheets, Docs: `spreadsheets` and `documents` (both sensitive; each covers every file of its kind), plus `drive.file` for create.
 - Calendar: `calendar.events`, and `calendar.freebusy` because `calendar.events` does not cover the free/busy query. How Google classes the two was not found in its documentation; the Cloud Console says it when they are added.
 - All: `openid` and `userinfo.email`, to name the account.
 
@@ -139,7 +139,7 @@ Scopes, chosen per tool (Gmail and Calendar checked against Google's documentati
 
 ## R10. How many tools a model is given
 
-The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here.
+The assistant domain that opts into all eleven apps would bind about 45 tools. A small local model choosing among 45 is unmeasured here. After PR 10 it is 24 tools for five apps, 18,225 characters of schema: under what finance sends today (20,467 for 21 tools), and still not measured on a model.
 
 **Decision**: (1) a domain binds only the apps its manifest names; (2) `CONNECTED_APPS_ENABLED` hides apps an operator has not set up, and an unconfigured app contributes no tools; (3) before the assistant domain ships with all apps, `make probe-tools` and `make prompt-check` run with the full set, and the result is recorded in the quickstart. If the measurement is bad, the fallback is narrower domains (a "mail and calendar" domain, a "docs" domain) rather than a generic router tool (R3).
 

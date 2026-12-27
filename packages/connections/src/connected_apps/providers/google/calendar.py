@@ -11,9 +11,6 @@ from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import httpx
-from pydantic import BaseModel
-
 from connected_apps.catalog.googlecalendar import (
     CancelEvent,
     CreateEvent,
@@ -22,7 +19,7 @@ from connected_apps.catalog.googlecalendar import (
     UpdateEvent,
 )
 from connected_apps.providers import oauth
-from connected_apps.providers.google.api import Google, same_words
+from connected_apps.providers.google.api import Google, runner, same_words
 from connected_apps.providers.types import ToolRunner
 
 BASE = "https://www.googleapis.com/calendar/v3"
@@ -217,17 +214,10 @@ async def _cancel(calendar: Google, args: CancelEvent, key: uuid.UUID) -> str:
     return f"{args.title!r} is cancelled."
 
 
-def _runner(work: Any) -> ToolRunner:
-    async def run(credential: str, args: BaseModel, transport: httpx.AsyncBaseTransport | None, timeout: float, key: uuid.UUID) -> str:
-        return str(await work(Google(BASE, credential, transport, timeout), args, key))
-
-    return run
-
-
 RUNNERS: dict[str, ToolRunner] = {
-    "GCAL_LIST_EVENTS": _runner(_list),
-    "GCAL_FIND_FREE_TIME": _runner(_free),
-    "GCAL_CREATE_EVENT": _runner(_create),
-    "GCAL_UPDATE_EVENT": _runner(_update),
-    "GCAL_CANCEL_EVENT": _runner(_cancel),
+    "GCAL_LIST_EVENTS": runner(BASE, _list),
+    "GCAL_FIND_FREE_TIME": runner(BASE, _free),
+    "GCAL_CREATE_EVENT": runner(BASE, _create),
+    "GCAL_UPDATE_EVENT": runner(BASE, _update),
+    "GCAL_CANCEL_EVENT": runner(BASE, _cancel),
 }

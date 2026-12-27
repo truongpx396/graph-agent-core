@@ -1,7 +1,7 @@
 """Google: one OAuth client, one way to know the account, and what runs the tools of each Google app."""
-from connected_apps.providers.google import calendar, gmail
+from connected_apps.providers.google import calendar, docs, drive, gmail, sheets
 from connected_apps.providers.google.account import identify
 from connected_apps.providers.types import Identify, ToolRunner
 
-IDENTIFY: dict[str, Identify] = {"gmail": identify, "googlecalendar": identify}
-TOOL_RUNNERS: dict[str, ToolRunner] = {**gmail.RUNNERS, **calendar.RUNNERS}
+IDENTIFY: dict[str, Identify] = dict.fromkeys(("gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs"), identify)
+TOOL_RUNNERS: dict[str, ToolRunner] = {**gmail.RUNNERS, **calendar.RUNNERS, **drive.RUNNERS, **sheets.RUNNERS, **docs.RUNNERS}

@@ -17,9 +17,6 @@ from email.policy import SMTP
 from typing import Any
 from urllib.parse import quote
 
-import httpx
-from pydantic import BaseModel
-
 from connected_apps.catalog.gmail import (
     AddLabel,
     CreateDraft,
@@ -28,7 +25,7 @@ from connected_apps.catalog.gmail import (
     SearchMessages,
     SendEmail,
 )
-from connected_apps.providers.google.api import Google, same_words
+from connected_apps.providers.google.api import Google, runner, same_words
 from connected_apps.providers.google.mailtext import header, read
 from connected_apps.providers.types import ToolRunner
 
@@ -158,18 +155,11 @@ async def _label(gmail: Google, args: AddLabel, key: uuid.UUID) -> str:
     return f"Labelled {subject or '(no subject)'!r} as {label.get('name', name)!r}."
 
 
-def _runner(work: Any) -> ToolRunner:
-    async def run(credential: str, args: BaseModel, transport: httpx.AsyncBaseTransport | None, timeout: float, key: uuid.UUID) -> str:
-        return str(await work(Google(BASE, credential, transport, timeout), args, key))
-
-    return run
-
-
 RUNNERS: dict[str, ToolRunner] = {
-    "GMAIL_SEARCH_MESSAGES": _runner(_search),
-    "GMAIL_GET_MESSAGE": _runner(_get),
-    "GMAIL_CREATE_DRAFT": _runner(_draft),
-    "GMAIL_SEND_EMAIL": _runner(_send),
-    "GMAIL_REPLY_TO_THREAD": _runner(_reply),
-    "GMAIL_ADD_LABEL": _runner(_label),
+    "GMAIL_SEARCH_MESSAGES": runner(BASE, _search),
+    "GMAIL_GET_MESSAGE": runner(BASE, _get),
+    "GMAIL_CREATE_DRAFT": runner(BASE, _draft),
+    "GMAIL_SEND_EMAIL": runner(BASE, _send),
+    "GMAIL_REPLY_TO_THREAD": runner(BASE, _reply),
+    "GMAIL_ADD_LABEL": runner(BASE, _label),
 }

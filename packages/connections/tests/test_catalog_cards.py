@@ -10,6 +10,8 @@ MAIL = {"to": ["bao@example.com", "lan@example.com"], "cc": ["cc@example.com"], 
 EVENT = {"start": "2026-12-28T10:00:00", "end": "2026-12-28T10:30:00", "attendees": ["bao@example.com", "lan@example.com"], "description": "Bring notes",
          "location": "Room 2", "add_video_link": True}
 SEEN = ["bao@example.com", "lan@example.com", "Mon 28 Dec 2026 10:00", "10:30", "Bring notes", "Room 2", "Google Meet"]
+INSIDE = {"parent_id": "p1", "parent_name": "Contracts"}
+CELLS = {"spreadsheet_id": "s1", "title": "Money", "range": "Budget!A:B", "rows": [["Rent", "1200"], ["=NOW()", "x"]]}
 # Per tool: its arguments, all of them set, and what must be readable. An id is left out only where a title or subject beside it is checked against it.
 CARDS = {
     "GMAIL_CREATE_DRAFT": (MAIL | {"reply_to_message_id": "m1"}, ["bao@example.com", "lan@example.com", "cc@example.com", "Lunch", "At noon?"]),
@@ -19,6 +21,15 @@ CARDS = {
     "GCAL_CREATE_EVENT": (EVENT | {"title": "Call"}, ["Call", *SEEN]),
     "GCAL_UPDATE_EVENT": (EVENT | {"event_id": "e1", "current_title": "Call", "title": "Kick-off"}, ["Call", "Kick-off", *SEEN]),
     "GCAL_CANCEL_EVENT": ({"event_id": "e1", "title": "Call", "notify_attendees": False}, ["Call", "no"]),
+    "GDRIVE_CREATE_FOLDER": (INSIDE | {"name": "2027"}, ["2027", "Contracts"]),
+    "GDRIVE_CREATE_TEXT_FILE": (INSIDE | {"name": "a.txt", "content": "Hello"}, ["a.txt", "Contracts", "Hello"]),
+    "GDRIVE_SHARE_FILE": (
+        {"file_id": "f1", "name": "Plan", "email": "bao@example.com", "role": "writer", "notify": False}, ["Plan", "bao@example.com", "change it", "no"]),
+    "GSHEETS_CREATE_SPREADSHEET": ({"title": "Money"}, ["Money"]),
+    "GSHEETS_APPEND_ROWS": (CELLS, ["Money", "Budget!A:B", "2 rows", "Rent | 1200", "=NOW() | x"]),
+    "GSHEETS_UPDATE_RANGE": (CELLS, ["Money", "Budget!A:B", "2 rows", "Rent | 1200", "=NOW() | x"]),
+    "GDOCS_CREATE_DOCUMENT": ({"title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
+    "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
 
 
@@ -46,7 +57,7 @@ def test_the_sentence_names_the_account_for_a_channel_with_no_card(tool_id):
 
 
 @pytest.mark.parametrize("tool_id", sorted(CARDS))
-@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None}])
+@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None, "rows": ["x", 5]}])
 def test_a_card_is_drawn_for_arguments_that_make_no_sense(tool_id, args):
     WRITES[tool_id].rows(args)
     WRITES[tool_id].describe(args, "ana@example.com")

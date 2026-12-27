@@ -9,6 +9,12 @@ from connected_apps import flows, host
 from connected_apps.catalog import registry
 from connected_apps.catalog.gmail import MODIFY
 from connected_apps.catalog.googlecalendar import EVENTS, FREEBUSY
+from connected_apps.catalog.googlefiles import (
+    DOCUMENTS,
+    DRIVE_FILE,
+    DRIVE_READONLY,
+    SPREADSHEETS,
+)
 from connected_apps.host import Identity
 from connected_apps.providers import IDENTIFY, oauth
 from connected_apps.vault import Vault
@@ -35,7 +41,7 @@ def google(monkeypatch):
         state["requests"].append(request)
         return httpx.Response(200, json=state["answer"])
 
-    state["memory"], _ = configure(monkeypatch, transport=httpx.MockTransport(handle), connected_apps_enabled="gmail,googlecalendar")
+    state["memory"], _ = configure(monkeypatch, transport=httpx.MockTransport(handle), connected_apps_enabled="gmail,googlecalendar,googledrive,googlesheets,googledocs")
     monkeypatch.setattr(registry, "_APPS", real)
     return state
 
@@ -46,7 +52,8 @@ async def connect(app: str) -> tuple[dict, flows.Completed]:
     return asked, await flows.complete_connect({"state": asked["state"], "code": "the-code"}, started.cookie)
 
 
-@pytest.mark.parametrize(("app", "scopes"), [("gmail", {MODIFY}), ("googlecalendar", {EVENTS, FREEBUSY})])
+@pytest.mark.parametrize(("app", "scopes"), [("gmail", {MODIFY}), ("googlecalendar", {EVENTS, FREEBUSY}),
+    ("googledrive", {DRIVE_FILE, DRIVE_READONLY}), ("googlesheets", {SPREADSHEETS, DRIVE_FILE}), ("googledocs", {DOCUMENTS, DRIVE_FILE})])
 async def test_the_consent_page_is_asked_for_this_apps_scopes_and_a_lasting_grant(google, app, scopes):
     asked, _ = await connect(app)
 

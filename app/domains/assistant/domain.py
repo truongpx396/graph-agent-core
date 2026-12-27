@@ -4,7 +4,7 @@ It has no store and no tool of its own. Its tools are the catalog's, for the app
 (`app/domains/shared/app_tools.py`): a read runs, and every write waits for the person, on a card that names the account. With no app configured it
 can only say so, so a deployment that does not use connected apps leaves it out of `ENABLED_DOMAINS`.
 
-Two choices in the manifest. No document search before each turn (`prefetch="never"`): it answers from a mailbox and a calendar, not from the company's
+Two choices in the manifest. No document search before each turn (`prefetch="never"`): it answers from the person's own accounts, not from the company's
 pages. And `allowed_tools` stays empty, which exposes all of them: which apps are configured is read when a graph is built, not when this is imported.
 """
 from dataclasses import dataclass
@@ -21,7 +21,7 @@ from app.domains.shared.policy import ActionAllowlistPolicy
 from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 # Each provider's pull request adds its app here and its tools below. An app the deployment has not configured contributes no tool.
-APPS = ("gmail", "googlecalendar")
+APPS = ("gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs")
 
 # Named one by one, not read from the catalog: a tool the package gains is one this assistant may not use until somebody decides it may.
 ASSISTANT_POLICY = ActionAllowlistPolicy(
@@ -29,6 +29,9 @@ ASSISTANT_POLICY = ActionAllowlistPolicy(
         {
             "gmail_search_messages", "gmail_get_message", "gmail_create_draft", "gmail_send_email", "gmail_reply_to_thread", "gmail_add_label",
             "gcal_list_events", "gcal_find_free_time", "gcal_create_event", "gcal_update_event", "gcal_cancel_event",
+            "gdrive_search_files", "gdrive_get_file_text", "gdrive_create_folder", "gdrive_create_text_file", "gdrive_share_file",
+            "gsheets_get_values", "gsheets_create_spreadsheet", "gsheets_append_rows", "gsheets_update_range",
+            "gdocs_get_text", "gdocs_create_document", "gdocs_append_text",
         }
     )
 )
@@ -62,8 +65,8 @@ ASSISTANT_MANIFEST = AgentManifest(
     auto_approvable=(),
     display_name="Personal Assistant",
     description=(
-        "Works in the accounts you connect on the Apps page: finds and reads your email, checks your calendar and finds free time, and drafts, sends, "
-        "replies and books once you approve. Every change waits for you."
+        "Works in the accounts you connect on the Apps page: finds and reads your email, calendar, files, spreadsheets and documents, and sends, books, "
+        "writes and shares once you approve. Every change waits for you."
     ),
     icon="user",
     suggest_followups=False,

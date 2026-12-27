@@ -136,7 +136,7 @@ they delete volumes or kill running processes.
   not in the lock file. The agent's own meter (`usage_events`, its caps, its gateway reconciliation) stays in `app/agent/`.
 - `packages/connections/` — connected apps (specs/038, whose docs moved here: `packages/connections/specs/038-connected-apps/`), the second
   independent package (`connected_apps`), built one delivery PR at a time; so far settings, the host seam (`configure`), the vault (Fernet over `CONNECTED_APPS_KEYS`), the store,
-  the connect flows, `runner.py` (one tool call), and the first two apps, Gmail and Google Calendar: what a tool is in `catalog/`, what runs it in
+  the connect flows, `runner.py` (one tool call), and the five Google apps: what a tool is in `catalog/`, what runs it in
   `providers/google/` (TOOL_PATTERNS.md 206), bound by `app/domains/assistant/`, a module with no store of its own. It
   imports nothing from `app`; the app reaches it only through `app/connections_integration/` (which wires it to the appdata pool
   and Redis), `app/core/config.py` inherits its settings, and no module that defines a tool imports either
