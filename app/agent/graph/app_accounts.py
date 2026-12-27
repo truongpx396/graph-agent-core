@@ -62,6 +62,11 @@ def approvable_by(calls: Sequence[ToolCall], records: Mapping[str, Mapping[str, 
     return {"principal": owners.pop() if len(owners) == 1 else None, "accounts": sorted({str(record["display_name"]) for record in personal})}
 
 
+def _account_words(record: Mapping[str, Any]) -> str:
+    """Whose account it is, not only which: an approver has to see that an email leaves from the team's mailbox and not from the asker's."""
+    return f"the team's account {record['display_name']}" if record["scope"] == "team" else str(record["display_name"])
+
+
 def shown_calls(calls: Sequence[ToolCall], writes: Mapping[str, str], records: Mapping[str, Mapping[str, Any]]) -> list[ToolCall]:
     """The calls as the card shows them: each connected-app write with the account it will use under `ACCOUNT_ARG`. Copies: the message's own
     calls are untouched, so the tool never receives the reserved argument."""
@@ -69,7 +74,7 @@ def shown_calls(calls: Sequence[ToolCall], writes: Mapping[str, str], records: M
     for call in calls:
         if call["name"] in writes:
             record = records.get(str(call.get("id")))
-            name = str(record["display_name"]) if record else NO_ACCOUNT
+            name = _account_words(record) if record else NO_ACCOUNT
             call = ToolCall(name=call["name"], args={**call["args"], ACCOUNT_ARG: name}, id=call.get("id"), type="tool_call")
         shown.append(call)
     return shown

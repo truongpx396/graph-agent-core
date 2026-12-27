@@ -249,13 +249,15 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 6
 
-- [ ] T084 [P] [US6] Write `packages/connections/tests/test_team.py`: create, rename, choose and remove a team connection need `can_manage_team`; `scopes_allowed` refuses the other scope with 409; a team connection is listed under `team` for every member; the approval card text says "the team's account"
-- [ ] T085 [P] [US6] Extend `web/src/features/apps/apps.test.tsx`: **For your team** disabled with its reason for a non-admin; **+ Share** under Team for an admin; an app limited to team has no **For you**
+- [x] T084 [P] [US6] Write `packages/connections/tests/test_team.py`: create, rename, choose and remove a team connection need `can_manage_team`; `scopes_allowed` refuses the other scope with 409; a team connection is listed under `team` for every member; the approval card text says "the team's account"
+- [x] T085 [P] [US6] Extend `web/src/features/apps/apps.test.tsx`: **For your team** disabled with its reason for a non-admin; **+ Share** under Team for an admin; an app limited to team has no **For you**
 
 ### Implementation for User Story 6
 
-- [ ] T086 [US6] Enforce `can_manage_team` and `scopes_allowed` in `flows.py` and `http.py`; make T084 pass
-- [ ] T087 [US6] Wire the team UI in `ConnectButton.tsx` and `AccountsList.tsx`; make T085 pass
+- [x] T086 [US6] Enforce `can_manage_team` and `scopes_allowed` in `flows.py` and `http.py`; make T084 pass
+- [x] T087 [US6] Wire the team UI in `ConnectButton.tsx` and `AccountsList.tsx`; make T085 pass
+
+*As built (PR 9)*: the server's rules (T086) were already enforced by PRs 3 and 8; `test_team.py` holds them. New: an approval card says "the team's account support@example.com", the page has **+ Share**, and an app limited to the team offers no **For you**. Found and fixed: the connect card in a conversation always started a *personal* connect, so a team-only app could not be connected from it, and **Reconnect** added a second account instead of repairing the one that broke.
 
 ---
 

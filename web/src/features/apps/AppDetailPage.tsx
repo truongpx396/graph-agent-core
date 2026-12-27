@@ -72,7 +72,7 @@ export function AppDetailPage({ appId, outcome, enabled }: { appId: string; outc
               <AccountsList title="Yours" app={data} accounts={data.accounts.yours} canChange onDisconnected={(name, done) => setDisconnected(disconnectedText(name, data.name, done))} />
             )}
             {data.scopes_allowed.includes("team") && (
-              <AccountsList title="Team" app={data} accounts={data.accounts.team} canChange={data.can_manage_team} onDisconnected={(name, done) => setDisconnected(disconnectedText(name, data.name, done))} />
+              <AccountsList title="Team" app={data} accounts={data.accounts.team} canChange={data.can_manage_team} share={data.can_manage_team} onDisconnected={(name, done) => setDisconnected(disconnectedText(name, data.name, done))} />
             )}
           </div>
           <ToolsList tools={data.tools} />

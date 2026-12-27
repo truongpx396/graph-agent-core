@@ -11,21 +11,21 @@ const SCOPES: { scope: Scope; name: string; line: string }[] = [
   { scope: "team", name: "For your team", line: "Teammates without their own connection can use it" },
 ];
 
-/** Why a scope cannot be chosen here, or null when it can. */
+/** Why this person cannot connect for a scope the app allows, or null when they can. One the app does not allow is not offered at all. */
 function blocked(app: AppDetail, scope: Scope): string | null {
-  if (!app.scopes_allowed.includes(scope)) return `${app.name} can't be connected ${scope === "team" ? "for a team" : "for one person"}.`;
   if (scope === "team" && !app.can_manage_team) return "Only the people your administrator named can connect an account for the team.";
   return null;
 }
 
-/** Connect an account: the button connects for the default scope, its menu picks one. A sign-in app goes to the provider; a secret app asks for it here. */
-export function ConnectButton({ app }: { app: AppDetail }) {
+/** Connect an account: the button connects for the default scope, its menu picks one. A sign-in app goes to the provider; a secret app asks for it here.
+ * `share` is the same thing as one small button that connects for the team, beside the team's accounts. */
+export function ConnectButton({ app, share = false }: { app: AppDetail; share?: boolean }) {
   const connect = useConnect(app.id);
   const [menu, setMenu] = useState(false);
   const [asking, setAsking] = useState<Scope | null>(null);
   const [secret, setSecret] = useState("");
   const hasAccounts = app.accounts.yours.length + app.accounts.team.length > 0;
-  const preferred: Scope = blocked(app, "personal") === null ? "personal" : "team";
+  const preferred: Scope = app.scopes_allowed.includes("personal") ? "personal" : "team";
   const start = (scope: Scope) => {
     setMenu(false);
     if (app.method === "secret") setAsking(scope);
@@ -34,31 +34,37 @@ export function ConnectButton({ app }: { app: AppDetail }) {
   const disabled = !app.configured || connect.isPending || blocked(app, preferred) !== null;
   return (
     <div className="relative flex shrink-0 flex-col items-end gap-2">
-      <div className="flex">
-        <button
-          type="button"
-          className={cx(button, "app-connect rounded-r-none")}
-          disabled={disabled}
-          title={app.configured ? undefined : "An administrator has to finish setting this app up first."}
-          onClick={() => start(preferred)}
-        >
-          {connect.isPending && !asking ? "Opening…" : hasAccounts ? "Connect New" : "Connect account"}
+      {share ? (
+        <button type="button" className="app-share cursor-pointer text-xs font-semibold text-accent disabled:cursor-default disabled:opacity-50" disabled={!app.configured || connect.isPending} onClick={() => start("team")}>
+          + Share
         </button>
-        <button
-          type="button"
-          aria-label="Connect for"
-          aria-haspopup="menu"
-          aria-expanded={menu}
-          className={cx(button, "app-connect-menu rounded-l-none border-l-0 px-2")}
-          disabled={!app.configured || connect.isPending}
-          onClick={() => setMenu(!menu)}
-        >
-          ▾
-        </button>
-      </div>
+      ) : (
+        <div className="flex">
+          <button
+            type="button"
+            className={cx(button, "app-connect rounded-r-none")}
+            disabled={disabled}
+            title={app.configured ? (blocked(app, preferred) ?? undefined) : "An administrator has to finish setting this app up first."}
+            onClick={() => start(preferred)}
+          >
+            {connect.isPending && !asking ? "Opening…" : hasAccounts ? "Connect New" : "Connect account"}
+          </button>
+          <button
+            type="button"
+            aria-label="Connect for"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            className={cx(button, "app-connect-menu rounded-l-none border-l-0 px-2")}
+            disabled={!app.configured || connect.isPending}
+            onClick={() => setMenu(!menu)}
+          >
+            ▾
+          </button>
+        </div>
+      )}
       {menu && (
         <ul role="menu" className="absolute top-full right-0 z-10 mt-1 w-72 rounded-xl border border-line bg-elevated p-1 shadow-lg">
-          {SCOPES.map(({ scope, name, line }) => {
+          {SCOPES.filter(({ scope }) => app.scopes_allowed.includes(scope)).map(({ scope, name, line }) => {
             const reason = blocked(app, scope);
             return (
               <li key={scope} role="none">

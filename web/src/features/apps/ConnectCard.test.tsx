@@ -20,6 +20,8 @@ const app = (over: object = {}) => ({
   scopes_allowed: ["personal", "team"], can_manage_team: false, secret_label: null, secret_help: null, accounts: { yours: [], team: [] }, tools: [], ...over,
 });
 
+const broken = (id: string) => ({ id, name: id, account: id, label: null, status: "needs_reconnect", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [] });
+
 function wrap(children: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
@@ -65,6 +67,44 @@ describe("the connect card", () => {
     expect(open).toHaveBeenCalledWith("", "_blank");
     expect(tab.opener).toBeNull();
     expect(api.sent("POST /v1/apps/gmail/connections")[0]?.body).toEqual({ scope: "personal", return_to: "/#/apps/connected" });
+  });
+
+  it.each([
+    ["your own", { yours: [broken("mine")], team: [broken("theirs")] }, false, "mine"],
+    ["the team's, for who manages it", { yours: [], team: [broken("theirs")] }, true, "theirs"],
+  ])("repairs the account that broke instead of adding another: %s", async (_whose, accounts, canManage, id) => {
+    const api = fakeApi({
+      "GET /v1/apps/gmail": () => json(app({ accounts, can_manage_team: canManage })),
+      [`POST /v1/apps/connections/${id}/reconnect`]: () => json({ authorize_url: "https://accounts.google.com/o?state=s" }),
+    });
+    const { tab } = fakeTab();
+    const { container } = wrap(<ConnectCard prompt={prompt({ kind: "needs_reconnect" })} onContinue={() => undefined} />);
+    await waitFor(() => expect(container.querySelector("img")).not.toBeNull());
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Reconnect" }));
+
+    await waitFor(() => expect(tab.location.href).toBe("https://accounts.google.com/o?state=s"));
+    expect(api.sent(`POST /v1/apps/connections/${id}/reconnect`)[0]?.body).toEqual({ return_to: "/#/apps/connected" });
+  });
+
+  it("offers a teammate their own account when the team's broke, and says who repairs that one", async () => {
+    fakeApi({ "GET /v1/apps/gmail": () => json(app({ accounts: { yours: [], team: [broken("theirs")] } })) });
+    wrap(<ConnectCard prompt={prompt({ kind: "needs_reconnect" })} onContinue={() => undefined} />);
+
+    expect(await screen.findByRole("button", { name: "Connect your own" })).toBeTruthy();
+    expect(screen.getByText(/has to be reconnected by someone who manages it/)).toBeTruthy();
+  });
+
+  it("connects a team-only app for the team, or says who can", async () => {
+    fakeApi({ "GET /v1/apps/gmail": () => json(app({ scopes_allowed: ["team"], can_manage_team: true })) });
+    const first = wrap(<ConnectCard prompt={prompt()} onContinue={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Connect for the team" })).toBeTruthy();
+    first.unmount();
+
+    fakeApi({ "GET /v1/apps/gmail": () => json(app({ scopes_allowed: ["team"] })) });
+    wrap(<ConnectCard prompt={prompt()} onContinue={() => undefined} />);
+    expect(await screen.findByText("Only the people your administrator named can connect Gmail.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
   });
 
   it("opens the app's own page for an app connected by a pasted secret, and sends nothing", async () => {
