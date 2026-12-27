@@ -661,6 +661,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/apps/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Withdraw the access at the provider where that is possible, and delete the stored credentials whatever the provider answers.
+         */
+        delete: operations["disconnect_v1_apps_connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Account
+         * @description Rename an account, or make it the one the agent uses for its app, or both.
+         */
+        patch: operations["change_account_v1_apps_connections__connection_id__patch"];
+        trace?: never;
+    };
+    "/v1/apps/connections/{connection_id}/reconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconnect
+         * @description Sign in again for an account that stopped working. Answers as a connect does (the sign-in page, and the `ca_flow` cookie); the same account comes
+         *     back working, with its name. Signing in to another account changes nothing (`connect_error=other_account`).
+         */
+        post: operations["reconnect_v1_apps_connections__connection_id__reconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/apps/{app_id}": {
         parameters: {
             query?: never;
@@ -918,6 +963,11 @@ export interface components {
              */
             name: string;
             /**
+             * Account
+             * @description The provider's own name for it (an email, a workspace, a bot), whatever it was renamed to.
+             */
+            account: string;
+            /**
              * Label
              * @description The person's name for it, when they gave one.
              */
@@ -944,6 +994,19 @@ export interface components {
              * @description What the app asks for that the provider did not grant: the tools that need it are refused.
              */
             missing_scopes: string[];
+        };
+        /** AppAccountChange */
+        AppAccountChange: {
+            /**
+             * Label
+             * @description Your name for the account, 1 to 60 characters; null goes back to the provider's. Omit to keep it.
+             */
+            label?: string | null;
+            /**
+             * In Use
+             * @description `true` makes it the account the agent uses for this app. To stop using it, choose another one.
+             */
+            in_use?: true | null;
         };
         /** AppAccounts */
         AppAccounts: {
@@ -1059,6 +1122,28 @@ export interface components {
             accounts: components["schemas"]["AppAccounts"];
             /** Tools */
             tools: components["schemas"]["AppTool"][];
+        };
+        /** AppDisconnected */
+        AppDisconnected: {
+            /**
+             * Revoked At Provider
+             * @description `true`: the provider withdrew the access. `false`: it did not confirm, so it may still list it. `null`: it was not asked.
+             */
+            revoked_at_provider: boolean | null;
+            /**
+             * Still Used
+             * @description With `null`: another account here acts through the same sign-in, and this provider withdraws all of them at once, so it was left in place.
+             */
+            still_used: boolean;
+        };
+        /** AppReconnectRequest */
+        AppReconnectRequest: {
+            /**
+             * Return To
+             * @description Where the browser comes back after the provider's sign-in: a path on this site.
+             * @default /#/apps
+             */
+            return_to: string;
         };
         /** AppSummary */
         AppSummary: {
@@ -4270,6 +4355,176 @@ export interface operations {
                 content?: never;
             };
             /** @description `return_to` is not a path on this site, or the provider refused the secret. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnect_v1_apps_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The account's id, as the app's page lists it. */
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppDisconnected"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such account of yours (or of the team's, for someone who may manage it). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_account_v1_apps_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The account's id, as the app's page lists it. */
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppAccountChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppAccount"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such account of yours (or of the team's, for someone who may manage it). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing to change, a name that is not 1 to 60 characters, or `in_use: false`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reconnect_v1_apps_connections__connection_id__reconnect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The account's id, as the app's page lists it. */
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppReconnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnectStarted"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such account of yours (or of the team's, for someone who may manage it). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The app is not set up, or is connected with a pasted secret: connect it again with a new one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `return_to` is not a path on this site. */
             422: {
                 headers: {
                     [name: string]: unknown;

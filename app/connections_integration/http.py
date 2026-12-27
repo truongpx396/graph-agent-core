@@ -11,7 +11,7 @@ from typing import Literal
 from app.core.config import CONNECTORS_ADMINS, settings
 from app.core.security import SecurityCtx, roles_of
 from app.core.system_runs import StartRules
-from connected_apps import flows
+from connected_apps import flows, manage
 from connected_apps import http as package_http
 from connected_apps.host import Identity
 
@@ -25,6 +25,9 @@ Scope = Literal["personal", "team"]
 Started = flows.Started
 Completed = flows.Completed
 ConnectRefusedError = flows.ConnectRefusedError
+AccountNotFoundError = manage.AccountNotFoundError
+Disconnected = manage.Disconnected
+KEEP_NAME = manage.KEEP_NAME
 COOKIE_NAME = flows.COOKIE_NAME
 COOKIE_PATH = flows.COOKIE_PATH
 
@@ -52,6 +55,18 @@ async def start_connect(ctx: SecurityCtx, app_id: str, *, scope: Scope, return_t
 async def connect_secret(ctx: SecurityCtx, app_id: str, *, scope: Scope, secret: str) -> Account:
     connection = await flows.connect_secret(identity(ctx), app_id, scope, secret)
     return package_http.account_view(connection)
+
+
+async def start_reconnect(ctx: SecurityCtx, connection_id: str, *, return_to: str) -> Started:
+    return await flows.start_reconnect(identity(ctx), connection_id, return_to)
+
+
+async def change_account(ctx: SecurityCtx, connection_id: str, *, label: str | manage.KeepName | None, choose: bool) -> Account:
+    return package_http.account_view(await manage.change(identity(ctx), connection_id, label=label, choose=choose))
+
+
+async def disconnect(ctx: SecurityCtx, connection_id: str) -> Disconnected:
+    return await manage.disconnect(identity(ctx), connection_id)
 
 
 async def complete_connect(query: dict[str, str], cookie: str | None) -> Completed:

@@ -129,6 +129,32 @@ async def test_two_tenants_and_two_people_never_see_each_others_connections(conn
         assert (await store.credentials(conn, tenant=t1, connection_id=lans.id)).sealed_secret == b"sealed"
 
 
+async def test_a_shared_sign_in_is_seen_across_apps_and_people_but_not_tenants(connection):
+    t, elsewhere = tenant(), tenant()
+    google = ("gmail", "googlecalendar")
+    async with connection() as conn:
+        mail, _ = await connect(conn, t)
+        await connect(conn, elsewhere, app="googlecalendar")
+        await connect(conn, t, app="notion")
+        assert not await store.shares_account(conn, tenant=t, connection_id=mail.id, provider_account_id="sub-1", apps=google)
+        await connect(conn, t, owner="minh", app="googlecalendar")
+        assert await store.shares_account(conn, tenant=t, connection_id=mail.id, provider_account_id="sub-1", apps=google)
+
+
+async def test_two_choices_at_once_leave_one_in_use(connection):
+    t = tenant()
+    async with connection() as conn:
+        made = [(await connect(conn, t, account=f"sub-{n}"))[0].id for n in range(4)]
+
+    async def choose(connection_id):
+        async with connection() as conn:
+            return await store.choose_in_use(conn, tenant=t, owner="lan", connection_id=connection_id)
+
+    assert all(await asyncio.gather(*(choose(connection_id) for connection_id in made)))
+    async with connection() as conn:
+        assert sum(c.in_use for c in await store.list_visible(conn, tenant=t, principal="lan")) == 1
+
+
 async def test_a_deleted_connection_leaves_its_events(connection):
     t = tenant()
     async with connection() as conn:

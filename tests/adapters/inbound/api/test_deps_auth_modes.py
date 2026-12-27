@@ -223,6 +223,9 @@ CALLER_ROUTES = [
     ("GET", "/v1/apps", None),
     ("GET", "/v1/apps/gmail", None),
     ("POST", "/v1/apps/gmail/connections", {"scope": "personal"}),
+    ("PATCH", "/v1/apps/connections/c1", {"label": "Work"}),
+    ("DELETE", "/v1/apps/connections/c1", None),
+    ("POST", "/v1/apps/connections/c1/reconnect", {}),
     ("POST", "/v1/connectors", {"name": "n", "webhook_url": "https://hooks.slack.com/services/T/B/x"}),
     ("PUT", "/v1/connectors/c1", {"name": "n"}),
     ("DELETE", "/v1/connectors/c1", None),
@@ -269,7 +272,7 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
             (uses_get_ctx if "x-internal-identity" in names else without).add((method.upper(), path))
 
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
-    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}")) for m, p, _ in CALLER_ROUTES}
+    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"
 
 

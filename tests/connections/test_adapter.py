@@ -45,6 +45,14 @@ async def test_account_for_is_the_packages_choice_by_its_shown_name(memory):
     assert account == AccountRef(connection.id, "mail", "personal", "ana", "ana@example.com")
 
 
+async def test_a_renamed_account_still_says_which_one_it_is(memory):
+    """The name goes on the approval card: "Work" alone does not say whose mailbox an email leaves from."""
+    connection = await connect(memory)
+    memory.rows[connection.id]["label"] = "Work"
+
+    assert (await PackageConnectedApps().account_for(ANA, "mail")).display_name == "Work (ana@example.com)"
+
+
 async def test_no_account_is_the_ports_refusal(memory):
     found = await PackageConnectedApps().account_for(ANA, "mail")
 

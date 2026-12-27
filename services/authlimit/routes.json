@@ -32,6 +32,9 @@
     { "method": "DELETE", "pattern": "/v1/connectors/{connector_id}", "class": "upload" },
     { "method": "POST", "pattern": "/v1/connectors/{connector_id}/test", "class": "upload" },
     { "method": "POST", "pattern": "/v1/apps/{app_id}/connections", "class": "upload" },
+    { "method": "PATCH", "pattern": "/v1/apps/connections/{connection_id}", "class": "upload" },
+    { "method": "DELETE", "pattern": "/v1/apps/connections/{connection_id}", "class": "upload" },
+    { "method": "POST", "pattern": "/v1/apps/connections/{connection_id}/reconnect", "class": "upload" },
 
     { "method": "POST", "pattern": "/chat/cancel", "class": "cancel" },
     { "method": "GET", "pattern": "/chat/sessions", "class": "read" },

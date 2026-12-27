@@ -1,0 +1,26 @@
+meta {
+  name: Reconnect an account
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/v1/apps/connections/{{connectionId}}/reconnect
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "return_to": "/#/apps/{{appId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.authorize_url: isString
+}
+
+docs {
+  Sign in again for an account that stopped working. Answers like "Connect an app": open `authorize_url` in the same browser. The same account comes back working, with its name; signing in to another one changes nothing (`connect_error=other_account`).
+}

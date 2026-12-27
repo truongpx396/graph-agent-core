@@ -39,6 +39,10 @@ class ProviderConfig:
     # How the client authenticates at the token endpoint: in the form body, or as HTTP Basic (Notion, X).
     client_auth: Literal["body", "basic"] = "body"
     pkce: bool = True
+    # Withdrawing one token withdraws everything the person granted this client, so every app of this provider loses the account at once.
+    revokes_everything: bool = False
+    # The authorize parameter that says which account a reconnect is for, when the provider has one.
+    account_hint: str | None = None
     extra_authorize_params: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
 
@@ -49,6 +53,8 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
         authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
         token_url="https://oauth2.googleapis.com/token",
         revoke_url="https://oauth2.googleapis.com/revoke",
+        revokes_everything=True,
+        account_hint="login_hint",
         extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent"}),
     ),
     # (verify) Notion: no revoke endpoint, the person removes the integration in Notion.
@@ -80,6 +86,7 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
         revoke_url=None,
         scope_separator=",",
         pkce=False,
+        revokes_everything=True,
     ),
 })
 
@@ -159,4 +166,12 @@ async def revoke(provider: Provider, *, token: str, client_id: str, client_secre
             response = await client.post(config.revoke_url, data={"token": token})
     except httpx.HTTPError:
         return False
-    return response.status_code < 400
+    if response.status_code < 400:
+        return True
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    # A token the provider no longer knows opens nothing, which is what was asked (RFC 7009 2.2 answers it with a 200): the person took the access
+    # back there first, and telling them it "may still be listed" would send them to look for nothing.
+    return isinstance(body, dict) and body.get("error") == "invalid_token"

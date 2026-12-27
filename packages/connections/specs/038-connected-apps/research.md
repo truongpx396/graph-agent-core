@@ -134,7 +134,7 @@ Scopes, chosen per tool (Gmail and Calendar checked against Google's documentati
 
 - A person can untick a scope on the consent page, so what was granted is read from the token response's `scope`, never assumed from what was asked. A tool whose scope is missing answers `missing_scope`.
 - The `id_token` needs no signature check when it comes straight from the token endpoint over HTTPS. That is the only place `identify` takes one from.
-- **Revoking is per project, not per token**: it removes every scope the person granted the project and invalidates the tokens of all its clients. Disconnecting Gmail by revoking would therefore also kill the Calendar connection of the same Google account. Disconnect (T078, T081) must revoke only when no other connected Google app uses that account.
+- **Revoking is per project, not per token**: it removes every scope the person granted the project and invalidates the tokens of all its clients. Disconnecting Gmail by revoking would therefore also kill the Calendar connection of the same Google account. Disconnect revokes only when no other connection of the tenant acts through that account (`manage.py`, PR 8).
 - Not found: whether a web-server client may send PKCE (it is sent; the page for installed apps documents it), and whether a deleted event's id can be used again. Both are for the live run (T077).
 
 ## R10. How many tools a model is given

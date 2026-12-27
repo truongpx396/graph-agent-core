@@ -59,6 +59,11 @@ class Connection:
         """What a person sees: their rename, else the provider's name for the account."""
         return self.label or self.display_name
 
+    @property
+    def full_name(self) -> str:
+        """The name a person decides by: a rename beside the account it is, since "Work" does not say whose mailbox an email leaves from."""
+        return f"{self.label} ({self.display_name})" if self.label and self.label != self.display_name else self.display_name
+
 
 @dataclass(frozen=True)
 class Credentials:
@@ -177,6 +182,8 @@ async def choose_in_use(conn: psycopg.AsyncConnection[Any], *, tenant: str, owne
     if key is None:
         return False
     scope = _scope_of(owner)
+    # Two clicks at once would each clear the old one and then both set theirs, which the index refuses as an error: the second waits instead.
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"connected_apps:in_use:{tenant}:{scope}:{owner or ''}",))
     await conn.execute(
         "UPDATE ca_connections SET in_use = false, updated_at = now() "
         "WHERE tenant = %s AND scope = %s AND owner IS NOT DISTINCT FROM %s::text AND in_use AND id <> %s "
@@ -191,10 +198,18 @@ async def choose_in_use(conn: psycopg.AsyncConnection[Any], *, tenant: str, owne
     return await cur.fetchone() is not None
 
 
-async def rename(conn: psycopg.AsyncConnection[Any], *, tenant: str, owner: str | None, connection_id: str, label: str) -> bool:
-    label = label.strip()
+def clean_label(label: str) -> str:
+    """The name is shown where a person decides (the approval card), so what cannot be seen is dropped: a character that turns the text around
+    could make one account read as another."""
+    label = "".join(ch for ch in " ".join(label.split()) if ch.isprintable()).strip()
     if not 1 <= len(label) <= LABEL_MAX:
         raise ValueError(f"a name is 1 to {LABEL_MAX} characters")
+    return label
+
+
+async def rename(conn: psycopg.AsyncConnection[Any], *, tenant: str, owner: str | None, connection_id: str, label: str | None) -> bool:
+    """The person's own name for the account, or None for the provider's again."""
+    label = clean_label(label) if label is not None else None
     key = _uuid(connection_id)
     if key is None:
         return False
@@ -258,6 +273,19 @@ async def touch(conn: psycopg.AsyncConnection[Any], *, tenant: str, connection_i
         "AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')",
         (tenant, key),
     )
+
+
+async def shares_account(conn: psycopg.AsyncConnection[Any], *, tenant: str, connection_id: str, provider_account_id: str, apps: tuple[str, ...]) -> bool:
+    """Whether another connection of this tenant, anybody's, is the same account at the provider through one of these apps. Only yes or no: a person
+    learns that access is still used, not by whom."""
+    key = _uuid(connection_id)
+    if key is None or not apps:
+        return False
+    cur = await conn.execute(
+        "SELECT 1 FROM ca_connections WHERE tenant = %s AND provider_account_id = %s AND app = ANY(%s) AND id <> %s LIMIT 1",
+        (tenant, provider_account_id, list(apps), key),
+    )
+    return await cur.fetchone() is not None
 
 
 async def delete(conn: psycopg.AsyncConnection[Any], *, tenant: str, owner: str | None, connection_id: str) -> Connection | None:

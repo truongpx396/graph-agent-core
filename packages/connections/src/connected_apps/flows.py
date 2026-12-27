@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from connected_apps import host, store
+from connected_apps import host, manage, store
 from connected_apps.catalog import (
     AppDefinition,
     OAuth2Method,
@@ -40,7 +40,7 @@ from connected_apps.vault import Vault
 
 logger = get_logger(__name__)
 
-ConnectError = Literal["denied", "expired", "browser_mismatch", "provider_error"]
+ConnectError = Literal["denied", "expired", "browser_mismatch", "provider_error", "other_account"]
 COOKIE_NAME = "ca_flow"
 COOKIE_PATH = "/v1/apps/oauth/"
 SECRET_MAX = 512
@@ -105,7 +105,22 @@ def _check_may_connect(identity: Identity, entry: AppDefinition, scope: str, ret
         raise ConnectRefusedError(422, "return_to must be a path on this site.")
 
 
+class _OtherAccountError(Exception):
+    """A reconnect came back signed in to another account than the one being reconnected."""
+
+
 async def start_connect(identity: Identity, app_id: str, scope: Literal["personal", "team"], return_to: str) -> Started:
+    return await _start(identity, app_id, scope, return_to)
+
+
+async def start_reconnect(identity: Identity, connection_id: str, return_to: str) -> Started:
+    """The sign-in again, for this account: the callback gives this row its new credentials, and refuses another account's (FR-014)."""
+    async with host.connection() as conn:
+        found = await manage.mine(conn, identity, connection_id)
+    return await _start(identity, found.app, found.scope, return_to, again=found)
+
+
+async def _start(identity: Identity, app_id: str, scope: Literal["personal", "team"], return_to: str, again: store.Connection | None = None) -> Started:
     settings = host.settings()
     entry = offered_app(app_id, settings)
     _check_may_connect(identity, entry, scope, return_to)
@@ -116,14 +131,16 @@ async def start_connect(identity: Identity, app_id: str, scope: Literal["persona
         raise ConnectRefusedError(409, f"{entry.name} is not set up here yet.")
     state, verifier, cookie = secrets.token_urlsafe(32), oauth.new_verifier(), secrets.token_urlsafe(32)
     record = {
-        "tenant": identity.tenant, "principal": identity.principal, "app": entry.id, "scope": scope, "reconnect": None,
+        "tenant": identity.tenant, "principal": identity.principal, "app": entry.id, "scope": scope, "reconnect": again.id if again else None,
         "verifier": verifier, "cookie_hash": _hash(cookie), "return_to": return_to, "created_at": datetime.now(UTC).isoformat(),
     }
     ttl = settings.connected_apps_flow_ttl_seconds
     await host.flows().put(state, json.dumps(record), ttl)
+    hint = oauth.PROVIDERS[entry.method.provider].account_hint
+    known = {hint: again.provider_account_id} if again and hint else {}
     url = oauth.authorize_url(
         entry.method.provider, client_id=client[0], redirect_uri=settings.redirect_uri, scopes=entry.method.scopes, state=state,
-        verifier=verifier, extra=entry.method.extra_authorize_params, user_scopes=entry.method.user_scopes,
+        verifier=verifier, extra={**entry.method.extra_authorize_params, **known}, user_scopes=entry.method.user_scopes,
     )
     return Started(authorize_url=url, cookie=cookie, cookie_max_age=ttl)
 
@@ -165,13 +182,18 @@ async def complete_connect(query: dict[str, str], cookie: str | None) -> Complet
         return _failed(return_to, app_id, "provider_error")
     # Who started it, from the record. May they connect for the team was decided when it started (`_check_may_connect`).
     identity = Identity(tenant=record["tenant"], principal=record["principal"], can_manage_team=False)
-    connection = await _save(identity, entry, record["scope"], account)
+    try:
+        connection = await _save(identity, entry, record["scope"], account, again=record["reconnect"])
+    except _OtherAccountError:
+        return _failed(return_to, app_id, "other_account")
+    except manage.AccountNotFoundError:  # disconnected while the person was signing in: saving it now would bring it back
+        return _failed(return_to, app_id, "expired")
     CONNECT.add(1, {"app": app_id, "method": "oauth2", "outcome": "connected"})
     return Completed(return_to, app_id, None, connection)
 
 
 def _failed(return_to: str, app_id: str, error: ConnectError) -> Completed:
-    CONNECT.add(1, {"app": app_id, "method": "oauth2", "outcome": "refused" if error in ("denied", "browser_mismatch", "expired") else "failed"})
+    CONNECT.add(1, {"app": app_id, "method": "oauth2", "outcome": "refused" if error in ("denied", "browser_mismatch", "expired", "other_account") else "failed"})
     return Completed(return_to, app_id, error)
 
 
@@ -201,13 +223,19 @@ async def connect_secret(identity: Identity, app_id: str, scope: Literal["person
     return connection
 
 
-async def _save(identity: Identity, entry: AppDefinition, scope: str, account: AccountInfo) -> store.Connection:
+async def _save(identity: Identity, entry: AppDefinition, scope: str, account: AccountInfo, again: str | None = None) -> store.Connection:
     """Seal and store, and make it the one in use when the person (or the team) had none for this app. One transaction with its event."""
     vault = Vault.from_settings(host.settings())
     sealed_secret, key_id = vault.seal(account.secret)
     sealed_access = vault.seal(account.access_token)[0] if account.access_token else None
     owner = identity.principal if scope == "personal" else None
     async with host.connection() as conn:
+        if again is not None:
+            kept = await store.get_for_owner(conn, tenant=identity.tenant, principal=identity.principal, connection_id=again)
+            if kept is None:
+                raise manage.AccountNotFoundError(again)
+            if kept.provider_account_id != account.provider_account_id:
+                raise _OtherAccountError
         connection, created = await store.upsert_connection(
             conn, tenant=identity.tenant, app=entry.id, scope="personal" if owner else "team", owner=owner,
             provider_account_id=account.provider_account_id, display_name=account.display_name, granted_scopes=account.granted_scopes,

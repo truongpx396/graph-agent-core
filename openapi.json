@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.31.0"
+    "version": "4.32.0"
   },
   "servers": [
     {
@@ -3217,6 +3217,331 @@
         }
       }
     },
+    "/v1/apps/connections/{connection_id}": {
+      "patch": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Change Account",
+        "description": "Rename an account, or make it the one the agent uses for its app, or both.",
+        "operationId": "change_account_v1_apps_connections__connection_id__patch",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "The account's id, as the app's page lists it.",
+              "title": "Connection Id"
+            },
+            "description": "The account's id, as the app's page lists it."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppAccountChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppAccount"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff (`STAFF_ROLES`)."
+          },
+          "404": {
+            "description": "No such account of yours (or of the team's, for someone who may manage it)."
+          },
+          "422": {
+            "description": "Nothing to change, a name that is not 1 to 60 characters, or `in_use: false`."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Disconnect",
+        "description": "Withdraw the access at the provider where that is possible, and delete the stored credentials whatever the provider answers.",
+        "operationId": "disconnect_v1_apps_connections__connection_id__delete",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "The account's id, as the app's page lists it.",
+              "title": "Connection Id"
+            },
+            "description": "The account's id, as the app's page lists it."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDisconnected"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff (`STAFF_ROLES`)."
+          },
+          "404": {
+            "description": "No such account of yours (or of the team's, for someone who may manage it)."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/connections/{connection_id}/reconnect": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Reconnect",
+        "description": "Sign in again for an account that stopped working. Answers as a connect does (the sign-in page, and the `ca_flow` cookie); the same account comes\nback working, with its name. Signing in to another account changes nothing (`connect_error=other_account`).",
+        "operationId": "reconnect_v1_apps_connections__connection_id__reconnect_post",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "The account's id, as the app's page lists it.",
+              "title": "Connection Id"
+            },
+            "description": "The account's id, as the app's page lists it."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppReconnectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConnectStarted"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff (`STAFF_ROLES`)."
+          },
+          "404": {
+            "description": "No such account of yours (or of the team's, for someone who may manage it)."
+          },
+          "409": {
+            "description": "The app is not set up, or is connected with a pasted secret: connect it again with a new one."
+          },
+          "422": {
+            "description": "`return_to` is not a path on this site."
+          }
+        }
+      }
+    },
     "/v1/apps/{app_id}": {
       "get": {
         "tags": [
@@ -4115,6 +4440,11 @@
             "title": "Name",
             "description": "The person's name for it, else the provider's (an email, a workspace, a bot)."
           },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "The provider's own name for it (an email, a workspace, a bot), whatever it was renamed to."
+          },
           "label": {
             "anyOf": [
               {
@@ -4170,6 +4500,7 @@
         "required": [
           "id",
           "name",
+          "account",
           "label",
           "status",
           "in_use",
@@ -4178,6 +4509,38 @@
           "missing_scopes"
         ],
         "title": "AppAccount"
+      },
+      "AppAccountChange": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Your name for the account, 1 to 60 characters; null goes back to the provider's. Omit to keep it."
+          },
+          "in_use": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Use",
+            "description": "`true` makes it the account the agent uses for this app. To stop using it, choose another one."
+          }
+        },
+        "type": "object",
+        "title": "AppAccountChange"
       },
       "AppAccounts": {
         "properties": {
@@ -4411,6 +4774,46 @@
           "tools"
         ],
         "title": "AppDetailResponse"
+      },
+      "AppDisconnected": {
+        "properties": {
+          "revoked_at_provider": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At Provider",
+            "description": "`true`: the provider withdrew the access. `false`: it did not confirm, so it may still list it. `null`: it was not asked."
+          },
+          "still_used": {
+            "type": "boolean",
+            "title": "Still Used",
+            "description": "With `null`: another account here acts through the same sign-in, and this provider withdraws all of them at once, so it was left in place."
+          }
+        },
+        "type": "object",
+        "required": [
+          "revoked_at_provider",
+          "still_used"
+        ],
+        "title": "AppDisconnected"
+      },
+      "AppReconnectRequest": {
+        "properties": {
+          "return_to": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Return To",
+            "description": "Where the browser comes back after the provider's sign-in: a path on this site.",
+            "default": "/#/apps"
+          }
+        },
+        "type": "object",
+        "title": "AppReconnectRequest"
       },
       "AppSummary": {
         "properties": {

@@ -214,6 +214,7 @@ class AppTool(BaseModel):
 class AppAccount(BaseModel):
     id: str = Field(..., description="The connection's id.")
     name: str = Field(..., description="The person's name for it, else the provider's (an email, a workspace, a bot).")
+    account: str = Field(..., description="The provider's own name for it (an email, a workspace, a bot), whatever it was renamed to.")
     label: str | None = Field(..., description="The person's name for it, when they gave one.")
     status: Literal["active", "needs_reconnect"]
     in_use: bool = Field(..., description="The account the agent uses for this app (one per person, one for the team).")
@@ -235,6 +236,22 @@ class AppConnectRequest(BaseModel):
 
 class AppConnectStarted(BaseModel):
     authorize_url: str = Field(..., description="The provider's sign-in page. Send the browser there; it comes back to `return_to`.")
+
+
+class AppReconnectRequest(BaseModel):
+    return_to: str = Field("/#/apps", max_length=500, description="Where the browser comes back after the provider's sign-in: a path on this site.")
+
+
+class AppAccountChange(BaseModel):
+    label: str | None = Field(None, max_length=200, description="Your name for the account, 1 to 60 characters; null goes back to the provider's. Omit to keep it.")
+    in_use: Literal[True] | None = Field(None, description="`true` makes it the account the agent uses for this app. To stop using it, choose another one.")
+
+
+class AppDisconnected(BaseModel):
+    revoked_at_provider: bool | None = Field(
+        ..., description="`true`: the provider withdrew the access. `false`: it did not confirm, so it may still list it. `null`: it was not asked.")
+    still_used: bool = Field(
+        ..., description="With `null`: another account here acts through the same sign-in, and this provider withdraws all of them at once, so it was left in place.")
 
 
 class AppDetailResponse(BaseModel):
