@@ -44,7 +44,16 @@ class ProviderConfig:
     # The authorize parameter that says which account a reconnect is for, when the provider has one.
     account_hint: str | None = None
     extra_authorize_params: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    json_body: bool = False  # the token and revoke endpoints take JSON, not a form
+    headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # The provider does not say when an access token expires: one with no expiry is used until it is refused, not refreshed at every call.
+    lasting_tokens: bool = False
+    # Which token its revoke endpoint takes.
+    revokes: Literal["refresh", "access"] = "refresh"
 
+
+# Every call to Notion names the version it was written against. Not the newest (2026-12-01): that one answers a database query with titles only.
+NOTION_VERSION = "2026-03-11"
 
 PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
     # Read 2026-12-27 (developers.google.com/identity/protocols/oauth2/web-server): offline access and a consent prompt are what make Google return a
@@ -57,14 +66,18 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
         account_hint="login_hint",
         extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent"}),
     ),
-    # (verify) Notion: no revoke endpoint, the person removes the integration in Notion.
+    # Read 2026-12-27 (developers.notion.com/docs/authorization, /reference/revoke-token). No scopes: what a connection may do is set in Notion's developer portal.
     "notion": ProviderConfig(
         authorize_url="https://api.notion.com/v1/oauth/authorize",
         token_url="https://api.notion.com/v1/oauth/token",
-        revoke_url=None,
+        revoke_url="https://api.notion.com/v1/oauth/revoke",
         client_auth="basic",
         pkce=False,
         extra_authorize_params=MappingProxyType({"owner": "user"}),
+        json_body=True,
+        headers=MappingProxyType({"Notion-Version": NOTION_VERSION}),
+        lasting_tokens=True,
+        revokes="access",
     ),
     # (verify) Slack separates scopes with commas, and user scopes go in `user_scope`.
     "slack": ProviderConfig(
@@ -94,6 +107,10 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
 def _auth(config: ProviderConfig, client_id: str, client_secret: str) -> httpx.BasicAuth | None:
     """HTTP Basic for a provider that wants it; none for one that takes the client in the form body (added by the caller)."""
     return httpx.BasicAuth(client_id, client_secret) if config.client_auth == "basic" else None
+
+
+def _body(config: ProviderConfig, fields: dict[str, str]) -> dict[str, Any]:
+    return {"json": fields} if config.json_body else {"data": fields}
 
 
 def new_verifier() -> str:
@@ -127,7 +144,7 @@ async def _post_token(provider: Provider, form: dict[str, str], client_id: str, 
         form = form | {"client_id": client_id, "client_secret": client_secret}
     try:
         async with httpx.AsyncClient(transport=transport, timeout=timeout, auth=auth) as client:
-            response = await client.post(config.token_url, data=form, headers={"Accept": "application/json"})
+            response = await client.post(config.token_url, **_body(config, form), headers={"Accept": "application/json", **config.headers})
     except httpx.HTTPError:
         raise ProviderError(provider, "unavailable") from None
     if response.status_code >= 500:
@@ -163,7 +180,7 @@ async def revoke(provider: Provider, *, token: str, client_id: str, client_secre
         return None
     try:
         async with httpx.AsyncClient(transport=transport, timeout=timeout, auth=_auth(config, client_id, client_secret)) as client:
-            response = await client.post(config.revoke_url, data={"token": token})
+            response = await client.post(config.revoke_url, **_body(config, {"token": token}), headers=dict(config.headers))
     except httpx.HTTPError:
         return False
     if response.status_code < 400:

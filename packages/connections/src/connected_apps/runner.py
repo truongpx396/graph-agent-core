@@ -7,6 +7,7 @@ it as a write that may have run: `MutatingToolTimedOutError`). The text is scrub
 """
 import time
 import uuid
+from dataclasses import dataclass, field
 
 import httpx
 from pydantic import BaseModel
@@ -15,7 +16,12 @@ from connected_apps import accounts, host, store, tokens
 from connected_apps.catalog import AppDefinition, ToolDefinition, registry
 from connected_apps.host import Identity
 from connected_apps.metrics import TOOL_CALLS, TOOL_SECONDS
-from connected_apps.providers import TOOL_RUNNERS, OutcomeUnknownError, oauth
+from connected_apps.providers import (
+    TOOL_RUNNERS,
+    OutcomeUnknownError,
+    ToolRunner,
+    oauth,
+)
 from connected_apps.refusals import Refused, refused
 from connected_apps.scrub import scrub
 
@@ -67,8 +73,25 @@ async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinit
     runner = TOOL_RUNNERS.get(definition.tool_id)
     if runner is None:
         return refused("provider_unavailable", entry.id, entry.name)
+    result = await _attempt(identity, entry, definition, args, chosen, runner, call_id)
+    # A token nobody gave an end to was refused: it may only have run out. A 401 did nothing, and a tool's one write is its last call, so it is safe to repeat.
+    if isinstance(result, _TokenRefused) and tokens.can_renew(entry, chosen):
+        result = await _attempt(identity, entry, definition, args, chosen, runner, call_id, refused_token=result.token)
+    if isinstance(result, _TokenRefused):  # still fresh by its clock, or just renewed: the person took the access back at the provider
+        await tokens.needs_reconnect(identity.tenant, chosen, "HTTP 401")
+        return refused("needs_reconnect", entry.id, entry.name)
+    return result
+
+
+@dataclass(frozen=True)
+class _TokenRefused:
+    token: str = field(repr=False)
+
+
+async def _attempt(identity: Identity, entry: AppDefinition, definition: ToolDefinition, args: BaseModel, chosen: store.Connection, runner: ToolRunner,
+                   call_id: str, refused_token: str | None = None) -> str | Refused | _TokenRefused:
     try:
-        credential = await tokens.credential(identity.tenant, chosen, entry)
+        credential = await tokens.credential(identity.tenant, chosen, entry, refused=refused_token)
     except tokens.NeedsReconnectError:
         return refused("needs_reconnect", entry.id, entry.name)
     except oauth.ProviderError:  # the refresh went unanswered: nothing reached the tool's endpoint
@@ -79,9 +102,8 @@ async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinit
         text = await runner(credential, args, host.transport(), settings.connected_apps_timeout_seconds,
                             call_key(identity.tenant, chosen.id, call_id))
     except oauth.ProviderError as exc:
-        if exc.status == 401:  # a token still fresh by its clock and refused: the person took the access back at the provider
-            await tokens.needs_reconnect(identity.tenant, chosen, "HTTP 401")
-            return refused("needs_reconnect", entry.id, entry.name)
+        if exc.status == 401:
+            return _TokenRefused(credential)
         if exc.status == 404:
             return refused("provider_refused", entry.id, entry.name, "{app} has nothing with that id, or this account cannot see it.")
         return refused("provider_refused" if exc.failure == "refused" else "provider_unavailable", entry.id, entry.name)

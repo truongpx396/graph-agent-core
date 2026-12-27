@@ -31,7 +31,7 @@ The redirect URI is the same for every provider: `<CONNECTED_APPS_PUBLIC_URL>/v1
 | Provider | Where | Development notes |
 |---|---|---|
 | Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the API of each app you offer (Gmail, Calendar, Drive, Sheets, Docs; Sheets and Docs also need the Drive API, which makes their files); on the consent screen add the scopes `openid`, `userinfo.email`, and per app `gmail.modify`, `calendar.events` and `calendar.freebusy`, `drive.file` and `drive.readonly`, `spreadsheets` and `drive.file`, `documents` and `drive.file`; add yourself as a test user. **While the screen is External and in Testing, refresh tokens expire after 7 days**: a connection that dies after a week is this. `gmail.modify` and `drive.readonly` are restricted scopes, so going to production needs Google's verification and a security assessment. |
-| Notion | notion.so/my-integrations → New integration → Public | the person picks pages to share at consent |
+| Notion | Notion's developer portal → a new public connection | give it the capabilities **read, insert and update content** (adding to a page needs update), and user information with email if accounts should show one. The person picks the pages to share at consent |
 | Slack | api.slack.com/apps → one app, OAuth & Permissions | user scopes for "Slack", bot scopes for "Slack bot"; both redirect to the same URI |
 | X | developer.x.com → project → app → User authentication (OAuth 2.0, confidential client) | check the access tier that allows posting, and its price, before relying on it |
 | Facebook | developers.facebook.com → app → Facebook Login | development mode works for the app's admins and testers; others need App Review |
@@ -66,6 +66,8 @@ The first run of the Google apps also settles what Google does not document (res
 - Drive: ask to share a file you made yourself. The tool should say the app did not make it.
 - Sheets: add a row with a number, a phone number that starts with 0, a date and `=1+1`. The number adds up, and the others are texts.
 - Docs: make a document with several paragraphs and accents. Are they as written?
+- Notion: does the consent finish without PKCE? Reconnect the same account: is it the same row? After a disconnect, is the connection gone from Notion's settings?
+- Notion: add a row with text to a database (the documentation shows Markdown under a page only). Does it have its text?
 
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|
@@ -74,7 +76,7 @@ The first run of the Google apps also settles what Google does not document (res
 | Google Sheets | | | | | | built (PR 10), not run |
 | Google Docs | | | | | | built (PR 10), not run |
 | Google Calendar | | | | | | built (PR 7), not run |
-| Notion | | | | | | |
+| Notion | | | | | | built (PR 11), not run |
 | Slack (as the person) | | | | | | |
 | Slack bot | | | | | | |
 | Telegram | | | | | | |

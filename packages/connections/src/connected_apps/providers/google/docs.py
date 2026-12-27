@@ -7,7 +7,8 @@ from collections.abc import Iterator
 from typing import Any
 
 from connected_apps.catalog.googledocs import AppendText, CreateDocument, GetText
-from connected_apps.providers.google.api import Google, another, runner, same_words
+from connected_apps.providers.api import another, runner, same_words
+from connected_apps.providers.google.api import Google
 from connected_apps.providers.google.files import DOCUMENT, DRIVE, create, made
 from connected_apps.providers.types import ToolRunner
 
@@ -57,7 +58,7 @@ async def _append(docs: Google, args: AppendText, key: uuid.UUID) -> str:
 
 
 RUNNERS: dict[str, ToolRunner] = {
-    "GDOCS_GET_TEXT": runner(BASE, _get),
-    "GDOCS_CREATE_DOCUMENT": runner(DRIVE, _create),
-    "GDOCS_APPEND_TEXT": runner(BASE, _append),
+    "GDOCS_GET_TEXT": runner(Google, BASE, _get),
+    "GDOCS_CREATE_DOCUMENT": runner(Google, DRIVE, _create),
+    "GDOCS_APPEND_TEXT": runner(Google, BASE, _append),
 }

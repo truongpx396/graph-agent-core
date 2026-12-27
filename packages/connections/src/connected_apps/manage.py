@@ -100,7 +100,10 @@ async def _withdraw(entry: AppDefinition | None, sealed: store.Credentials | Non
     settings = host.settings()
     client = settings.client_for(entry.method.provider)
     try:
-        token = Vault.from_settings(settings).open(sealed.sealed_secret)[0] if sealed else None
+        token = None
+        if sealed:
+            takes_access = oauth.PROVIDERS[entry.method.provider].revokes == "access"
+            token = Vault.from_settings(settings).open((sealed.sealed_access_token if takes_access else None) or sealed.sealed_secret)[0]
     except VaultCannotOpenError:
         token = None
     if token is None:

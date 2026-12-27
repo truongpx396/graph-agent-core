@@ -96,6 +96,11 @@ _ARGS: dict[str, dict] = {
     "gsheets_update_range": {"spreadsheet_id": "s1", "title": "Money", "range": "Budget!B2", "rows": [["1300"]]},
     "gdocs_create_document": {"title": "Plan", "content": "Hello"},
     "gdocs_append_text": {"document_id": "d1", "title": "Plan", "text": "Next"},
+    "notion_create_page": {"parent_id": "1429989f-e8ac-4eff-bc8f-57f56486db54", "parent_title": "Plans", "title": "Notes", "content": "Hello"},
+    "notion_append_to_page": {"page_id": "1429989f-e8ac-4eff-bc8f-57f56486db54", "title": "Plan", "content": "Next"},
+    "notion_search": {"query": "plan"},
+    "notion_get_page": {"page_id": "1429989f-e8ac-4eff-bc8f-57f56486db54"},
+    "notion_query_database": {"database_id": "1429989f-e8ac-4eff-bc8f-57f56486db54"},
 }
 _PER_DOMAIN: dict[str, dict[str, dict]] = {
     "assistant": {},

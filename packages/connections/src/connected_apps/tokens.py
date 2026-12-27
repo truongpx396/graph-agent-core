@@ -23,12 +23,25 @@ class NeedsReconnectError(Exception):
     """The connection cannot be used until the person connects it again (the provider refused a refresh, or no key opens its secret)."""
 
 
-def _fresh(credentials: store.Credentials, now: datetime) -> bool:
-    return credentials.sealed_access_token is not None and credentials.access_expires_at is not None and credentials.access_expires_at - EARLY > now
+def _usable(vault: Vault, credentials: store.Credentials, method: OAuth2Method, refused: str | None) -> str | None:
+    """The stored access token, unless it is about to expire or is the one the provider just refused."""
+    expires, sealed = credentials.access_expires_at, credentials.sealed_access_token
+    if sealed is None or (expires is None and not oauth.PROVIDERS[method.provider].lasting_tokens):
+        return None
+    if expires is not None and expires - EARLY <= datetime.now(UTC):
+        return None
+    token = vault.open(sealed)[0]
+    return None if token == refused else token
 
 
-async def credential(tenant: str, connection: store.Connection, entry: AppDefinition) -> str:
-    """The token to call the provider with. Raises NeedsReconnectError, or oauth.ProviderError when the provider did not answer a refresh."""
+def can_renew(entry: AppDefinition, connection: store.Connection) -> bool:
+    """Whether a refused token may only have run out: true when nobody said how long it lasts."""
+    return isinstance(entry.method, OAuth2Method) and oauth.PROVIDERS[entry.method.provider].lasting_tokens and connection.access_expires_at is None
+
+
+async def credential(tenant: str, connection: store.Connection, entry: AppDefinition, *, refused: str | None = None) -> str:
+    """The token to call the provider with. Raises NeedsReconnectError, or oauth.ProviderError when the provider did not answer a refresh.
+    `refused` is a token the provider has just turned down, so another is needed."""
     vault = Vault.from_settings(host.settings())
     async with host.connection() as conn:
         credentials = await store.credentials(conn, tenant=tenant, connection_id=connection.id)
@@ -37,16 +50,16 @@ async def credential(tenant: str, connection: store.Connection, entry: AppDefini
     try:
         if not isinstance(entry.method, OAuth2Method):
             return vault.open(credentials.sealed_secret)[0]  # a pasted secret is the credential itself
-        if _fresh(credentials, datetime.now(UTC)):
-            return vault.open(credentials.sealed_access_token or b"")[0]
+        if token := _usable(vault, credentials, entry.method, refused):
+            return token
         async with _locks.setdefault(connection.id, asyncio.Lock()):
-            return await _refresh(tenant, connection, entry, entry.method, vault)
+            return await _refresh(tenant, connection, entry, entry.method, vault, refused)
     except VaultCannotOpenError:
         await needs_reconnect(tenant, connection, "vault_cannot_open")
         raise NeedsReconnectError from None
 
 
-async def _refresh(tenant: str, connection: store.Connection, entry: AppDefinition, method: OAuth2Method, vault: Vault) -> str:
+async def _refresh(tenant: str, connection: store.Connection, entry: AppDefinition, method: OAuth2Method, vault: Vault, refused: str | None) -> str:
     settings = host.settings()
     client = settings.client_for(method.provider)
     if client is None:
@@ -56,8 +69,8 @@ async def _refresh(tenant: str, connection: store.Connection, entry: AppDefiniti
         credentials = await store.credentials(conn, tenant=tenant, connection_id=connection.id)
         if credentials is None:
             raise NeedsReconnectError
-        if _fresh(credentials, datetime.now(UTC)):  # refreshed by whoever held the lock before us
-            return vault.open(credentials.sealed_access_token or b"")[0]
+        if token := _usable(vault, credentials, method, refused):  # refreshed by whoever held the lock before us
+            return token
         refresh_token = vault.open(credentials.sealed_secret)[0]
         try:
             tokens = await oauth.refresh(

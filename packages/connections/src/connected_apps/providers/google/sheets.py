@@ -13,7 +13,8 @@ from connected_apps.catalog.googlesheets import (
     GetValues,
     UpdateRange,
 )
-from connected_apps.providers.google.api import Google, another, runner, same_words
+from connected_apps.providers.api import another, runner, same_words
+from connected_apps.providers.google.api import Google
 from connected_apps.providers.google.files import DRIVE, SPREADSHEET, create, made
 from connected_apps.providers.types import ToolRunner
 
@@ -96,8 +97,8 @@ async def _create(drive: Google, args: CreateSpreadsheet, key: uuid.UUID) -> str
 
 
 RUNNERS: dict[str, ToolRunner] = {
-    "GSHEETS_GET_VALUES": runner(BASE, _get),
-    "GSHEETS_CREATE_SPREADSHEET": runner(DRIVE, _create),
-    "GSHEETS_APPEND_ROWS": runner(BASE, _append),
-    "GSHEETS_UPDATE_RANGE": runner(BASE, _update),
+    "GSHEETS_GET_VALUES": runner(Google, BASE, _get),
+    "GSHEETS_CREATE_SPREADSHEET": runner(Google, DRIVE, _create),
+    "GSHEETS_APPEND_ROWS": runner(Google, BASE, _append),
+    "GSHEETS_UPDATE_RANGE": runner(Google, BASE, _update),
 }

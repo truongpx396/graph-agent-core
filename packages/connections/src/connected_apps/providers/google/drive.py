@@ -11,7 +11,8 @@ from connected_apps.catalog.googledrive import (
     ShareFile,
 )
 from connected_apps.providers import oauth
-from connected_apps.providers.google.api import Google, another, runner, same_words
+from connected_apps.providers.api import another, runner, same_words
+from connected_apps.providers.google.api import Google
 from connected_apps.providers.google.files import (
     DOCUMENT,
     DRIVE,
@@ -142,9 +143,9 @@ async def _share(drive: Google, args: ShareFile, key: uuid.UUID) -> str:
 
 
 RUNNERS: dict[str, ToolRunner] = {
-    "GDRIVE_SEARCH_FILES": runner(DRIVE, _search),
-    "GDRIVE_GET_FILE_TEXT": runner(DRIVE, _text),
-    "GDRIVE_CREATE_FOLDER": runner(DRIVE, _folder),
-    "GDRIVE_CREATE_TEXT_FILE": runner(DRIVE, _text_file),
-    "GDRIVE_SHARE_FILE": runner(DRIVE, _share),
+    "GDRIVE_SEARCH_FILES": runner(Google, DRIVE, _search),
+    "GDRIVE_GET_FILE_TEXT": runner(Google, DRIVE, _text),
+    "GDRIVE_CREATE_FOLDER": runner(Google, DRIVE, _folder),
+    "GDRIVE_CREATE_TEXT_FILE": runner(Google, DRIVE, _text_file),
+    "GDRIVE_SHARE_FILE": runner(Google, DRIVE, _share),
 }
