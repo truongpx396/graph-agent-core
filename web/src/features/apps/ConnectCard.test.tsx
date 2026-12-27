@@ -20,7 +20,7 @@ const app = (over: object = {}) => ({
   scopes_allowed: ["personal", "team"], can_manage_team: false, secret_label: null, secret_help: null, accounts: { yours: [], team: [] }, tools: [], ...over,
 });
 
-const broken = (id: string) => ({ id, name: id, account: id, label: null, status: "needs_reconnect", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [] });
+const broken = (id: string) => ({ id, name: id, account: id, label: null, status: "needs_reconnect", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [] });
 
 function wrap(children: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

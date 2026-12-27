@@ -10,7 +10,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
-from connected_apps.catalog.fields import Args, rows, text
+from connected_apps.catalog.fields import Args, Prose, prose, rows, text
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 
 _ID = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{8}-?(?:[0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}(?![0-9a-fA-F])")
@@ -55,17 +55,17 @@ class CreatePage(Args):
     parent_id: NotionId = Field(description="The page or database to make it in: its id or link")
     parent_title: str = Field(max_length=500, description="That one's title as listed: the person approving sees it, and it is checked")
     title: str = Field(min_length=1, max_length=300)
-    content: str | None = Field(max_length=50_000, description="The page's text, in Markdown, without the title. Null for an empty page")
+    content: Prose | None = Field(max_length=50_000, description="The page's text, in Markdown, without the title. Null for an empty page")
 
 
 class AppendToPage(Args):
     page_id: NotionId = Field(description="The page's id or link")
     title: str = Field(max_length=500, description="The page's title as listed: the person approving sees it, and it is checked")
-    content: str = Field(min_length=1, max_length=50_000, description="In Markdown")
+    content: Prose = Field(min_length=1, max_length=50_000, description="In Markdown")
 
 
 def _new_page(args: Mapping[str, object]) -> tuple[tuple[str, str], ...]:
-    return rows(("Page", text(args, "title")), ("Inside", text(args, "parent_title")), ("Text", text(args, "content")))
+    return rows(("Page", text(args, "title")), ("Inside", text(args, "parent_title")), ("Text", prose(args, "content")))
 
 
 NOTION = AppDefinition(
@@ -82,13 +82,13 @@ NOTION = AppDefinition(
         ToolDefinition(
             "NOTION_CREATE_PAGE", "Create a page", "Make a page inside a Notion page, or a new row of a database (its title and text only).",
             "mutating", CreatePage, idempotency="first_layer_only", rows=_new_page,
-            describe=lambda args, account: f"Make the page {text(args, 'title')!r} inside {text(args, 'parent_title')!r} in {account}. {text(args, 'content')}",
+            describe=lambda args, account: f"Make the page {text(args, 'title')!r} inside {text(args, 'parent_title')!r} in {account}. {prose(args, 'content')}",
         ),
         ToolDefinition(
             "NOTION_APPEND_TO_PAGE", "Add to a page", "Add text at the end of a Notion page. Nothing already there is changed.",
             "mutating", AppendToPage, idempotency="first_layer_only",
-            rows=lambda args: rows(("Page", text(args, "title")), ("Text to add", text(args, "content"))),
-            describe=lambda args, account: f"Add to the end of {text(args, 'title')!r} in {account}: {text(args, 'content')}",
+            rows=lambda args: rows(("Page", text(args, "title")), ("Text to add", prose(args, "content"))),
+            describe=lambda args, account: f"Add to the end of {text(args, 'title')!r} in {account}: {prose(args, 'content')}",
         ),
     ),
 )

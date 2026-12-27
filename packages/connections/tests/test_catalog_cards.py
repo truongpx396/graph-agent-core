@@ -93,3 +93,31 @@ def test_what_a_call_may_leave_out_is_required_and_nullable_and_the_page_says_it
 
     assert set(schema["required"]) == set(schema["properties"])
     assert {argument.name for argument in arguments(tool.args) if not argument.required} == nullable
+
+
+@pytest.mark.parametrize(("written", "sent"), [
+    (r"Hi,\n\nDoes noon work?\n\nBest,", "Hi,\n\nDoes noon work?\n\nBest,"),
+    (r"Hi Bao.\nAt noon?", "Hi Bao.\nAt noon?"),
+    ("Hi,\nthe folder is C:\\new", "Hi,\nthe folder is C:\\new"),  # it has a real break, so what looks like another is text
+    (r"The files are in C:\new\notes", r"The files are in C:\new\notes"),
+    (r'print("Done.\n")', r'print("Done.\n")'),
+])
+def test_line_breaks_a_model_wrote_out_are_breaks_on_the_card_and_in_the_mail_alike(written, sent):
+    tool = WRITES["GMAIL_CREATE_DRAFT"]
+    given = MAIL | {"body": written, "reply_to_message_id": None}
+
+    assert dict(tool.rows(given))["Message"] == sent
+    assert tool.args.model_validate(given).body == sent
+
+
+def test_every_long_text_a_person_approves_is_held_to_that_rule():
+    long_texts = {"body", "content", "text", "description"}
+    found = {(tool.tool_id, name) for tool in WRITES.values() for name in tool.args.model_fields.keys() & long_texts}
+
+    assert len(found) >= 10
+    for tool_id, name in found:
+        tool, written = WRITES[tool_id], r"One.\n\nTwo."
+        given = next(args for key, (args, _) in CARDS.items() if key == tool_id) | {name: written}
+        given |= dict.fromkeys(given.keys() & {"page_id", "parent_id"}, "1429989fe8ac4effbc8f57f56486db54")  # Notion checks the shape of an id
+        assert getattr(tool.args.model_validate(given), name) == "One.\n\nTwo.", (tool_id, name)
+        assert "One.\n\nTwo." in dict(tool.rows(given)).values(), (tool_id, name)

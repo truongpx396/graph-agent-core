@@ -38,7 +38,7 @@ Query: `q?` (≤ 100), `category?`, `tab` = `all` | `connected` | `shared` (defa
   "accounts": {
     "yours": [{"id": "6f1c…", "name": "lan@example.com", "account": "lan@example.com", "label": null, "status": "active",
                "in_use": true, "connected_at": "2026-12-23T08:00:00Z", "last_used_at": null,
-               "missing_scopes": []}],
+               "missing_scopes": [], "blocked_tools": []}],
     "team":  []
   },
   "tools": [
@@ -48,6 +48,8 @@ Query: `q?` (≤ 100), `category?`, `tab` = `all` | `connected` | `shared` (defa
   ]
 }
 ```
+
+`missing_scopes` is what the person did not allow at the provider (Google's page starts with every box unticked), and `blocked_tools` the titles of the tools that need it.
 
 `name` is the person's name for the account, else the provider's; `account` is always the provider's, so a renamed account still says which one it is. An approval card shows both (`Work (lan@example.com)`).
 

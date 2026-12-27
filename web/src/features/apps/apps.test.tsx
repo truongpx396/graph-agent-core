@@ -44,7 +44,7 @@ const detail = (overrides: object = {}) => ({
   scopes_allowed: ["personal", "team"],
   can_manage_team: false,
   accounts: {
-    yours: [{ id: "c1", name: "Work", account: "lan@example.com", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [] }],
+    yours: [{ id: "c1", name: "Work", account: "lan@example.com", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [] }],
     team: [],
   },
   tools: [
@@ -267,7 +267,7 @@ describe("connecting an account", () => {
     const { api, user, view } = show({
       "GET /v1/apps/gmail": () => json(bot()),
       "POST /v1/apps/gmail/connections": () => {
-        accounts = { yours: [{ id: "b1", name: "@helper_bot", account: "@helper_bot", label: null, status: "active", in_use: true, connected_at: "2026-12-26T00:00:00Z", last_used_at: null, missing_scopes: [] }], team: [] };
+        accounts = { yours: [{ id: "b1", name: "@helper_bot", account: "@helper_bot", label: null, status: "active", in_use: true, connected_at: "2026-12-26T00:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [] }], team: [] };
         return json(accounts.yours[0], 201);
       },
     });
@@ -333,7 +333,7 @@ describe("the route", () => {
   });
 });
 
-const account = (overrides: object = {}) => ({ id: "c1", name: "Work", account: "lan@example.com", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [], ...overrides });
+const account = (overrides: object = {}) => ({ id: "c1", name: "Work", account: "lan@example.com", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [], ...overrides });
 
 describe("managing an account", () => {
   beforeEach(() => window.history.replaceState(null, "", "/#/apps/gmail"));
@@ -379,6 +379,15 @@ describe("managing an account", () => {
     await user.click(screen.getByRole("button", { name: "Disconnect Work" }));
 
     await waitFor(() => expect(view.container.querySelector(".app-disconnected")?.textContent).toContain("Gmail did not confirm that access was withdrawn"));
+  });
+
+  it("names the tools the agent can't use when something was left unticked at the provider", async () => {
+    const partial = account({ missing_scopes: ["https://www.googleapis.com/auth/calendar.freebusy"], blocked_tools: ["Find free time"] });
+    const { view } = show(page({ accounts: { yours: [partial, second], team: [] } }));
+
+    await screen.findByRole("button", { name: "More for Work" });
+    const said = [...view.container.querySelectorAll(".app-account-partial")].map((line) => line.textContent);
+    expect(said).toEqual(["Not everything was allowed, so the agent can't use: Find free time. Reconnect and allow every item to fix it."]);
   });
 
   it("says why Google still lists the access when another account here uses the same sign-in", async () => {

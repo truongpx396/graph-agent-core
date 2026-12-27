@@ -11,7 +11,7 @@ RefusalKind = Literal["not_connected", "needs_reconnect", "missing_scope", "acco
 _WORDS: dict[str, str] = {
     "not_connected": "{app} is not connected for you or your team. Connect an account on the Apps page, then ask again.",
     "needs_reconnect": "The {app} account needs to be connected again before it can be used.",
-    "missing_scope": "The connected {app} account did not allow what this needs. Reconnect it and allow access.",
+    "missing_scope": "The connected {app} account was not given a permission this needs. Reconnect it on the Apps page and allow every item the sign-in lists.",
     "account_changed": "The {app} account changed after this was approved, so nothing was done. Ask again to use the account now chosen.",
     "provider_unavailable": "{app} did not answer, so nothing was done. Try again in a moment.",
     "provider_refused": "{app} refused the request.",

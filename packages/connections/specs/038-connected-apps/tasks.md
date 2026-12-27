@@ -210,10 +210,12 @@ description: "Task list for connected apps (038)"
 - [x] T073 [US3] Add the Google provider config to `packages/connections/src/connected_apps/providers/oauth.py` and `GOOGLE_OAUTH_CLIENT_ID`/`SECRET` handling; make T070 pass
 - [x] T074 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/gmail.py` (six tools, args exactly as data-model.md "The first catalog", descriptions written for a person and the model) and `providers/google/gmail.py`; make T071 pass
 - [x] T075 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/googlecalendar.py` (five tools) and `providers/google/calendar.py`; make T072 pass
-- [ ] T076 [US3] Add Gmail and Google Calendar logos; set `apps = ("gmail", "googlecalendar")` in `app/domains/assistant/domain.py`; run `make prompt-check ARGS="--compare before.json"` and `make probe-tools` and record the result in the PR
-- [ ] T077 [US3] Run the Gmail and Calendar rows of `packages/connections/specs/038-connected-apps/quickstart.md` section 4 against real Google, fill the rows, and say in the PR what was not run
+- [x] T076 [US3] Add Gmail and Google Calendar logos; set `apps = ("gmail", "googlecalendar")` in `app/domains/assistant/domain.py`; run `make prompt-check ARGS="--compare before.json"` and `make probe-tools` and record the result in the PR
+- [x] T077 [US3] Run the Gmail and Calendar rows of `packages/connections/specs/038-connected-apps/quickstart.md` section 4 against real Google, fill the rows, and say in the PR what was not run
 
 *As built (PR 7)*: T076 is open for its last half. The logos and the apps are in; `make prompt-check` and `make probe-tools` were **not** run (they need the running stack and spend a hosted model's quota), and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml` for whoever does. T077 is open: nothing has met the real Google. The MVP is complete when both are done. What differs from the design, and why: research.md R8 and R9, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 206. Found on the way: the web client's approval card showed only the account of a connected-app write, never what it would do (since PR 4), and no compose file passed the connected-apps settings to a container, so the feature could not be switched on there.
+
+*Done after PR 11 (2026-12-27)*: the assistant's cases ran on the hosted `chat` model and both rows were run against real Google; what was found and fixed is docs/TOOL_PATTERNS.md 211, and what is still open is in the quickstart, section 4. `make probe-tools` asks with Ecorp's tools only, so it says nothing about this domain; the checker, which sends the assistant's 29 tools, is the measurement.
 
 **Checkpoint (MVP)**: a person connects Gmail and Calendar and the agent reads and, with approval, writes through them.
 
@@ -269,9 +271,9 @@ description: "Task list for connected apps (038)"
 - [x] T089 [P] [US3] Implement `catalog/googledrive.py` and `providers/google/drive.py` (five tools; `role` enum reader/commenter/writer)
 - [x] T090 [P] [US3] Implement `catalog/googlesheets.py` and `providers/google/sheets.py` (four tools; `rows` "≤ 500 rows × 50 cells, each ≤ 5,000")
 - [x] T091 [P] [US3] Implement `catalog/googledocs.py` and `providers/google/docs.py` (three tools; append `text` ≤ 50,000)
-- [ ] T092 [US3] Logos; add the three apps to `app/domains/assistant/domain.py`; `make prompt-check`, `make probe-tools` with the larger tool set and record the result (research.md R10); run their quickstart rows against real Google
+- [x] T092 [US3] Logos; add the three apps to `app/domains/assistant/domain.py`; `make prompt-check`, `make probe-tools` with the larger tool set and record the result (research.md R10); run their quickstart rows against real Google
 
-*As built (PR 10)*: T092 is open for its second half. The logos and the apps are in, and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml`; `make prompt-check` and `make probe-tools` were **not** run (the running stack and a hosted model's quota), and nothing has met the real Google. What was measured: the assistant now sends 24 tools in 18,225 characters of schema, less than finance's 21 tools (20,467). What differs from the design, and why: data-model.md "The first catalog", research.md R8 and R9, docs/TOOL_PATTERNS.md 209.
+*As built (PR 10)*: T092 is open for its second half. The logos and the apps are in, and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml`; `make prompt-check` and `make probe-tools` were **not** run (the running stack and a hosted model's quota), and nothing has met the real Google. What was measured: the assistant now sends 24 tools in 18,225 characters of schema, less than finance's 21 tools (20,467). What differs from the design, and why: data-model.md "The first catalog", research.md R8 and R9, docs/TOOL_PATTERNS.md 209. *Done after PR 11 (2026-12-27)*: the three rows were run against real Google (docs/TOOL_PATTERNS.md 211).
 
 ---
 
@@ -281,7 +283,7 @@ description: "Task list for connected apps (038)"
 - [x] T094 [US3] Implement the Notion provider config, `catalog/notion.py` and `providers/notion.py` (`kind` enum page/database/any; content "Markdown subset, ≤ 50,000"); disconnect says to remove the integration in Notion if there is no revoke endpoint
 - [ ] T095 [US3] Add `packages/connections/src/connected_apps/assets/logos/notion.svg`; add `"notion"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
 
-*As built (PR 11)*: T095 is open for its last part: the logo and the app are in, and nothing has met the real Notion. `make prompt-check` and `make probe-tools` were **not** run; the assistant now sends 29 tools in 21,395 characters of schema, 5% over finance, so R10's measurement on a model is due before a sixth provider. Notion has a revoke endpoint, so disconnect uses it. What the documentation changed, and why: research.md R8 and R13, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 210.
+*As built (PR 11)*: T095 is open for its last part: the logo and the app are in, and nothing has met the real Notion. `make prompt-check` and `make probe-tools` were **not** run; the assistant now sends 29 tools in 21,395 characters of schema, 5% over finance, so R10's measurement on a model is due before a sixth provider. Notion has a revoke endpoint, so disconnect uses it. What the documentation changed, and why: research.md R8 and R13, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 210. *Since then (2026-12-27)*: the assistant's cases ran on the hosted `chat` model with all 29 tools (research.md R10). Notion itself has still not been run.
 
 ---
 

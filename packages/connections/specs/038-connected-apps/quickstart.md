@@ -14,7 +14,7 @@ In `.env` (never committed):
 ```dotenv
 CONNECTED_APPS_ENABLED=gmail,googlecalendar,googledrive,googlesheets,googledocs,notion,slack,slackbot,telegram,x,facebook
 CONNECTED_APPS_KEYS=<the key above>
-CONNECTED_APPS_PUBLIC_URL=https://api.localhost:8443   # the dev front door; the provider redirects to <it>/v1/apps/oauth/callback
+CONNECTED_APPS_PUBLIC_URL=https://localhost:8443   # the provider redirects to <it>/v1/apps/oauth/callback; the dev Caddy passes it on to https://api.localhost:8443, where you sign in
 GOOGLE_OAUTH_CLIENT_ID=...
 GOOGLE_OAUTH_CLIENT_SECRET=...
 # NOTION_*, SLACK_OAUTH_*, X_OAUTH_*, FACEBOOK_APP_* as each provider is set up
@@ -56,27 +56,34 @@ Each scenario names the user story it proves and what you should see. Hermetic c
 
 A row is filled when the app has been run once against its real provider: connect, one read, one write approved (where the app writes), disconnect. The date, who ran it, and what did not work go here. Until a row is filled, that app is "built, not run against the real provider", and the PR that built it says so.
 
-The first run of the Google apps also settles what Google does not document (research.md R8 and R9). Note the answers in the row:
+The first run of the Google apps (2026-12-27, one test account, the dev stack in identity mode) settled what Google does not document (research.md R8 and R9):
 
-- Send yourself an email, open it in Gmail, **Show original**: is `X-Connected-Apps-Call` there? Without it, a second delivery of one call sends twice.
-- Does the consent finish (it sends PKCE)? Does the page let you untick a scope, and does the tool then say what is missing?
-- Is the sender filled in (the tool sets no `From`)?
-- Cancel an event with a guest: does the guest get the email?
-- Drive: make a file inside a folder you made yourself. Does Google allow it, or does the tool say it did not let this app write there?
-- Drive: ask to share a file you made yourself. The tool should say the app did not make it.
-- Sheets: add a row with a number, a phone number that starts with 0, a date and `=1+1`. The number adds up, and the others are texts.
-- Docs: make a document with several paragraphs and accents. Are they as written?
+- The consent finishes with PKCE, and with `https://localhost:8443` as the redirect host.
+- Every box on Google's page starts **unticked**, and a person can go on without ticking one. The connection is then saved with less than was asked. The tool says it lacks a permission, the account's row names the tools that cannot run, and **Reconnect** asks only for what is missing and keeps the same row.
+- Gmail keeps `X-Connected-Apps-Call`, so a second delivery of one call finds the first email. Google fills in the sender.
+- Drive lets this app make a file inside a folder the person made by hand, and refuses to share that folder, with the reason said.
+- Sheets: `1200` is a number; a phone number that starts with 0, a date and `=1+1` stay texts.
+- Docs: several paragraphs with Vietnamese accents are as they were written.
+- On demand (V7): the connect card, the new tab, and **Continue** finish the task.
+- Disconnecting one of several Google apps leaves the access listed at Google, because they share one sign-in; the page says so.
+
+Still open:
+
+- Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
+- Disconnect the last Google app: is the access gone from the Google account?
 - Notion: does the consent finish without PKCE? Reconnect the same account: is it the same row? After a disconnect, is the connection gone from Notion's settings?
 - Notion: add a row with text to a database (the documentation shows Markdown under a page only). Does it have its text?
 
+What the run found and what was changed: docs/TOOL_PATTERNS.md 211. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
+
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|
-| Gmail | | | | | | built (PR 7), not run |
-| Google Drive | | | | | | built (PR 10), not run |
-| Google Sheets | | | | | | built (PR 10), not run |
-| Google Docs | | | | | | built (PR 10), not run |
-| Google Calendar | | | | | | built (PR 7), not run |
-| Notion | | | | | | built (PR 11), not run |
+| Gmail | yes | yes | send, reply, draft, label | not run | 2026-12-27, dev stack | sent only to the account itself |
+| Google Drive | yes | find, read, recent | folder, text file | not run | 2026-12-27, dev stack | sharing was tried only on a file it must refuse |
+| Google Sheets | yes | yes | create, add rows, change a cell | not run | 2026-12-27, dev stack | |
+| Google Docs | yes | yes | create, add text | yes, not withdrawn | 2026-12-27, dev stack | reconnected from the card in the conversation |
+| Google Calendar | yes | events, free time | create, change, cancel | not run | 2026-12-27, dev stack | no guest was invited |
+| Notion | | | | | | built (PR 11), not run: no client registered |
 | Slack (as the person) | | | | | | |
 | Slack bot | | | | | | |
 | Telegram | | | | | | |

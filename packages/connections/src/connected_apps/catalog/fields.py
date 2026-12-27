@@ -19,6 +19,17 @@ def _address(value: str) -> str:
     return value
 
 
+# A blank line written as `\n\n`, or a break written as `\n` after a sentence. Not every `\n`: `C:\new` holds one.
+_WRITTEN_OUT = re.compile(r"\\n\\n|[,.!?]\\n(?=\w)")
+
+
+def with_line_breaks(value: str) -> str:
+    """The text with its line breaks, when a model wrote every one of them as a backslash and an `n` (seen live: a draft that began `Hi,\\n\\nDoes noon work`).
+    A text that has a real break is left alone. The card (`prose`) and the call (`Prose`) both come through here, so what is approved is what is sent."""
+    return value if "\n" in value or not _WRITTEN_OUT.search(value) else value.replace("\\n", "\n")
+
+
+Prose = Annotated[str, AfterValidator(with_line_breaks)]
 Email = Annotated[str, StringConstraints(max_length=320, strip_whitespace=True), AfterValidator(_address)]
 
 
@@ -42,6 +53,11 @@ class Args(BaseModel):
 def text(args: Mapping[str, object], name: str) -> str:
     value = args.get(name)
     return "" if value is None else str(value)
+
+
+def prose(args: Mapping[str, object], name: str) -> str:
+    """The text of a `Prose` argument, as it will be sent."""
+    return with_line_breaks(text(args, name))
 
 
 def people(args: Mapping[str, object], name: str) -> str:

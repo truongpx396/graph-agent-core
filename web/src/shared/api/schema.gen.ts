@@ -994,6 +994,11 @@ export interface components {
              * @description What the app asks for that the provider did not grant: the tools that need it are refused.
              */
             missing_scopes: string[];
+            /**
+             * Blocked Tools
+             * @description The titles of those tools, for a person to read. A reconnect that allows everything clears it.
+             */
+            blocked_tools: string[];
         };
         /** AppAccountChange */
         AppAccountChange: {

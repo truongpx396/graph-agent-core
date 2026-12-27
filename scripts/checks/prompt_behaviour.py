@@ -109,7 +109,8 @@ class _FakeApps(PackageConnectedApps):
         return AccountRef("conn-1", app, "personal", ctx["principal"], "ana@example.com")
 
     async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef, call_id: str) -> str:
-        return frame_untrusted(self.data)
+        # A refusal is the runtime's own words, so the tool hands it over bare; framed as untrusted, a model carried on where the live one stopped.
+        return self.data if self.data.startswith('{"connected_apps_refusal"') else frame_untrusted(self.data)
 
 
 # The ports a replayed result can read, by slot name: found through the composition root's table, since a module's own port is not published.

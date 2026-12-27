@@ -8,7 +8,16 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
-from connected_apps.catalog.fields import Args, Email, people, period, rows, text
+from connected_apps.catalog.fields import (
+    Args,
+    Email,
+    Prose,
+    people,
+    period,
+    prose,
+    rows,
+    text,
+)
 from connected_apps.catalog.gmail import IDENTITY_SCOPES
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 
@@ -59,7 +68,7 @@ class CreateEvent(Args):
     start: datetime = Field(description=_WHEN)
     end: datetime = Field(description="As start")
     attendees: list[Email] | None = Field(max_length=50, description="Guests, by email address: Google emails each an invitation. Null for none")
-    description: str | None = Field(max_length=5_000, description="Null to leave it out")
+    description: Prose | None = Field(max_length=5_000, description="Null to leave it out")
     location: str | None = Field(max_length=300, description="Null to leave it out")
     add_video_link: bool | None = Field(description="True adds a Google Meet link. Null for no")
 
@@ -76,7 +85,7 @@ class UpdateEvent(Args):
     start: datetime | None = Field(description=f"{_WHEN}. Give start and end together")
     end: datetime | None = Field(description="As start")
     attendees: list[Email] | None = Field(max_length=50, description="The complete new guest list: anyone left out is removed. Null to keep the guests")
-    description: str | None = Field(max_length=5_000, description="Null to leave it out")
+    description: Prose | None = Field(max_length=5_000, description="Null to leave it out")
     location: str | None = Field(max_length=300, description="Null to leave it out")
     add_video_link: bool | None = Field(description="True adds a Google Meet link. Null for no")
 
@@ -105,7 +114,7 @@ def _where(args: Mapping[str, object]) -> str:
 
 
 def _changes(args: Mapping[str, object]) -> tuple[tuple[str, str], ...]:
-    return rows(("When", period(args)), ("Guests", _guests(args)), ("Where", _where(args)), ("Details", text(args, "description")))
+    return rows(("When", period(args)), ("Guests", _guests(args)), ("Where", _where(args)), ("Details", prose(args, "description")))
 
 
 def _in_words(args: Mapping[str, object]) -> str:

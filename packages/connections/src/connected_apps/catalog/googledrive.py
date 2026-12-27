@@ -8,7 +8,7 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from connected_apps.catalog.fields import Args, Email, rows, text
+from connected_apps.catalog.fields import Args, Email, Prose, prose, rows, text
 from connected_apps.catalog.gmail import IDENTITY_SCOPES
 from connected_apps.catalog.googlefiles import (
     DRIVE_FILE,
@@ -50,7 +50,7 @@ class CreateFolder(_InFolder):
 
 class CreateTextFile(_InFolder):
     name: str = Field(min_length=1, max_length=300, description="With its ending: notes.txt, notes.md or data.csv")
-    content: str = Field(min_length=1, max_length=100_000)
+    content: Prose = Field(min_length=1, max_length=100_000)
 
 
 class ShareFile(Args):
@@ -92,8 +92,8 @@ GOOGLE_DRIVE = AppDefinition(
         ToolDefinition(
             "GDRIVE_CREATE_TEXT_FILE", "Create a text file", "Make a plain text file in the connected Google Drive. For a Google Doc, use gdocs_create_document.",
             "mutating", CreateTextFile, frozenset({DRIVE_FILE}), idempotency="target_key",
-            rows=lambda args: rows(("File", text(args, "name")), ("Inside", inside(args)), ("Text", text(args, "content"))),
-            describe=lambda args, account: f"Make the file {text(args, 'name')!r} inside {inside(args)} in {account}: {text(args, 'content')}",
+            rows=lambda args: rows(("File", text(args, "name")), ("Inside", inside(args)), ("Text", prose(args, "content"))),
+            describe=lambda args, account: f"Make the file {text(args, 'name')!r} inside {inside(args)} in {account}: {prose(args, 'content')}",
         ),
         ToolDefinition(
             "GDRIVE_SHARE_FILE", "Share a file", "Give one person access to a file or folder made with these tools. Google does not let it share any other file.",

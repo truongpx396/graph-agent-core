@@ -67,7 +67,7 @@ GOOGLE_SHEETS = AppDefinition(
             "read_only", GetValues, _NEEDS,
         ),
         ToolDefinition(
-            "GSHEETS_CREATE_SPREADSHEET", "Create a spreadsheet", "Make an empty Google spreadsheet. Add its rows with gsheets_append_rows.",
+            "GSHEETS_CREATE_SPREADSHEET", "Create a spreadsheet", "Make an empty Google spreadsheet, with no column names. Add them as its first row, with the rest, in gsheets_append_rows.",
             "mutating", CreateSpreadsheet, frozenset({DRIVE_FILE}), idempotency="target_key",
             rows=lambda args: rows(("Spreadsheet", text(args, "title"))),
             describe=lambda args, account: f"Make the spreadsheet {text(args, 'title')!r} in {account}",
