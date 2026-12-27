@@ -26,7 +26,9 @@ TIERS = {
     "gsheets_get_values": "read_only", "gsheets_create_spreadsheet": "mutating", "gsheets_append_rows": "mutating", "gsheets_update_range": "mutating",
     "gdocs_get_text": "read_only", "gdocs_create_document": "mutating", "gdocs_append_text": "mutating",
     "notion_search": "read_only", "notion_get_page": "read_only", "notion_query_database": "read_only", "notion_create_page": "mutating",
-    "notion_append_to_page": "mutating", "ask_clarification": "read_only",
+    "notion_append_to_page": "mutating",
+    "slack_search_messages": "read_only", "slack_list_channels": "read_only", "slack_send_message": "outward",
+    "slackbot_list_channels": "read_only", "slackbot_read_channel": "read_only", "slackbot_post_message": "outward", "ask_clarification": "read_only",
 }  # fmt: skip
 
 
@@ -101,6 +103,6 @@ def test_what_the_model_is_sent_is_small_enough_and_plain_json():
 
     schemas = [convert_to_openai_tool(tool) for tool in ASSISTANT_DOMAIN_PLUGIN.tools()]
 
-    # Finance, which runs today, sends 20,467 characters for 21 tools. Measured 2026-12-27: 21,395 for these 29. Another app is a choice to make on a model's
-    # answers (`make probe-tools`), not by raising this (specs/038 research.md R10).
-    assert len(json.dumps(schemas)) < 22_000 and all("tool_call_id" not in json.dumps(one) for one in schemas)
+    # Measured 2026-12-27: 25,145 characters for these 35 (finance sends 20,467 for 21), and the hosted model chose among them as well as among 29. Another app is a
+    # choice to make on a model's answers (`scripts/checks/prompt_behaviour.py --domain assistant`), not by raising this (specs/038 research.md R10).
+    assert len(json.dumps(schemas)) < 25_500 and all("tool_call_id" not in json.dumps(one) for one in schemas)

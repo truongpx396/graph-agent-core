@@ -3,7 +3,7 @@
 A person connects their own accounts (Gmail, Google Drive, Sheets, Docs and Calendar, Notion, Slack, a Slack bot, a Telegram bot,
 X, a Facebook Page) and an agent acts through them, every write after a person approves it. This package is the part that does
 not depend on any one agent: the catalog of apps and their tools, the sealed credentials and the table they live in, the connect flows, the token refresh
-and the provider calls. Each app is added by its own pull request; the five Google apps (Gmail, Calendar, Drive, Sheets, Docs) and Notion are built.
+and the provider calls. Each app is added by its own pull request; the five Google apps (Gmail, Calendar, Drive, Sheets, Docs), Notion, Slack and the Slack bot are built.
 
 It imports nothing from the application that hosts it, so another project can install it as it is. `tests/test_boundary.py`
 fails the build on any import the package's own `pyproject.toml` does not declare.
@@ -12,7 +12,7 @@ Its spec, plan and tasks are in [`specs/038-connected-apps/`](specs/038-connecte
 
 ## What is here so far
 
-The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card), and the account a person approved is the one a call runs on, whoever approved it (PR 6). Gmail and Google Calendar are the first real apps (PR 7): eleven tools over one Google OAuth client. All five Google apps, and Notion, have been run against the real provider once; what worked and what is still open is [quickstart section 4](specs/038-connected-apps/quickstart.md#4-live-check-per-app). An account can be renamed, chosen, reconnected and disconnected (PR 8), and connected for the whole team by the people the host names (PR 9). Google Drive, Sheets and Docs (PR 10) add twelve tools over the same client. Notion (PR 11) adds five.
+The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), connecting an account (PR 3): the OAuth flow bound to the browser that started it, and a pasted secret checked before it is kept, and acting through an account (PR 4): the account chosen by code, the credential refreshed once per connection, a call's result scrubbed then cut, and connecting on demand from the conversation (PR 5: the two refusals that need a connection reach the client as `tool_end.connect`, a card), and the account a person approved is the one a call runs on, whoever approved it (PR 6). Gmail and Google Calendar are the first real apps (PR 7): eleven tools over one Google OAuth client. All five Google apps, and Notion, have been run against the real provider once; what worked and what is still open is [quickstart section 4](specs/038-connected-apps/quickstart.md#4-live-check-per-app). An account can be renamed, chosen, reconnected and disconnected (PR 8), and connected for the whole team by the people the host names (PR 9). Google Drive, Sheets and Docs (PR 10) add twelve tools over the same client. Notion (PR 11) adds five. Slack, as the person and as the team's bot (PR 12), adds six; it has **not** been run against the real Slack.
 
 | Module | What it is |
 |---|---|
@@ -25,7 +25,7 @@ The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), co
 | `assets/logos/` | One SVG per app, added with its provider; an app without one gets a lettermark |
 | `flows.py` | Connecting: the OAuth start and callback (PKCE, a `ca_flow` cookie whose hash the flow keeps, single use) and the pasted secret |
 | `manage.py` | Changing an account that is connected: rename, choose, disconnect (withdrawn at the provider first, unless another app here uses the same sign-in), each answering "no such account" for one that is not the caller's to change |
-| `providers/` | `oauth.py`, each provider's endpoints, the code exchange, refresh and revoke; `api.py`, one call to a provider and what each way it can fail means; `notion.py`; the registries a provider fills (`IDENTIFY`, `CHECK_SECRET`, `TOOL_RUNNERS`). `google/`: who connected (`account.py`), what Google means by "slow down" (`api.py`), and what runs the tools (`gmail.py`, `calendar.py`, `drive.py`, `sheets.py`, `docs.py`), with `mailtext.py` (an email's text) and `files.py` (a file made once) |
+| `providers/` | `oauth.py`, each provider's endpoints, the code exchange, refresh and revoke; `api.py`, one call to a provider and what each way it can fail means; `notion.py`; `slack.py`, both Slack apps; the registries a provider fills (`IDENTIFY`, `CHECK_SECRET`, `TOOL_RUNNERS`). `google/`: who connected (`account.py`), what Google means by "slow down" (`api.py`), and what runs the tools (`gmail.py`, `calendar.py`, `drive.py`, `sheets.py`, `docs.py`), with `mailtext.py` (an email's text) and `files.py` (a file made once) |
 | `accounts.py` | Which account a call uses (`choose`): the person's own *in use*, else the team's, else none; a system run sees the team's only. `recorded`: the account an approval named, while it is still in use |
 | `tokens.py` | The credential a call uses: the access token while fresh (one with no expiry until the provider refuses it, then renewed once), else one refresh per connection (an `asyncio.Lock` and a Postgres advisory lock), a rotated refresh token stored, a refused refresh marked `needs_reconnect` |
 | `runner.py` | One tool call: the account the approval named, or `account_changed`, the scope, the credential, the provider's runner (`TOOL_RUNNERS`), then scrub and bound. `call_key` names the call to the provider, so a second delivery is recognised there |
@@ -34,6 +34,13 @@ The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), co
 | `migrate.py` | Applies `sql/` to a database, for a host that has no init scripts of its own |
 | `metrics.py` | Counters on the OpenTelemetry API |
 | `sql/001-connections.sql` | `ca_connections` and `ca_connection_events` |
+
+## Slack here, and a host's own Slack
+
+Both Slack apps are accounts that somebody connects on the Apps page, and that person or the team can take back there. A host may have Slack of its own beside them. In this repository
+that is the connectors of specs/029 (an incoming webhook that a tenant's critical notices go to) and the approvals bot of specs/030 (a bot token the operator sets, which carries a
+paused action to the person who owns it). Neither reads or posts for the agent, and neither is used here. Register a **separate Slack app** for `SLACK_OAUTH_CLIENT_ID`: a workspace
+has one bot token per Slack app, so disconnecting the Slack bot here would switch off an approvals bot that shares its app.
 
 ## What a host provides
 

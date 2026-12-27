@@ -5,7 +5,7 @@ second is `OutcomeUnknownError`, or the httpx error the runner turns into it. No
 """
 import json as jsonlib
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal, TypeVar
 
@@ -33,6 +33,9 @@ class Api:
     @staticmethod
     def busy(response: httpx.Response) -> bool:
         return response.status_code == 429
+
+    def answered(self, body: Mapping[str, Any], *, write: bool) -> None:
+        """For a provider that refuses with HTTP 200: raises what the body says."""
 
     async def read(self, path: str, *, params: Any = None, json: Any = None) -> dict[str, Any]:
         """A call that changes nothing (a query can be a POST). However it fails, nothing was done."""
@@ -105,6 +108,7 @@ class Api:
             if write:
                 raise OutcomeUnknownError(f"{self.provider}: the answer to a write could not be read")
             raise oauth.ProviderError(self.provider, "unavailable", response.status_code)
+        self.answered(body, write=write)
         return body
 
 

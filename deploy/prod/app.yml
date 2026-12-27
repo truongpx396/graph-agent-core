@@ -104,6 +104,8 @@ x-app-env: &app-env
   GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
   NOTION_OAUTH_CLIENT_ID: ${NOTION_OAUTH_CLIENT_ID:-}
   NOTION_OAUTH_CLIENT_SECRET: ${NOTION_OAUTH_CLIENT_SECRET:-}
+  SLACK_OAUTH_CLIENT_ID: ${SLACK_OAUTH_CLIENT_ID:-}
+  SLACK_OAUTH_CLIENT_SECRET: ${SLACK_OAUTH_CLIENT_SECRET:-}
   # Shared team conversations (specs/031, docs/ACCESS_PATTERNS.md 140 to 142). A container does not read `.env`: without these lines the setting there shares nothing.
   # Empty = off. The roles come from the verified sign-in token (authlimit's AUTHLIMIT_ROLES_CLAIM); `domain=role|role` names them for one domain.
   SHARED_SESSION_DOMAINS: ${SHARED_SESSION_DOMAINS:-}
