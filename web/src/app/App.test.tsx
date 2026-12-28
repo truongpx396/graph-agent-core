@@ -729,7 +729,7 @@ describe("the page", () => {
   it("does not switch conversations while a turn is streaming", async () => {
     const stream = openStream();
     const { user, element } = start({ "POST /chat/stream/queued": () => stream.response });
-    const older = (await screen.findByRole("button", { name: "An older chat" })) as HTMLButtonElement;
+    const older = await screen.findByRole<HTMLButtonElement>("button", { name: "An older chat" });
     await user.type(element("#input"), "hi{Enter}");
     await waitFor(() => expect(older.disabled).toBe(true));
     expect(element("#newChat").disabled).toBe(true);
