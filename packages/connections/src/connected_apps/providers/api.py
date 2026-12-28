@@ -34,6 +34,11 @@ class Api:
     def busy(response: httpx.Response) -> bool:
         return response.status_code == 429
 
+    @staticmethod
+    def parsed(response: httpx.Response) -> Any:
+        """The body as data. Raises ValueError when it is not."""
+        return response.json()
+
     def answered(self, body: Mapping[str, Any], *, write: bool) -> None:
         """For a provider that refuses with HTTP 200: raises what the body says."""
 
@@ -101,7 +106,7 @@ class Api:
         if not response.content:  # a delete
             return {}
         try:
-            body = response.json()
+            body = self.parsed(response)
         except ValueError:
             body = None
         if not isinstance(body, dict):

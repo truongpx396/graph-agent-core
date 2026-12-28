@@ -17,6 +17,7 @@ from connected_apps.catalog import AppDefinition, ToolDefinition, registry
 from connected_apps.host import Identity
 from connected_apps.metrics import TOOL_CALLS, TOOL_SECONDS
 from connected_apps.providers import (
+    MCP_RUNNERS,
     TOOL_RUNNERS,
     OutcomeUnknownError,
     ToolRunner,
@@ -70,7 +71,8 @@ async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinit
         return chosen
     if definition.needs_scopes - set(chosen.granted_scopes):
         return refused("missing_scope", entry.id, entry.name)
-    runner = TOOL_RUNNERS.get(definition.tool_id)
+    over_mcp = MCP_RUNNERS.get(entry.id, {}) if entry.id in host.settings().google_mcp_app_ids else {}
+    runner = over_mcp.get(definition.tool_id) or TOOL_RUNNERS.get(definition.tool_id)
     if runner is None:
         return refused("provider_unavailable", entry.id, entry.name)
     result = await _attempt(identity, entry, definition, args, chosen, runner, call_id)
