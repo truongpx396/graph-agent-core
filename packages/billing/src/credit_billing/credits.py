@@ -13,8 +13,7 @@ verified purchase webhook, opens an account.
   (`credit_transactions.request`) and a reused key is compared with it: the same request is a harmless
   `duplicate`; a DIFFERENT one raises `IdempotencyConflictError` naming the differing fields and changes nothing
   (before, a 600-credit request under a key that had granted 500 was told "already applied" and lost). Which
-  fields identify a request is chosen per call (`compare=`, default every field). A row from before the column
-  has no stored request and behaves as it did.
+  fields identify a request is chosen per call (`compare=`, default every field).
 - **A serial outcome under concurrency.** Every write for one tenant first takes
   `pg_advisory_xact_lock(hash(tenant))`. Row locks on lots already stop a lost update on `remaining`; what
   only the tenant lock gives is the CANONICAL state, since a debit racing a grant could book a debt next to
@@ -249,9 +248,7 @@ async def _begin_transaction(
 
     The comparison reads the row by `(tenant, key)`: a conflict is only ever found in the caller's own tenant and can never quote
     another tenant's request (constitution I). It compares the caller's values (`request`), not the stored columns, because the pricing
-    columns round on storage and an exact compare of those would raise a conflict on a request that is identical. A stored request of
-    NULL is a row written before the column existed: its original request is unknowable (the table is append-only, so it cannot be
-    backfilled), and it keeps the behaviour it always had, a plain duplicate."""
+    columns round on storage and an exact compare of those would raise a conflict on a request that is identical."""
     cur = await conn.execute(
         "INSERT INTO credit_transactions "
         "(tenant, kind, idempotency_key, usage_event_id, cost_usd, credits_per_usd, markup, reason, actor, request) "
@@ -271,11 +268,10 @@ async def _begin_transaction(
         "SELECT id, request FROM credit_transactions WHERE tenant = %s AND idempotency_key = %s", (tenant, key)
     )
     existing, stored = await _one(cur)
-    if stored is not None:
-        differences = _differences(stored, request, fields)
-        if differences:
-            logger.warning("credit_idempotency_conflict", extra={"tenant": tenant, "key": key, "fields": sorted(differences)})
-            raise IdempotencyConflictError(key, tenant, differences)
+    differences = _differences(stored, request, fields)
+    if differences:
+        logger.warning("credit_idempotency_conflict", extra={"tenant": tenant, "key": key, "fields": sorted(differences)})
+        raise IdempotencyConflictError(key, tenant, differences)
     return None, str(existing)
 
 

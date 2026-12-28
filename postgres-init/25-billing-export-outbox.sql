@@ -1,5 +1,5 @@
 -- Money going OUT: the usage export outbox (credit_billing/export.py, `credit-billing-export-worker`;
--- specs/013-billing-owns-the-meter; it was `usage_export_outbox` in the agent app's postgres-init/23 until then).
+-- specs/013-billing-owns-the-meter).
 --
 -- A tenant linked to a provider that bills on usage (Stripe meters, Polar events) must have each unit of usage reach that
 -- provider exactly once. A fire-and-forget call from the caller's path cannot promise that: the provider may be down for
@@ -32,8 +32,7 @@
 --   credit-billing-migrate        (or `make billing-migrate`; `--status` shows what is applied, `--check` gates a deploy)
 -- By hand, once:
 --   psql -U langfuse -d appdata -f postgres-init/25-billing-export-outbox.sql
--- It needs 24-billing-usage-events.sql (the foreign key) and, at run time, 22-billing.sql (the customer link). Until it is
--- applied nothing breaks: no provider that exports usage is enabled by default, so nothing writes or reads this table.
+-- It needs 24-billing-usage-events.sql (the foreign key) and, at run time, 22-billing.sql (the customer link).
 \connect appdata
 
 CREATE TABLE IF NOT EXISTS billing_export_outbox (

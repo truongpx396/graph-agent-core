@@ -66,7 +66,6 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from psycopg import AsyncConnection
-from psycopg import errors as pg_errors
 
 from credit_billing import credits, metrics, providers
 from credit_billing.credits import Applied, Pricing
@@ -78,8 +77,6 @@ logger = logging.getLogger(__name__)
 _COST_UNIT = Decimal("0.000000000001")
 
 Status = Literal["recorded", "duplicate", "off", "failed"]
-
-_warned_missing_table = False
 
 
 @dataclass(frozen=True)
@@ -159,7 +156,6 @@ async def record_usage_in(conn: AsyncConnection, usage: Usage) -> Recorded:
         "tenant": usage.tenant, "event_id": usage.event_id, "kind": usage.kind, "cost_usd": cost, "credits": worth,
         "credits_per_usd": rate, "markup": markup if rate is not None else None, "model": usage.model, "tokens": usage.tokens,
     }
-    global _warned_missing_table
     try:
         async with conn.transaction():
             cur = await conn.execute(_INSERT, params)
@@ -171,14 +167,6 @@ async def record_usage_in(conn: AsyncConnection, usage: Usage) -> Recorded:
             if exporters:
                 await _enqueue(conn, usage, exporters)
             return Recorded("recorded", worth, debit)
-    except (pg_errors.UndefinedTable, pg_errors.UndefinedColumn):
-        _degrade("billing_event_write")
-        if not _warned_missing_table:
-            _warned_missing_table = True
-            logger.warning(
-                "billing_usage_events is missing; no usage is being recorded for billing until the package's schema is applied "
-                "(credit-billing-migrate, or postgres-init/24-billing-usage-events.sql and 25-billing-export-outbox.sql)"
-            )
     except Exception as exc:  # noqa: BLE001 - a billing fault must not fail the caller whose own record is already written; counted and alerted instead (BillingEventWriteFailing)
         _degrade("billing_event_write")
         logger.warning("billing_usage_write_failed", extra={"error_class": type(exc).__name__})
@@ -210,9 +198,3 @@ async def _enqueue(conn: AsyncConnection, usage: Usage, exporters: tuple[str, ..
     except Exception as exc:  # noqa: BLE001 - a failure to queue must not lose the event it concerns; counted and alerted instead (UsageExportEnqueueFailing)
         _degrade("export_enqueue")
         logger.warning("usage_export_enqueue_failed", extra={"error_class": type(exc).__name__})
-
-
-def reset_state() -> None:
-    """Test hook: forget that the missing-table warning was already given."""
-    global _warned_missing_table
-    _warned_missing_table = False

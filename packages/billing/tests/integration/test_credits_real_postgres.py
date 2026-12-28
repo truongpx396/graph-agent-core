@@ -466,7 +466,7 @@ class TestTheBooksCannotBeRewritten:
         async with await psycopg.AsyncConnection.connect(appdata_url) as conn:
             with pytest.raises(pg_errors.CheckViolation):
                 await conn.execute(
-                    "INSERT INTO credit_transactions (tenant, kind, idempotency_key, actor) VALUES (%s, 'debit', '', 'x')", (tenant,)
+                    "INSERT INTO credit_transactions (tenant, kind, idempotency_key, actor, request) VALUES (%s, 'debit', '', 'x', '{}')", (tenant,)
                 )
 
 

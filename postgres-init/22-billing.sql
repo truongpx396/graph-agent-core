@@ -34,7 +34,6 @@
 --   credit-billing-migrate        (or `make billing-migrate`; `--status` shows what is applied, `--check` gates a deploy)
 -- which applies this script, records its checksum, and is safe to re-run and to run twice at once. By hand, once:
 --   psql -U langfuse -d appdata -f postgres-init/22-billing.sql
--- Until then nothing breaks: no provider is configured by default (BILLING_PROVIDERS), so nothing reads these tables.
 \connect appdata
 
 CREATE TABLE IF NOT EXISTS billing_customers (
