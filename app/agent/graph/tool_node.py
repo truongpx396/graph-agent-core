@@ -5,12 +5,12 @@ tool that RAISES emits no end event at all, so a client showed it running until 
 `tests/agent/graph/test_tool_node.py` fails if an upgrade stops calling it.
 """
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.callbacks.manager import adispatch_custom_event
-from langchain_core.messages import ToolCall
+from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.prebuilt import ToolNode
@@ -18,6 +18,7 @@ from langgraph.types import Command
 
 from app.agent.cost import metering
 from app.agent.graph.loop_guards import tool_capability
+from app.agent.graph.state import State
 from app.agent.graph.stream_events import STREAM_EVENT
 from app.agent.graph.tool_display import (
     connect_of,
@@ -34,6 +35,41 @@ from app.ports.outbound.domains import ToolDisplay
 AUTO_APPROVED_CONFIG_KEY = "auto_approved_calls"
 
 
+def _start_event(call: ToolCall, capabilities: Mapping[str, str], display: Mapping[str, ToolDisplay]) -> dict[str, Any]:
+    start: dict[str, Any] = {
+        "type": "tool_start",
+        "tool": call["name"],
+        "args": call["args"],
+        "call_id": call["id"],
+        "label": label_of(call["name"], display),
+        "tier": tool_capability(call["name"], capabilities),
+        "at": datetime.now(UTC).isoformat(timespec="milliseconds"),
+    }
+    if subject := subject_of(call, display):
+        start["subject"] = subject
+    return start
+
+
+def announcing_refusals(
+    guard: Callable[[State], dict[str, Any]], capabilities: Mapping[str, str], display: Mapping[str, ToolDisplay]
+) -> Callable[..., Awaitable[dict[str, Any]]]:
+    """`tool_batch_guard`, announcing each call it answered with "connect this app first" as the refused step the tools node would have: that is
+    where a client gets its connect card from (TOOL_PATTERNS.md 215). A call refused for any other reason is a slip of the model's and stays unsaid."""
+
+    async def graph_node_tool_batch_guard(state: State, config: RunnableConfig) -> dict[str, Any]:
+        update = guard(state)
+        answers = {message.tool_call_id: message for message in update.get("messages") or []}
+        for call in cast(AIMessage, state["messages"][-1]).tool_calls:
+            if connect := connect_of(call["name"], answers.get(call["id"]), display):
+                end = {"type": "tool_end", "tool": call["name"], "call_id": call["id"], "outcome": "refused", "duration_ms": 0,
+                       "kind": ErrorKind.BLOCKED.value, "connect": connect}
+                await adispatch_custom_event(STREAM_EVENT, _start_event(call, capabilities, display), config=config)
+                await adispatch_custom_event(STREAM_EVENT, end, config=config)
+        return update
+
+    return graph_node_tool_batch_guard
+
+
 class AnnouncingToolNode(ToolNode):
     def __init__(self, tools: Sequence[BaseTool], *, capabilities: Mapping[str, str], display: Mapping[str, ToolDisplay], **kwargs: Any) -> None:
         super().__init__(tools, **kwargs)
@@ -41,17 +77,7 @@ class AnnouncingToolNode(ToolNode):
 
     async def _arun_one(self, call: ToolCall, input_type: Any, config: RunnableConfig) -> Any:
         name, call_id = call["name"], call["id"]
-        start: dict[str, Any] = {
-            "type": "tool_start",
-            "tool": name,
-            "args": call["args"],
-            "call_id": call_id,
-            "label": label_of(name, self._display),
-            "tier": tool_capability(name, self._capabilities),
-            "at": datetime.now(UTC).isoformat(timespec="milliseconds"),
-        }
-        if subject := subject_of(call, self._display):
-            start["subject"] = subject
+        start = _start_event(call, self._capabilities, self._display)
         # A write nobody was asked about says so on its own step (pattern 134).
         if call_id in (config.get("configurable") or {}).get(AUTO_APPROVED_CONFIG_KEY, ()) and start["tier"] != "read_only":
             start["auto_approved"] = True

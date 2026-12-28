@@ -12,19 +12,22 @@ from langgraph.checkpoint.memory import MemorySaver
 from pydantic import BaseModel, Field
 
 from app.agent.graph.build import GraphDeps, build_graph
+from app.agent.graph.messages import NOT_RUN
 from app.agent.runtime import stream as stream_module
+from app.core import metrics
 from app.domains.shared.app_tools import app_tools
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.ports.outbound import idempotency
 from app.ports.outbound.connected_apps import (
     ACCOUNT_ARG,
     AccountRef,
+    Refusal,
     ToolSpec,
     connected_apps,
 )
 from app.ports.outbound.domains import AgentManifest
 from tests.agent.fakes import Domain, call, queue_llm
-from tests.conftest import TEST_CTX
+from tests.conftest import TEST_CTX, metric_value
 from tests.fakes.connected_apps import FakeConnectedApps
 from tests.fakes.tool_call_ledger import InMemoryToolCallLedger
 
@@ -40,9 +43,14 @@ class Send(BaseModel):
     subject: str = Field(max_length=200)
 
 
+class Post(BaseModel):
+    text: str = Field(max_length=200)
+
+
 SEARCH = ToolSpec("MAIL_SEARCH", "mail_search", "mail", "Mail", "Search", "Search the mailbox.", "read_only", Search, None)
 SEND = ToolSpec("MAIL_SEND", "mail_send", "mail", "Mail", "Send an email", "Send an email.", "outward", Send,
                 lambda args, account: f"Send '{args['subject']}' to {args['to']} from {account}")
+CHAT_POST = ToolSpec("CHAT_POST", "chat_post", "chat", "Chat", "Post a message", "Post a message.", "outward", Post, lambda args, account: f"Post as {account}")
 ANA = AccountRef("conn-ana", "mail", "personal", TEST_CTX["principal"], "ana@example.com")
 TEAM = AccountRef("conn-team", "mail", "team", None, "team@example.com")
 SEND_HI = {"to": "bo@example.com", "subject": "Hi"}
@@ -59,14 +67,14 @@ class AppDomain(Domain):
 
 @pytest.fixture
 def fake():
-    found = FakeConnectedApps([SEARCH, SEND])
+    found = FakeConnectedApps([SEARCH, SEND, CHAT_POST])
     found.accounts[(TEST_CTX["principal"], "mail")] = ANA
     with connected_apps.overriding(found), idempotency.tool_call_ledger.overriding(InMemoryToolCallLedger()):
         yield found
 
 
 def graph(*replies, checkpointer=None):
-    built = app_tools(["mail"], ActionAllowlistPolicy(frozenset({"mail_search", "mail_send"})))
+    built = app_tools(["mail", "chat"], ActionAllowlistPolicy(frozenset({"mail_search", "mail_send", "chat_post"})))
     manifest = AgentManifest(name="mailer", system_prompt="You send mail.", prefetch="never", suggest_followups=False)
     return build_graph(manifest, AppDomain(built), GraphDeps(llm=queue_llm(*replies)), checkpointer or MemorySaver())
 
@@ -152,8 +160,74 @@ async def test_an_account_changed_before_the_approval_runs_nothing(fake, drive):
     assert json.loads(result.content)["connected_apps_refusal"]["kind"] == "account_changed" and fake.calls == []
 
 
-async def test_a_write_with_no_account_says_so_on_the_card_and_runs_nothing(fake, drive):
+def results(state) -> dict[str, ToolMessage]:
+    return {m.tool_call_id: m for m in state.values["messages"] if isinstance(m, ToolMessage)}
+
+
+@pytest.mark.parametrize("kind", ["not_connected", "needs_reconnect"])
+async def test_a_write_with_no_account_asks_nobody_and_shows_the_connect_card(fake, drive, kind):
+    """An approval of it could run nothing: the person was asked, clicked, and only then told to connect (seen live on Telegram, 2026-12-28)."""
+    fake.accounts[(TEST_CTX["principal"], "mail")] = Refusal(kind, "mail", "Mail", "Connect Mail first.")
+    before = metric_value(metrics.agent_no_app_account_total)
+    compiled = graph(call("mail_send", SEND_HI, "c1"), AIMessage(content="Mail has to be connected first."))
+    turn, _ = drive(compiled)
+
+    events = await turn()
+
+    assert events[-1]["type"] == "done" and not [e for e in events if e["type"] == "approval_required"]
+    start, end = (next(e for e in events if e["type"] == name) for name in ("tool_start", "tool_end"))
+    assert (start["call_id"], start["tool"], start["args"], start["tier"]) == ("c1", "mail_send", SEND_HI, "outward")
+    assert (end["call_id"], end["outcome"], end["kind"]) == ("c1", "refused", "blocked")
+    assert end["connect"] == {"kind": kind, "app": "mail", "app_name": "Mail", "message": "Connect Mail first."}
+    result = results(await compiled.aget_state({"configurable": {"thread_id": "mail-thread"}}))["c1"]
+    assert json.loads(result.content)["connected_apps_refusal"]["kind"] == kind and result.artifact == NOT_RUN
+    assert fake.calls == [] and metric_value(metrics.agent_no_app_account_total) == before + 1
+
+
+async def test_a_batch_with_one_write_that_has_no_account_runs_none_of_it_and_the_other_write_still_waits_for_a_person(fake, drive):
+    """The other write must neither run unasked nor be lost: it is told why it did not run, and asked for again it pauses like any other."""
+    both = AIMessage(content="", tool_calls=[
+        {"name": "mail_send", "args": SEND_HI, "id": "c1", "type": "tool_call"},
+        {"name": "chat_post", "args": {"text": "hi"}, "id": "c2", "type": "tool_call"},
+    ])
+    compiled = graph(both, call("mail_send", SEND_HI, "c3"), AIMessage(content=DONE))
+    turn, answer = drive(compiled)
+
+    events = await turn()
+
+    pause = paused(events)
+    assert [c["name"] for c in pause["tool_calls"]] == ["mail_send"] and pause["tool_calls"][0]["args"][ACCOUNT_ARG] == "ana@example.com"
+    assert fake.calls == []
+    assert [e["connect"]["app"] for e in events if e["type"] == "tool_end"] == ["chat"]
+    told = results(await compiled.aget_state({"configurable": {"thread_id": "mail-thread"}}))
+    assert "did not run" in told["c1"].content and "connected_apps_refusal" in told["c2"].content
+
+    assert (await answer(True))[-1]["type"] == "done"
+    assert [c[1] for c in fake.calls] == ["MAIL_SEND"]
+
+
+async def test_once_connected_the_same_request_pauses_for_approval_with_the_new_account(fake, drive):
     del fake.accounts[(TEST_CTX["principal"], "mail")]
+    turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content="Mail has to be connected first."),
+                               call("mail_send", SEND_HI, "c2"), AIMessage(content=DONE)))
+    assert (await turn())[-1]["type"] == "done"
+
+    fake.accounts[(TEST_CTX["principal"], "mail")] = ANA
+    pause = paused(await turn("I connected Mail. Please continue."))
+
+    assert pause["tool_calls"][0]["args"][ACCOUNT_ARG] == "ana@example.com" and fake.calls == []
+    await answer(True)
+    assert [c[1] for c in fake.calls] == ["MAIL_SEND"]
+
+
+async def test_a_pause_from_before_the_refusal_was_recorded_says_none_connected_and_runs_nothing(fake, drive, monkeypatch):
+    """A conversation paused by the version before this one, answered by this one."""
+    del fake.accounts[(TEST_CTX["principal"], "mail")]
+
+    async def older(ctx, calls):
+        return {"app_accounts": {}}
+
+    monkeypatch.setattr("app.agent.graph.build.make_resolver", lambda writes: older)
     turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content="Mail is not connected yet.")))
 
     pause = paused(await turn())

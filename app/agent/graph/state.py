@@ -142,6 +142,9 @@ class State(TypedDict):
     # card and checked by the tool (specs/038, app/agent/graph/app_accounts.py). No STATE_SCHEMA_VERSION bump: a checkpoint without it has no
     # connected-app call, and a write with no record is refused, never run on an account nobody saw.
     app_accounts: dict[str, dict[str, str | None]]
+    # Beside it: call id -> the refusal of each connected-app write that found no account. Its batch goes to `tool_batch_guard`, not to a person
+    # (TOOL_PATTERNS.md 215). No STATE_SCHEMA_VERSION bump: a pause from before this key still shows "none connected" and runs nothing.
+    app_refusals: dict[str, str]
     approved: bool  # Set by human_approval; read by graph_edge_route_after_human_approval. Reset
     # every turn by validate_input (it is not re-run on a resume, so a pause's
     # own decision is never cleared out from under it).

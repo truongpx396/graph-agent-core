@@ -26,7 +26,8 @@ ACCOUNT_ARG = "__connected_account__"
 APP_ACCOUNTS_KEY = "connected_app_accounts"
 # The tool's metadata key that marks a connected-app tool, with its app id as the value.
 METADATA_KEY = "connected_app"
-# What a card says for a write that found no account at its pause: approving it runs nothing (the tool refuses), and the person sees that first.
+# What a card says for a write that has no account recorded. Such a write is no longer offered (TOOL_PATTERNS.md 215), so only a pause from before that shows it:
+# approving it runs nothing (the tool refuses).
 NO_ACCOUNT = "none connected"
 
 

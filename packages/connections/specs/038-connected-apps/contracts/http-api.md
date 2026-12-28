@@ -114,4 +114,6 @@ A client never sees a tool's result text, only the turn's events, so for those t
  "connect": {"kind": "not_connected", "app": "googlecalendar", "app_name": "Google Calendar", "message": "Google Calendar is not connected for you or your team."}}
 ```
 
+A write whose app is not connected is told so at once, without an `approval_required` first: no approval could make it run (docs/TOOL_PATTERNS.md 215).
+
 The card's **Connect** starts the flow in a new tab with `return_to=/#/apps/connected` (a page that says it worked); **Continue** sends "I connected Google Calendar. Please continue." as the person's own message. `connect` is not kept with an answer's steps, so a reopened conversation shows no card. `tests/contract/recordings/connect-first.json` is the recorded sequence, and the Paperclip adapter's replay reads it too.

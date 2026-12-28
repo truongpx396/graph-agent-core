@@ -91,7 +91,7 @@ Text someone else wrote is wrapped in `<retrieved_document>` delimiters and ever
 `build_graph` wraps every node (never inside it) in `instrumented`: `node_started`, then `node_completed`, `node_failed` or `node_paused`, with node name, `run_id` and `duration_ms`. Never logged: message content or the `state` dict. A failure logs where, not what (class and origin, never the message).
 
 ### 15. Tool capability declarations: a mandatory gate
-Every tool declares `read_only`, `mutating` or `outward` (`SHARED_TOOL_CAPABILITIES` plus each domain's own). `graph_edge_route_after_agent` sends any batch with a non-`read_only` call through `human_approval` **unconditionally**; an undeclared tool defaults to `outward`. No flag routes around it. The node asks a person, except for the few writes autonomous mode covers (134).
+Every tool declares `read_only`, `mutating` or `outward` (`SHARED_TOOL_CAPABILITIES` plus each domain's own). `graph_edge_route_after_agent` sends any batch with a non-`read_only` call through `human_approval` **unconditionally**; an undeclared tool defaults to `outward`. No flag routes around it. A batch that cannot run is refused first and runs nothing (`tool_batch_guard`). The node asks a person, except for the few writes autonomous mode covers (134).
 - **Why:** a RAG agent carries untrusted content on nearly every turn (12), so a write capability is one gamble from a document steering a real write.
 - **Use when:** the moment a second tool exists.
 
@@ -400,7 +400,7 @@ graph_edge_route_after_validate_input?
                       ↓
                      graph_edge_route_after_agent?  ← budgets are checked first
                       ├─→ no_answer  (a budget cap, or the gateway refused, 71) → END
-                      ├─→ tool_batch_guard  (too many calls, unknown tool, use_skill before skill_search) → agent
+                      ├─→ tool_batch_guard  (too many calls, unknown tool, use_skill before skill_search, a playbook's gate, a connected-app write with no account: TOOL_PATTERNS.md 215) → agent
                       ├─→ human_approval  (require_approval, OR any non-read_only call: 15)
                       │    ↓
                       │   graph_edge_route_after_human_approval?  ← interrupt() paused here

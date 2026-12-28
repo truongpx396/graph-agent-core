@@ -228,7 +228,7 @@ flowchart TD
     cache_hit(["a semantic cache hit"]) --> check_output
 
     agent -->|"budget, no progress or guardrail refusal"| no_answer
-    agent -->|"malformed tool batch"| tool_batch_guard
+    agent -->|"a tool batch that cannot run"| tool_batch_guard
     tool_batch_guard --> agent
     agent -->|"any call that is not read_only"| human_approval
     agent -->|"read_only calls"| tools
