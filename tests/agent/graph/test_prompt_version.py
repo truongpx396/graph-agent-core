@@ -41,14 +41,16 @@ def test_every_domains_version_is_the_same_in_every_process():
     """A version that depended on set ordering would give each worker its own cache partition."""
     script = (
         "from app.agent.graph.build import GraphDeps, build_graph\n"
+        "from app.bootstrap import wire\n"
         "from app.domains.registry import DOMAINS\n"
+        "wire()\n"  # as every process does first: the assistant's tools come through a port
         "print(sorted((name, build_graph(m, p, GraphDeps(llm=object())).prompt_version) for name, (m, p) in DOMAINS.items()))\n"
     )
     seen = {
         subprocess.run(
             [sys.executable, "-c", script],
             cwd=REPO,
-            env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": os.pathsep.join([str(REPO), str(REPO / "packages/billing/src")])},
+            env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": os.pathsep.join([str(REPO), str(REPO / "packages/billing/src"), str(REPO / "packages/connections/src")])},
             capture_output=True,
             text=True,
             check=True,

@@ -45,7 +45,8 @@ for script in \
   46-finance-tidy.sql \
   47-finance-callbacks.sql \
   48-finance-payment-runs.sql \
-  49-finance-counterparty-account.sql
+  49-finance-counterparty-account.sql \
+  50-connected-apps.sql
 do
   echo "appdata-migrate: $script"
   psql -X -q -d postgres -v ON_ERROR_STOP=1 -f "${SCHEMA_DIR:-/postgres-init}/$script"

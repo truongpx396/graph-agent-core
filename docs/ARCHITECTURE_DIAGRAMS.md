@@ -98,7 +98,7 @@ flowchart LR
 
     subgraph app_ring_sg["APPLICATION"]
         agent["app/agent<br/>graph, runtime, tools, cost"]
-        domains["app/domains<br/>ecorp, support, ops, sales"]
+        domains["app/domains<br/>ecorp, support, ops, sales, finance, assistant"]
         ingestion["app/ingestion<br/>chunking, extractors, ingestor"]
     end
 
@@ -258,7 +258,7 @@ flowchart TD
 - **`graph_edge_route_after_agent` checks the budgets first**, whatever the model said: iterations, tokens, dollars and repeated identical calls all end in `no_answer` (patterns 10, 34, 35). Anything not `read_only` goes to `human_approval` and no flag skips it (patterns 8, 15). The one case where that node approves by itself is autonomous mode: a few `mutating` tools, when the operator and the person both ask (pattern 134).
 - **`check_output` is a registry of checks** (leaked prompt, too short, fabricated, uncited, a skipped required tool, ...), and `retry_output` loops back to `agent` with a corrective message tagged as a retry artifact so it is never mistaken for the person's words (pattern 5). One check, `context_gap`, sends no message: it takes back the answer and the pre-fetched block and asks again, and the stream holds that answer so it is never shown (pattern 105).
 - **The two finish steps run in parallel**, and the cache write is skipped when the turn called a non-read-only tool (pattern 22).
-- **`retrieve_context` is optional per domain:** a manifest with `prefetch="never"` leaves it out of that domain's graph (none does today), and the model then sees no pre-fetched documents or memories (pattern 20).
+- **`retrieve_context` is optional per domain:** a manifest with `prefetch="never"` leaves it out of that domain's graph (`assistant` does), and the model then sees no pre-fetched documents or memories (pattern 20).
 - A nested `run_subagent` run builds the same graph with `SUBAGENT_PROFILE`: no cache pair, follow-ups, compaction or router. `GraphProfile` is in `app/agent/graph/build.py`.
 - The full routing detail, with every dead end, is in [GRAPH_PATTERNS.md](GRAPH_PATTERNS.md#graph-flow).
 

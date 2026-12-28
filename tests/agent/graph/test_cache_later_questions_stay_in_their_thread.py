@@ -224,3 +224,22 @@ async def test_the_nodes_stay_in_the_graph_whatever_the_setting(monkeypatch):
     graph = build_graph(GraphDeps(llm=GenericFakeChatModel(messages=iter([]))))
 
     assert {"check_semantic_cache", "write_semantic_cache"} <= set(graph.get_graph().nodes)
+
+
+@pytest.mark.parametrize(("replays", "answer"), [(True, "A cached answer."), (False, "You have two new emails since then.")])
+async def test_a_domain_whose_data_is_live_answers_anew_and_leaves_nothing_to_replay(replays, answer):
+    """Seen live: a page was not found, the search was fixed, and the same question in a new conversation got the old "not found" with no model call."""
+    from app.agent.graph.build import GraphDeps
+    from app.ports.outbound.domains import AgentManifest
+    from tests.agent.fakes import Domain, cfg, queue_llm
+    from tests.ecorp import build_graph
+
+    cache = _Cache()
+    manifest = AgentManifest(name="mailbox", system_prompt="You read mail.", prefetch="never", suggest_followups=False, cache_answers=replays)
+    deps = GraphDeps(llm=queue_llm(AIMessage(content="You have two new emails since then.")), cache_get=cache.get, cache_set=cache.set)
+    graph = build_graph(deps, manifest=manifest, domain=Domain([], {}))
+
+    result = await graph.ainvoke({"messages": [HumanMessage(content="What are my recent emails about?")]}, cfg())
+
+    assert result["messages"][-1].content == answer
+    assert bool(cache.asked) is replays and cache.written == []

@@ -1,3 +1,4 @@
+import { AppsPages } from "@/features/apps";
 import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
@@ -15,6 +16,7 @@ const PAGES: { view: View; name: string }[] = [
   { view: "needs-you", name: "Needs you" },
   { view: "notices", name: "Notices" },
   { view: "controls", name: "Controls" },
+  { view: "apps", name: "Apps" },
   { view: "connectors", name: "Connectors" },
 ];
 
@@ -132,6 +134,7 @@ export function App() {
         {signedIn && view === "needs-you" && <NeedsYou inbox={inbox} names={names} onOpen={toChat} />}
         {signedIn && view === "notices" && <Notices inbox={inbox} names={names} onOpen={toChat} />}
         {view === "controls" && hasFinance && <PaymentControlsPage ready={ready} signedOut={signedOut} />}
+        {view === "apps" && <AppsPages ready={ready} signedOut={signedOut} />}
         {view === "connectors" && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}
       </main>
     </div>

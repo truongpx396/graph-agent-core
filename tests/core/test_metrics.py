@@ -275,4 +275,5 @@ class TestToolCallAuditLog:
                 )
 
         for record in caplog.records:
-            assert "31337" not in str(record.__dict__)
+            # With its "+": the digits alone also turn up in a record's own clock (1798313373.68 failed a run).
+            assert "31337+1" not in str(record.__dict__)

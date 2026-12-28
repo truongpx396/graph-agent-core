@@ -11,6 +11,10 @@
   domain's own Redis Stream — which domain a MESSAGE is for, letting one
   API process serve every domain a worker is serving.
 """
+from app.domains.assistant.domain import (
+    ASSISTANT_DOMAIN_PLUGIN,
+    ASSISTANT_MANIFEST,
+)
 from app.domains.ecorp.domain import ECORP_DOMAIN_PLUGIN, ECORP_MANIFEST
 from app.domains.finance.domain import FINANCE_DOMAIN_PLUGIN, FINANCE_MANIFEST
 from app.domains.ops.domain import OPS_DOMAIN_PLUGIN, OPS_MANIFEST
@@ -29,6 +33,7 @@ DOMAINS: dict[str, tuple[AgentManifest, DomainPlugin]] = {
     "sales": (SALES_MANIFEST, SALES_DOMAIN_PLUGIN),
     "finance": (FINANCE_MANIFEST, FINANCE_DOMAIN_PLUGIN),
     "support-public": (SUPPORT_PUBLIC_MANIFEST, SUPPORT_PUBLIC_DOMAIN_PLUGIN),
+    "assistant": (ASSISTANT_MANIFEST, ASSISTANT_DOMAIN_PLUGIN),
 }
 
 

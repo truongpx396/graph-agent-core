@@ -107,6 +107,15 @@ class ToolStartEvent(BaseModel):
     auto_approved: bool | None = Field(default=None, description="True on a write nobody was asked about (autonomous mode). Say so on the step; absent otherwise.")
 
 
+class ConnectPromptEvent(BaseModel):
+    """What the person must connect before a call can run. Offer to connect `app`; once done, the person asks again."""
+
+    kind: str = Field(json_schema_extra={"x-extensible-enum": ["not_connected", "needs_reconnect"]})
+    app: str
+    app_name: str
+    message: str
+
+
 class ToolEndEvent(BaseModel):
     type: Literal["tool_end"]
     tool: str
@@ -121,6 +130,9 @@ class ToolEndEvent(BaseModel):
     kind: str | None = Field(default=None, description="On `refused`: `blocked`, as an error's `details.kind`.")
     duration_ms: int | None = None
     summary: str | None = Field(default=None, description='One line about the result ("6 results"), when the tool has one to give.')
+    connect: ConnectPromptEvent | None = Field(
+        default=None, description="On a `refused` connected-app call: the app the person must connect (or reconnect) first. Show a connect card (specs/038)."
+    )
 
 
 class ApprovalField(BaseModel):
@@ -144,6 +156,13 @@ class ApprovalItem(BaseModel):
     target: str | None = None
     visible_to: str | None = None
     reversible: bool = Field(description="False unless the call changes nothing or can be taken back.")
+
+
+class ApprovableBy(BaseModel):
+    """Whose answer a pause needs, when a call would act through somebody's personal account (specs/038): that person's, whatever roles anyone else holds."""
+
+    accounts: list[str] = Field(description="The accounts the calls would act through, as their owner's provider names them (an email address).")
+    you: bool = Field(description="Whether that person is the caller. False: show the pause without a way to approve or reject it (either is a 403).")
 
 
 class RetryEvent(BaseModel):
@@ -180,6 +199,7 @@ class ApprovalRequiredEvent(BaseModel):
     tool_calls: list[ToolCall]
     approval_id: str | None = Field(default=None, description="The identity of this pause. Send it with the answer.")
     items: list[ApprovalItem] = Field(default_factory=list, description="One per tool call, in the same order.")
+    approvable_by: ApprovableBy | None = Field(default=None, description="Set when only one person may answer; absent when anyone who may answer the conversation's approvals may.")
 
 
 class DoneEvent(BaseModel):

@@ -17,7 +17,8 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-SCANNED = [*sorted((REPO / "app").rglob("*.py")), *sorted((REPO / "packages" / "billing" / "src").rglob("*.py"))]
+SCANNED = [*sorted((REPO / "app").rglob("*.py")), *sorted((REPO / "packages" / "billing" / "src").rglob("*.py")),
+           *sorted((REPO / "packages" / "connections" / "src").rglob("*.py"))]
 
 # Statements that start a string (SQL here is upper case; prose that starts with a lower-case word never matches).
 SESSION_STATEMENT = re.compile(r"^\s*(LISTEN|UNLISTEN|NOTIFY|PREPARE|DEALLOCATE|DISCARD|DECLARE|CREATE\s+(GLOBAL\s+|LOCAL\s+)?TEMP(ORARY)?)\b")

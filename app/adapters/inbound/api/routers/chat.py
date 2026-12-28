@@ -37,6 +37,7 @@ from app.adapters.inbound.api.schemas import (
     PendingApproval,
     PlaybookProgress,
     ResumeRequest,
+    SessionBusyResponse,
     SessionMessage,
     SessionSummary,
     WaitingApproval,
@@ -44,7 +45,11 @@ from app.adapters.inbound.api.schemas import (
 from app.agent.runtime import feedback, inbox, sessions
 from app.agent.runtime.context_usage import get_context_usage
 from app.agent.runtime.playbook import get_playbook_progress
-from app.agent.runtime.stream import get_pending_approval, get_session_messages
+from app.agent.runtime.stream import (
+    answer_refusal,
+    get_pending_approval,
+    get_session_messages,
+)
 from app.agent.runtime.trails import open_trail, trails_by_message
 from app.core import log_context, metrics
 from app.core.config import (
@@ -55,7 +60,7 @@ from app.core.config import (
 )
 from app.core.errors import ErrorCode, ErrorEnvelope
 from app.core.security import SecurityCtx
-from app.core.session_access import Action, Decision, allow
+from app.core.session_access import Action, Decision, allow, told_to
 from app.core.system_runs import THREAD_PREFIX
 from app.ports.outbound.jobs import RESULTS_STREAM_TTL_SECONDS, turn_queue
 
@@ -74,7 +79,7 @@ _EVENT_STREAM: dict[str, Any] = {
 }
 
 
-async def _sse_frames(events: AsyncIterator[tuple[str, dict[str, Any]]], keepalive_seconds: float) -> AsyncIterator[str]:
+async def _sse_frames(events: AsyncIterator[tuple[str, dict[str, Any]]], keepalive_seconds: float, principal: str = "") -> AsyncIterator[str]:
     """One SSE frame per event, `id: <results-stream entry id>` then `data: <json>`, and an SSE comment (`: keepalive`) whenever `keepalive_seconds` pass with
     nothing to send. The id is what a client sends back as `Last-Event-ID` to read on from where it stopped. The keepalive is for proxies and load balancers
     that close a connection that carries no bytes, while a tool runs (up to 45 s for a subagent) or a worker is slow to take the job. Standard SSE parsers
@@ -92,7 +97,7 @@ async def _sse_frames(events: AsyncIterator[tuple[str, dict[str, Any]]], keepali
                 entry_id, event = pending.result()
             except StopAsyncIteration:
                 break
-            yield f"id: {entry_id}\ndata: {json.dumps(event)}\n\n"
+            yield f"id: {entry_id}\ndata: {json.dumps(told_to(principal, event))}\n\n"
             pending = asyncio.ensure_future(anext(events))
     finally:
         pending.cancel()  # a client that went away: stop the read. Its exception, if any, is not ours to report
@@ -102,6 +107,7 @@ async def _sse_frames(events: AsyncIterator[tuple[str, dict[str, Any]]], keepali
 def _queued_sse_response(
     request_id: str,
     *,
+    principal: str = "",
     first_event_deadline_seconds: float = CHAT_FIRST_RESPONSE_DEADLINE_SECONDS,
     after: str = "0",
     keepalive_seconds: float = SSE_KEEPALIVE_SECONDS,
@@ -128,10 +134,12 @@ def _queued_sse_response(
     (no agent-worker for this domain, or a dedup claim left pointing at a request_id whose publish failed, see
     `chat_stream_queued`'s compensating delete below). A slow-but-alive turn is unaffected: the bound clears
     when the worker's first event arrives. A job given up on this way is withdrawn: it never runs.
+
+    `principal` is who reads it, for `told_to`; without one nobody is told an account-bound pause is theirs.
     """
     events = turn_queue.get().read_results_from(request_id, after=after, first_event_deadline_seconds=first_event_deadline_seconds)
     return StreamingResponse(
-        _sse_frames(events, keepalive_seconds),
+        _sse_frames(events, keepalive_seconds, principal),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -253,7 +261,7 @@ async def chat_stream_queued(
             # Release it so a retry claims fresh instead.
             await turn_queue.get().release_submission_claim(thread_id=req.thread_id, digest=digest)
             raise
-    return _queued_sse_response(request_id)
+    return _queued_sse_response(request_id, principal=ctx["principal"])
 
 
 @router.get(
@@ -282,13 +290,21 @@ async def chat_stream_reread(
     thread_id = await turn_queue.get().thread_of_request(request_id)
     if thread_id is None or not (await sessions.authorize(ctx, thread_id, domain, Action.READ)).allowed:
         raise HTTPException(status_code=404, detail="stream not found")
-    return _queued_sse_response(request_id, after=last_event_id or "0")
+    return _queued_sse_response(request_id, principal=ctx["principal"], after=last_event_id or "0")
 
 
-@router.post("/chat/resume", tags=["chat"], **_EVENT_STREAM)
+@router.post(
+    "/chat/resume",
+    tags=["chat"],
+    response_class=EventStreamResponse,
+    responses={
+        200: _EVENT_STREAM["responses"][200],
+        403: {"model": ErrorResponse, "description": "`approval_owner_only`: a call would act through somebody else's personal account, and only they may approve or reject it."},
+    },
+)
 async def chat_resume(
     req: ResumeRequest, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)
-) -> StreamingResponse:
+) -> Response:
     """Continue a turn paused at human_approval — the HTTP counterpart to
     `astream_events_resume`. Always routed through the same Redis queue as a
     new turn (pattern 43), not run in-process: a resume can execute a real
@@ -306,8 +322,14 @@ async def chat_resume(
     `astream_events_resume`'s own docstring for why. It must belong to the
     conversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so
     approving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.
+
+    A pause on a call that would act through somebody's personal account is that person's to answer: anyone else who may answer this conversation's
+    approvals gets a 403, for approving and rejecting alike (specs/038 US7). `POST /chat/cancel` still stops it. The worker asks again before it resumes.
     """
     decision = await _require_access(ctx, req.thread_id, domain, Action.RESUME)
+    not_theirs = answer_refusal(await get_pending_approval(req.thread_id), ctx)
+    if not_theirs is not None:
+        return JSONResponse(not_theirs.to_dict(), status_code=403)
     request_id = uuid.uuid4().hex
     log_context.add(request_id=request_id)
     # The one record of who answered a pause (specs/026 FR-008): the line carries the tenant and person, which name the platform when one answered, and `basis` says
@@ -321,7 +343,7 @@ async def chat_resume(
         domain=domain,
         approval_id=req.approval_id,
     )
-    return _queued_sse_response(request_id)
+    return _queued_sse_response(request_id, principal=ctx["principal"])
 
 
 @router.post("/chat/compact", tags=["chat"], **_EVENT_STREAM)
@@ -341,7 +363,7 @@ async def chat_compact(
     request_id = uuid.uuid4().hex
     log_context.add(request_id=request_id)
     await turn_queue.get().publish_compact_request(request_id=request_id, thread_id=req.thread_id, ctx=ctx, domain=domain)
-    return _queued_sse_response(request_id)
+    return _queued_sse_response(request_id, principal=ctx["principal"])
 
 
 @router.post("/chat/cancel", tags=["chat"], **_EVENT_STREAM)
@@ -375,7 +397,7 @@ async def chat_cancel(
     await turn_queue.get().publish_cancel_request(
         request_id=request_id, thread_id=req.thread_id, ctx=ctx, domain=domain
     )
-    return _queued_sse_response(request_id)
+    return _queued_sse_response(request_id, principal=ctx["principal"])
 
 
 # `?domain=*` asks across domains; without it, `X-Domain` picks the one, as on every route about a conversation.
@@ -452,7 +474,7 @@ async def chat_feedback(req: FeedbackRequest, ctx: SecurityCtx = Depends(get_ctx
     tags=["sessions"],
     responses={
         404: {"description": "No such session for the caller (another person's session reads the same as an unknown one)."},
-        409: {"model": ErrorResponse, "description": "`thread_busy`: a turn is running on this session. Try again when it has finished or been cancelled."},
+        409: {"model": SessionBusyResponse, "description": "`thread_busy`: a turn is running on this session. Try again when it has finished or been cancelled."},
     },
 )
 async def chat_delete_session(thread_id: str, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> Response:
@@ -536,6 +558,8 @@ async def chat_session_pending_approval(
         except ValidationError:
             # A row an older or newer build wrote in another shape: the pause is shown without its steps.
             metrics.agent_answer_trail_failed_total.labels(op="read").inc()
+    if pending is not None:
+        pending = told_to(ctx["principal"], pending)
     return pending  # type: ignore[return-value]  # same response_model coercion note as chat_sessions above
 
 

@@ -16,6 +16,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.cost import metering
+from app.agent.graph.app_accounts import Resolver
 from app.agent.graph.autonomy import AutonomyPolicy
 from app.agent.graph.context_tokens import tokens_against_budget
 from app.agent.graph.links import LINK_REMINDER, mentions_link
@@ -46,6 +47,7 @@ from app.core.config import (
     ROUTED_LLM_READ_TIMEOUT_SECONDS,
     STALE_TOOL_RESULT_MAX_CHARS,
 )
+from app.core.tool_runtime import ctx_from_config
 from app.core.untrusted import frame_untrusted
 from app.ports.outbound.llm import ChatModel, ContentBlock
 
@@ -129,6 +131,7 @@ def make_graph_node_agent(
     read_only_llm: ChatModel | None = None,
     read_only_tool_names: frozenset[str] | None = None,
     autonomy: AutonomyPolicy | None = None,
+    app_accounts: Resolver | None = None,
     count_resent_tokens: bool = False,
     context_overhead: Mapping[str, int] | None = None,
     read_only_context_overhead: Mapping[str, int] | None = None,
@@ -156,6 +159,7 @@ def make_graph_node_agent(
     - `count_resent_tokens`: the per-turn token limit counts every call whole (a nested run). Off, it counts only what the turn adds.
     - `context_overhead`, `read_only_context_overhead`: what the system prompt and the bound tools weigh, recorded for the context meter.
     - `autonomy`: decides, as the model asks, which calls `human_approval` may approve itself (pattern 134). None asks a person for every one.
+    - `app_accounts`: chooses, as the model asks, the connected account of each connected-app write (`app_accounts.py`). None: the domain has none.
     - `system_prompt`: the calling domain's (`manifest.system_prompt`, bound by `build_graph`), the first
       message of EVERY call, taken from the manifest at call time rather than from the thread. Nothing
       persists a prompt in the checkpoint, so a prompt edit reaches every conversation on the next call with
@@ -387,6 +391,7 @@ def make_graph_node_agent(
             "total_cost_usd": total_cost_usd,
             "turn_usage": [call.usage_entry],
             **(autonomy.plan(state, response.tool_calls) if autonomy else {}),
+            **({"app_accounts": await app_accounts(ctx_from_config(config), response.tool_calls)} if app_accounts else {}),
         }
 
     return graph_node_agent

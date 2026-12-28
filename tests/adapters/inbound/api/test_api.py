@@ -540,6 +540,15 @@ class TestChatResume:
     not a separate queue; app/adapters/inbound/workers/agent_worker.py dispatches on
     `payload["kind"]`."""
 
+    @pytest.fixture(autouse=True)
+    def _nothing_personal_is_pending(self, monkeypatch):
+        """The route reads the pause to ask whose it is (specs/038 US7). Not faked, that read opens the checkpointer's pool on whatever Postgres is there:
+        these passed next to a running dev stack and timed out in CI. test_resume_personal_connection.py is about what the read decides."""
+        async def pause(thread_id):
+            return None
+
+        monkeypatch.setattr(chat_router, "get_pending_approval", pause)
+
     async def test_publishes_a_resume_job_with_approved_and_thread_id(self, monkeypatch, ownership):
         client = FakeRedis()
         monkeypatch.setattr(queue, "get_client", lambda: client)
