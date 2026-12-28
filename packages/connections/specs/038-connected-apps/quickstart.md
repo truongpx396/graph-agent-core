@@ -83,14 +83,26 @@ The first run of Slack and the Slack bot (2026-12-28, one test workspace with on
 - The bot cannot read or post in a channel it was not invited to, and the answer says so.
 - The two connections are apart: disconnecting either leaves the other working. **Disconnecting the bot takes it out of its channels**, and a reconnect does not put it back: invite it again.
 
+The first run of Telegram (2026-12-28, one bot, its owner's own chat and one public channel) settled:
+
+- A token of the wrong shape is refused without a call, and a made-up one of the right shape by Telegram. Neither, nor the real one, was in a log line or a trace.
+- A chat is found by its number, its `@name` or its `t.me` link. A chat the bot does not know is "cannot see that chat", and nothing is sent.
+- `*bold*`, `_it_`, `<b>`, `&`, `<`, Vietnamese accents and an emoji arrive as they were typed, and a link has no preview (read on the channel's public page).
+- A token typed into the chat reaches the model as `[Telegram bot token removed]`.
+- After a disconnect the page says that the token still works and how to replace it, and the conversation shows the connect card.
+- **A public channel can be looked up by a bot that is not in it.** So a found chat is not yet one the bot may write to.
+- The first connect took 18.5 seconds, nearly all of it Telegram's answer, under a limit of 20. No later call took as long.
+
 Still open:
 
+- Any app: a write asked for while nothing is connected still pauses for approval, with "none connected" as its account. Approving it runs nothing and shows the connect card, so the person clicks once for nothing.
+- Telegram: a group, a person who blocked the bot, a channel where the bot is not an administrator, and a token replaced in @BotFather while it is connected were not tried.
 - Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
 - Disconnect the last Google app: is the access gone from the Google account?
 - Slack: does a person's connect with only user scopes leave a bot in the workspace? After a disconnect, is the app gone from the person's authorised apps? (The run could not tell: the bot was installed too.) A direct message to someone else, a private channel, a second member and a guest were not tried.
 - Notion: is the connection still listed in Notion's own settings after a disconnect? (Its consent page still had the shared pages ticked.)
 
-What the run found and what was changed: docs/TOOL_PATTERNS.md 211, 212 and 213. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
+What the run found and what was changed: docs/TOOL_PATTERNS.md 211 to 214. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
 
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|
@@ -102,7 +114,7 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211, 212 and 213.
 | Notion | yes | search, page, database | page, row, add text | yes | 2026-12-27, dev stack | reconnected with one more page, and again after the disconnect |
 | Slack (as the person) | yes | search, list | channel, thread, direct message | yes | 2026-12-28, dev stack | the direct message went to the account itself; reconnected from the card in the conversation |
 | Slack bot | yes | list, read a channel | channel, thread | yes | 2026-12-28, dev stack | invited again after the reconnect |
-| Telegram | | | | | | built (PR 13), not run |
+| Telegram | yes | the bot, a chat | message, silent post | yes, not withdrawn | 2026-12-28, dev stack | the token still works until it is replaced in @BotFather |
 | X | | | | | | |
 | Facebook Page | | | | | | |
 
