@@ -23,6 +23,7 @@ import httpx
 from app.adapters.inbound.channels.oauth import SignInRefusedError
 from app.core import metrics
 from app.core.config import settings
+from app.core.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,20 @@ def _refusal(status: int, retry_after: str | None) -> tuple[str, str]:
     return "other", f"The request was refused ({status})."
 
 
+async def _owner_only(reply: httpx.Response) -> str | None:
+    """The API's words when it says a pause is somebody else's to answer (403 `approval_owner_only`), else None. The door answers 403 too, for other
+    reasons, so the code decides and not the status."""
+    if reply.status_code != 403:
+        return None
+    try:
+        body = json.loads(await reply.aread())
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get("code") != ErrorCode.APPROVAL_OWNER_ONLY.value:
+        return None
+    return str(body.get("message") or "Only the owner of the account can answer this.")
+
+
 # A turn is accepted well before its first words (the "queued" status), and it runs on a worker whether or not anyone is still reading.
 _LOST_MESSAGE = "The connection was lost before the reply finished. Your request was received and may still be running."
 
@@ -133,7 +148,9 @@ class Door:
                         return
                     if reply.status_code != 200:
                         reason, words = _refusal(reply.status_code, reply.headers.get("retry-after"))
-                        yield self._error(reason, words)
+                        owner_only = await _owner_only(reply)
+                        # The API's answer about this pause, not a refusal of the person: its own words, and its code, so a bot does not offer to retry.
+                        yield {**self._error(reason, owner_only), "code": ErrorCode.APPROVAL_OWNER_ONLY.value} if owner_only else self._error(reason, words)
                         return
                     if not read_body:
                         return  # the API acted before it began to stream (see `cancel_turn`)

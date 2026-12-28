@@ -93,6 +93,19 @@ x-app-env: &app-env
   CONNECTORS_ADMINS: ${CONNECTORS_ADMINS:-}
   MAX_CONNECTORS_PER_TENANT: ${MAX_CONNECTORS_PER_TENANT:-10}
   PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
+  # Connected apps (specs/038): the accounts the assistant acts through. A container does not read `.env`: without these lines no app can be offered. Empty = none.
+  CONNECTED_APPS_ENABLED: ${CONNECTED_APPS_ENABLED:-}
+  CONNECTED_APPS_KEYS: ${CONNECTED_APPS_KEYS:-}
+  CONNECTED_APPS_PUBLIC_URL: ${CONNECTED_APPS_PUBLIC_URL:-}
+  CONNECTED_APPS_FLOW_TTL_SECONDS: ${CONNECTED_APPS_FLOW_TTL_SECONDS:-600}
+  CONNECTED_APPS_TIMEOUT_SECONDS: ${CONNECTED_APPS_TIMEOUT_SECONDS:-20}
+  CONNECTED_APPS_RESULT_MAX_CHARS: ${CONNECTED_APPS_RESULT_MAX_CHARS:-12000}
+  GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+  GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+  NOTION_OAUTH_CLIENT_ID: ${NOTION_OAUTH_CLIENT_ID:-}
+  NOTION_OAUTH_CLIENT_SECRET: ${NOTION_OAUTH_CLIENT_SECRET:-}
+  SLACK_OAUTH_CLIENT_ID: ${SLACK_OAUTH_CLIENT_ID:-}
+  SLACK_OAUTH_CLIENT_SECRET: ${SLACK_OAUTH_CLIENT_SECRET:-}
   # Shared team conversations (specs/031, docs/ACCESS_PATTERNS.md 140 to 142). A container does not read `.env`: without these lines the setting there shares nothing.
   # Empty = off. The roles come from the verified sign-in token (authlimit's AUTHLIMIT_ROLES_CLAIM); `domain=role|role` names them for one domain.
   SHARED_SESSION_DOMAINS: ${SHARED_SESSION_DOMAINS:-}
@@ -103,6 +116,8 @@ x-app-env: &app-env
   KNOWLEDGE_EDITOR_ROLES: ${KNOWLEDGE_EDITOR_ROLES:-}
   # Who is staff, for the team's assistants (docs/ACCESS_PATTERNS.md 172). Empty = no check, as before customers existed: name it before a customer can sign in.
   STAFF_ROLES: ${STAFF_ROLES:-}
+  # The domains the deployment shows (docs/ACCESS_PATTERNS.md 194). Empty shows every registered domain.
+  ENABLED_DOMAINS: ${ENABLED_DOMAINS:-}
   SUPPORT_SEES_PUBLIC_KNOWLEDGE: ${SUPPORT_SEES_PUBLIC_KNOWLEDGE:-true}
   PUBLIC_TICKETS_PER_DAY: ${PUBLIC_TICKETS_PER_DAY:-5}
   # System runs (specs/032): off until both the roles and the domains are named.

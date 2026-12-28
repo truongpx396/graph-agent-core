@@ -47,6 +47,7 @@ from app.adapters.inbound.channels.slack.approvals import ApprovalStore, Pending
 from app.adapters.inbound.channels.slack.link import LinkedAuth, LinkFlow, LinkStore
 from app.core import metrics
 from app.core.config import settings
+from app.core.errors import ErrorCode
 from app.core.slack_text import escape_mrkdwn
 from app.platform.approval_hints import take_hint
 from app.platform.logging_config import configure_logging
@@ -296,6 +297,10 @@ class Bot:
         if outcome.code == "approval_superseded":
             metrics.channel_slack_approval_total.labels(outcome="superseded").inc()
             await self._set(pending, "⌛ This was already answered or replaced, so nothing ran.")
+            return
+        if outcome.code == ErrorCode.APPROVAL_OWNER_ONLY.value:  # somebody else's account: not this person's to answer (specs/038 US7)
+            metrics.channel_slack_approval_total.labels(outcome="not_owner").inc()
+            await self._set(pending, f"🔒 {outcome.text}")
             return
         metrics.channel_slack_approval_total.labels(outcome="approved" if approve else "rejected").inc()
         said = outcome.text.strip()

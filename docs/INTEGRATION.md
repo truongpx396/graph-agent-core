@@ -119,7 +119,7 @@ after 15 seconds of silence, so set your read timeout well above that. The `X-Re
 event: `done`, `approval_required` or `error`.
 
 Before a stream starts, a refusal is an HTTP status: 401, 403, 429 or 503 from the door (`{code, message, details}`), 404 for a conversation that is
-not yours, 422 for a bad request.
+not yours, 422 for a bad request. `POST /chat/resume` has one 403 of its own, `approval_owner_only` (see Approvals).
 
 ### Events
 
@@ -131,7 +131,7 @@ not yours, 422 for a bad request.
 | `token` | A piece of the answer | Append it |
 | `retry` | The text since the last pause (or the start) is taken back | Discard it |
 | `tool_start` | A call began: `call_id`, `label`, `tier`, `args`, sometimes `subject`; a subagent's own call also `subagent` and `parent_call_id` | Show the label, not the tool's name. Show a subagent's call under the call `parent_call_id` names |
-| `tool_end` | It ended: `outcome` is `ok`, `error` or `refused`; `duration_ms`, sometimes `summary` | Pair it by `call_id` (with `parent_call_id`, if it has one), never by order |
+| `tool_end` | It ended: `outcome` is `ok`, `error` or `refused`; `duration_ms`, sometimes `summary`; on a connected-app call whose app must be connected first, `connect` (`kind`, `app`, `app_name`, `message`): offer to connect it, and the person asks again | Pair it by `call_id` (with `parent_call_id`, if it has one), never by order |
 | `approval_required` | **Terminal.** Paused for a person | Store it, then ask |
 | `compacted` | Older history was summarised | Nothing |
 | `citations` | The sources the answer cited | Show them |
@@ -146,6 +146,8 @@ not yours, 422 for a bad request.
 - `approval_required` carries `approval_id` and one item for each call: `call_id`, `tier`, `title`, `effect`, `target`, `visible_to`, `reversible`.
   Show those. The raw arguments are in `tool_calls`.
 - All the calls of a pause are decided together. Arguments cannot be edited.
+- `approvable_by` is there when a call would act through somebody's own connected account: `accounts` names it, and `you` says whether that person is the
+  caller. When `you` is false, show the pause without buttons: approving or rejecting it is a 403 `approval_owner_only`. Cancelling still works.
 - Answer with `POST /chat/resume` and the same `X-Domain`: `{"thread_id": …, "approved": true, "approval_id": …}`. **Always send `approval_id`.**
   Without it the answer applies to whatever pause is waiting when a worker takes it.
 - The answer has its own stream. It may pause again. `approval_superseded` means another pause replaced yours and nothing was decided: read the
@@ -197,7 +199,7 @@ Switch on `code`, show `message`, and use `details.kind` for the tone: `blocked`
 
 | Code | Kind |
 |---|---|
-| `tenant_budget_exceeded`, `personal_budget_exceeded`, `insufficient_credits`, `moderation_blocked`, `pending_approval`, `thread_busy` | `blocked` |
+| `tenant_budget_exceeded`, `personal_budget_exceeded`, `insufficient_credits`, `moderation_blocked`, `pending_approval`, `approval_owner_only`, `thread_busy` | `blocked` |
 | `timeout`, `internal`, `budget_check_unavailable`, `no_progress` | `failed` |
 | `approval_superseded`, `checkpoint_lost`, `worker_unreachable`, `worker_lost` | `lost` |
 | `cancelled` | none |
@@ -319,3 +321,4 @@ Values that differ on every run (times, ids, positions) are replaced with fixed 
 | [approval-worker-takeover](../tests/contract/recordings/approval-worker-takeover.json) | A worker dies after the approved call ran |
 | [worker-unreachable](../tests/contract/recordings/worker-unreachable.json) | No worker takes the job; it is withdrawn and sent again |
 | [budget-blocked](../tests/contract/recordings/budget-blocked.json) | A spending limit refuses the turn |
+| [connect-first](../tests/contract/recordings/connect-first.json) | A connected-app tool whose app the person has not connected: `tool_end` carries `connect` |

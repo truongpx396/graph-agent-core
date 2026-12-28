@@ -11,8 +11,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-# Installs only `./packages/billing[test]`, whose own pyproject pins its test tools (the job exists to prove the package needs nothing else).
-OWN_TEST_EXTRA = {"ci.yml:billing-package"}
+# Install only `./packages/<package>[test]`, whose own pyproject pins its test tools (each job exists to prove its package needs nothing else).
+OWN_TEST_EXTRA = {"ci.yml:billing-package", "ci.yml:connections-package"}
 # A step that runs the Python tests: `pytest ...`, or a make target that does.
 RUNS_PYTHON_TESTS = re.compile(r"(?m)^\s*(?:pytest\s|make (?:test(?:-[a-z0-9-]+)?|deepeval)\b)")
 # A package two files pin, as (the file, the file whose version it must have, the packages). The ML service image installs its own

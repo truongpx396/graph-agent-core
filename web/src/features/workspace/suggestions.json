@@ -103,5 +103,41 @@
       "route": "strong",
       "tools": ["find_duplicate_payments", "reconciliation_summary"]
     }
+  ],
+  "assistant": [
+    { "text": "What's on my calendar tomorrow?", "tools": ["gcal_list_events"] },
+    { "text": "When am I free for an hour this week?", "tools": ["gcal_list_events", "gcal_find_free_time"] },
+    { "text": "Find my unread emails from the last three days and tell me which need an answer.", "tools": ["gmail_search_messages", "gmail_get_message"] },
+    { "text": "Draft a reply to the last email I got. Don't send it.", "tools": ["gmail_search_messages", "gmail_get_message", "gmail_create_draft"] },
+    { "text": "Reply to the last email I got to say I'll look at it tomorrow.", "tools": ["gmail_search_messages", "gmail_get_message", "gmail_reply_to_thread"] },
+    { "text": "Email me a note, subject Test, saying the connection works.", "tools": ["gmail_send_email"] },
+    { "text": "Label the last invoice I received as To pay.", "tools": ["gmail_search_messages", "gmail_add_label"] },
+    { "text": "Block tomorrow from 9 to 10 for focused work.", "tools": ["gcal_list_events", "gcal_create_event"] },
+    { "text": "Move tomorrow's first event half an hour later.", "tools": ["gcal_list_events", "gcal_update_event"] },
+    { "text": "Cancel tomorrow's last event and tell the guests.", "tools": ["gcal_list_events", "gcal_cancel_event"] },
+    { "text": "Which files did I change last?", "tools": ["gdrive_search_files"] },
+    { "text": "Find my newest document and tell me what it says.", "tools": ["gdrive_search_files", "gdrive_get_file_text"] },
+    { "text": "Make a folder called Trips in my Drive.", "tools": ["gdrive_create_folder"] },
+    { "text": "Save this as notes.txt in my Drive: call the bank on Monday.", "tools": ["gdrive_create_text_file"] },
+    { "text": "Make a text file called hello.txt and share it with a colleague. Ask me who.", "tools": ["gdrive_create_text_file", "gdrive_share_file"] },
+    { "text": "What is in the spreadsheet I changed last?", "tools": ["gdrive_search_files", "gsheets_get_values"] },
+    { "text": "Make a spreadsheet called Expenses with a row for Item and Cost.", "tools": ["gsheets_create_spreadsheet", "gsheets_append_rows"] },
+    { "text": "Change the first cell of my Expenses spreadsheet to Name.", "tools": ["gdrive_search_files", "gsheets_get_values", "gsheets_update_range"] },
+    { "text": "Write a Google Doc called Meeting notes with today's date in it.", "tools": ["gcal_list_events", "gdocs_create_document"] },
+    { "text": "Add a line to my Meeting notes document: send the summary.", "tools": ["gdrive_search_files", "gdocs_get_text", "gdocs_append_text"] },
+    { "text": "Which Notion pages changed last? Tell me what the newest one says.", "tools": ["notion_search", "notion_get_page"] },
+    { "text": "List what is still open in my Notion task database.", "tools": ["notion_search", "notion_query_database"] },
+    { "text": "Make a page called Ideas in Notion, under the page I changed last.", "tools": ["notion_search", "notion_create_page"] },
+    { "text": "Add to my Ideas page in Notion: try the new print shop.", "tools": ["notion_search", "notion_append_to_page"] },
+    { "text": "What did people say about the release in Slack this week?", "tools": ["slack_search_messages"] },
+    { "text": "Send a Slack message to our general channel: the office closes at 4 today.", "tools": ["slack_list_channels", "slack_send_message"] },
+    { "text": "What is new in the channels our Slack bot is in?", "tools": ["slackbot_list_channels", "slackbot_read_channel"] },
+    { "text": "Have the Slack bot post in our general channel: the release is out.", "tools": ["slackbot_list_channels", "slackbot_post_message"] },
+    { "text": "Go through this week's unread emails: what needs an answer today? What can wait? What can I ignore?", "route": "medium", "tools": ["gmail_search_messages", "gmail_get_message"] },
+    {
+      "text": "Work through this week's meetings step by step, with the pros and cons of dropping each, and tell me how to free up a whole day.",
+      "route": "strong",
+      "tools": ["gcal_list_events"]
+    }
   ]
 }

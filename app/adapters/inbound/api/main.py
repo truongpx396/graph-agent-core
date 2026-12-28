@@ -54,6 +54,7 @@ from app.adapters.inbound.api.openapi import (
 from app.adapters.inbound.api.rate_limit import WebhookRateLimitMiddleware
 from app.adapters.inbound.api.request_log import RequestLogMiddleware
 from app.adapters.inbound.api.routers import (
+    apps,
     chat,
     connectors,
     discovery,
@@ -168,6 +169,7 @@ app.include_router(hints.router)
 app.include_router(discovery.router)
 app.include_router(usage.router)
 app.include_router(connectors.router)
+app.include_router(apps.router)
 app.include_router(system_runs.router)
 app.include_router(notices.router)
 app.include_router(finance.router)
