@@ -1172,13 +1172,16 @@ class TestTheThreadLockIsRenewedWhileAJobRuns:
                     raise ConnectionError("redis blip")
                 return await super().eval(script, numkeys, *keys_and_args)
 
+        client = _Flaky()
+
         async def turn(text, thread_id, ctx, **kwargs):
-            await asyncio.sleep(0.06)
+            async with asyncio.timeout(10):  # until it renewed, not for a fixed time: a busy machine fits one renewal in 60 ms
+                while len(client.renewals) < 3:
+                    await asyncio.sleep(0.01)
             yield {"type": "done"}
 
         monkeypatch.setattr(agent_worker, "astream_events_turn", turn)
         monkeypatch.setattr(agent_worker, "LOCK_RENEW_INTERVAL_SECONDS", 0.01)
-        client = _Flaky()
         entry_id, fields = _entry(request_id="r-blip")
 
         await _process(client, entry_id, fields)

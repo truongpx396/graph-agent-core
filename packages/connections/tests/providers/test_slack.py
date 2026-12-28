@@ -50,6 +50,7 @@ def fake():
     found.on("GET", "/api/conversations.info",
              lambda r: ok(channel=places[query(r)["channel"][0]]) if query(r)["channel"][0] in places else no("channel_not_found"))
     found.on("GET", "/api/conversations.list", ok(channels=[QUIET, GENERAL, SECRET, WITH_BAO, GROUP]))
+    found.on("GET", "/api/chat.getPermalink", lambda r: ok(permalink="https://acme.slack.com/x") if query(r)["message_ts"] == [PARENT] else no("message_not_found"))
     found.on("POST", "/api/chat.postMessage", ok(channel=GENERAL["id"], ts=TS))
     return found
 
@@ -70,6 +71,16 @@ async def test_the_list_names_each_conversation_its_id_and_whether_the_person_is
 @pytest.mark.parametrize(("name", "found"), [("GEN", "C0GENERAL1"), ("#general", "C0GENERAL1"), ("tran", "D0BAO00001"), ("@bao", "D0BAO00001")])
 async def test_a_name_finds_a_channel_or_the_person_a_direct_message_is_with(fake, name, found):
     assert f"- id {found}" in await run_tool(fake, "SLACK_LIST_CHANNELS", name=name)
+
+
+async def test_a_direct_message_has_a_name_when_the_list_of_everyone_leaves_its_person_out(fake):
+    fake.on("GET", "/api/users.list", ok(members=[BAO]))
+    fake.on("GET", "/api/conversations.list", ok(channels=[WITH_BAO, {"id": "D0LAN00001", "is_im": True, "user": "U0LAN"}, {"id": "D0GONE0001", "is_im": True, "user": "U0GONE"}]))
+
+    text = await run_tool(fake, "SLACK_LIST_CHANNELS", kind="direct")
+
+    assert "- id D0LAN00001 | Lan (@lan) | direct message" in text and "- id D0GONE0001 | U0GONE | direct message" in text
+    assert [query(one)["user"] for one in fake.sent("GET", "users.info")] == [["U0LAN"], ["U0GONE"]]
 
 
 async def test_an_empty_page_is_not_the_end_of_the_list(fake):
@@ -150,6 +161,21 @@ async def test_a_reply_goes_into_its_thread_and_a_direct_message_to_its_person(f
     text = await run_tool(fake, "SLACK_SEND_MESSAGE", channel_id="D0BAO00001", channel_name="Bao Tran (@bao)", text="Yes", thread_ts=PARENT)
 
     assert body(fake.sent("POST", "postMessage")[0])["thread_ts"] == PARENT and text == "Sent to Bao Tran (@bao), in the thread."
+
+
+@pytest.mark.parametrize("tool", ["SLACK_SEND_MESSAGE", "SLACKBOT_POST_MESSAGE"])
+async def test_a_reply_to_a_message_that_is_gone_is_not_posted_to_the_whole_channel(fake, tool):
+    text = await run_tool(fake, tool, **SEND, thread_ts="1798000000.000100")
+
+    assert text.startswith("Nothing was sent to #general: the message to reply to is not there") and fake.sent("POST", "postMessage") == []
+
+
+async def test_a_reply_is_not_sent_when_slack_does_not_say_whether_its_message_is_there(fake):
+    fake.on("GET", "/api/chat.getPermalink", no("internal_error"))
+
+    with pytest.raises(oauth.ProviderError) as failed:
+        await run_tool(fake, "SLACK_SEND_MESSAGE", **SEND, thread_ts=PARENT)
+    assert failed.value.failure == "unavailable" and fake.sent("POST", "postMessage") == []
 
 
 @pytest.mark.parametrize("args", [{"channel_name": "#quiet"}, {"channel_id": "D0BAO00001", "channel_name": "Lan (@lan)"}])

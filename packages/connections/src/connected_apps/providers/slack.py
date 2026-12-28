@@ -164,6 +164,8 @@ async def _list(slack: Slack, types: str, name: str | None) -> str:
     if any(one.get("is_im") for one in found):
         # One list of everyone, not a call for each: a person has more direct messages than Slack allows calls a minute.
         names = {str(user.get("id")): _person(user) for user in (await _pages(slack, "/users.list", "members", {}))[0]}
+        # Asked for one by one: whoever the list leaves out (one of Slack's own accounts, seen live) or never reached in a large workspace.
+        names |= await _people(slack, (str(one["user"]) for one in found if one.get("is_im") and one.get("user") and str(one["user"]) not in names))
     wanted = (name or "").lstrip("#@").casefold()
     matching = [one for one in found if wanted in _name(one, names).casefold()]
     if not matching:
@@ -237,10 +239,23 @@ async def _read(slack: Slack, args: ReadChannel, key: uuid.UUID) -> str:
     return "\n".join([f"{name}, newest first (times are UTC; replies inside threads are not shown):", *await _messages(slack, messages), *more])
 
 
+async def _is_there(slack: Slack, channel_id: str, ts: str) -> bool:
+    """Slack takes a reply to a message that does not exist and posts it to the whole channel, with no error (seen live). Asking for a link needs no scope."""
+    try:
+        await slack.read("/chat.getPermalink", params={"channel": channel_id, "message_ts": ts})
+    except SlackRefusedError as refused:
+        if refused.error != "message_not_found":
+            raise
+        return False
+    return True
+
+
 async def _send(slack: Slack, args: SendMessage, key: uuid.UUID) -> str:
     name = await _conversation(slack, args.channel_id)
     if not same_words(args.channel_name.lstrip("#"), name.lstrip("#")):
         return another("conversation", args.channel_name, name)
+    if args.thread_ts and not await _is_there(slack, args.channel_id, args.thread_ts):
+        return f"Nothing was sent to {name}: the message to reply to is not there. Find it again, or ask the person whether to send a new message instead."
     # No preview: Slack would fetch a link's page and add what it says to a message nobody approved with it.
     message = {"channel": args.channel_id, "text": escape(args.text), "unfurl_links": False, "unfurl_media": False}
     try:

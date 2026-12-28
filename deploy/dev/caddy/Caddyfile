@@ -64,7 +64,8 @@ https://auth.localhost:8443 {
 
 # Where a connected app's provider sends the browser back in development (CONNECTED_APPS_PUBLIC_URL=https://localhost:8443; specs/038). Google's rules for a
 # redirect URI want a public top-level domain and exempt localhost, and do not say that a name under it (api.localhost) is exempt. The flow is bound to the browser by
-# a cookie that belongs to api.localhost, so the answer is passed on there, query and all. That path only, and no access log: the query holds the sign-in's code.
+# a cookie that belongs to api.localhost, so the answer is passed on there, query and all. That path only. The query holds the sign-in's code: the server's
+# log lines drop it (the `log default` above).
 https://localhost:8443 {
 	tls internal
 	@apps_callback path /v1/apps/oauth/callback

@@ -32,8 +32,8 @@ CARDS = {
     "GDOCS_CREATE_DOCUMENT": ({"title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
     "NOTION_CREATE_PAGE": ({"parent_id": "x", "parent_title": "Plans", "title": "Notes", "content": "Hello"}, ["Plans", "Notes", "Hello"]),
     "NOTION_APPEND_TO_PAGE": ({"page_id": "x", "title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
-    "SLACK_SEND_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00"]),
-    "SLACKBOT_POST_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00"]),
+    "SLACK_SEND_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00:00"]),
+    "SLACKBOT_POST_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00:00"]),
     "TELEGRAM_SEND_MESSAGE": ({"chat_id": "42", "chat_name": "Bao Tran (@bao)", "text": "Hello", "silent": True}, ["Bao Tran (@bao)", "Hello", "none"]),
     "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
