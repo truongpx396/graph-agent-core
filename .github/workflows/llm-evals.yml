@@ -34,7 +34,7 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           requirements: requirements-lock.txt requirements-test.txt requirements-deepeval.txt
-          billing: "true"
+          packages: "true"
       # requirements-deepeval-nodeps.txt says which caps are being ignored and why that is safe.
       - run: pip install --no-deps -r requirements-deepeval-nodeps.txt
       # `shell: bash` is what adds pipefail: with the default shell `tee`'s exit code hid three failed tests.
@@ -78,7 +78,7 @@ jobs:
           [ -n "$GOOGLE_API_KEY" ] || { echo "::error::the GOOGLE_API_KEY secret is not set (Settings > Secrets and variables > Actions)"; exit 1; }
       - uses: ./.github/actions/setup-python
         with:
-          billing: "true"
+          packages: "true"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"

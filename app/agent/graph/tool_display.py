@@ -45,7 +45,13 @@ def bounded_lines(text: str, limit: int) -> str:
 
 
 def _fields(effect: Effect) -> list[dict[str, str]]:
-    return [{"label": bounded(label, FIELD_CHARS), "value": bounded_lines(value, FIELD_VALUE_CHARS)} for label, value in effect.fields[:MAX_FIELDS]]
+    return [{"label": bounded(label, FIELD_CHARS), "value": _row(value)} for label, value in effect.fields[:MAX_FIELDS]]
+
+
+def _row(value: str) -> str:
+    """A row's value. A cut one says how much a person is not shown: they are approving that too (an email of 20,000 characters shows its first 800)."""
+    shown, whole = bounded_lines(value, FIELD_VALUE_CHARS), bounded_lines(value, len(value) + 1)
+    return shown if shown == whole else f"{shown}\n[{len(whole) - len(shown) + 1:,} more characters are not shown here]"
 
 
 def label_of(name: str, display: Mapping[str, ToolDisplay]) -> str:
@@ -137,6 +143,22 @@ def outcome_of(message: ToolMessage | None) -> str:
     if message.status == "error":
         return "error"
     return "refused" if message.content == NO_CTX_REFUSAL else "ok"
+
+
+def connect_of(name: str, message: ToolMessage | None, display: Mapping[str, ToolDisplay]) -> dict[str, str] | None:
+    """What the person must connect before this call can run (the `tool_end` event's `connect`), or None. specs/038 FR-046."""
+    entry = display.get(name)
+    if entry is None or entry.connect is None or message is None or not isinstance(message.content, str):
+        return None
+    try:
+        prompt = entry.connect(message.content)
+    except Exception as exc:  # noqa: BLE001 - a card is a nicety: the step is still reported, and the model still has the refusal's words
+        logger.warning("tool_connect_failed", extra={"tool": name, "error_class": type(exc).__name__})
+        return None
+    if prompt is None:
+        return None
+    return {"kind": prompt.kind, "app": bounded(prompt.app, FIELD_CHARS), "app_name": bounded(prompt.app_name, FIELD_CHARS),
+            "message": bounded(prompt.message, EFFECT_CHARS)}
 
 
 def summary_of(name: str, message: ToolMessage | None, display: Mapping[str, ToolDisplay]) -> str | None:

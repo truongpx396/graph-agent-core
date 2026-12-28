@@ -235,6 +235,17 @@
 		import address_limit signin
 		import slack_proxy
 	}
+	# A connected app's OAuth callback (specs/038): the provider's redirect brings the browser back with no token, so it cannot be verified here. The flow
+	# it finishes is bound to the browser that started it by a cookie the app checks (packages/connections, flows.py), and the request is charged to the
+	# caller's ADDRESS like the sign-in it is part of.
+	@apps_callback {
+		path /v1/apps/oauth/callback
+		not expression `{http.request.uri}.matches(r"^[^?]*(%|\\|\.\.|//)")`
+	}
+	handle @apps_callback {
+		import address_limit signin
+		import api_proxy
+	}
 	# A CORS preflight carries no credentials by design, so it cannot be authenticated; the API's CORS middleware answers it.
 	@preflight method OPTIONS
 	handle @preflight {

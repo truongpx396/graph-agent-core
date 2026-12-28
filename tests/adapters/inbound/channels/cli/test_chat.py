@@ -116,6 +116,16 @@ class TestATurnGoesThroughTheDoor:
 
         assert "Try again in 12 seconds" in capsys.readouterr().out
 
+    async def test_a_pause_only_somebody_else_may_answer_says_whose_it_is(self, monkeypatch, capsys):
+        pause = {"type": "approval_required", "tool_calls": [{"name": "gmail_send_email", "args": {}}], "approval_id": "apr_1"}
+        refused = {"type": "error", "content": "Only the owner of lan@example.com can approve or reject this.", "code": "approval_owner_only"}
+        fake = _Door([pause], resume_rounds=[[refused]])
+        monkeypatch.setattr("builtins.input", lambda _: "y")
+
+        await chat_channel._async_turn(fake, "send it", "t1")
+
+        assert "Only the owner of lan@example.com" in capsys.readouterr().out
+
     @pytest.mark.parametrize(("answer", "approved"), [("y", True), ("Y", True), ("n", False), ("", False)])
     async def test_a_pause_is_answered_with_a_resume_on_the_same_thread(self, monkeypatch, capsys, answer, approved):
         pause = {"type": "approval_required", "tool_calls": [{"name": "add_note", "args": {"title": "Demo"}}]}

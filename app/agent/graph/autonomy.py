@@ -27,13 +27,17 @@ def may_ask_for_autonomy(ctx: SecurityCtx, *, require_approval: bool, read_only:
 
 
 def auto_approvable_tools(
-    listed: Sequence[str], capabilities: Mapping[str, str], offered: frozenset[str], operator: frozenset[str]
+    listed: Sequence[str], capabilities: Mapping[str, str], offered: frozenset[str], operator: frozenset[str], connected: frozenset[str] = frozenset()
 ) -> frozenset[str]:
     """What runs without a person in one domain: listed by the domain AND named by the operator. A listed tool that is not `mutating` stops the
-    build, so no domain can list an outward one by mistake."""
+    build, so no domain can list an outward one by mistake, and so does a connected-app tool (`connected`): it acts as a person, through their own
+    account, and every one of its writes waits for that person (specs/038 FR-030)."""
     wrong = sorted(name for name in listed if tool_capability(name, capabilities) != "mutating")
     if wrong:
         raise ValueError(f"auto_approvable may only name `mutating` tools, got: {', '.join(wrong)}")
+    acting_as_someone = sorted(set(listed) & connected)
+    if acting_as_someone:
+        raise ValueError(f"auto_approvable may not name a connected-app tool, got: {', '.join(acting_as_someone)}")
     return frozenset(listed) & offered & operator
 
 

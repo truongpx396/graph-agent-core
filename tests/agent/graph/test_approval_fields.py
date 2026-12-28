@@ -54,7 +54,7 @@ def test_a_row_is_cut_at_its_limit_and_a_card_has_at_most_so_many_rows():
     (item,) = items("do_it", {}, {"do_it": many}, {"do_it": "mutating"})
 
     assert len(item["fields"]) == MAX_FIELDS
-    assert all(len(row["value"]) == FIELD_VALUE_CHARS and row["value"].endswith("…") for row in item["fields"])
+    assert all(row["value"] == "x" * (FIELD_VALUE_CHARS - 1) + "…\n[51 more characters are not shown here]" for row in item["fields"])
 
 
 def test_what_a_row_says_is_scrubbed_like_the_rest_of_the_card():

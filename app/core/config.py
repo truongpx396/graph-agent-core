@@ -15,6 +15,10 @@ from pydantic_settings import SettingsConfigDict
 
 from app.core.routing_policy import DEFAULT_LONG_PROMPT_CHARS
 
+# The connected apps package's settings (specs/038), inherited the same way: defined once in the package with their checks, read by the package
+# through `connected_apps.configure(settings=...)` (app/connections_integration). Nothing else in the app reads them.
+from connected_apps.settings import ConnectedAppsSettings
+
 # The billing package's own settings (specs/011-billing-module-boundary, specs/013-billing-owns-the-meter): every billing variable (providers,
 # webhooks, credentials, the rate, the gate, the export, the wallet reconciliation) is defined in the package, with its validators. `Settings`
 # inherits the class, so the environment variables, defaults and bounds are exactly what they were. The agent app itself reads only the webhook
@@ -44,7 +48,7 @@ USAGE_EVENT_MIN_RETENTION_DAYS = 35
 THREAD_LOCK_TTL_SECONDS = 60
 
 
-class Settings(BillingSettings):
+class Settings(BillingSettings, ConnectedAppsSettings):
     # `hide_input_in_errors`: a ValidationError normally prints the offending raw value (`input_value='...'`). This class
     # holds API keys and webhook signing secrets (the billing ones are inherited from BillingSettings, which sets the same
     # option), and a settings error is printed at import time, to a terminal or a container log, so a key pasted into the

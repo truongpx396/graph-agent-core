@@ -101,6 +101,7 @@ EXPECTED: dict[str, tuple[list[str | None], str]] = {
     "dropped-connection": ([None, "done"], ANSWER),
     "worker-takeover": (["done"], ANSWER),
     "approval-worker-takeover": (["waiting", "done"], "I opened ticket 5001 for the VPN."),
+    "connect-first": (["done"], "Connect Google Calendar first, then ask me again."),
     "worker-unreachable": (["lost", "done"], ANSWER),
     "budget-blocked": (["blocked"], ""),
 }

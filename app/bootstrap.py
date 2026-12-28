@@ -56,6 +56,7 @@ from app.adapters.outbound.redis.queue import RedisTurnQueue
 from app.adapters.outbound.redis.semantic_cache import RedisAnswerCache
 from app.adapters.outbound.web.page_fetch import HttpxPageFetcher
 from app.adapters.outbound.web.serper import SerperWebSearch
+from app.connections_integration.adapter import PackageConnectedApps
 from app.core import config
 from app.core.errors import register_store_error
 from app.domains.ecorp import ports as ecorp_ports
@@ -74,6 +75,7 @@ from app.ports.outbound import (
     approval_hints,
     checkpointing,
     classification,
+    connected_apps,
     connectors,
     cost,
     domains,
@@ -139,6 +141,7 @@ def adapters() -> dict[Slot[Any], object]:
         approval_hints.approval_hints: RedisApprovalHints(),
         hints.hint_bus: _hint_bus,
         connectors.connector_store: PgConnectorStore(),
+        connected_apps.connected_apps: PackageConnectedApps(),
         connectors.connector_sink: SlackConnectorSink(),
         mail.mail_source: _mail_source(),
         mail.mail_store: PgMailStore(),
