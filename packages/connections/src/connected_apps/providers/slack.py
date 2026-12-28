@@ -239,10 +239,23 @@ async def _read(slack: Slack, args: ReadChannel, key: uuid.UUID) -> str:
     return "\n".join([f"{name}, newest first (times are UTC; replies inside threads are not shown):", *await _messages(slack, messages), *more])
 
 
+async def _is_there(slack: Slack, channel_id: str, ts: str) -> bool:
+    """Slack takes a reply to a message that does not exist and posts it to the whole channel, with no error (seen live). Asking for a link needs no scope."""
+    try:
+        await slack.read("/chat.getPermalink", params={"channel": channel_id, "message_ts": ts})
+    except SlackRefusedError as refused:
+        if refused.error != "message_not_found":
+            raise
+        return False
+    return True
+
+
 async def _send(slack: Slack, args: SendMessage, key: uuid.UUID) -> str:
     name = await _conversation(slack, args.channel_id)
     if not same_words(args.channel_name.lstrip("#"), name.lstrip("#")):
         return another("conversation", args.channel_name, name)
+    if args.thread_ts and not await _is_there(slack, args.channel_id, args.thread_ts):
+        return f"Nothing was sent to {name}: the message to reply to is not there. Find it again, or ask the person whether to send a new message instead."
     # No preview: Slack would fetch a link's page and add what it says to a message nobody approved with it.
     message = {"channel": args.channel_id, "text": escape(args.text), "unfurl_links": False, "unfurl_media": False}
     try:
