@@ -119,7 +119,8 @@ async def test_it_is_not_configured_without_a_tenant_and_does_nothing(monkeypatc
 
 
 async def test_the_loop_runs_until_told_to_stop_and_stops_cleanly(monkeypatch):
-    for name, value in {"mail_watch_tenant": "ecorp", "mail_watch_username": "svc", "mail_watch_password": "pw", "mail_watch_mailbox": "team@example.test", "finance_jobs_tick_seconds": 1}.items():
+    for name, value in {"mail_watch_tenant": "ecorp", "mail_watch_username": "svc", "mail_watch_password": "pw", "mail_watch_mailbox": "team@example.test", "finance_jobs_tick_seconds": 1,
+                        "finance_jobs_daily_at": "00:00"}.items():  # `serve` reads the real clock: at the default 01:30 this failed from midnight to 01:30 UTC
         monkeypatch.setattr(settings, name, value)
     tasks = Tasks()
     monkeypatch.setattr(jobs, "tasks_for", lambda _tenant, _attempts: tasks)
