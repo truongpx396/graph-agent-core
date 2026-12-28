@@ -38,3 +38,10 @@
 
 ## Success criteria
 SC-001 CI's `web` job is green on Linux from the lock file. SC-002 The application, in a real browser against the real stack, completes a tool turn, an approval, a history replay and an upload. SC-003 `make lint`, `make typecheck` and the hermetic suite are green.
+
+## Assumptions
+
+- The HTTP API and its event stream are the only thing the client talks to; the front door already treats `/static/` as public.
+- The maintainer chose two PRs (#291 the application, #292 the cutover) over one or four.
+- The page that is served today has grown past this spec (the activity rail, sharing, notices, connectors, finance, connected apps). Those came with later specs; `web/README.md` and
+  `web/DESIGN.md` describe the client as it is.

@@ -2,7 +2,7 @@
 
 Lets a [Paperclip](https://github.com/paperclipai/paperclip) agent be one of graph-agent-core's agents. Paperclip loads it as an external
 adapter of type `graph_agent_core`. It reaches this runtime only over HTTP, through the front door, as a
-[registered platform](../../docs/INTEGRATION.md#a-platform-with-its-own-users). Design: [specs/027](../../specs/027-paperclip-adapter/spec.md).
+[registered platform](../../docs/INTEGRATION.md#a-platform-with-its-own-users). Design: [specs/027](../../specs/025-agent-runtime-contract/spec.md).
 
 **It has been run against this repository's real front door and API with a stand-in for Paperclip, not against a real Paperclip server.** What it
 expects of Paperclip was read from Paperclip's source (commit `bc98abda`) and types (`@paperclipai/adapter-utils` 2026.1106.0).
@@ -29,7 +29,7 @@ user. So either:
 ## Set up
 
 **1. Register Paperclip at the front door.** Make a key, keep the private half on the Paperclip host, and give the operator of this runtime the public
-half ([the rules](../../specs/026-trusted-platforms/contracts/platform-token.md)):
+half ([the rules](../../specs/025-agent-runtime-contract/contracts/platform-token.md)):
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out paperclip.key

@@ -1,12 +1,21 @@
-# Feature Specification: The CLI and the Telegram channel go through the front door
+# Feature Specification: The CLI and the Telegram Channel, through the Front Door and Able to Approve
 
-**Feature Branch**: `feat/channels-behind-the-front-door`
+**Feature Branches**: `feat/channels-behind-the-front-door` (#226), `feat/telegram-approvals-linking-webhook` (#231)
 
-**Created**: 2026-10-31
+**Created**: 2026-10-31 (020), 2026-11-02 (021)
+
+**Covers**: specs/020 and specs/021. 020 made both channels clients of the front door; 021 was stacked on it and gave Telegram approvals, parallel chats, a webhook, growing replies and account
+linking. Ids of 021 carry their number (`021-FR-006`); an id without one is 020's ([how grouped specs work](../README.md#grouped-specs)).
 
 **Status**: Implemented in PR #226 (the spec and the code travel together at the maintainer's request). R1 is measured (research.md) and overturned FR-005 and SC-008 as first drafted; both are restated below with what was actually built.
 
 **Input**: The maintainer's request of 2026-10-31: move the CLI (`make chat`) and the Telegram channel behind the front door of spec 018, as clients of the same chat routes the web UI uses, each acting as a real person in the authorization server (one person per CLI user, one per Telegram user). Decided in conversation the same day: two PRs (the diagram and README caveat first, #224, then this), and one authorization-server user per person rather than a service credential that may act as anyone, or moving only the CLI.
+
+The 021 part:
+
+**Status**: Implemented in one PR, stacked on #226 (spec 020), at the maintainer's request that it not be split. It exceeds the ~1,000-line ceiling in CLAUDE.md for that reason, and the PR says so. Everything is verified against fakes; nothing was run against the real Telegram or a real Casdoor (research.md "NOT verified").
+
+**Input**: The maintainer's request of 2026-11-02, after asking what a professional team does for Telegram: the account-linking flow (`/login` → authorization server → state matched back → "logged in"), human-in-the-loop approvals, and the gaps found in the channel (non-text messages ignored, no `/cancel`, no streaming, one chat at a time, no webhook), as ONE PR.
 
 ## Why
 
@@ -19,6 +28,15 @@ The CLI and the Telegram channel (pattern 89) publish their turns straight to th
 3. **No revocation.** Revoking a person at the door does nothing to the same person on Telegram.
 
 This feature makes all three ways in (web, CLI, Telegram) pass the same door, so there is one place that proves identity, meters it and can cut it off. It must not give up what pattern 89 bought: the worker's guarantees, Telegram's refusal to ever approve a pause, and its safety against a redelivered message. The README states the present exception ("the CLI and the Telegram channel never pass through the front door", PR #224); this feature removes it.
+
+### Why the Telegram channel needed more (021)
+
+After spec 020 the Telegram channel is a real client of the front door, but it can only answer read-only questions, one chat at a time:
+
+1. **Nothing that writes can be done.** Every turn is `unattended`; the worker declines each approval, so "save a note" ends in "needs a person's approval, which this channel can't provide". The backend already supports the pause and `POST /chat/resume`; the channel had no way to ask.
+2. **One slow turn delays everyone.** The offset moves after the answer, in one sequential loop. `/cancel` cannot exist in that design, and a webhook (which Telegram redelivers if not answered quickly) cannot be built on it.
+3. **Silence.** Photos, voice and files are ignored; there is no streaming; there is no way to stop a turn.
+4. **Identity proves nothing about the human.** A `telegram-<id>` person (spec 020) is a separate account from the person's own, derived from a bot secret.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -135,6 +153,22 @@ A developer who runs the API directly in header mode (explicitly chosen, loudly 
 1. **Given** the API in header mode, **When** the terminal or the bot sends a turn, **Then** it runs as the identity the channel names, and the existing header-mode announcement and metric are unchanged.
 2. **Given** the API in identity mode (the default), **When** a channel sends a name of its own making, **Then** it is ignored, as for every other client.
 
+### User Story 021-1 - Approving an action from the chat (P1)
+A person asks for something that writes. The bot shows each action and its arguments with Approve and Reject; their tap decides; the answer follows.
+**Acceptance**: (1) the owner's tap resumes the turn once with their decision; (2) anyone else's tap does nothing and leaves the approval for its owner; (3) a second tap, or a redelivered callback, does not resume again; (4) a tap after expiry says so and cancels nothing; (5) a decision the door refused can be made again; (6) writing while an approval waits is pointed at the buttons and never sent to the agent; (7) after expiry the next message clears the stale pause and goes through; (8) if the buttons cannot be shown the pause is cancelled; (9) `TELEGRAM_APPROVALS=false` is the old unattended behaviour, unchanged.
+
+### User Story 021-2 - A slow chat does not hold up the others, and `/cancel` works (P1)
+**Acceptance**: (1) two chats run at once, one chat's updates in order; (2) `/cancel` runs while that chat's turn is running; (3) updates survive a crash and a poison update is dropped and counted after three tries; (4) a clean shutdown loses nothing.
+
+### User Story 021-3 - The webhook (P2)
+**Acceptance**: (1) a request without `TELEGRAM_WEBHOOK_SECRET` is refused and queued nowhere; (2) 200 only after the update is in Redis, 503 when it cannot be; (3) poll mode removes a leftover webhook; (4) start-up refuses a weak secret or a non-HTTPS address.
+
+### User Story 021-4 - Replies that grow, and no more silence (P2)
+**Acceptance**: (1) the reply is one message edited at most once per interval, and its final text is exact whatever the edits did; (2) non-text messages are answered; service messages are not; (3) `/start`, `/help`, `/cancel`.
+
+### User Story 021-5 - Linking an account (P2)
+**Acceptance**: (1) `/login` (private chat only) gives a one-time button to the authorization server; (2) the return asks "connect Telegram user X to account Y?" and binds nothing until the person presses the button; (3) a state works once, expires, and belongs to the Telegram id that asked; (4) an account of another tenant, or a login with no refresh token, is refused; (5) a person disabled at the authorization server is cut off at the next refresh and told to `/login`; (6) what is stored is sealed; (7) `/unlink`.
+
 ### Edge Cases
 
 - **A Telegram user is revoked at the door while the bot holds their sign-in.** The next request is refused; the bot must not mint a replacement.
@@ -169,6 +203,13 @@ A developer who runs the API directly in header mode (explicitly chosen, loudly 
 - **FR-017**: The channels MUST count what is new (sign-ins renewed and failed, people created, refusals by reason, unattended pauses) in metrics whose names are literals, and no log, metric label or error MUST contain a token, a key or a password.
 - **FR-018**: `GRAPH_PATTERNS.md` pattern 89 MUST be rewritten to say what is now true (the exception is gone, the clause "no authorization in the producer, on purpose" is replaced by where authorization now happens), the README's statements that these two channels skip the front door and its limits MUST be removed, and the architecture diagram MUST show both channels entering through Caddy.
 
+### Functional Requirements: Telegram (021)
+
+- **021-FR-001** Approvals by button, owner-only, once, expiring, as above. **021-FR-002** A stale pause is cleared (and waited for) by the next message. **021-FR-003** `/cancel` drops a waiting approval or asks the agent to stop. **021-FR-004** `callback_data` carries a random token only.
+- **021-FR-005** Replies are edited in place, paced, with an exact last word. **021-FR-006** Updates go through a Redis inbox with a per-chat dispatcher, bounded concurrency and attempt-counted requeue. **021-FR-007** The webhook, authenticated by the `secret_token` header in constant time. **021-FR-008** Account linking as in User Story 021-5.
+- **021-FR-009** Every degrade path is counted (`channel_telegram_*`), and the two that leave a person unanswered or signal a probe alert. **021-FR-010** Each new setting is in `Settings` and `.env.example`, and start-up refuses a half-configured bot.
+- **021-FR-011** Nothing here reaches the queue or the graph (`tests/channels/test_channels_use_the_door.py`).
+
 ### Key Entities
 
 - **Person**: someone the authorization server knows, inside a tenant. The CLI's user is a person who signs in; a Telegram user is a person the bot created.
@@ -176,6 +217,10 @@ A developer who runs the API directly in header mode (explicitly chosen, loudly 
 - **Telegram link**: the one-to-one record of which Telegram user is which person. It outlives a restart.
 - **Unattended mark**: a statement on a chat request that nobody can answer an approval. It narrows a turn and nothing else.
 - **Replay key**: a caller-chosen identifier that makes a repeated request the same attempt. Scoped to the person.
+
+- **Approval record** (021): one paused action, the Telegram user it was shown to, and a claim that makes the first tap the only one.
+- **Inbox** (021): where an update waits between "Telegram was told we have it" and "we answered it".
+- **Account link** (021): a sealed refresh token that ties a Telegram id to an existing account. The Telegram link above is the other way, a person made for the Telegram id.
 
 ## Success Criteria *(mandatory)*
 
@@ -193,6 +238,10 @@ A developer who runs the API directly in header mode (explicitly chosen, loudly 
 - **SC-010**: A search of every service's logs and of the terminal's and bot's output after the end-to-end run finds no token, key or password.
 - **SC-011**: The default hermetic suite passes with no service running; every deliberate defect on a mutation list for the new checks (identity taken from the channel, unattended mark approving, replay key shared across people, fallback to the queue when the door is down, a bot sign-in valid beyond chat) is caught by a test.
 - **SC-012**: Delivery is split into PRs along the task phases. Each one's hand-written line count is recorded in its description; where it exceeds the repository's guidance the description says so and names what would be split off first.
+
+### Measurable Outcomes: Telegram (021)
+
+021-SC-001 No test of User Stories 1 to 5 passes with the matching safeguard removed (ten were removed one at a time, plan.md). 021-SC-002 `make lint`, `make typecheck` and the hermetic suite are green. 021-SC-003 The README and GRAPH_PATTERNS 92 to 94 say what is and is not verified.
 
 ## Assumptions
 

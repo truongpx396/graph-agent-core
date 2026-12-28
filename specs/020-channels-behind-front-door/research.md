@@ -1,8 +1,12 @@
-# Research: the CLI and the Telegram channel go through the front door
+# Research: The CLI and the Telegram Channel through the Front Door
+
+Part 1 is spec 020 and was measured against a real Casdoor. Part 2 is spec 021 and was checked against fakes only.
+
+## Part 1: how a channel acts as a person (020)
 
 **Instance**: Casdoor `v4.24.0` (the digest `docker-compose.yml` pins), a throwaway project `channels-r1` on loopback `:18000` with its own database and passwords that existed for the run. Measured 2026-10-31 with `httpx` against the real HTTP API; the probes are not in the repo (they print facts about a third party and would go stale).
 
-## R1. How can a bot act as a person it did not make sign in?
+### R1. How can a bot act as a person it did not make sign in?
 
 | # | Question | Measured |
 |---|---|---|
@@ -17,7 +21,7 @@
 | C | A disabled person | sign-in refused ("forbidden"); their refresh token is revoked at once ("refresh token is invalid or revoked"). |
 | D | Discovery | lists `password`, `client_credentials`, `refresh_token`, token-exchange and **device code** (`/api/device-auth`). The device flow was not used: completing it needs the verification page, which a test cannot drive; the loopback flow is the one `scripts/authlimit_smoke.py` already proves. |
 
-### Consequences (each became a decision)
+#### Consequences (each became a decision)
 
 1. **The bot signs in with the authorization-code flow, headless** (T1, C), by posting a person's credentials where the login page would.
 2. **The bot does not store per-person secrets**: the password is `HMAC(master secret, tenant, id)`. A leak of that one secret exposes the Telegram people only (T3 makes any alternative that stores an application credential a tenant takeover).
@@ -25,17 +29,39 @@
 4. **FR-005 cannot hold as drafted** (T6): a Telegram person's password also signs in at the web page and at an MCP client's sign-in. Only Telegram people are exposed, never anyone else; disclosed in GRAPH_PATTERNS.md 91 and the README.
 5. **Disabling is the durable revocation** (C): it ends refresh at once. A token already issued lives until it expires (seven days) or `make authlimit-revoke` voids it; `make telegram-person ACTION=disable` prints that line.
 
-## Verified live (against the real Casdoor above)
+### Verified live (against the real Casdoor above)
 
 `scripts/mcp_gateway_bootstrap.py` (registers the CLI callback), then in one run: an unregistered user is refused (`unknown_person`); `scripts/telegram_person.py add` creates the person; `TelegramPeople.sign_in` returns a token with `aud` = the API, `owner` = the tenant, `name` = `telegram-<id>`; a fresh process signs in as the same person (`sub` equal); two users are two people; `disable` -> sign-in refused (`forbidden`) and the old refresh token answers 400; `enable` -> signs in again; the CLI's real loopback listener caught a redirect, exchanged the code, wrote a mode-600 session, reused it with no browser on the second run, and `reauthenticate` refreshed it.
 
-## Verified hermetically
+### Verified hermetically
 
 The door client against a mock transport (22 cases) and against the **real FastAPI app** in process with a fake Redis and a worker that answers (7): the request the client builds is the one the routes accept, the SSE the routes stream is what the client parses, the `unattended`/`require_approval` flags reach the job, a replay key is one job, a `telegram:<person>:<chat>` id is claimable by that person and no one else, and a cancel for another person's conversation sets no flag. 16 deliberate defects in the new code (flags dropped, the thread rule loosened, the replay window shortened, a forbidden person re-created, auto-provision on by default, the lock removed, a world-readable session file, the state check removed, ...) each fail a test (found two that did not, and fixed the tests).
 
-## NOT verified (stated, not hidden)
+### NOT verified (stated, not hidden)
 
 - **Through the real door.** Nothing here ran Caddy + authlimit + the API + a worker together. That the door accepts a Telegram person's token follows from it being the same kind of token the web page's sign-in produces (claims measured above), but is **not observed**. SC-002 (door stopped -> a visible failure and nothing queued) is tested against a mock; SC-003 (rate limit with a wait time, cancels exempt), SC-006 (revocation within 5 s) and SC-009 (added latency) need the full stack and were **not measured**. `make authlimit-smoke ARGS="--upstream api"` is the existing end-to-end tier to extend.
 - **A real Telegram bot**: no token was available; the Telegram HTTP API is faked in the tests, as before.
 - **The auto-provision path against real Casdoor** (T3 shows the credentials can create a person; the bot's `_provision` was tested against the fake only).
 - **A real browser** for the CLI sign-in (the redirect was followed by a script; the authorize URL's parameters are the web page's).
+
+## Part 2: Telegram (021)
+
+### Read (Telegram Bot API, https://core.telegram.org/bots/api, 2026-11-02)
+- `setWebhook`: `url` is HTTPS; `secret_token` is 1-256 characters of `A-Z a-z 0-9 _ -` and is sent back in `X-Telegram-Bot-Api-Secret-Token`; `allowed_updates`; `drop_pending_updates`; a non-2xx answer is retried.
+- `getUpdates` does not work while a webhook is set; `deleteWebhook` takes `drop_pending_updates`.
+- `sendMessage`: `text` 1-4096 characters, `reply_markup` accepts an inline keyboard. `InlineKeyboardButton.callback_data` is 1-64 bytes; `url` is HTTP or `tg://`.
+- `CallbackQuery`: `id`, `from`, `message`, `data`. `answerCallbackQuery`: `text` 0-200 characters, `show_alert`.
+- `User.id` has at most 52 significant bits (fits a Python int). Usernames: the page did not say, so nothing keys on one.
+
+### NOT found on the pages read
+- What `editMessageText` answers when the new text equals the old; any per-chat rate limit on edits. The code relies on neither: a failed edit is ignored and the final text is always sent or edited in last; edits are paced by a configurable floor.
+- Whether an `editMessageText` that omits `reply_markup` removes the keyboard. The code always states it.
+
+### Run
+Everything under `tests/channels/` against fakes (Telegram, the door, Redis, the authorization server's code exchange and refresh); the webhook and link pages through an in-process ASGI client; ten mutations (plan.md). The Redis fake covers `SET NX/EX`, `GETDEL`, `LPUSH/RPUSH/LREM/LRANGE` and `BLMOVE`; the installed redis-py (8.1.0) has `blmove` and `getdel`.
+
+### NOT verified
+- **Nothing was sent to or received from the real Telegram** (no bot token was used).
+- **Casdoor was not run for this feature.** Whether a refresh rotates the refresh token is not measured (both outcomes are handled); the redirect URI for the bot's page is registered by the bootstrap script, which was tested against its fake, not against Casdoor.
+- No load test of the dispatcher; no Redis restart test of the processing list.
+- The proxy routing for `/telegram/*` (no front-door token) is documented, not configured: the production Caddyfile is not wired to the door at all yet (spec 018, 021-T069).

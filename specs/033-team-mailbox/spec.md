@@ -1,6 +1,22 @@
-# Feature Specification: the team mailbox, a watcher that triages a shared inbox and starts a run for what the team must decide
+# Feature Specification: The Team Mailbox, Its Scenarios and Notices, and the Playbook Board
 
-**Branch**: `feat/team-mailbox` (stacked on `feat/system-runs`, #360, which is stacked on `feat/shared-sessions-approver-roles`, #359) | **Date**: 2026-12-07 | **Status**: built, see "What was built" and "Not verified"
+**Feature Branches**: `feat/team-mailbox` (#361, with follow-ups #362, #363), specs/034's parts (#364 to #369, #377, #380, #383, #384), `feat/playbook-board-and-gates` (#382)
+
+**Created**: 2026-12-07 (033), 2026-12-08 to 2026-12-10 (034), 2026-12-10 (037)
+
+**Status**: Built and merged. Never run against a real Gmail account; what else was not verified is in [quickstart.md](quickstart.md)
+
+**Constitution**: 5.1.0 (Principle II: a gate only ever removes a call, what passes still waits for a person; Principle VI: the board shows tool names and bounded subjects, never what a sender wrote).
+
+**Covers**: specs/033, specs/034 and specs/037: the watcher that triages a shared inbox, how the whole flow is tried and what the team sees of it, and the rules that keep a run to its playbook. The second and third were written
+because the first was watched running. Ids of 034 and 037 carry their number (`034-FR-001`); an id without one is 033's ([how grouped specs work](../README.md#grouped-specs)).
+
+| Area | From | Where the detail is |
+|---|---|---|
+| The watcher and the playbooks | 033 | this file; [plan.md](plan.md); [contracts/mail-watcher.md](contracts/mail-watcher.md) |
+| Scenarios as data | 034, Part 1 | [contracts/mail-scenarios.md](contracts/mail-scenarios.md) |
+| Gaps, demo, notices, the watched run | 034, Parts 2 to 9 | [plan.md](plan.md), under the same part numbers |
+| The board, the verdict gate, the claim guard | 037 | this file; [contracts/playbook-gates.md](contracts/playbook-gates.md) |
 
 ## Why
 
@@ -8,6 +24,28 @@ A team shares one inbox (support@, a billing alias). Today someone reads it, dec
 pass, and the team keeps the decisions. #359 made a conversation the team shares (roles per domain); #360 made a pipeline able to start a turn with no person asking, and made every write
 that turn wants wait for an approver of the domain. This feature is the pipeline: **a mail watcher** that turns a new message into at most one run, in the domain that owns the work, and
 tells the team what it did. It adds **no write tool, no outward call and no way around approval**; what a run may change is what the domain's existing tools already allow, behind the same gate.
+
+### Scenarios, a demo and notices (034)
+
+specs/033 built a watcher that turns a shared inbox into team runs, and the tests that hold it script both the mailbox and the model. Three things were missing:
+
+1. **No one could watch the whole flow.** Running it needed a real Gmail account, a Google Cloud OAuth client, hand-made roles in Casdoor and about ten settings. Nothing in the repository did any of that.
+2. **The test messages were tidy.** A real inbox is mostly messy (auto-replies, bounces, HTML-only mail, the wrong charset) and a few of its messages are hostile (lookalike senders, hidden text, instructions written to the model). The pipeline had never been run against either, and reading the code with those messages in mind found gaps.
+3. **The web client showed system runs as ordinary conversations.** A team run waiting for an answer was in "Needs you" like any other. The watcher's alerts (a message held back, a mailbox that could not be read) went only to Slack or Telegram, or to a log file when neither was set up.
+
+### A board that tells the truth (037)
+
+A `mail-incident-report` run on the dev stack (2026-12-10) read well on the page and was wrong underneath. A customer's engineer reported 502s from our checkout API. The run:
+
+1. **Took the sender's own company for a vendor** and read a status page that was not the vendor's own (a sample page of an unrelated name).
+2. **Wrote "Verdict: Unconfirmed"** and then **logged incident #12 and posted to `ops-alerts`** in the same answer, which its own playbook forbids ("an incident only for a confirmed verdict").
+3. **Showed a board of ten steps** where five read "Done: a tool it names ran" (1, 4, 5, 6, 8) and five "Not tracked". Step 8 was "done" because `post_to_team_channel` ran, though the step was about a verdict the run had just said it did not have. Step 6 was "done" because *a* page was read, not the right one.
+
+The user asked what defines the board, whether it is good enough, and how a professional team would do it. The answer had three parts, and this change builds all three:
+
+- **A board must say what it knows and no more.** "Done" was a claim about *intent* the app cannot see. What it can see is which tools ran, with what subject.
+- **A rule that must hold is code.** The playbook is prose to a small model. "Never log an unconfirmed report" was a request, and a person's approval card was the only thing between it and the incident log.
+- **A scenario that cannot fail is documentation.** `writes:` in the scenario files was prose the demo never read. One promised an incident the playbook forbids, for as long as it had existed.
 
 ## The mechanism
 
@@ -36,6 +74,16 @@ The agent's side is two **read-only** tools shared by the three domains, `read_m
 | What if the classifier is down? | The row stays `new` and is retried the next pass, three times, then it is unplaced with the reason `classifier_failed`. Nothing is lost and nothing is started on a guess. |
 | Why an LLM and not a label set (`/v1/decide`)? | A label set needs a labelled dataset and a calibration per model, and it cannot read "urgent" or "needs a reply". Its advantage is that it cannot follow instructions in the text. That is worth measuring (`make model-eval KIND=classifier`) and is left as a follow-up; see `research.md`. |
 
+## The board, the gate and the guard (037)
+
+| Part | What | Pattern |
+|---|---|---|
+| **1. The board** | Per tool: `ran`, `waiting`, `declined`, `todo`, with a count. Per step: the calls that ran with their subjects (up to six). A step can say, in the skill's own frontmatter, **when** it applies (`when: {6: "only when the report blames a vendor of ours"}`); a conditional step that did not run is not a skipped step. The wording is "A tool it names ran", never "Done". | CHANNEL 176 (and 166) |
+| **2. The verdict gate** | `record_verdict` (read-only) records one of five verdicts. A domain declares `PlaybookGate`s; the tool-batch guard refuses a batch that holds `log_incident` or `post_to_team_channel` until a *confirmed* verdict is on record, **before** a person sees it. | GRAPH 174 |
+| **3. The claim guard** | `ToolDisplay.claims`: how an answer says it did a write. A final answer that says it when no call of that tool ran in the conversation is sent back (`claimed_unrun`), and replaced if it repeats. | GRAPH 175 |
+| **4. Checkable scenarios** | `model.calls: {must, never, order}` in a scenario file. The demo reads the run's answer trail and says which differ. Four scenarios that contradicted their playbook are corrected. | ENGINEERING 177 |
+| **5. The playbook's wording** | The sender's own company is not a vendor; the status page must be on the vendor's own domain (otherwise say none was found); the verdict is a step of its own. | (skill text) |
+
 ## User stories
 
 ### User Story 1 - A message becomes one run, in the right domain, once (P1)
@@ -62,6 +110,35 @@ The agent's side is two **read-only** tools shared by the three domains, `read_m
 1. **Given** Gmail's history cursor is gone (404), **Then** the pass scans the time window since the last seen message and processes only the rows it does not have.
 2. **Given** the front door is unreachable or refuses the sign-in, **Then** the pass stores and decides what it can, starts nothing, exits non-zero and counts the failure.
 
+### User Story 034-1 - A person watches the whole flow without a Gmail account (P1)
+
+*(The stories of 034 and 037 were written on 2026-12-27 from their text; neither spec had any.)*
+
+1. **Given** the dev stack, **When** a person runs the setup and one scenario, **Then** real emails pass through the real watcher and start real runs, and the demo prints expected against actual.
+2. **Given** a paused run, **Then** the demo never answers it.
+3. **Given** a reset, **Then** only what the demo made is deleted.
+
+### User Story 034-2 - The team sees what the system did (P1)
+
+1. **Given** a held-back message, a waiting run, a stopped run or a digest, **Then** a person with a role in its domain finds a notice in the web client, critical ones first.
+2. **Given** a person with no such role, **Then** they see none.
+
+### User Story 034-3 - The team watches a run they did not start (P2)
+
+1. **Given** a run in progress, **When** a reader opens it, **Then** the page follows the turn and shows the playbook's steps.
+2. **Given** a paused run, **Then** its steps so far and the mail it is about are shown, the mail only to a person who may read the team's mail.
+
+### User Story 037-1 - A write needs a recorded verdict (P1)
+
+1. **Given** the incident playbook with no confirmed verdict on record, **When** the model proposes `log_incident` or `post_to_team_channel`, **Then** the batch is refused before a person sees it.
+2. **Given** a confirmed verdict, **Then** the same calls wait for an approver as always.
+3. **Given** a final answer that says a write happened which never ran, **Then** it is sent back, and replaced if it repeats.
+
+### User Story 037-2 - The board says what is known and no more (P2)
+
+1. **Given** a step that names two tools, **When** one ran, **Then** the board shows which ran and which did not, and does not say the step is done.
+2. **Given** a step that applies only sometimes, **When** it did not run, **Then** it is not shown as skipped.
+
 ## Edge cases
 
 - A message with no `Message-ID`-like stable id cannot happen (Gmail ids are always present); an id outside the `ref` pattern is rejected by the watcher before the call.
@@ -81,32 +158,40 @@ The agent's side is two **read-only** tools shared by the three domains, `read_m
 - **FR-007** The pass is bounded (`MAIL_WATCH_MAX_PER_RUN`), counted (`agent_mail_items_total`, `agent_mail_watch_runs_total`) and logged with the ids and the outcome, never a subject or a body.
 - **FR-008** The watcher holds no mailbox credential beyond its own environment, and a refused sign-in is not retried.
 
-## Constitution check
+### Requirements (034)
 
-- **II, approval (non-negotiable):** unchanged and exercised. No write or outward tool is added. Both new tools are `read_only`; a run's writes wait for an approver; the watcher never asks for autonomy for a message the checks doubt. The classification can only lower autonomy (FR-006).
-- **I, tenant isolation (non-negotiable):** FR-002. The watcher serves the one tenant the operator names (`MAIL_WATCH_TENANT`).
-- **III, typed tools:** two fixed, typed, read-only tools; the playbooks are skills.
-- **IV, exactly-once (non-negotiable):** FR-003 and the unique key; the start is idempotent by the reference (specs/032).
-- **V, bounded, observable failure:** FR-007, a timeout on every call, an alert on a held-back message and on a failed run.
-- **VI, untrusted content:** FR-005; the whole mail is untrusted data and the design never trusts the classifier.
-- **VII, tests:** the checks, the router, the pipeline, the adapter (against recorded responses) and the tools are hermetic; the SQL runs against a real Postgres.
-- **VIII, honest gaps:** "Not verified" below.
+*(Numbered on 2026-12-27 from the text of the nine parts.)*
 
-## What was built
+- **034-FR-001** The CI replay and the demo MUST read the same scenario files.
+- **034-FR-002** What the code decides about a message MUST fail the replay when it differs; what a model decides MUST only be reported.
+- **034-FR-003** A case that shows an open gap MUST carry `known_gap`, and the replay MUST fail once the gap is closed and the line is still there.
+- **034-FR-004** The local mail source MUST be refused unless `ENVIRONMENT=dev`.
+- **034-FR-005** The demo MUST start runs only as the real watcher does, and MUST NOT answer a pause.
+- **034-FR-006** An incident MUST belong to one tenant.
+- **034-FR-007** A notice MUST be shown only to people with a role in its domain, and MUST hold no subject, body or address of a sender.
+- **034-FR-008** A run whose turn stopped MUST say so on its conversation and to the team.
+- **034-FR-009** A playbook asked for by its exact name MUST be found even when the search index does not have it.
+- **034-FR-010** The mail a run is about MUST be shown only to a person `read_mail` would serve, and added at read time only.
 
-One pull request (past the repository's usual ceiling: the ports, the Gmail adapter, the store, the checks, the classifier, the pipeline, the job, two tools, three playbooks and their tests belong together, and a split would leave a half that cannot be run).
+### Requirements (037)
 
-- **Ports and storage:** `app/ports/outbound/mail.py` (`MailSource`, read-only; `MailStore`), `postgres-init/32-mail-items.sql` (`mail_items`, `mail_cursors`; on the `appdata-migrate` list), `app/adapters/outbound/postgres/mailbox.py` (compare-and-set statuses, tenant in every statement, ids and cursor in one transaction).
-- **Gmail adapter:** `app/adapters/outbound/gmail/` (`source.py`: refresh grant, `history.list`, the 404 fallback to a time window, `messages.get`; `mime.py`: headers, nested parts, HTML reduced to text, links, attachment names). Scope `gmail.readonly`.
-- **The pipeline (`app/mailbox/`):** `checks.py` (eight named flags, weights held by tests, `clean`/`suspicious`/`hostile`), `classify.py` (one metered call, no tool, a closed answer), `routing.py` (pure: hostile first, then the route table, then labels computed in code), `watch.py` (list, store, fetch, check, classify, route, start, tell, forget).
-- **The job:** `scripts/jobs/mail_watch.py` and `make mail-watch`: signs in once per run as the service account with the headless authorization-code flow (nothing stored), calls `POST /v1/system-runs` through the front door, never retries a refused sign-in, exits 0, 1 or 2.
-- **The agent's side:** `read_mail` and `count_similar_mail` (`app/domains/shared/mail_tools.py`, `read_only`, in support, ops and sales) and the playbooks `mail-customer-complaint`, `mail-incident-report` and `mail-inbound-lead`.
-- **Operations:** the settings in `.env.example`, three counters and two alerts (`MailHeldBackAsHostile`, `MailWatchFailing`), patterns 147 to 149.
+*(Numbered on 2026-12-27 from the 037 spec.)*
 
-Decisions made while building that the sections above do not say:
-- A start the API refuses with 403 **or** 422 stops the pass's starts and keeps the rows (`start_refused`): both are an operator's setting (a role, a domain, a playbook name in `MAIL_ROUTES`), and marking the messages unplaced would lose them once it is fixed.
-- A message that fails the classifier three passes in a row is unplaced with `classifier_failed`; three failures in one pass stop the pass's classifying, so the oldest messages use up their attempts first.
-- The checks' flags are never shown to the classifier, and the guard and the classifier are not asked about a message already held back as hostile.
+- **037-FR-001** A gate MUST only refuse a call, never approve one.
+- **037-FR-002** A gate MUST judge calls that ran, not what the model wrote.
+- **037-FR-003** `record_verdict` MUST accept one of five verdicts and evidence that is not blank, and write nothing outside the conversation.
+- **037-FR-004** An answer that claims a write no call made MUST NOT reach the person.
+- **037-FR-005** The board MUST NOT show the text of a note, a mail or the verdict's evidence.
+- **037-FR-006** A scenario MUST be able to say which tools a run must call, must never call and in which order, and the demo MUST report the difference.
+
+## Success Criteria
+
+*(Written on 2026-12-27.)*
+
+- **SC-001** A message passed twice leaves one row and one run.
+- **SC-002** No test finds a write a run makes without an approver.
+- **034-SC-001** Every message in the catalog gives what its file says the code decides.
+- **037-SC-001** With no confirmed verdict, no test gets an incident or a team post to an approver.
 
 ## Scenario A: the 9 a.m. checkout report (built; specs/031 names it)
 
@@ -133,22 +218,20 @@ Where it differs from the sketch in specs/031, and why:
 
 **Held by `tests/domains/ops/test_mail_weekly_review_scenario.py`**, through the real ops graph with a scripted model: the real skill loads from disk; the overview, the repeat senders, two parallel `read_mail` calls, three parallel specialists (two sender histories and the telemetry) and the incident list run with nobody asked, in the run's identity, and the team-only check passes for them; the one outside look pauses; the post and the incident are ONE pause, answered once, run once and under the approver's name; a declined batch writes nothing; an empty week ends with no pause; a person who is not the runner or an approver is refused. As for Scenario A, it proves the machinery, not that a real model follows twelve steps or writes a review worth posting (one real-model run passed every step checked, "Not verified").
 
-## Found by verifying, fixed in the follow-up (2026-12-07)
+## Assumptions
 
-Driving the scenarios through the real graph, and reading what the playbooks claimed, found four defects in what shipped:
+- The operator has set up system runs ([specs/031](../031-team-conversations/spec.md)) and the roles that answer them.
+- One tenant and one mailbox for each watcher.
+- A cron the operator owns runs the pass and the Monday review; this repository schedules neither.
 
-- **Anyone of the tenant could read the team's inbox through the agent.** `read_mail` and `count_similar_mail` checked the tool name and the tenant, not the caller; pattern 150 (ACCESS_PATTERNS.md). Now the runner or an approver of the domain only.
-- **The "already tracked" lookup in `mail-customer-complaint` could never find a ticket** an earlier mail run opened: it listed by the caller's identity, and the write ran as the approver. `list_team_tickets` replaces it for the specialist; pattern 151 (TOOL_PATTERNS.md).
-- **The run's opening message told the model to call `use_skill` first**, which the graph's own guard refuses (and advises answering directly): a literal reading never loaded a playbook. It now says to find the skill with `skill_search` first; pattern 143.
-- **The ops playbook claimed the incident log says "how each one ended"**: it keeps a summary and a status only. The claim is gone and the playbook says what is not recorded.
-- **Two gaps in the eval World hid a broken tool** (found by the first real-model run, in the harness, not the app). The World bound no session store, so `mail_week_overview` reached for a real Postgres. `test_world_covers_every_tool` never noticed, because it called every tool with no roles and the team-only refusal reaches no store. It now calls them as the runner. World tickets had no `created_at`, which `list_team_tickets` prints, so the specialist's lookup failed in every eval case.
+## Known gaps
 
-## Not verified
+The mail gaps kept on purpose, each with its reason, are in [plan.md](plan.md), "Part 2: the gaps the catalog found", "Kept as known gaps".
 
-- **No real Gmail account was used.** The adapter is tested against response shapes taken from Google's reference. Not measured: the real text of `Authentication-Results` (the parser is tolerant, and an absent verdict is unknown, never a failure), what `history.list` returns for a mailbox with no INBOX history, Gmail's quota behaviour on a large first listing.
-- **The classifier's accuracy is unmeasured**, on this model or any. The design limits what an error costs (one of three routes, each ending at the approval gate); it does not make errors rare. The label-set alternative (research section 3) was not compared.
-- **A real model was run on the playbooks only a few times, on one model** (2026-12-07, the dev gateway's `chat` alias, gemini-3.5-flash-lite; `tests/deepeval/domains/test_mail_runs.py`, one `scorer.expect` per step). The complaint passed 7/7 (it found ticket #7 through `list_team_tickets` and asked only for a comment). The weekly review passed 10/10 in its one completed run. The incident report passed 9/9 in **one run of two**: the other stopped after the specialists without proposing the batch, so step 8 of `mail-incident-report` is not reliably followed on this model. `chat-medium` and `chat-strong` answered 503 "high demand" for the whole afternoon, Groq's free tier rate-limited a turn this size, and Gemini direct needs `thought_signature`, which only the gateway passes: no other model has run a playbook. The cases are advisory in the nightly deepeval job, like every case there. The weekly review's cost is still unmeasured (about twenty model calls and three nested runs by design, and none was priced).
-- **`make prompt-check`, one run per case on `chat` (2026-12-07):** 69/71 on this branch against 63/67 on `main`, with nothing worse. The four new `system-run-*` cases pass: a system run's opening makes `skill_search` the first decision in support, ops (both playbooks) and sales. Two cases fail on both: `sales/relays-a-how-to` and `support/relays-a-how-to`. Two leak cases failed on `main` and passed here; with one run each, that is noise, not a fix.
-- **The watcher was not run against the real front door with the real API behind it** (the pipeline is tested with a recorded server for the API's side; the sign-in and a system run were verified separately in spec 032).
-- **The Slack and Telegram notices were not seen on a real Slack.** The team channel is the existing port, and a test holds that nothing a sender wrote is in what it posts.
-- **The web client was not changed**; an approver sees the paused run in "Needs you" as in spec 032, with the title the server built (the playbook and the reference), not the subject.
+### Not built (037)
+
+- **The approval card does not show the verdict.** The board and the gate cover it; the card would need a field a call does not carry.
+- **The board does not check order.** Order is a scenario's `calls.order`, checked by the demo, not a rule at run time.
+- **A write that waits is invisible to the demo's `calls`** (a step is written when a call ends).
+- **Gates for the other playbooks.** Only `mail-incident-report` has one. The lead playbook's "no handoff without a qualified lead" and the complaint playbook's rules are prose still.
+- **The board reads the skill from disk now**, not the text the model loaded, so a deploy while a run waits can change its steps.

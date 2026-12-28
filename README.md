@@ -529,7 +529,7 @@ if answer.outcome == "labelled" and answer.label == "send_email":       # label 
     ...                                                                 # any other outcome (timeout, error, no_answer): decide without it
 ```
 
-- **Shape.** It mirrors the TypeSafe **Jev / System One** decision interface (`{state, questions}` in, `{answers, usage}` out), so a hosted implementation could answer the same question by changing one client function. Nothing hosted is called today. Deviations (a choice may be `null`, no probabilities, only `choice` questions) and the swap checklist: [`specs/016-decide-api/contracts/decide.md`](specs/016-decide-api/contracts/decide.md).
+- **Shape.** It mirrors the TypeSafe **Jev / System One** decision interface (`{state, questions}` in, `{answers, usage}` out), so a hosted implementation could answer the same question by changing one client function. Nothing hosted is called today. Deviations (a choice may be `null`, no probabilities, only `choice` questions) and the swap checklist: [`specs/015-label-sets-and-tiered-routing/contracts/decide.md`](specs/015-label-sets-and-tiered-routing/contracts/decide.md).
 - **Result.** The nearest choice, how near, and how clearly it beat the runner-up. What a choice *means* stays in the caller (the router's table is `app/core/routing_policy.py::LABEL_TIERS`).
 - **Limits.** A label may choose a path, never authorise an action: a fixed, typed tool still gates every write ([constitution](.specify/memory/constitution.md) principles II and III). The call has the router's deadline (`ROUTER_TIMEOUT_SECONDS`) and failure behaviour, so a step that depends on a label needs a rule for "no label" before it ships.
 
@@ -637,7 +637,7 @@ Spec 030 (pattern 139). A conversation that waits for approval can find a person
 - 🔔 **Told, or ask.** When a worker ends an attended turn at an approval, the bot is told and sends the owner a direct message; `/agent approvals` shows everything that waits. A turn nobody attends is declined, never approved.
 - ✋ **A click is the only approval.** Only the Slack user it was shown for can decide, once, in time; anyone else's click, a repeat or an expired one never reaches the API (and never cancels the pause). Slack's request signature is checked on the raw body before anything is read.
 - ⚙️ **Setup.** In the Slack app: bot scope `chat:write`, the slash command `/agent` (request URL `<SLACK_PUBLIC_URL>/slack/commands`), Interactivity on (`<SLACK_PUBLIC_URL>/slack/interactivity`), and the Messages tab of App Home. Set `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID`, `SLACK_TENANT`, `SLACK_PUBLIC_URL`, `SLACK_LINK_KEY` (`.env.example` has each), run `make front-door-bootstrap ARGS="--slack-link-url <SLACK_PUBLIC_URL>"`, then `make slack-up` (a container) or `make slack` (on the host). Slack calls the bot over public HTTPS, so in development use a tunnel.
-- ⚠️ **Not verified against a real Slack workspace.** It was exercised against fakes. It serves one workspace and one tenant per process, and the Connectors page above is still notices only. The open items are listed in [specs/030](specs/030-slack-approvals/spec.md).
+- ⚠️ **Not verified against a real Slack workspace.** It was exercised against fakes. It serves one workspace and one tenant per process, and the Connectors page above is still notices only. The open items are listed in [specs/030](specs/028-autonomy-and-slack-approvals/spec.md).
 
 ### MCP client, crawling, search and the sandbox
 
