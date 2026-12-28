@@ -16,7 +16,7 @@ from connected_apps.providers import oauth
 from connected_apps.providers.types import OutcomeUnknownError, ToolRunner
 from connected_apps.settings import Provider
 
-_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 @dataclass(frozen=True)
@@ -33,11 +33,6 @@ class Api:
     @staticmethod
     def busy(response: httpx.Response) -> bool:
         return response.status_code == 429
-
-    @staticmethod
-    def parsed(response: httpx.Response) -> Any:
-        """The body as data. Raises ValueError when it is not."""
-        return response.json()
 
     def answered(self, body: Mapping[str, Any], *, write: bool) -> None:
         """For a provider that refuses with HTTP 200: raises what the body says."""
@@ -80,7 +75,7 @@ class Api:
         """`content` with its `content_type` is a body that is not JSON (a file's upload)."""
         try:
             return await self._call(method, path, params, json, content, content_type, write=True)
-        except _NEVER_SENT:
+        except NEVER_SENT:
             raise oauth.ProviderError(self.provider, "unavailable") from None
 
     def _client(self) -> httpx.AsyncClient:
@@ -106,7 +101,7 @@ class Api:
         if not response.content:  # a delete
             return {}
         try:
-            body = self.parsed(response)
+            body = response.json()
         except ValueError:
             body = None
         if not isinstance(body, dict):

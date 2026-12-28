@@ -7,6 +7,7 @@ servers keep no session, so a call is one POST with no `initialize` before it, a
 answers one: nothing was done, and the tool says so. Saying in every request that we can take a question is what makes Google ask, not fail.
 """
 import json
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, ClassVar
@@ -15,6 +16,7 @@ import httpx
 from pydantic import BaseModel
 
 from connected_apps.providers import oauth
+from connected_apps.providers.api import NEVER_SENT
 from connected_apps.providers.google.api import Google
 from connected_apps.providers.types import OutcomeUnknownError, ToolRunner
 from connected_apps.scrub import get_logger
@@ -34,6 +36,8 @@ _NEVER_RAN = frozenset({-32700, -32600, -32601, -32602})
 _REFUSED = {"INVALID_ARGUMENT": 400, "FAILED_PRECONDITION": 400, "OUT_OF_RANGE": 400, "UNAUTHENTICATED": 401, "PERMISSION_DENIED": 403, "NOT_FOUND": 404,
             "ALREADY_EXISTS": 409}
 
+_MOST_BYTES = 20_000_000  # a document's structure is many times its text
+_TOO_LONG = "this is too long to read here"
 _ASKS = "Google wants the person to confirm this in a question of its own, and this app cannot show that question yet. They can do it in {app} themselves"
 _BLOCKED = "the administrator of this Google account does not let AI agents do this in {app}"
 _NOT_ENABLED = "{app}'s connection for AI agents is not switched on for this deployment. Its operator has to enable it"
@@ -47,11 +51,11 @@ class NotDoneError(Exception):
         super().__init__(why)
 
 
-def _message(response: httpx.Response) -> Any:
+def _message(content_type: str, text: str) -> Any:
     """The JSON-RPC answer, which comes as JSON or as an event stream that holds it."""
-    if "text/event-stream" not in response.headers.get("content-type", ""):
-        return response.json()
-    for event in response.text.replace("\r\n", "\n").split("\n\n"):
+    if "text/event-stream" not in content_type:
+        return json.loads(text)
+    for event in text.replace("\r\n", "\n").split("\n\n"):
         data = "\n".join(line[5:].removeprefix(" ") for line in event.split("\n") if line.startswith("data:"))
         found = json.loads(data) if data else None
         if isinstance(found, dict) and ("result" in found or "error" in found):  # anything else is a notification on the way
@@ -64,17 +68,59 @@ def _said(result: Mapping[str, Any]) -> str:
     return "\n".join(str(part.get("text") or "") for part in result.get("content") or [] if isinstance(part, Mapping))
 
 
+def _code(value: object) -> str:
+    """An error's code for the log. Google's own words are never written there, so what is not shaped like a code is left out."""
+    return str(value) if re.fullmatch(r"-?[A-Za-z0-9_]{1,60}", str(value)) else "none given"
+
+
+def _error_code(response: httpx.Response) -> str:
+    try:
+        error = response.json()["error"]
+        return _code(error.get("status") or error.get("code"))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "none given"
+
+
 class Mcp(Google):
     headers: ClassVar[dict[str, str]] = {"Accept": "application/json, text/event-stream", "Accept-Language": "en", "MCP-Protocol-Version": _VERSION}
 
-    parsed = staticmethod(_message)
-
     async def look(self, name: str, **arguments: Any) -> dict[str, Any]:
-        """A tool that changes nothing."""
-        return self._result(await self.read("", json=self._request(name, arguments)), write=False)
+        """A tool that changes nothing. However it fails, nothing was done."""
+        try:
+            answer = await self._post(name, arguments, write=False)
+        except httpx.HTTPError:
+            answer = None
+        if not isinstance(answer, dict):
+            raise oauth.ProviderError(self.provider, "unavailable")
+        return self._result(answer, write=False)
 
     async def change(self, name: str, **arguments: Any) -> dict[str, Any]:
-        return self._result(await self.write("POST", "", json=self._request(name, arguments)), write=True)
+        try:
+            answer = await self._post(name, arguments, write=True)
+        except NEVER_SENT:
+            raise oauth.ProviderError(self.provider, "unavailable") from None
+        if not isinstance(answer, dict):
+            raise OutcomeUnknownError(f"{self.provider}: the answer to a write could not be read")
+        return self._result(answer, write=True)
+
+    async def _post(self, name: str, arguments: Mapping[str, Any], *, write: bool) -> Any:
+        """The JSON-RPC answer, None when there is no reading it. A read can answer with a whole document, so one that is too long is not read to its end."""
+        # The protocol wants the method and the tool's name in the headers too, equal to the body's: without them the answer is 400, "Header mismatch".
+        headers = {"Mcp-Method": "tools/call", "Mcp-Name": name}
+        kept = bytearray()
+        async with self._client() as client, client.stream("POST", self.base, json=self._request(name, arguments), headers=headers) as response:
+            if response.status_code >= 400:
+                await response.aread()
+                logger.warning("%s refused %s: HTTP %s, code %s", self.base, name, response.status_code, _error_code(response))
+            self._check(response, write=write)
+            async for chunk in response.aiter_bytes():
+                kept += chunk
+                if len(kept) > _MOST_BYTES and not write:
+                    raise NotDoneError(_TOO_LONG)
+        try:
+            return _message(response.headers.get("content-type", ""), kept.decode("utf-8", errors="replace"))
+        except ValueError:
+            return None
 
     @staticmethod
     def _request(name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -94,6 +140,7 @@ class Mcp(Google):
     def _result(self, answer: Mapping[str, Any], *, write: bool) -> dict[str, Any]:
         error, result = answer.get("error"), answer.get("result")
         if isinstance(error, Mapping):
+            logger.warning("%s refused a call: code %s", self.base, _code(error.get("code")))
             if error.get("code") == _NEEDS_A_QUESTION:
                 raise NotDoneError(_ASKS)
             raise self._failed(400 if error.get("code") in _NEVER_RAN else None, write=write)
@@ -116,6 +163,7 @@ class Mcp(Google):
     def _tool_error(self, result: Mapping[str, Any], *, write: bool) -> Exception:
         detail = (result.get("_meta") or {}).get("google.com/error") or {}  # not sent by every server, so the text is the fallback
         reasons = {str(one.get("reason")) for one in detail.get("details") or [] if isinstance(one, Mapping)}
+        logger.warning("%s: a tool failed: %s, %s", self.base, _code(detail.get("status")), ", ".join(sorted(_code(one) for one in reasons)) or "no reason given")
         if "AdminPolicyBlock" in reasons or "administrator has blocked" in _said(result):
             return NotDoneError(_BLOCKED)
         if detail.get("status") == "RESOURCE_EXHAUSTED":

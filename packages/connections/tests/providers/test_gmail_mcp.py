@@ -75,6 +75,7 @@ async def test_a_call_is_one_post_that_says_which_protocol_and_that_a_question_c
     sent = json.loads(request.content)
     assert (request.method, str(request.url)) == ("POST", "https://gmailmcp.googleapis.com/mcp/v1")
     assert request.headers["authorization"] == "Bearer access-token" and request.headers["mcp-protocol-version"] == "2026-07-28"
+    assert request.headers["mcp-method"] == "tools/call" and request.headers["mcp-name"] == "get_message"
     assert request.headers["accept"] == "application/json, text/event-stream" and sent["method"] == "tools/call"
     assert sent["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"] == {"elicitation": {"form": {}}}
 
@@ -185,6 +186,17 @@ async def test_a_server_the_operator_never_enabled_is_explained_and_logged(serve
     with caplog.at_level(logging.WARNING):
         text = await read(server)
     assert "not switched on" in text and "gmailmcp.googleapis.com" in caplog.text
+
+
+@pytest.mark.parametrize(("answer", "code"), [
+    (httpx.Response(400, json={"error": {"code": -32020, "message": "secret provider words"}}), "HTTP 400, code -32020"), (failed("NOT_FOUND"), "NOT_FOUND"),
+    ({"jsonrpc": "2.0", "id": 1, "error": {"code": "secret provider words"}}, "none given")])
+async def test_a_refusal_is_logged_by_its_code_and_never_in_googles_words(server, caplog, answer, code):
+    server.answers["get_message"] = answer
+
+    with caplog.at_level(logging.WARNING), pytest.raises(oauth.ProviderError):
+        await read(server)
+    assert code in caplog.text and "secret" not in caplog.text
 
 
 async def test_a_refused_token_names_the_setting_a_reconnect_does_not_mend(server, caplog):
