@@ -371,6 +371,12 @@ agent_use_skill_without_search_total = Counter(
     "quality nitpick.",
 )
 
+agent_no_app_account_total = Counter(
+    "agent_no_app_account_total",
+    "Batches of tool calls answered without asking a person because a connected-app write in them had no account to act through "
+    "(app/agent/graph/app_accounts.py, specs/038). The person is shown a connect card instead of an approval that could run nothing.",
+)
+
 agent_playbook_gate_total = Counter(
     "agent_playbook_gate_total",
     "Batches of tool calls a system run's playbook gate refused before they reached a person (app/agent/graph/playbook_gates.py, specs/037): a write the run's own "

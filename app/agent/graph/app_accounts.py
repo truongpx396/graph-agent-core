@@ -3,9 +3,13 @@
 `agent` records it in `State.app_accounts` beside the calls; `human_approval` shows it (the reserved `ACCOUNT_ARG`, so the card and the approval id
 both carry it); `tools` hands it to the tool, which runs on that account or refuses. Recorded once, like `auto_approved_calls` (pattern 134): the
 gate runs again on a resume and must read the same answer, not a fresh choice the person never saw.
+
+A write with no account to use cannot run, whatever a person answers, so it is not offered for approval: its refusal is recorded instead
+(`State.app_refusals`), and `tool_batch_guard` answers the call with it (TOOL_PATTERNS.md 215). That only ever removes a call; it approves none.
 """
+import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, TypedDict
 
 from langchain_core.messages import ToolCall
 from langchain_core.tools import BaseTool
@@ -21,7 +25,16 @@ from app.ports.outbound.connected_apps import (
 )
 
 AccountRecords = dict[str, dict[str, str | None]]
-Resolver = Callable[[SecurityCtx | None, Sequence[ToolCall]], Awaitable[AccountRecords]]
+
+
+class AccountChoice(TypedDict):
+    """The State keys `agent` writes beside its calls. Both every time, so nothing of an earlier reply is left."""
+
+    app_accounts: AccountRecords
+    app_refusals: dict[str, str]  # call id -> the refusal, in the words the tool itself would answer with
+
+
+Resolver = Callable[[SecurityCtx | None, Sequence[ToolCall]], Awaitable[AccountChoice]]
 
 
 def connected_writes(tools: Sequence[BaseTool], capabilities: Mapping[str, str]) -> dict[str, str]:
@@ -35,10 +48,11 @@ def connected_writes(tools: Sequence[BaseTool], capabilities: Mapping[str, str])
 
 
 def make_resolver(writes: Mapping[str, str]) -> Resolver:
-    async def resolve(ctx: SecurityCtx | None, calls: Sequence[ToolCall]) -> AccountRecords:
+    async def resolve(ctx: SecurityCtx | None, calls: Sequence[ToolCall]) -> AccountChoice:
         if not valid_ctx(ctx):
-            return {}  # the tool refuses without a ctx anyway
+            return {"app_accounts": {}, "app_refusals": {}}  # the tool refuses without a ctx anyway
         records: AccountRecords = {}
+        refusals: dict[str, str] = {}
         for call in calls:
             app = writes.get(call["name"])
             if app is None or not call.get("id"):
@@ -46,7 +60,9 @@ def make_resolver(writes: Mapping[str, str]) -> Resolver:
             account = await connected_apps.get().account_for(ctx, app)
             if isinstance(account, AccountRef):
                 records[str(call["id"])] = account.as_record()
-        return records
+            else:
+                refusals[str(call["id"])] = json.dumps(account.as_result())
+        return {"app_accounts": records, "app_refusals": refusals}
 
     return resolve
 

@@ -202,8 +202,9 @@ connected_apps: Slot[ConnectedApps] = Slot("connected_apps", ConnectedApps)
 
 How a write's account travels (delivery PR 4): `agent` asks `account_for` for each connected-app write it is given and keeps the answer in
 `State.app_accounts` (call id → `AccountRef.as_record()`); `human_approval` shows each such call with the reserved argument `ACCOUNT_ARG`
-(the account's name, or "none connected"), so the card's `("Account", name)` field and the approval id both carry it; `tools` passes the
-records to the tool under `APP_ACCOUNTS_KEY`, and the tool runs on the recorded account, or refuses `account_changed` when there is none. The
+(the account's name), so the card's `("Account", name)` field and the approval id both carry it; `tools` passes the
+records to the tool under `APP_ACCOUNTS_KEY`, and the tool runs on the recorded account, or refuses `account_changed` when it is no longer in use. A write that finds no account
+never pauses: `agent` keeps its refusal in `State.app_refusals` and `tool_batch_guard` answers the call with it (docs/TOOL_PATTERNS.md 215). The
 tool call's id crosses the port (delivery PR 7): exactly-once is the host's `idempotent()`, and the package makes from the id the key a provider
 recognises a second delivery by (research.md R8). It is mixed with the tenant and the connection, so it is never a provider's id on its own.
 

@@ -80,7 +80,8 @@ def graph_edge_route_after_agent(
 
     Checked in order: iteration/token/cost caps (turn-wide safety nets, first whatever the LLM said) -> is
     this a tool call -> a malformed batch (`batch_problem`: too many calls, a name that isn't one of this
-    domain's tools, or `use_skill` before `skill_search`) -> human approval. The batch check runs BEFORE
+    domain's tools, `use_skill` before `skill_search`, a playbook's gate, or a
+    connected-app write with no account to use) -> human approval. The batch check runs BEFORE
     human_approval on purpose: none of those is a real call a human could meaningfully approve, so all go to
     `tool_batch_guard`, which answers every call and loops back to `agent` for a self-correcting retry instead
     of surfacing garbage for review.
@@ -131,7 +132,7 @@ def graph_edge_route_after_agent(
     if result != "tools":
         return "check_output"
     tool_calls = cast(AIMessage, state["messages"][-1]).tool_calls or []
-    if batch_problem(tool_calls, state["messages"], offered_tools(state, valid_tool_names, read_only_tool_names), gates):
+    if batch_problem(tool_calls, state["messages"], offered_tools(state, valid_tool_names, read_only_tool_names), gates, state.get("app_refusals")):
         return "tool_batch_guard"
     if consecutive_repeat_count(state["messages"]) >= MAX_REPEATED_ACTIONS:
         # Checked independently of MAX_ITERATIONS — a run looping on one

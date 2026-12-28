@@ -109,7 +109,11 @@ from app.agent.graph.stream_events import (
 )
 from app.agent.graph.tool_display import approval_request, claims_of
 from app.agent.graph.tool_guards import graph_node_tool_batch_guard
-from app.agent.graph.tool_node import AUTO_APPROVED_CONFIG_KEY, AnnouncingToolNode
+from app.agent.graph.tool_node import (
+    AUTO_APPROVED_CONFIG_KEY,
+    AnnouncingToolNode,
+    announcing_refusals,
+)
 from app.agent.graph.tool_sources import number_tool_sources
 from app.agent.graph.utils import (
     NodeFn,
@@ -449,7 +453,7 @@ def build_graph(
     add("tools", graph_node_tools)
     approval_facts = functools.partial(approval_request, capabilities=tool_capabilities, display=tool_display)
     add("human_approval", make_graph_node_human_approval(deps.interrupt or interrupt, approval_facts, app_writes or None))
-    add("tool_batch_guard", graph_node_tool_batch_guard_bound)
+    add("tool_batch_guard", announcing_refusals(graph_node_tool_batch_guard_bound, tool_capabilities, tool_display))
     # These announce what the client should see and what the checks found (`stream_events.py`) instead of the runtime recognising them by name.
     add("check_output", announcing(graph_node_check_output_bound, judged_the_answer))
     add("retry_output", announcing(graph_node_retry_output, rejected_the_answer))

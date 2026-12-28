@@ -89,20 +89,19 @@ The first run of Telegram (2026-12-28, one bot, its owner's own chat and one pub
 - A chat is found by its number, its `@name` or its `t.me` link. A chat the bot does not know is "cannot see that chat", and nothing is sent.
 - `*bold*`, `_it_`, `<b>`, `&`, `<`, Vietnamese accents and an emoji arrive as they were typed, and a link has no preview (read on the channel's public page).
 - A token typed into the chat reaches the model as `[Telegram bot token removed]`.
-- After a disconnect the page says that the token still works and how to replace it, and the conversation shows the connect card.
+- After a disconnect the page says that the token still works and how to replace it, and the conversation shows the connect card. The run was first asked to approve a message with "none connected" as its account, which could send nothing; that is fixed for every app (docs/TOOL_PATTERNS.md 215).
 - **A public channel can be looked up by a bot that is not in it.** So a found chat is not yet one the bot may write to.
 - The first connect took 18.5 seconds, nearly all of it Telegram's answer, under a limit of 20. No later call took as long.
 
 Still open:
 
-- Any app: a write asked for while nothing is connected still pauses for approval, with "none connected" as its account. Approving it runs nothing and shows the connect card, so the person clicks once for nothing.
 - Telegram: a group, a person who blocked the bot, a channel where the bot is not an administrator, and a token replaced in @BotFather while it is connected were not tried.
 - Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
 - Disconnect the last Google app: is the access gone from the Google account?
 - Slack: does a person's connect with only user scopes leave a bot in the workspace? After a disconnect, is the app gone from the person's authorised apps? (The run could not tell: the bot was installed too.) A direct message to someone else, a private channel, a second member and a guest were not tried.
 - Notion: is the connection still listed in Notion's own settings after a disconnect? (Its consent page still had the shared pages ticked.)
 
-What the run found and what was changed: docs/TOOL_PATTERNS.md 211 to 214. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
+What the run found and what was changed: docs/TOOL_PATTERNS.md 211 to 215. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
 
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|

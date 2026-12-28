@@ -307,7 +307,7 @@ description: "Task list for connected apps (038)"
 
 *As built (PR 13)*: T101 is open for its live check: the logo and the app are in, and nothing has met the real Telegram. T100's edge case was larger than written: no secret was redacted from what a person types, so that is new, in the API's request model. docs/TOOL_PATTERNS.md 214.
 
-*Live check (2026-12-28)*: all three tools ran against the real Telegram, which closes T101. It found no fault in them (quickstart.md section 4).
+*Live check (2026-12-28)*: all three tools ran against the real Telegram, which closes T101. It found no fault in them, and one in the approval of every app: a write with no account connected still asked the person (quickstart.md section 4, docs/TOOL_PATTERNS.md 215).
 
 ---
 

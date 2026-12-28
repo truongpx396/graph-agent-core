@@ -391,7 +391,7 @@ def make_graph_node_agent(
             "total_cost_usd": total_cost_usd,
             "turn_usage": [call.usage_entry],
             **(autonomy.plan(state, response.tool_calls) if autonomy else {}),
-            **({"app_accounts": await app_accounts(ctx_from_config(config), response.tool_calls)} if app_accounts else {}),
+            **(await app_accounts(ctx_from_config(config), response.tool_calls) if app_accounts else {}),
         }
 
     return graph_node_agent
