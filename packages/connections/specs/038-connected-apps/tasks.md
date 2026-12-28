@@ -347,15 +347,15 @@ description: "Task list for connected apps (038)"
 - [x] T116 [US3] Record the decision, the dates and what is lost in research.md R16
 - [x] T117 [P] [US3] Write `packages/connections/tests/providers/test_gmail_mcp.py` against the servers' own schemas: the request, JSON and event-stream answers, Google's question, an administrator's block, a server not enabled, and which failures leave a write's outcome unknown
 - [x] T118 [US3] Implement `providers/google/mcp.py` (one call) and `providers/google/gmail_mcp.py` (search, read, draft, label), chosen by `CONNECTED_APPS_GOOGLE_MCP`
-- [ ] T119 [US3] Run the four tools against the real server (quickstart.md section 2 has what to set up first) and correct R16
+- [x] T119 [US3] Run the tools against the real servers (quickstart.md section 1 has what to set up first) and correct R16
 
 ---
 
 ## Phase 19: Google's own question, and the rest of its apps (US3) (before 2027-02-01)
 
 - [ ] T120 [US3] Show Google's question: a second pause that carries its words and choices, answered only by whoever may answer the approval, then the same call again with `requestState` and the choice made. Nothing is ever chosen for the person
-- [ ] T121 [US3] Move `GMAIL_SEND_EMAIL` and `GMAIL_REPLY_TO_THREAD`, with an answer for the second-send guard that R16 loses
-- [ ] T122 [P] [US3] Calendar, Drive, Sheets and Docs over their servers, with each one's losses added to R16
+- [ ] T121 [US3] Move what is left on REST (Gmail send and reply, events with guests, cancelling, sharing a file, adding rows, changing cells), with an answer for the second-send guard that R16 loses
+- [x] T122 [P] [US3] Calendar, Drive, Sheets and Docs over their servers (`calendar_mcp.py`, `drive_mcp.py`, `docs_mcp.py`, `sheets_mcp.py`), with each one's losses added to R16; T119's run covers them too (PR 18)
 - [ ] T123 [US3] Make MCP the default for the Google apps, and say in the runbook who may stay on REST
 
 ---

@@ -27,7 +27,7 @@ from connected_apps.providers.google.files import (
 from connected_apps.providers.types import ToolRunner
 
 _PRESENTATION = "application/vnd.google-apps.presentation"
-_KINDS = {"document": DOCUMENT, "spreadsheet": SPREADSHEET, "presentation": _PRESENTATION, "pdf": "application/pdf", "folder": FOLDER}
+KINDS = {"document": DOCUMENT, "spreadsheet": SPREADSHEET, "presentation": _PRESENTATION, "pdf": "application/pdf", "folder": FOLDER}
 _NAMES = {DOCUMENT: "Google Doc", SPREADSHEET: "Google Sheet", _PRESENTATION: "Google Slides", FOLDER: "folder", "application/pdf": "PDF"}
 _EXPORTS = {DOCUMENT: "text/plain", SPREADSHEET: "text/csv", _PRESENTATION: "text/plain"}  # not Markdown: it carries each picture as text
 _TEXT_TYPES = frozenset({"application/json", "application/xml", "application/x-yaml", "application/yaml", "application/sql"})
@@ -39,11 +39,11 @@ def _path(file_id: str) -> str:
     return f"{FILES}/{quote(file_id, safe='')}"
 
 
-def _quoted(words: str) -> str:
+def quoted(words: str) -> str:
     return "'" + words.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def _type(file: dict[str, Any]) -> str:
+def type_of(file: dict[str, Any]) -> str:
     mime = str(file.get("mimeType") or "")
     return _NAMES.get(mime, mime or "unknown type")
 
@@ -55,11 +55,11 @@ async def _file(drive: Google, file_id: str, fields: str) -> dict[str, Any]:
 async def _search(drive: Google, args: SearchFiles, key: uuid.UUID) -> str:
     terms = ["trashed = false"]
     if args.query:  # the name on its own too: a file made a moment ago is found by its name before its text is indexed
-        terms.append(f"(name contains {_quoted(args.query)} or fullText contains {_quoted(args.query)})")
+        terms.append(f"(name contains {quoted(args.query)} or fullText contains {quoted(args.query)})")
     if args.kind:
-        terms.append(f"mimeType = '{_KINDS[args.kind]}'")
+        terms.append(f"mimeType = '{KINDS[args.kind]}'")
     if args.folder_id:
-        terms.append(f"{_quoted(args.folder_id)} in parents")
+        terms.append(f"{quoted(args.folder_id)} in parents")
     params = {"q": " and ".join(terms), "pageSize": args.max_results or 10, **IN_SHARED_DRIVES,
               "fields": "nextPageToken,files(id,name,mimeType,modifiedTime,owners(emailAddress))"}
     if not args.query:  # Google refuses an order beside words to match in the text, and gives the closest match first
@@ -69,7 +69,7 @@ async def _search(drive: Google, args: SearchFiles, key: uuid.UUID) -> str:
     if not files:
         return "No file matches."
     lines = [
-        f"- id {f.get('id')} | {f.get('name')} | {_type(f)} | changed {str(f.get('modifiedTime') or 'unknown')[:10]}"
+        f"- id {f.get('id')} | {f.get('name')} | {type_of(f)} | changed {str(f.get('modifiedTime') or 'unknown')[:10]}"
         + "".join(f" | owner {owner.get('emailAddress')}" for owner in (f.get("owners") or [])[:1])
         for f in files
     ]
@@ -80,7 +80,7 @@ async def _search(drive: Google, args: SearchFiles, key: uuid.UUID) -> str:
 async def _text(drive: Google, args: GetFileText, key: uuid.UUID) -> str:
     file = await _file(drive, args.file_id, "id,name,mimeType")
     mime = str(file.get("mimeType") or "")
-    about = f"Name: {file.get('name')}\nType: {_type(file)}"
+    about = f"Name: {file.get('name')}\nType: {type_of(file)}"
     if mime in _EXPORTS:
         content, cut = await drive.download(f"{_path(args.file_id)}/export", params={"mimeType": _EXPORTS[mime]}, at_most=_MOST_BYTES)
     elif mime.startswith("text/") or mime in _TEXT_TYPES:
@@ -115,9 +115,12 @@ async def _folder(drive: Google, args: CreateFolder, key: uuid.UUID) -> str:
     return await _create(drive, key, args, "folder", FOLDER)
 
 
+def text_type(name: str) -> str:
+    return next((mime for end, mime in _ENDINGS.items() if name.lower().endswith(end)), "text/plain")
+
+
 async def _text_file(drive: Google, args: CreateTextFile, key: uuid.UUID) -> str:
-    ending = next((mime for end, mime in _ENDINGS.items() if args.name.lower().endswith(end)), "text/plain")
-    return await _create(drive, key, args, "file", ending, args.content)
+    return await _create(drive, key, args, "file", text_type(args.name), args.content)
 
 
 async def _share(drive: Google, args: ShareFile, key: uuid.UUID) -> str:

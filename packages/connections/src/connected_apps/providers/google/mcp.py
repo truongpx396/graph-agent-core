@@ -179,6 +179,12 @@ class Mcp(Google):
         return oauth.ProviderError(self.provider, "refused")
 
 
+async def over_rest(mcp: Mcp, run: ToolRunner, args: BaseModel, key: uuid.UUID) -> str:
+    """The same call over the REST API, for what Google always asks about. Decided before the server is asked, never after it said no: going around a
+    question that was put would be answering it."""
+    return await run(mcp.credential, args, mcp.transport, mcp.timeout, key)
+
+
 def runner(app: str, server: str, work: Callable[[Mcp, Any, uuid.UUID], Awaitable[str]]) -> ToolRunner:
     """`work` as a tool's runner, over the MCP server at `server`. `app` is the name a person knows it by."""
     async def run(credential: str, args: BaseModel, transport: httpx.AsyncBaseTransport | None, timeout: float, key: uuid.UUID) -> str:

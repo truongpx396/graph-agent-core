@@ -3,7 +3,7 @@
 Adding text is exactly-once only through the host's own guard: Google offers no key for it (research.md R8).
 """
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from connected_apps.catalog.googledocs import AppendText, CreateDocument, GetText
@@ -38,6 +38,10 @@ async def _get(docs: Google, args: GetText, key: uuid.UUID) -> str:
     found = await docs.read_large(f"/{args.document_id}", params={"includeTabsContent": "true"}, at_most=_MOST_BYTES)
     if found is None:
         return "This document is too long to read here."
+    return document_text(found)
+
+
+def document_text(found: Mapping[str, Any]) -> str:
     tabs = list(_tabs(found.get("tabs")))
     text = tabs[0][1] if len(tabs) == 1 else "\n\n".join(f"[Tab: {title}]\n{words}" for title, words in tabs)
     return f"Title: {found.get('title')}\n\n{text or '(no text)'}"
@@ -51,9 +55,16 @@ async def _append(docs: Google, args: AppendText, key: uuid.UUID) -> str:
     title = str((await docs.read(f"/{args.document_id}", params={"fields": "title"})).get("title") or "")
     if not same_words(args.title, title):
         return another("document", args.title, title)
+    await docs.write("POST", f"/{args.document_id}:batchUpdate", json={"requests": [inserted(args.text)]})
+    return added(title)
+
+
+def inserted(text: str) -> dict[str, Any]:
     # The end is just before the last line break, so without one of its own the text would run on from the last paragraph.
-    insert = {"insertText": {"text": f"\n{args.text}", "endOfSegmentLocation": {}}}
-    await docs.write("POST", f"/{args.document_id}:batchUpdate", json={"requests": [insert]})
+    return {"insertText": {"text": f"\n{text}", "endOfSegmentLocation": {}}}
+
+
+def added(title: str) -> str:
     return f"Added the text to the end of {title!r}."
 
 

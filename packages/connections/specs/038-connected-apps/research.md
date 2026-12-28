@@ -199,24 +199,35 @@ A pause already records its tool calls, and a tool does not run before it is app
 
 **Why that changed for Google.** Its [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools.html) (read 2026-12-28, last modified 2026-12-21) takes effect on 2027-02-01: a tool driven by an AI agent must reach Workspace data through a Google MCP server (its [tiers page](https://developers.google.com/workspace/tools-safety) also names its command line). It is a rule about who may call, not a technical limit: the REST calls may go on working and break the terms. Exempt is a project used only inside one Google Workspace organisation, certified by its administrator. A deployment in that position may stay on REST.
 
-**What the servers are** (read from the setup guides, the elicitation guide and each server's own `tools/list`, 2026-12-28; **nothing run with an account yet**):
+**What the servers are** (read from the setup guides, the elicitation guide and each server's own `tools/list`, 2026-12-28; run with one test account the same day):
 
-- One address per product (`https://gmailmcp.googleapis.com/mcp/v1`). Stateless: one POST per call and no `initialize`. The answer is JSON or an event stream.
+- One address per product (`https://gmailmcp.googleapis.com/mcp/v1`). Stateless: one POST per call and no `initialize`. The answer is JSON or an event stream. Protocol `2026-07-28` wants the method and the tool's name in the headers too (`Mcp-Method`, `Mcp-Name`): without them every call is HTTP 400 `-32020`. Google's guide does not say so.
 - The OAuth client must have **Use this client for an AI-powered agent** selected, and the product's MCP service enabled in the same project. Without the first Google calls the token invalid, which looks like an account that must reconnect; without the second it answers 403 with its whole tool list. Both are logged with the cause.
 - The scopes this package asks for are enough: `gmail.modify` is among the Gmail server's.
 - 5,000 requests a day for each project and product at no charge; some tools count as several. More is paid for from the first request (from 2027-04-01).
 - **Google asks the person itself.** For an action such as mail to someone else, the server does nothing and answers `input_required` with a question. The guide says the host must show it. So this package may not answer it from the approval the person already gave, and there is no dry run that would let one card hold both. An administrator can also block an action, or have reads confirmed.
 
-**What is lost, tool by tool** (Gmail):
+**What moves, and what is lost, tool by tool.** An action Google always asks the person about stays on REST until its question can be shown. That is decided before the server is asked, never after it said no: going around a question that was put would be answering it.
 
 | Tool | Over MCP | Compared with REST |
 |---|---|---|
-| search | `search_threads` | finds conversations and does not say which email of one matched; Google leaves out what it holds to be unsafe, and says how many only sometimes |
-| read | `get_message` | no `Reply-To` header, so an answer goes to the sender; no size for an attachment |
-| draft | `create_draft` | no header can be set, so R8's mark is lost. The 20 newest drafts are read for one with the same people, subject and words. A person who asks for the same draft twice gets one |
-| label | `label_message` | the same |
-| send, reply | **still REST** | Google asks its own question for these, and the app cannot show it yet. No header either: R8's guard against a second send goes when they move |
+| Gmail search | `search_threads` | finds conversations and does not say which email of one matched; Google leaves out what it holds to be unsafe, and says how many only sometimes |
+| Gmail read | `get_message` | no `Reply-To` header, so an answer goes to the sender; no size for an attachment |
+| Gmail draft | `create_draft` | no header can be set, so R8's mark is lost. The 20 newest drafts (the server lists them newest first) are read for one with the same people, subject and words. A person who asks for the same draft twice gets one |
+| Gmail label | `label_message` | the same |
+| Gmail send, reply | **still REST** | Google asks its own question for these, and the app cannot show it yet. No header either: R8's guard against a second send goes when they move |
+| Calendar list | `list_events` | the same, if the server lists each day of a repeating event (not documented; a series listed as one event is marked) |
+| Calendar free time | `list_events`, and `suggest_time` for other people | there is no free/busy call. The server suggests times instead of giving who is busy, and does not say whether it counts the person themselves, so their own events are read and only times that suit both are kept. There may be other times than those listed |
+| Calendar create, change | `create_event`, `update_event`; **with guests, REST** | no id can be given to a new event, so R8's 409 guard is lost. An event with the same title and times is the one |
+| Calendar cancel | **still REST** | Google's guide has a question for every deletion |
+| Drive search, read | `search_files`, `read_file_content` | the server also reads PDF, Office files and pictures; the tool's words to the model do not say so yet. How it lays out a text may change |
+| Drive folder, text file; new document, new spreadsheet | `create_file` | the same: the file carries the call's key |
+| Drive share | **still REST** | always asked |
+| Docs read, create, add text | `read_doc`, `create_file`, `update_doc` | the same in a private document. In a shared one Google asks, so nothing is done |
+| Sheets read | `get_values` | the same |
+| Sheets change cells | **still REST** | `update_values` takes a text as if a person typed it, with no choice to say otherwise: `008` was stored as the number 8 |
+| Sheets add rows | **still REST** | the server does not say whether it inserts rows or writes over what is below the table |
 
-**Open**: showing Google's question (tasks.md, Phase 19); the guard for a second send; and the Addendum's rules on what is kept. It forbids keeping data obtained this way after an account is disconnected, and here a conversation keeps what a tool answered until the conversation is deleted. That needs a decision by whoever runs a deployment, and it is not solved here.
+**Open**: showing Google's question (tasks.md, Phase 19); a way to write cells exactly (`update_spreadsheet` may offer one: REST's `updateCells` takes a value by its type); the guard for a second send; and the Addendum's rules on what is kept. It forbids keeping data obtained this way after an account is disconnected, and here a conversation keeps what a tool answered until the conversation is deleted. That needs a decision by whoever runs a deployment, and it is not solved here.
 
-**Alternatives considered**: offering the servers' tools to the model through the app's MCP client (loses the cards, the account chosen by code and the checks); the `mcp` SDK in this package (a dependency and a session for what is one POST); moving all six tools now (a send would always end in "confirm it in Gmail yourself").
+**Alternatives considered**: offering the servers' tools to the model through the app's MCP client (loses the cards, the account chosen by code and the checks); the `mcp` SDK in this package (a dependency and a session for what is one POST); moving every tool now (a send would always end in "confirm it in Gmail yourself").

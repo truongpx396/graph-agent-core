@@ -42,7 +42,7 @@ async def _zone(calendar: Google) -> ZoneInfo:
         raise oauth.ProviderError("google", "unavailable") from None
 
 
-def _in(zone: ZoneInfo, value: datetime) -> datetime:
+def in_zone(zone: ZoneInfo, value: datetime) -> datetime:
     return value.replace(tzinfo=zone) if value.tzinfo is None else value.astimezone(zone)
 
 
@@ -59,21 +59,21 @@ def _when(event: Mapping[str, Any], zone: ZoneInfo) -> str:
     start, end = event.get("start") or {}, event.get("end") or {}
     try:
         if "dateTime" in start:
-            return _span(_in(zone, datetime.fromisoformat(start["dateTime"])), _in(zone, datetime.fromisoformat(end["dateTime"])))
+            return _span(in_zone(zone, datetime.fromisoformat(start["dateTime"])), in_zone(zone, datetime.fromisoformat(end["dateTime"])))
         first, last = date.fromisoformat(start["date"]), date.fromisoformat(end["date"]) - timedelta(days=1)  # Google's end day is the day after
         return f"{_day(first)}, all day" if last <= first else f"{_day(first)} to {_day(last)}, all day"
     except (KeyError, ValueError):
         return "time unknown"
 
 
-def _title(event: Mapping[str, Any]) -> str:
+def title_of(event: Mapping[str, Any]) -> str:
     return str(event.get("summary") or "(no title)")
 
 
-def _line(event: Mapping[str, Any], zone: ZoneInfo) -> str:
+def line(event: Mapping[str, Any], zone: ZoneInfo) -> str:
     guests = ", ".join(f"{g.get('email')} ({g.get('responseStatus', 'unknown')})" for g in event.get("attendees") or [])
     extra = [("at", event.get("location")), ("video", event.get("hangoutLink")), ("guests", guests)]
-    return " | ".join([f"- {_when(event, zone)}", _title(event), *(f"{label} {value}" for label, value in extra if value), f"id {event.get('id')}"])
+    return " | ".join([f"- {_when(event, zone)}", title_of(event), *(f"{label} {value}" for label, value in extra if value), f"id {event.get('id')}"])
 
 
 def _clock(zone: ZoneInfo) -> str:
@@ -81,19 +81,24 @@ def _clock(zone: ZoneInfo) -> str:
     return f"It is now {local:%A} {local.day} {local:%B %Y}, {local:%H:%M}. Times are in the calendar's time zone, {zone.key}."
 
 
-async def _list(calendar: Google, args: ListEvents, key: uuid.UUID) -> str:
-    zone = await _zone(calendar)
+def asked_period(args: ListEvents, zone: ZoneInfo) -> tuple[datetime, datetime]:
     if args.start is None or args.end is None:
         start = datetime.combine(now().astimezone(zone).date(), time(), zone)
-        end = start + timedelta(days=8)  # today and the next 7
-    else:
-        start, end = _in(zone, args.start), _in(zone, args.end)
+        return start, start + timedelta(days=8)  # today and the next 7
+    return in_zone(zone, args.start), in_zone(zone, args.end)
+
+
+def listing(lines: list[str], zone: ZoneInfo, start: datetime, end: datetime, *, more: bool) -> str:
+    listed = [f"{len(lines)} event(s), {_span(start, end)}:", *lines] if lines else [f"No events, {_span(start, end)}."]
+    return "\n".join([_clock(zone), *listed, *(["There are more events than these: ask for a shorter period."] if more else [])])
+
+
+async def _list(calendar: Google, args: ListEvents, key: uuid.UUID) -> str:
+    zone = await _zone(calendar)
+    start, end = asked_period(args, zone)
     params = {"timeMin": start.isoformat(), "timeMax": end.isoformat(), "singleEvents": "true", "orderBy": "startTime", "maxResults": _MAX_EVENTS}
     found = await calendar.read(_EVENTS, params=params | ({"q": args.query} if args.query else {}))
-    events = found.get("items") or []
-    listed = [f"{len(events)} event(s), {_span(start, end)}:", *(_line(event, zone) for event in events)] if events else [f"No events, {_span(start, end)}."]
-    more = ["There are more events than these: ask for a shorter period."] if found.get("nextPageToken") else []
-    return "\n".join([_clock(zone), *listed, *more])
+    return listing([line(event, zone) for event in found.get("items") or []], zone, start, end, more=bool(found.get("nextPageToken")))
 
 
 def free_windows(busy: list[tuple[datetime, datetime]], start: datetime, end: datetime, at_least: timedelta) -> list[tuple[datetime, datetime]]:
@@ -110,9 +115,9 @@ def free_windows(busy: list[tuple[datetime, datetime]], start: datetime, end: da
 
 async def _free(calendar: Google, args: FindFreeTime, key: uuid.UUID) -> str:
     zone = await _zone(calendar)
-    start, end = max(_in(zone, args.start), now().astimezone(zone)), _in(zone, args.end)  # a free hour this morning is no use this afternoon
+    start, end = max(in_zone(zone, args.start), now().astimezone(zone)), in_zone(zone, args.end)  # a free hour this morning is no use this afternoon
     if end <= start:
-        return f"{_clock(zone)}\nThat period is already over."
+        return over(zone)
     who = ["primary", *(args.attendees or [])]
     answer = await calendar.read("/freeBusy", json={"timeMin": start.isoformat(), "timeMax": end.isoformat(), "items": [{"id": one} for one in who]})
     calendars = answer.get("calendars") or {}
@@ -121,14 +126,22 @@ async def _free(calendar: Google, args: FindFreeTime, key: uuid.UUID) -> str:
     if "primary" in unseen:
         raise oauth.ProviderError("google", "unavailable")
     busy = [
-        (_in(zone, datetime.fromisoformat(period["start"])), _in(zone, datetime.fromisoformat(period["end"])))
+        (in_zone(zone, datetime.fromisoformat(period["start"])), in_zone(zone, datetime.fromisoformat(period["end"])))
         for one in who if one not in unseen for period in calendars[one].get("busy") or []
     ]
     windows = free_windows(busy, start, end, timedelta(minutes=args.duration_minutes))
+    return free_text(windows, zone, args.duration_minutes, unseen)
+
+
+def over(zone: ZoneInfo) -> str:
+    return f"{_clock(zone)}\nThat period is already over."
+
+
+def free_text(windows: list[tuple[datetime, datetime]], zone: ZoneInfo, minutes: int, unseen: list[str]) -> str:
     lines = [_clock(zone)]
     if unseen:
         lines.append(f"The calendar of {', '.join(unseen)} could not be seen, so these times may not suit them.")
-    lines.append(f"Free for at least {args.duration_minutes} minutes:" if windows else f"No free time of {args.duration_minutes} minutes in that period.")
+    lines.append(f"Free for at least {minutes} minutes:" if windows else f"No free time of {minutes} minutes in that period.")
     lines += [f"- {_span(a, b)}" for a, b in windows[:_MAX_WINDOWS]]
     if len(windows) > _MAX_WINDOWS:
         lines.append("There are more: ask for a shorter period.")
@@ -141,7 +154,7 @@ def event_id(key: uuid.UUID) -> str:
 
 
 def _time(value: datetime, zone: ZoneInfo) -> dict[str, str]:
-    return {"dateTime": _in(zone, value).isoformat(), "timeZone": zone.key}
+    return {"dateTime": in_zone(zone, value).isoformat(), "timeZone": zone.key}
 
 
 def _meet(key: uuid.UUID) -> dict[str, Any]:
@@ -165,21 +178,21 @@ async def _create(calendar: Google, args: CreateEvent, key: uuid.UUID) -> str:
         made = await calendar.read(f"{_EVENTS}/{event['id']}")  # this call's first delivery made it
         if made.get("status") == "cancelled":
             return "The event was added, and has been cancelled since."
-    return f"The event is on the calendar:\n{_line(made, zone)}"
+    return f"The event is on the calendar:\n{line(made, zone)}"
 
 
 async def _named(calendar: Google, given_id: str, title: str) -> tuple[dict[str, Any], str | None]:
     """The event with this id, and why it must not be touched when it is not the one the person was shown."""
     event = await calendar.read(f"{_EVENTS}/{quote(given_id, safe='')}")
-    if event.get("status") != "cancelled" and not same_words(title, _title(event)):
-        return event, f"Nothing was done: the event with that id is {_title(event)!r}, not {title!r}. List the events again and use the id beside the right one."
+    if event.get("status") != "cancelled" and not same_words(title, title_of(event)):
+        return event, f"Nothing was done: the event with that id is {title_of(event)!r}, not {title!r}. List the events again and use the id beside the right one."
     return event, None
 
 
 async def _update(calendar: Google, args: UpdateEvent, key: uuid.UUID) -> str:
     event, wrong = await _named(calendar, args.event_id, args.current_title)
     # A second delivery finds the new title already there.
-    if wrong and not (args.title and same_words(args.title, _title(event))):
+    if wrong and not (args.title and same_words(args.title, title_of(event))):
         return wrong
     if event.get("status") == "cancelled":
         return "Nothing was done: that event has been cancelled."
@@ -198,7 +211,7 @@ async def _update(calendar: Google, args: UpdateEvent, key: uuid.UUID) -> str:
         changes["conferenceData"] = _meet(key)
     told = "all" if guests or args.attendees else "none"
     made = await calendar.write("PATCH", f"{_EVENTS}/{quote(args.event_id, safe='')}", params={"sendUpdates": told, "conferenceDataVersion": 1}, json=changes)
-    return f"The event is changed:\n{_line(made, zone)}"
+    return f"The event is changed:\n{line(made, zone)}"
 
 
 async def _cancel(calendar: Google, args: CancelEvent, key: uuid.UUID) -> str:
