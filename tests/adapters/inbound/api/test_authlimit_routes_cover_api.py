@@ -41,6 +41,14 @@ EXPECTED_CLASS = {
     ("DELETE", "/v1/connectors/{connector_id}"): "upload",
     ("POST", "/v1/connectors/{connector_id}/test"): "upload",  # it makes the server call out to Slack: never in the unlimited class
     ("GET", "/v1/connectors"): "read",
+    ("GET", "/v1/apps"): "read",  # the catalog: a small read of the caller's connections, re-read as the person searches
+    ("GET", "/v1/apps/{app_id}"): "read",
+    ("GET", "/v1/apps/{app_id}/logo"): "public",  # an SVG naming a provider: an <img> cannot send a token, and it carries nothing personal
+    ("GET", "/v1/apps/oauth/callback"): "public",  # a provider's redirect carries no token; the app binds it to the browser by a cookie, the door charges the address
+    ("POST", "/v1/apps/{app_id}/connections"): "upload",  # a small write, and for a secret app a call out to the provider: never unlimited
+    ("PATCH", "/v1/apps/connections/{connection_id}"): "upload",
+    ("DELETE", "/v1/apps/connections/{connection_id}"): "upload",  # it calls the provider to withdraw the access
+    ("POST", "/v1/apps/connections/{connection_id}/reconnect"): "upload",
     ("GET", "/v1/notices"): "read",  # polled by the page beside the approvals
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"): "read",  # two indexed reads and a page; a person opens it, nothing polls it
     ("GET", "/v1/finance/overview"): "read",  # the Payment controls page, read when opened and again at a slow interval
@@ -145,6 +153,10 @@ def test_only_the_routes_that_start_work_are_limited():
         ("PUT", "/v1/connectors/{connector_id}"),
         ("DELETE", "/v1/connectors/{connector_id}"),
         ("POST", "/v1/connectors/{connector_id}/test"),
+        ("POST", "/v1/apps/{app_id}/connections"),
+        ("PATCH", "/v1/apps/connections/{connection_id}"),
+        ("DELETE", "/v1/apps/connections/{connection_id}"),
+        ("POST", "/v1/apps/connections/{connection_id}/reconnect"),
     }
 
 

@@ -7,6 +7,7 @@ publish, so an event whose shape the document does not describe fails the test t
 import pytest
 
 from app.adapters.inbound.workers import agent_worker, ingest_worker
+from app.core.session_access import told_to
 from tests.openapi_conformance import event_schema, load, validator
 
 
@@ -28,7 +29,7 @@ def every_published_event_conforms_to_the_openapi_document(monkeypatch: pytest.M
         original = module.publish_result
 
         async def publish_result(client, stream_id, event, *, _check=check, _original=original):
-            _check.validate(event)
+            _check.validate(told_to("someone", event))  # what the API relays: it turns whose answer a pause needs into `you`
             await _original(client, stream_id, event)
 
         monkeypatch.setattr(module, "publish_result", publish_result)

@@ -22,13 +22,16 @@ which roles, who owns the conversation, in which tenant and domain); nothing her
 
 An approver holds every right a reader does. A person who holds both roles is an approver. Answering an approval and cancelling are one right, because cancelling
 a conversation that is paused at an approval discards what it asked for: it is a decision.
+
+One thing narrows `resume` further (`may_answer`, specs/038 US7): a pause on a call that would act through somebody's personal account is that person's to approve or
+reject. Cancelling it stays with the table above: it runs nothing, and without it a conversation whose account owner is away could not be continued by anyone.
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from app.core.config import Settings
 
@@ -144,6 +147,20 @@ def allow(basis: Basis, reason: str) -> Decision:
 
 def deny(reason: str) -> Decision:
     return Decision(allowed=False, basis="denied", reason=reason)
+
+
+def may_answer(caller_principal: str, approvable_by: Mapping[str, object] | None) -> bool:
+    """May this person approve or reject a pause that says whose answer it needs (specs/038 US7, docs/ACCESS_PATTERNS.md 205)? A call that acts through
+    somebody's personal account is that person's to decide, whatever roles anyone else holds. Asked AFTER `decide` allowed `RESUME`, so it only ever takes
+    an approver away. None names nobody: the roles above are the whole answer."""
+    return approvable_by is None or (bool(caller_principal) and approvable_by.get("principal") == caller_principal)
+
+
+def told_to(caller_principal: str, pause: dict[str, Any]) -> dict[str, Any]:
+    """A pause (or any event) as this caller is told it: whose answer it needs becomes whether that is THEM. The person's id stays inside, and no client has to
+    know its own id to decide what to draw. Anything that names nobody is returned as it is."""
+    needs = pause.get("approvable_by")
+    return {**pause, "approvable_by": {"accounts": needs["accounts"], "you": may_answer(caller_principal, needs)}} if needs else pause
 
 
 _APPROVER_MAY = frozenset({Action.READ, Action.SEND, Action.RESUME, Action.CANCEL})

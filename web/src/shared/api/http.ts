@@ -28,7 +28,7 @@ export function bindRequestContext(next: RequestContext): void {
 }
 
 export interface ApiInit {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
   /** multipart/form-data: the browser sets Content-Type itself, because only it knows the boundary. */
   form?: FormData;

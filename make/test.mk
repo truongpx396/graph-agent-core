@@ -2,12 +2,16 @@
 
 ##@ Tests
 
-test:  ## Hermetic test suite in parallel, then the billing package's tests in a separate process
+test:  ## Hermetic test suite in parallel, then each package's own tests in a separate process
 	pytest -n auto -q
 	cd packages/billing && pytest -q
+	cd packages/connections && pytest -q
 
 test-billing-package:  ## The billing package's hermetic tests alone
 	cd packages/billing && pytest -q
+
+test-connections-package:  ## The connected apps package's hermetic tests alone
+	cd packages/connections && pytest -q
 
 contract-record:  ## Re-record tests/contract/recordings after a deliberate change to what a client receives; review the diff
 	CONTRACT_RECORD=1 pytest -q tests/contract/test_recordings.py
@@ -50,7 +54,7 @@ test-provider-sandbox:  ## A payment provider's real SANDBOX (specs/010 T029); m
 lint:  ## ruff over the repo (config in pyproject.toml)
 	ruff check .
 
-typecheck:  ## mypy, strict, over app/, scripts/, the billing package and ml-service (config in pyproject.toml)
+typecheck:  ## mypy, strict, over app/, scripts/, the two packages and ml-service (config in pyproject.toml)
 	mypy
 
 # zizmor reads .github (workflows, actions, dependabot); --offline so the result depends on the commit alone.
