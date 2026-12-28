@@ -359,7 +359,7 @@ def _module_rule_violations() -> tuple[set[tuple[str, str]], set[tuple[str, str]
 
 
 def test_there_are_modules_for_these_rules_to_be_about():
-    assert MODULES == ("ecorp", "finance", "ops", "sales", "support"), "a floor against a vacuous pass: a module was added or the plugin file moved"
+    assert MODULES == ("assistant", "ecorp", "finance", "ops", "sales", "support"), "a floor against a vacuous pass: a module was added or the plugin file moved"
 
 
 def test_a_module_imports_no_other_module_nor_the_registry():

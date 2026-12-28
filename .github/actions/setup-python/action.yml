@@ -7,11 +7,11 @@ inputs:
   requirements:
     description: Space-separated requirement files to install, in one resolve.
     default: requirements-lock.txt
-  billing:
+  packages:
     description: >
-      "true" also installs packages/billing, for a job that starts a process of its own (uvicorn, a worker, a script): pytest's `pythonpath`
-      and mypy's `mypy_path` find it by path, such a process does not (spec 011). `test` and `typecheck` leave it out on purpose: they prove
-      those two settings are enough.
+      "true" also installs the self-contained packages (packages/billing, packages/connections), for a job that starts a process of its own
+      (uvicorn, a worker, a script): pytest's `pythonpath` and mypy's `mypy_path` find them by path, such a process does not (spec 011).
+      `test` and `typecheck` leave them out on purpose: they prove those two settings are enough.
     default: "false"
 
 runs:
@@ -29,6 +29,6 @@ runs:
         args=()
         for file in $REQUIREMENTS; do args+=(-r "$file"); done
         pip install "${args[@]}"
-    - if: inputs.billing == 'true'
+    - if: inputs.packages == 'true'
       shell: bash
-      run: pip install --no-deps ./packages/billing
+      run: pip install --no-deps ./packages/billing ./packages/connections

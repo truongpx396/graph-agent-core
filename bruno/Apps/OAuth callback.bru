@@ -1,0 +1,20 @@
+meta {
+  name: OAuth callback
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v1/apps/oauth/callback
+  body: none
+  auth: none
+}
+
+params:query {
+  state: not-a-real-state
+  ~code:
+}
+
+docs {
+  Where a provider sends the browser after its sign-in; a person never calls it by hand. Always a 303 back to `return_to` with `connected=<app>` or `connect_error=<kind>` (`denied`, `expired`, `browser_mismatch`, `provider_error`) in its fragment's query. Sent from here, with no flow and no cookie, it answers `connect_error=expired`. Public at the front door and charged to your address.
+}

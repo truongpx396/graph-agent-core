@@ -1207,8 +1207,8 @@ class _PausedGraph(_ScriptedEventsGraph):
         from app.agent.graph.state import STATE_SCHEMA_VERSION
 
         values = {"messages": [AIMessage(content="so far")], "iterations": 1, "state_schema_version": STATE_SCHEMA_VERSION}
-        tasks = (SimpleNamespace(interrupts=("approve?",)),) if self._paused else ()
-        return SimpleNamespace(next=("human_approval",) if self._paused else ("agent",), tasks=tasks, values=values)
+        tasks = (SimpleNamespace(interrupts=(SimpleNamespace(value={"tool_calls": [], "approval_id": "apr_1"}),)),) if self._paused else ()
+        return SimpleNamespace(next=("human_approval",) if self._paused else ("agent",), tasks=tasks, values=values, created_at=None)
 
 
 def _many_tokens():

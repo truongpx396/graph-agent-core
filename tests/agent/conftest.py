@@ -11,6 +11,7 @@ import contextlib
 import pytest
 
 from app.agent.runtime import stream
+from app.core.session_access import told_to
 from tests.openapi_conformance import event_schema, load, validator
 
 
@@ -25,7 +26,7 @@ def every_streamed_event_conforms_to_the_openapi_document(monkeypatch: pytest.Mo
         # hold) must run when it does, not whenever the inner one is collected (runtime-reliability.md, "Streaming turns").
         async with contextlib.aclosing(original(*args, **kwargs)) as events:
             async for event in events:
-                check.validate(event)
+                check.validate(told_to("someone", event))  # what the API relays: it turns whose answer a pause needs into `you`
                 yield event
 
     monkeypatch.setattr(stream, "_run_graph_stream", checked)

@@ -186,6 +186,30 @@ class TestAnsweringOnePause:
         assert bodies == [{"thread_id": "t1", "approved": True, **sent}]
 
 
+OWNER_ONLY = {"code": "approval_owner_only", "message": "Only the owner of lan@example.com can approve or reject this.", "details": {"kind": "blocked"}}
+
+
+class TestAPauseSomebodyElseMustAnswer:
+    """specs/038 US7: the API's 403 about a pause says whose it is, so its own words reach the person instead of "You are not allowed to do that"."""
+
+    async def test_the_apis_words_and_code_are_passed_on(self):
+        door, http = make_door(lambda request: httpx.Response(403, json=OWNER_ONLY))
+
+        events = await collect(door.stream_resume("t1", approved=True, approval_id="apr_1"))
+        await http.aclose()
+
+        assert events == [{"type": "error", "content": OWNER_ONLY["message"], "code": "approval_owner_only"}]
+
+    @pytest.mark.parametrize("body", [b"", b"<html>", b"[]", b'{"code": "forbidden", "message": "internal detail"}'])
+    async def test_any_other_403_keeps_the_doors_own_words(self, body):
+        door, http = make_door(lambda request: httpx.Response(403, content=body))
+
+        events = await collect(door.stream_resume("t1", approved=True))
+        await http.aclose()
+
+        assert events == [{"type": "error", "content": "You are not allowed to do that."}]
+
+
 class TestAnExpiredSignIn:
     async def test_a_401_gets_one_fresh_sign_in_and_one_repeat(self):
         auths = []

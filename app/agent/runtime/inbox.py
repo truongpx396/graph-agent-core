@@ -12,6 +12,7 @@ from app.agent.runtime import sessions
 from app.agent.runtime.stream import get_pending_approval
 from app.core.config import CHAT_APPROVALS_SCAN_LIMIT
 from app.core.security import SecurityCtx
+from app.core.session_access import may_answer
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ _CONCURRENT_READS = 5  # each read takes a checkpointer connection: not all of t
 async def pending_approvals(ctx: SecurityCtx | None, domain: str | None, *, include_shared: bool = False) -> list[dict[str, Any]]:
     """The caller's own pauses in `domain`, or in every domain when it is None; the most recently active conversation first. With `include_shared`, also the pauses of
     other people's conversations in a domain the operator declared shared, when the caller holds an approver role (specs/031): the caller's own, as ever, are not
-    repeated."""
+    repeated. A pause only somebody else may answer is left out, in the caller's own conversations too: this is the list of what waits for THEM."""
     rows = await sessions.waiting_sessions(ctx, domain, CHAT_APPROVALS_SCAN_LIMIT)
     if include_shared:
         rows += await sessions.waiting_shared_sessions(ctx, domain, CHAT_APPROVALS_SCAN_LIMIT)
@@ -37,8 +38,8 @@ async def pending_approvals(ctx: SecurityCtx | None, domain: str | None, *, incl
                 return None
             if not row["checked"]:
                 await sessions.mark_approval_waiting(ctx, row["thread_id"], waiting=pause is not None, domain=row["domain"], only_unchecked=True)
-        if pause is None:
-            return None
+        if pause is None or not may_answer(ctx["principal"] if ctx else "", pause.get("approvable_by")):
+            return None  # nothing waits, or only the owner of the account it would act through may answer it (specs/038 US7)
         return {
             "thread_id": row["thread_id"],
             "session_title": row["title"],

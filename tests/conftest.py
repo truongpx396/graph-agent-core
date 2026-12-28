@@ -55,9 +55,11 @@ from app.adapters.outbound.embeddings.embedding_identity import EmbeddingIdentit
 from app.adapters.outbound.mlservice import classification as ml_classification
 from app.adapters.outbound.qdrant import qdrant_store as _qdrant_store
 from app.agent.graph import build as graph_build
+from app.connections_integration.adapter import PackageConnectedApps
 from app.core.config import Settings, settings
 from app.ports.outbound import approval_hints as approval_hint_ports
 from app.ports.outbound import classification as classification_ports
+from app.ports.outbound import connected_apps as connected_apps_ports
 from app.ports.outbound import screening as screening_ports
 from tests.fakes.approval_hints import RecordingApprovalHints
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
@@ -73,6 +75,8 @@ use_a_checkouts_defaults(Settings, settings)
 # care runs exactly as before, and a test of a consumer binds a fake with `Slot.overriding`. At import time, like the meter provider
 # below: conftest loads before any test module, so nothing can ask a port for its adapter first.
 bootstrap.wire()
+# The assistant domain's tools are the configured apps', and a test has none configured: every test that walks each domain's tools would walk past its.
+connected_apps_ports.connected_apps.bind(PackageConnectedApps(every_app=True))
 
 _METRIC_READER = InMemoryMetricReader()
 metrics_api.set_meter_provider(MeterProvider(metric_readers=[_METRIC_READER]))
