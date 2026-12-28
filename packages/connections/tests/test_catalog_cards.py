@@ -11,6 +11,7 @@ EVENT = {"start": "2026-12-28T10:00:00", "end": "2026-12-28T10:30:00", "attendee
          "location": "Room 2", "add_video_link": True}
 SEEN = ["bao@example.com", "lan@example.com", "Mon 28 Dec 2026 10:00", "10:30", "Bring notes", "Room 2", "Google Meet"]
 INSIDE = {"parent_id": "p1", "parent_name": "Contracts"}
+POST = {"channel_id": "C0GENERAL1", "channel_name": "#general", "text": "Hello", "thread_ts": "1798340400.000100"}
 CELLS = {"spreadsheet_id": "s1", "title": "Money", "range": "Budget!A:B", "rows": [["Rent", "1200"], ["=NOW()", "x"]]}
 # Per tool: its arguments, all of them set, and what must be readable. An id is left out only where a title or subject beside it is checked against it.
 CARDS = {
@@ -31,6 +32,8 @@ CARDS = {
     "GDOCS_CREATE_DOCUMENT": ({"title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
     "NOTION_CREATE_PAGE": ({"parent_id": "x", "parent_title": "Plans", "title": "Notes", "content": "Hello"}, ["Plans", "Notes", "Hello"]),
     "NOTION_APPEND_TO_PAGE": ({"page_id": "x", "title": "Plan", "content": "Hello"}, ["Plan", "Hello"]),
+    "SLACK_SEND_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00"]),
+    "SLACKBOT_POST_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00"]),
     "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
 
@@ -59,7 +62,7 @@ def test_the_sentence_names_the_account_for_a_channel_with_no_card(tool_id):
 
 
 @pytest.mark.parametrize("tool_id", sorted(CARDS))
-@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None, "rows": ["x", 5]}])
+@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None, "rows": ["x", 5], "thread_ts": "9" * 400}])
 def test_a_card_is_drawn_for_arguments_that_make_no_sense(tool_id, args):
     WRITES[tool_id].rows(args)
     WRITES[tool_id].describe(args, "ana@example.com")

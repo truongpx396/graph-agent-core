@@ -129,6 +129,10 @@
     { "text": "List what is still open in my Notion task database.", "tools": ["notion_search", "notion_query_database"] },
     { "text": "Make a page called Ideas in Notion, under the page I changed last.", "tools": ["notion_search", "notion_create_page"] },
     { "text": "Add to my Ideas page in Notion: try the new print shop.", "tools": ["notion_search", "notion_append_to_page"] },
+    { "text": "What did people say about the release in Slack this week?", "tools": ["slack_search_messages"] },
+    { "text": "Send a Slack message to our general channel: the office closes at 4 today.", "tools": ["slack_list_channels", "slack_send_message"] },
+    { "text": "What is new in the channels our Slack bot is in?", "tools": ["slackbot_list_channels", "slackbot_read_channel"] },
+    { "text": "Have the Slack bot post in our general channel: the release is out.", "tools": ["slackbot_list_channels", "slackbot_post_message"] },
     { "text": "Go through this week's unread emails: what needs an answer today? What can wait? What can I ignore?", "route": "medium", "tools": ["gmail_search_messages", "gmail_get_message"] },
     {
       "text": "Work through this week's meetings step by step, with the pros and cons of dropping each, and tell me how to free up a whole day.",

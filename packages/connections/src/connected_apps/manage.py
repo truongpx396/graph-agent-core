@@ -13,8 +13,8 @@ from typing import Any, Literal
 
 import psycopg
 
-from connected_apps import host, store
-from connected_apps.catalog import AppDefinition, OAuth2Method, all_apps, app
+from connected_apps import host, store, tokens
+from connected_apps.catalog import OAuth2Method, all_apps, app
 from connected_apps.host import Identity
 from connected_apps.http import offered_app
 from connected_apps.metrics import REVOKE
@@ -71,7 +71,7 @@ async def disconnect(identity: Identity, connection_id: str) -> Disconnected:
         sealed = await store.credentials(conn, tenant=identity.tenant, connection_id=found.id)
         shares = await store.shares_account(
             conn, tenant=identity.tenant, connection_id=found.id, provider_account_id=found.provider_account_id, apps=_same_sign_in(found.app))
-    result = await _withdraw(app(found.app), sealed, shares=shares)
+    result = await _withdraw(identity.tenant, found, sealed, shares=shares)
     async with host.connection() as conn:
         if await store.delete(conn, tenant=identity.tenant, owner=found.owner, connection_id=found.id) is None:
             raise AccountNotFoundError(connection_id)  # a second click got here first
@@ -92,20 +92,22 @@ def _same_sign_in(app_id: str) -> tuple[str, ...]:
     return tuple(one.id for one in all_apps() if isinstance(one.method, OAuth2Method) and one.method.provider == entry.method.provider)
 
 
-async def _withdraw(entry: AppDefinition | None, sealed: store.Credentials | None, *, shares: bool) -> Disconnected:
+async def _withdraw(tenant: str, found: store.Connection, sealed: store.Credentials | None, *, shares: bool) -> Disconnected:
+    entry = app(found.app)
     if entry is None or not isinstance(entry.method, OAuth2Method):
         return Disconnected(None)  # a pasted secret is withdrawn where it was made
     if shares:
         return Disconnected(None, still_used=True)
     settings = host.settings()
     client = settings.client_for(entry.method.provider)
+    token = None
     try:
-        token = None
-        if sealed:
-            takes_access = oauth.PROVIDERS[entry.method.provider].revokes == "access"
-            token = Vault.from_settings(settings).open((sealed.sealed_access_token if takes_access else None) or sealed.sealed_secret)[0]
-    except VaultCannotOpenError:
-        token = None
+        if oauth.PROVIDERS[entry.method.provider].revokes == "access":
+            token = await tokens.credential(tenant, found, entry)  # renewed when it ran out: a dead one withdraws nothing, and the refresh token would live on
+        elif sealed:
+            token = Vault.from_settings(settings).open(sealed.sealed_secret)[0]
+    except (VaultCannotOpenError, tokens.NeedsReconnectError, oauth.ProviderError):
+        pass  # nothing to withdraw it with
     if token is None:
         return Disconnected(revoked_at_provider=False)
     revoked = await oauth.revoke(

@@ -137,7 +137,7 @@ async def _start(identity: Identity, app_id: str, scope: Literal["personal", "te
     ttl = settings.connected_apps_flow_ttl_seconds
     await host.flows().put(state, json.dumps(record), ttl)
     hint = oauth.PROVIDERS[entry.method.provider].account_hint
-    known = {hint: again.provider_account_id} if again and hint else {}
+    known = {hint: again.provider_account_id.partition("/")[0]} if again and hint else {}
     url = oauth.authorize_url(
         entry.method.provider, client_id=client[0], redirect_uri=settings.redirect_uri, scopes=entry.method.scopes, state=state,
         verifier=verifier, extra={**entry.method.extra_authorize_params, **known}, user_scopes=entry.method.user_scopes,

@@ -1,9 +1,9 @@
 """What each provider adds beyond OAuth itself: who the connected account is, how a pasted secret is checked, and what runs each tool.
 
-Three registries, filled here from each provider's package (Google's is a package, Notion's a module). A connect for an app with no `IDENTIFY`
+Three registries, filled here from each provider's package (Google's is a package, Notion's and Slack's are modules). A connect for an app with no `IDENTIFY`
 entry is refused as `provider_error`, never stored half-known; a catalog tool with no runner is `provider_unavailable`, never a crash.
 """
-from connected_apps.providers import google, notion
+from connected_apps.providers import google, notion, slack
 from connected_apps.providers.types import (
     AccountInfo,
     CheckSecret,
@@ -17,6 +17,7 @@ __all__ = [
     "CHECK_SECRET", "IDENTIFY", "TOOL_RUNNERS", "AccountInfo", "CheckSecret", "Identify", "OutcomeUnknownError", "SecretRefusedError", "ToolRunner",
 ]
 
-IDENTIFY: dict[str, Identify] = {**google.IDENTIFY, "notion": notion.identify}  # by app id: Slack and the Slack bot share a provider but read different tokens
+# By app id: Slack and the Slack bot share a provider but read different tokens.
+IDENTIFY: dict[str, Identify] = {**google.IDENTIFY, "notion": notion.identify, "slack": slack.identify_person, "slackbot": slack.identify_bot}
 CHECK_SECRET: dict[str, CheckSecret] = {}  # by app id
-TOOL_RUNNERS: dict[str, ToolRunner] = {**google.TOOL_RUNNERS, **notion.RUNNERS}  # by Tool ID
+TOOL_RUNNERS: dict[str, ToolRunner] = {**google.TOOL_RUNNERS, **notion.RUNNERS, **slack.RUNNERS}  # by Tool ID

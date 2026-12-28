@@ -289,9 +289,11 @@ description: "Task list for connected apps (038)"
 
 ## Phase 13: Slack as the person, and the Slack bot (US3, US6) (PR 12)
 
-- [ ] T096 [P] [US3] Read Slack's current OAuth v2 documentation (user vs bot tokens, rotation) and correct research.md R13; write `packages/connections/tests/providers/test_slack.py` for both apps: user token from `authed_user`, bot token and workspace id, `auth.revoke`, text ≤ 4,000, model-written text escaped (`& < >`) as CHANNEL_PATTERNS 138 does
-- [ ] T097 [US3] Implement the Slack provider config (`user_scopes` for `slack`), `catalog/slack.py` (`scopes_allowed = {"personal"}`), `catalog/slackbot.py` (`scopes_allowed = {"team"}`), `providers/slack.py`
+- [x] T096 [P] [US3] Read Slack's current OAuth v2 documentation (user vs bot tokens, rotation) and correct research.md R13; write `packages/connections/tests/providers/test_slack.py` for both apps: user token from `authed_user`, bot token and workspace id, `auth.revoke`, text ≤ 4,000, model-written text escaped (`& < >`) as CHANNEL_PATTERNS 138 does
+- [x] T097 [US3] Implement the Slack provider config (`user_scopes` for `slack`), `catalog/slack.py` (`scopes_allowed = {"personal"}`), `catalog/slackbot.py` (`scopes_allowed = {"team"}`), `providers/slack.py`
 - [ ] T098 [US3] Logos; add both to the assistant domain; run their quickstart rows; note in `packages/connections/README.md` how these differ from specs/029 and specs/030
+
+*As built (PR 12)*: T098 is open for its live check: the logos, the apps and the note are in, and nothing has met the real Slack (it needs a Slack app the operator registers). The six tools were measured on the hosted model first (research.md R10). Decided while building: the conversation's name is on the card and checked; the bot asks for public channels only, because everyone in the tenant reads through it; the person's messages are found by search, not by paging a channel. Found and fixed in the shared code: `oauth.revoke` took any HTTP 200 for "withdrawn". docs/TOOL_PATTERNS.md 213.
 
 ---
 

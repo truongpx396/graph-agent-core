@@ -32,7 +32,7 @@ The redirect URI is the same for every provider: `<CONNECTED_APPS_PUBLIC_URL>/v1
 |---|---|---|
 | Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the API of each app you offer (Gmail, Calendar, Drive, Sheets, Docs; Sheets and Docs also need the Drive API, which makes their files); on the consent screen add the scopes `openid`, `userinfo.email`, and per app `gmail.modify`, `calendar.events` and `calendar.freebusy`, `drive.file` and `drive.readonly`, `spreadsheets` and `drive.file`, `documents` and `drive.file`; add yourself as a test user. **While the screen is External and in Testing, refresh tokens expire after 7 days**: a connection that dies after a week is this. `gmail.modify` and `drive.readonly` are restricted scopes, so going to production needs Google's verification and a security assessment. |
 | Notion | Notion's developer portal → a new public connection | give it the capabilities **read, insert and update content** (adding to a page needs update), and user information with email if accounts should show one. The person picks the pages to share at consent |
-| Slack | api.slack.com/apps → one app, OAuth & Permissions | user scopes for "Slack", bot scopes for "Slack bot"; both redirect to the same URI |
+| Slack | api.slack.com/apps → one app **of its own** (not the approvals bot's, specs/030), OAuth & Permissions | **User** token scopes for "Slack": `search:read`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `users:read`, `chat:write`. **Bot** token scopes for "Slack bot": `channels:read`, `channels:history`, `users:read`, `chat:write`. Leave token rotation and PKCE off (neither can be turned off again). The redirect URL must be https. The client id and secret are under Basic Information. After connecting the bot, invite it to a channel (`/invite @its-name`) |
 | X | developer.x.com → project → app → User authentication (OAuth 2.0, confidential client) | check the access tier that allows posting, and its price, before relying on it |
 | Facebook | developers.facebook.com → app → Facebook Login | development mode works for the app's admins and testers; others need App Review |
 
@@ -78,6 +78,7 @@ Still open:
 
 - Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
 - Disconnect the last Google app: is the access gone from the Google account?
+- Slack: does a person's connect with only user scopes leave a bot in the workspace? After a disconnect, is the app gone from the person's authorised apps? Does a post to a thread that is gone fail, or start a new message?
 - Notion: is the connection still listed in Notion's own settings after a disconnect? (Its consent page still had the shared pages ticked.)
 
 What the run found and what was changed: docs/TOOL_PATTERNS.md 211 and 212. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
@@ -90,8 +91,8 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211 and 212. "Not
 | Google Docs | yes | yes | create, add text | yes, not withdrawn | 2026-12-27, dev stack | reconnected from the card in the conversation |
 | Google Calendar | yes | events, free time | create, change, cancel | not run | 2026-12-27, dev stack | no guest was invited |
 | Notion | yes | search, page, database | page, row, add text | yes | 2026-12-27, dev stack | reconnected with one more page, and again after the disconnect |
-| Slack (as the person) | | | | | | |
-| Slack bot | | | | | | |
+| Slack (as the person) | | | | | | built (PR 12), not run: no client registered |
+| Slack bot | | | | | | built (PR 12), not run: no client registered |
 | Telegram | | | | | | |
 | X | | | | | | |
 | Facebook Page | | | | | | |

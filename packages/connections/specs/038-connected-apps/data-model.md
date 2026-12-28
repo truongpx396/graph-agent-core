@@ -62,7 +62,7 @@ The package owns its schema in `packages/connections/src/connected_apps/sql/` (n
 | `app` | `text NOT NULL` | a catalog id; a row for an app no longer in the catalog is listed as *Unavailable* |
 | `scope` | `text NOT NULL CHECK (scope IN ('personal','team'))` | |
 | `owner` | `text NULL` | the person's principal; `CHECK ((scope = 'personal') = (owner IS NOT NULL))` |
-| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack user or team id, Telegram bot id, X user id, Facebook Page id |
+| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack workspace and user, or the workspace for its bot, Telegram bot id, X user id, Facebook Page id |
 | `display_name` | `text NOT NULL` | the provider's name for the account (an email, a workspace, `@bot`), at most 200 characters |
 | `label` | `text NULL` | the person's rename, 1 to 60 characters |
 | `granted_scopes` | `text[] NOT NULL` | what the provider actually granted |
@@ -263,14 +263,16 @@ acts on, checked against the real one.
 - `NOTION_APPEND_TO_PAGE` (mutating): `page_id`, `title` (checked), `content`.
 
 **Slack, as the person** (`slack`, `SLACK_`)
-- `SLACK_SEARCH_MESSAGES` (read_only): `query`, `max_results`.
-- `SLACK_LIST_CHANNELS` (read_only): `kind` (enum: public, private, im, any).
-- `SLACK_SEND_MESSAGE` (outward): `channel_id`, `text` (≤ 4,000), `thread_ts?`.
+- As built (PR 12). A conversation is named by its id or its link, never by a bare name: a name cannot be checked against what the card shows.
+- `SLACK_SEARCH_MESSAGES` (read_only): `query` (words and Slack's own filters, ≤ 500), `max_results?` (1 to 50). Newest first, each with its conversation, its author and its thread.
+- `SLACK_LIST_CHANNELS` (read_only): `kind?` (enum: public, private, direct; null: all), `name?` (words in the name, or in the person's for a direct message).
+- `SLACK_SEND_MESSAGE` (outward): `channel_id`, `channel_name` (checked), `text` (≤ 4,000, escaped), `thread_ts?`.
 
 **Slack bot** (`slackbot`, `SLACKBOT_`)
-- `SLACKBOT_LIST_CHANNELS` (read_only).
-- `SLACKBOT_READ_CHANNEL` (read_only): `channel_id`, `max_messages` (1 to 50).
-- `SLACKBOT_POST_MESSAGE` (outward): `channel_id`, `text`, `thread_ts?`.
+- As built (PR 12). Public channels only: everyone in the tenant reads through this one account.
+- `SLACKBOT_LIST_CHANNELS` (read_only): `name?`.
+- `SLACKBOT_READ_CHANNEL` (read_only): `channel_id`, `max_messages?` (1 to 50; null: 15). Only a channel the bot was invited to.
+- `SLACKBOT_POST_MESSAGE` (outward): as `SLACK_SEND_MESSAGE`.
 
 **Telegram** (`telegram`, `TELEGRAM_`)
 - `TELEGRAM_GET_BOT` (read_only): who the bot is.

@@ -63,6 +63,8 @@ SAMPLE_ARGS: dict[str, dict] = {
     "gdocs_append_text": {"document_id": "d1", "title": "Plan", "text": "Next"},
     "notion_create_page": {"parent_id": "1429989f-e8ac-4eff-bc8f-57f56486db54", "parent_title": "Plans", "title": "Notes", "content": "Hello"},
     "notion_append_to_page": {"page_id": "1429989f-e8ac-4eff-bc8f-57f56486db54", "title": "Plan", "content": "Next"},
+    "slack_send_message": {"channel_id": "C0GENERAL1", "channel_name": "#general", "text": "Hello"},
+    "slackbot_post_message": {"channel_id": "C0GENERAL1", "channel_name": "#general", "text": "Hello"},
     "run_command_in_sandbox": {"command": "echo hi"},
     "run_python_in_sandbox": {"script": "print('hi')"},
     "read_sandbox_file": {"path": "/workspace/out.txt"},
