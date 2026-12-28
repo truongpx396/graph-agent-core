@@ -174,10 +174,10 @@ The assistant domain that opts into all eleven apps would bind about 45 tools. A
   - *Refusals* come with HTTP 200 and `"ok": false`; only the rate limit is a 429.
   - *Search*: `search.messages` is marked legacy in favour of the Real-time Search API, not withdrawn.
   - *Limits*: an app installed outside its own workspace that is not in Slack's Marketplace may read a channel once a minute, 15 messages at a time. An app a company makes for itself is exempt.
-- **Telegram** (read 2026-12-27, core.telegram.org/bots/api, `/bots/faq`, `/bots/features`). Not yet run against the real Telegram.
+- **Telegram** (read 2026-12-27, core.telegram.org/bots/api, `/bots/faq`, `/bots/features`). Run once against the real Telegram, 2026-12-28 (quickstart.md section 4).
   - *Who*: `getMe` checks a pasted token and gives the bot's username, which names the connection.
   - *The token* is part of every URL (`/bot<token>/method`). A new one is asked of @BotFather with `/token`; no API method withdraws one, so disconnect forgets it and says that it still works.
-  - *Chats*: no method lists a bot's chats. `getChat` takes a number, or the @name of a public group or channel; not a person's @name.
+  - *Chats*: no method lists a bot's chats. `getChat` takes a number, or the @name of a public group or channel; not a person's @name. A public channel is found by a bot that is not in it.
   - *Errors*: `ok`, `error_code` and `description`. The texts are not documented, nor that a bot cannot write first to a person who has not started it; the tools turn both into what to do.
   - *Updates*: reading them confirms them, so a second reader would take them from the person's own program. Nothing here reads them.
 - **X**: OAuth 2.0 with PKCE, scopes `tweet.read tweet.write users.read offline.access` **(verify)**. Which access tier allows posting, and its price, changes; checked when the provider lands. Revoke: the token revocation endpoint **(verify)**.

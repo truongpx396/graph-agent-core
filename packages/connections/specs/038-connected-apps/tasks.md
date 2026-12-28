@@ -303,9 +303,11 @@ description: "Task list for connected apps (038)"
 
 - [x] T099 [P] [US3] Write `packages/connections/tests/providers/test_telegram.py`: `getMe` checks the pasted token and names the connection `@<username>`; send (`text` ≤ 4,096, `silent`); a "bot can't initiate conversation" error becomes a clear refusal; no revoke (disconnect says the token stays valid until revoked in BotFather)
 - [x] T100 [US3] Implement `catalog/telegram.py` (`SecretMethod`) and `providers/telegram.py`; add the Telegram bot-token shape to `scrub.py` and to `app/core/scrubbing.py`'s patterns (edge case: a token pasted into the chat)
-- [ ] T101 [US3] Add `packages/connections/src/connected_apps/assets/logos/telegram.svg`; add `"telegram"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
+- [x] T101 [US3] Add `packages/connections/src/connected_apps/assets/logos/telegram.svg`; add `"telegram"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
 
 *As built (PR 13)*: T101 is open for its live check: the logo and the app are in, and nothing has met the real Telegram. T100's edge case was larger than written: no secret was redacted from what a person types, so that is new, in the API's request model. docs/TOOL_PATTERNS.md 214.
+
+*Live check (2026-12-28)*: all three tools ran against the real Telegram, which closes T101. It found no fault in them (quickstart.md section 4).
 
 ---
 
