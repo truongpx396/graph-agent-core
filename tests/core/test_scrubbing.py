@@ -93,3 +93,17 @@ class TestNeverRaises:
     def test_scrub_never_raises_on_unusual_input(self):
         assert scrubbing.scrub("word " * 5000)  # long text, must not raise
         assert scrubbing.scrub("こんにちは、これはテストです") is not None
+
+
+BOT_TOKEN = "123456789" + ":AAHfakebottokenabcdefghijklmnopqr-"  # ends with "-", where a word boundary after the token finds none
+
+
+class TestTelegramBotToken:
+    def test_a_token_is_scrubbed_on_its_own_and_in_a_url(self):
+        for text in (f"it is {BOT_TOKEN} here", f"https://api.telegram.org/bot{BOT_TOKEN}/getMe"):
+            assert "AAHfake" not in scrubbing.scrub(text)
+
+    def test_what_a_person_typed_loses_the_token_and_nothing_else(self):
+        typed = f"my password=hunter2 is fine, use {BOT_TOKEN} at 10:30"
+
+        assert scrubbing.without_bot_tokens(typed) == "my password=hunter2 is fine, use [Telegram bot token removed] at 10:30"

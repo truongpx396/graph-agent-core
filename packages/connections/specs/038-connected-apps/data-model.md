@@ -275,9 +275,10 @@ acts on, checked against the real one.
 - `SLACKBOT_POST_MESSAGE` (outward): as `SLACK_SEND_MESSAGE`.
 
 **Telegram** (`telegram`, `TELEGRAM_`)
+- As built (PR 13). A chat is named by its number, or the @name or link of a public group or channel: a bot cannot list its chats.
 - `TELEGRAM_GET_BOT` (read_only): who the bot is.
-- `TELEGRAM_GET_CHAT` (read_only): `chat_id`.
-- `TELEGRAM_SEND_MESSAGE` (outward): `chat_id`, `text` (≤ 4,096), `silent` (bool).
+- `TELEGRAM_GET_CHAT` (read_only): `chat_id`. Its name, which a send needs.
+- `TELEGRAM_SEND_MESSAGE` (outward): `chat_id`, `chat_name` (checked), `text` (≤ 4,096, sent as it is), `silent?` (bool).
 
 **X** (`x`, `X_`)
 - `X_GET_MY_POSTS` (read_only): `max_results` (5 to 100).

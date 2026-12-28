@@ -11,10 +11,11 @@ from connected_apps.catalog.googlesheets import GOOGLE_SHEETS
 from connected_apps.catalog.notion import NOTION
 from connected_apps.catalog.slack import SLACK
 from connected_apps.catalog.slackbot import SLACKBOT
+from connected_apps.catalog.telegram import TELEGRAM
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 from connected_apps.settings import ConnectedAppsSettings
 
-_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR, GOOGLE_DRIVE, GOOGLE_SHEETS, GOOGLE_DOCS, NOTION, SLACK, SLACKBOT)
+_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR, GOOGLE_DRIVE, GOOGLE_SHEETS, GOOGLE_DOCS, NOTION, SLACK, SLACKBOT, TELEGRAM)
 
 
 def all_apps() -> tuple[AppDefinition, ...]:

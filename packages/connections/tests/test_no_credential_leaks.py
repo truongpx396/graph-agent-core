@@ -38,10 +38,11 @@ def test_every_known_shape_is_scrubbed(token):
 
 @pytest.mark.parametrize(
     "text",
-    ["access_token=abc.def&x=1", '"refresh_token": "anything at all"', "Authorization: Bearer abc.def-ghi", "code=4/0AbcDef&state=s"],
+    ["access_token=abc.def&x=1", '"refresh_token": "anything at all"', "Authorization: Bearer abc.def-ghi", "code=4/0AbcDef&state=s",
+     f"HTTP Request: GET https://api.telegram.org/bot{memory.TELEGRAM_TOKEN}/getMe"],
 )
 def test_a_token_in_a_url_a_json_body_or_a_header_is_scrubbed(text):
-    assert REDACTED in scrub(text) and "abc.def" not in scrub(text) and "anything at all" not in scrub(text)
+    assert REDACTED in scrub(text) and "abc.def" not in scrub(text) and "anything at all" not in scrub(text) and _leaks(scrub(text)) == []
 
 
 def test_a_package_loggers_records_are_scrubbed_whoever_formats_them(caplog):

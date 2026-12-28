@@ -31,9 +31,11 @@ _STATIC_PATTERNS = [
         r"://[^:\s/@]+:[^@\s/]+@",  # scheme://user:PASSWORD@host in a URL
         r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",  # JWT-shaped
         r"(?<=/bot)\d+:[A-Za-z0-9_-]+",  # a Telegram bot token in a Bot API URL
-        r"\b\d{8,12}:[A-Za-z0-9_-]{35}\b",  # the same token on its own
     ]
 ]
+
+# A Telegram bot token, on its own or in a Bot API URL: whoever has it is the bot, and nothing expires it.
+_BOT_TOKEN = re.compile(r"(?:\b|(?<=/bot))\d{6,12}:[A-Za-z0-9_-]{30,}")
 
 
 def _bound_secret_values() -> list[str]:
@@ -63,9 +65,15 @@ def _bound_secret_values() -> list[str]:
 def scrub_patterns(text: str) -> str:
     """The credential SHAPES only. For the log formatter, which must not log from inside itself and must not cut this
     deployment's short development passwords out of every line."""
-    for pattern in _STATIC_PATTERNS:
+    for pattern in (*_STATIC_PATTERNS, _BOT_TOKEN):
         text = pattern.sub(_REDACTED, text)
     return text
+
+
+def without_bot_tokens(text: str) -> str:
+    """What a person typed, with a Telegram bot token taken out: one pasted into the chat instead of the Apps page would be kept with the conversation, sent to
+    the model and traced (specs/038). Only this shape. The patterns above also match a sentence *about* a password, which a person's own words often are."""
+    return _BOT_TOKEN.sub("[Telegram bot token removed]", text)
 
 
 def scrub(text: str) -> str:

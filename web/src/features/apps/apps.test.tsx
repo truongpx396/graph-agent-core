@@ -400,6 +400,17 @@ describe("managing an account", () => {
     await waitFor(() => expect(view.container.querySelector(".app-disconnected")?.textContent).toContain("another account connected here uses the same sign-in"));
   });
 
+  it("says a pasted token still works after it is forgotten here, and where to replace it", async () => {
+    const bot = { ...page(), "GET /v1/apps/gmail": () => json(detail({ method: "secret", secret_label: "Bot token", secret_help: "Write /token to @BotFather.", accounts: { yours: [account({}), second], team: [] } })) };
+    const { user, view } = show({ ...bot, "DELETE /v1/apps/connections/c1": () => json({ revoked_at_provider: null, still_used: false }) });
+
+    await user.click(await screen.findByRole("button", { name: "More for Work" }));
+    await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect Work" }));
+
+    await waitFor(() => expect(view.container.querySelector(".app-disconnected")?.textContent).toContain("The bot token itself still works for whoever has it, until it is replaced where it was made. Write /token to @BotFather."));
+  });
+
   it("reconnects through the provider's page and comes back to this app", async () => {
     const assign = vi.fn<(url: string) => void>();
     vi.stubGlobal("location", { assign, hash: "#/apps/gmail", pathname: "/", search: "", href: "http://localhost/#/apps/gmail" });
