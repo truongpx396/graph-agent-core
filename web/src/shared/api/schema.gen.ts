@@ -173,6 +173,9 @@ export interface paths {
          *     `astream_events_resume`'s own docstring for why. It must belong to the
          *     conversation's owner, or an approver of a shared conversation (specs/031): `_require_access` is checked first, so
          *     approving, rejecting or running another caller's paused action is a 404 unless a role the front door verified allows it. A reader never may.
+         *
+         *     A pause on a call that would act through somebody's personal account is that person's to answer: anyone else who may answer this conversation's
+         *     approvals gets a 403, for approving and rejecting alike (specs/038 US7). `POST /chat/cancel` still stops it. The worker asks again before it resumes.
          */
         post: operations["chat_resume_chat_resume_post"];
         delete?: never;
@@ -658,6 +661,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/apps/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect
+         * @description Withdraw the access at the provider where that is possible, and delete the stored credentials whatever the provider answers.
+         */
+        delete: operations["disconnect_v1_apps_connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Account
+         * @description Rename an account, or make it the one the agent uses for its app, or both.
+         */
+        patch: operations["change_account_v1_apps_connections__connection_id__patch"];
+        trace?: never;
+    };
+    "/v1/apps/connections/{connection_id}/reconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconnect
+         * @description Sign in again for an account that stopped working. Answers as a connect does (the sign-in page, and the `ca_flow` cookie); the same account comes
+         *     back working, with its name. Signing in to another account changes nothing (`connect_error=other_account`).
+         */
+        post: operations["reconnect_v1_apps_connections__connection_id__reconnect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/apps/{app_id}": {
         parameters: {
             query?: never;
@@ -915,6 +963,11 @@ export interface components {
              */
             name: string;
             /**
+             * Account
+             * @description The provider's own name for it (an email, a workspace, a bot), whatever it was renamed to.
+             */
+            account: string;
+            /**
              * Label
              * @description The person's name for it, when they gave one.
              */
@@ -941,6 +994,24 @@ export interface components {
              * @description What the app asks for that the provider did not grant: the tools that need it are refused.
              */
             missing_scopes: string[];
+            /**
+             * Blocked Tools
+             * @description The titles of those tools, for a person to read. A reconnect that allows everything clears it.
+             */
+            blocked_tools: string[];
+        };
+        /** AppAccountChange */
+        AppAccountChange: {
+            /**
+             * Label
+             * @description Your name for the account, 1 to 60 characters; null goes back to the provider's. Omit to keep it.
+             */
+            label?: string | null;
+            /**
+             * In Use
+             * @description `true` makes it the account the agent uses for this app. To stop using it, choose another one.
+             */
+            in_use?: true | null;
         };
         /** AppAccounts */
         AppAccounts: {
@@ -1057,6 +1128,28 @@ export interface components {
             /** Tools */
             tools: components["schemas"]["AppTool"][];
         };
+        /** AppDisconnected */
+        AppDisconnected: {
+            /**
+             * Revoked At Provider
+             * @description `true`: the provider withdrew the access. `false`: it did not confirm, so it may still list it. `null`: it was not asked.
+             */
+            revoked_at_provider: boolean | null;
+            /**
+             * Still Used
+             * @description With `null`: another account here acts through the same sign-in, and this provider withdraws all of them at once, so it was left in place.
+             */
+            still_used: boolean;
+        };
+        /** AppReconnectRequest */
+        AppReconnectRequest: {
+            /**
+             * Return To
+             * @description Where the browser comes back after the provider's sign-in: a path on this site.
+             * @default /#/apps
+             */
+            return_to: string;
+        };
         /** AppSummary */
         AppSummary: {
             /**
@@ -1140,6 +1233,22 @@ export interface components {
             description: string;
         };
         /**
+         * ApprovableBy
+         * @description Whose answer a pause needs, when a call would act through somebody's personal account (specs/038): that person's, whatever roles anyone else holds.
+         */
+        ApprovableBy: {
+            /**
+             * Accounts
+             * @description The accounts the calls would act through, as their owner's provider names them (an email address).
+             */
+            accounts: string[];
+            /**
+             * You
+             * @description Whether that person is the caller. False: show the pause without a way to approve or reject it (either is a 403).
+             */
+            you: boolean;
+        };
+        /**
          * ApprovalField
          * @description One labelled part of what a call carries (a message, a reason), for a card to lay out under its label.
          */
@@ -1208,6 +1317,8 @@ export interface components {
              * @description One per tool call, in the same order.
              */
             items?: components["schemas"]["ApprovalItem"][];
+            /** @description Set when only one person may answer; absent when anyone who may answer the conversation's approvals may. */
+            approvable_by?: components["schemas"]["ApprovableBy"] | null;
         };
         /** AppsResponse */
         AppsResponse: {
@@ -1449,6 +1560,20 @@ export interface components {
              * @enum {string}
              */
             type: "compacted";
+        };
+        /**
+         * ConnectPromptEvent
+         * @description What the person must connect before a call can run. Offer to connect `app`; once done, the person asks again.
+         */
+        ConnectPromptEvent: {
+            /** Kind */
+            kind: string;
+            /** App */
+            app: string;
+            /** App Name */
+            app_name: string;
+            /** Message */
+            message: string;
         };
         /** ConnectorCreate */
         ConnectorCreate: {
@@ -1698,11 +1823,6 @@ export interface components {
             message_id?: string | null;
         };
         /**
-         * ErrorCode
-         * @enum {string}
-         */
-        ErrorCode: "timeout" | "moderation_blocked" | "checkpoint_lost" | "checkpoint_incompatible" | "pending_approval" | "approval_superseded" | "unattended_pause" | "cancelled" | "cost_ceiling_exceeded" | "tenant_budget_exceeded" | "personal_budget_exceeded" | "budget_check_unavailable" | "insufficient_credits" | "provider_budget_exceeded" | "model_unpriced" | "embedding_identity_mismatch" | "thread_busy" | "no_progress" | "worker_lost" | "worker_unreachable" | "unauthenticated" | "forbidden" | "rate_limited" | "auth_unavailable" | "internal";
-        /**
          * ErrorEvent
          * @description Terminal. `code`, `message` and `details` are the canonical error envelope (app/core/errors.py): switch on `code`, or on `details.kind`
          *     (`blocked`: a rule said no; `failed`: something went wrong; `lost`: what was waited for or answered is gone; a cancel has none). Every error the API and the
@@ -1734,8 +1854,11 @@ export interface components {
          * @description The envelope the front door answers with, for an error the API itself reports over plain HTTP (the streaming routes report theirs as an `error` event).
          */
         ErrorResponse: {
-            /** @description What went wrong, as a stable code a client can switch on. */
-            code: components["schemas"]["ErrorCode"];
+            /**
+             * Code
+             * @description What went wrong, as a stable code a client can switch on. Ignore a value you do not know: the list grows.
+             */
+            code: string;
             /**
              * Message
              * @description Written for the person; never an exception's text.
@@ -2181,6 +2304,8 @@ export interface components {
              * @description One per tool call, in order: the same as the `approval_required` event's.
              */
             items?: components["schemas"]["ApprovalItem"][];
+            /** @description Set when only one person may answer: the owner of the account a call would act through. */
+            approvable_by?: components["schemas"]["ApprovableBy"] | null;
             /** @description What the turn did before it paused: its steps and the time it worked, the same shape an answer's `trail` has once the turn ends. Null when none was kept or it could not be read. */
             trail?: components["schemas"]["AnswerTrail"] | null;
         };
@@ -2517,6 +2642,29 @@ export interface components {
              */
             auto_approve: boolean;
         };
+        /**
+         * SessionBusyResponse
+         * @description The one refusal a session's delete answers with. Its own model: a route that promised every code broke its clients whenever any code was added.
+         */
+        SessionBusyResponse: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "thread_busy";
+            /**
+             * Message
+             * @description Written for the person; never an exception's text.
+             */
+            message: string;
+            /**
+             * Details
+             * @description Extra fields for some codes.
+             */
+            details?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** SessionMessage */
         SessionMessage: {
             /**
@@ -2777,6 +2925,8 @@ export interface components {
              * @description One line about the result ("6 results"), when the tool has one to give.
              */
             summary?: string | null;
+            /** @description On a `refused` connected-app call: the app the person must connect (or reconnect) first. Show a connect card (specs/038). */
+            connect?: components["schemas"]["ConnectPromptEvent"] | null;
         };
         /**
          * ToolStartEvent
@@ -3194,6 +3344,15 @@ export interface operations {
                     "text/event-stream": unknown;
                 };
             };
+            /** @description `approval_owner_only`: a call would act through somebody else's personal account, and only they may approve or reject it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3462,7 +3621,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["SessionBusyResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4201,6 +4360,176 @@ export interface operations {
                 content?: never;
             };
             /** @description `return_to` is not a path on this site, or the provider refused the secret. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnect_v1_apps_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The account's id, as the app's page lists it. */
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppDisconnected"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such account of yours (or of the team's, for someone who may manage it). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_account_v1_apps_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The account's id, as the app's page lists it. */
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppAccountChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppAccount"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such account of yours (or of the team's, for someone who may manage it). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing to change, a name that is not 1 to 60 characters, or `in_use: false`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reconnect_v1_apps_connections__connection_id__reconnect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The account's id, as the app's page lists it. */
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppReconnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnectStarted"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such account of yours (or of the team's, for someone who may manage it). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The app is not set up, or is connected with a pasted secret: connect it again with a new one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `return_to` is not a path on this site. */
             422: {
                 headers: {
                     [name: string]: unknown;

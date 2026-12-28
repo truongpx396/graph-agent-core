@@ -14,9 +14,9 @@ _SHAPES = re.compile(
         (
             r"ya29\.[\w.-]+",  # a Google access token
             r"1//[\w-]{20,}",  # a Google refresh token
-            r"xox[abposr]-[\w-]+",  # a Slack token (user, bot, refresh)
+            r"xox[a-z](?:\.xox[a-z])?-[\w-]+",  # a Slack token (user, bot, refresh `xoxe-`, and one that expires, `xoxe.xoxp-`)
             r"\b\d{6,12}:[\w-]{30,}",  # a Telegram bot token
-            r"secret_[A-Za-z0-9]{20,}",  # a Notion integration token
+            r"(?:secret|\bntn|\bnrt)_[A-Za-z0-9]{20,}",  # a Notion token: the older form, and an access and a refresh token
             r"EAA[A-Za-z0-9]{30,}",  # a Facebook token
             r"\bbearer\s+[\w.~+/=-]+",
             r"\b(?:access_token|refresh_token|id_token|client_secret|code_verifier|code)=[^&\s\"']+",

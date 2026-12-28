@@ -62,7 +62,7 @@ The package owns its schema in `packages/connections/src/connected_apps/sql/` (n
 | `app` | `text NOT NULL` | a catalog id; a row for an app no longer in the catalog is listed as *Unavailable* |
 | `scope` | `text NOT NULL CHECK (scope IN ('personal','team'))` | |
 | `owner` | `text NULL` | the person's principal; `CHECK ((scope = 'personal') = (owner IS NOT NULL))` |
-| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack user or team id, Telegram bot id, X user id, Facebook Page id |
+| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack workspace and user, or the workspace for its bot, Telegram bot id, X user id, Facebook Page id |
 | `display_name` | `text NOT NULL` | the provider's name for the account (an email, a workspace, `@bot`), at most 200 characters |
 | `label` | `text NULL` | the person's rename, 1 to 60 characters |
 | `granted_scopes` | `text[] NOT NULL` | what the provider actually granted |
@@ -180,6 +180,7 @@ class ToolSpec:
     tier: Literal["read_only", "mutating", "outward"]
     args_model: type[BaseModel]
     describe: Callable[[Mapping[str, object], str], str]
+    rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None   # the approval card's lines; None: the sentence `describe` makes
 
 @dataclass(frozen=True)
 class AccountRef:
@@ -193,65 +194,85 @@ class Refusal:
 class ConnectedApps(Protocol):
     def tool_specs(self, apps: Sequence[str]) -> list[ToolSpec]: ...              # configured apps only
     async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef | Refusal: ...
-    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *, account: AccountRef,
-                  tool_call_id: str) -> str | Refusal: ...                        # str: scrubbed, bounded, framed
+    async def run(self, ctx: SecurityCtx, tool_id: str, args: BaseModel, *,
+                  account: AccountRef, call_id: str) -> str | Refusal: ...                      # str: scrubbed, bounded, framed; raises on a timeout
 
-connected_apps: Slot[ConnectedApps] = Slot("connected_apps")
+connected_apps: Slot[ConnectedApps] = Slot("connected_apps", ConnectedApps)
 ```
+
+How a write's account travels (delivery PR 4): `agent` asks `account_for` for each connected-app write it is given and keeps the answer in
+`State.app_accounts` (call id → `AccountRef.as_record()`); `human_approval` shows each such call with the reserved argument `ACCOUNT_ARG`
+(the account's name, or "none connected"), so the card's `("Account", name)` field and the approval id both carry it; `tools` passes the
+records to the tool under `APP_ACCOUNTS_KEY`, and the tool runs on the recorded account, or refuses `account_changed` when there is none. The
+tool call's id crosses the port (delivery PR 7): exactly-once is the host's `idempotent()`, and the package makes from the id the key a provider
+recognises a second delivery by (research.md R8). It is mixed with the tenant and the connection, so it is never a provider's id on its own.
 
 ## The first catalog
 
-Each line is `TOOL_ID` (tier): title, then its arguments. Bounds are in the args models; descriptions are written when the tool is built and reviewed with `make prompt-check`.
+Each line is `TOOL_ID` (tier): title, then its arguments. Bounds are in the args models; descriptions are written when the tool is built and reviewed with `make prompt-check`. An optional argument (`?`) is required and
+nullable in the schema, as in every tool of this repository (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 74).
+
+Gmail and Google Calendar are **as built** (PR 7). They differ from the first design where the approval card would have hidden something: a write names what it
+acts on (a reply its recipients, a label its email's subject, a changed or cancelled event its title), and code compares that name with the real item before
+it writes, so a wrong id is refused instead of acting on something the person was not shown.
 
 **Gmail** (`gmail`, prefix `GMAIL_`)
 - `GMAIL_SEARCH_MESSAGES` (read_only): Search emails. `query` (Gmail search syntax, ≤ 500), `max_results` (1 to 25).
 - `GMAIL_GET_MESSAGE` (read_only): Read an email. `message_id`.
 - `GMAIL_CREATE_DRAFT` (mutating): Create a draft. `to[]` (emails, ≤ 20), `cc[]`, `subject` (≤ 300), `body` (≤ 20,000), `reply_to_message_id?`.
-- `GMAIL_SEND_EMAIL` (outward): Send an email. As the draft.
-- `GMAIL_REPLY_TO_THREAD` (outward): Reply in a thread. `message_id`, `body`, `reply_all` (bool).
-- `GMAIL_ADD_LABEL` (mutating): Label an email. `message_id`, `label` (≤ 100; created if missing).
+- `GMAIL_SEND_EMAIL` (outward): Send an email. As the draft, without `reply_to_message_id`.
+- `GMAIL_REPLY_TO_THREAD` (outward): Reply in a thread. `message_id`, `to[]`, `cc[]?`, `body`. No `reply_all`: the card shows who gets it.
+- `GMAIL_ADD_LABEL` (mutating): Label an email. `message_id`, `subject` (checked), `label` (≤ 100; created if missing; Gmail's own labels are refused: `TRASH` deletes).
+
+Google Drive, Sheets and Docs are **as built** (PR 10). A file is named by its id or its link, and code takes the id out of the link. As above, a write carries the name or title of what it
+acts on, checked against the real one.
 
 **Google Drive** (`googledrive`, `GDRIVE_`)
-- `GDRIVE_SEARCH_FILES` (read_only): `name_contains?`, `mime_type?` (enum: document, spreadsheet, presentation, pdf, folder, any), `max_results`.
-- `GDRIVE_GET_FILE_TEXT` (read_only): Read a file's text (Google formats exported to text; others by size limit). `file_id`.
-- `GDRIVE_CREATE_FOLDER` (mutating): `name`, `parent_id?`.
-- `GDRIVE_CREATE_TEXT_FILE` (mutating): `name`, `content` (≤ 100,000), `parent_id?`.
-- `GDRIVE_SHARE_FILE` (outward): `file_id`, `email`, `role` (enum: reader, commenter, writer), `notify` (bool).
+- `GDRIVE_SEARCH_FILES` (read_only): `query?` (words in the name or the text; null: changed last), `kind?` (enum: document, spreadsheet, presentation, pdf, folder), `folder_id?`, `max_results?` (1 to 50).
+- `GDRIVE_GET_FILE_TEXT` (read_only): `file_id`. Google Docs, Sheets (the first sheet) and Slides exported to text, and plain text files; at most 1,000,000 bytes are read. No PDF, picture or Office file.
+- `GDRIVE_CREATE_FOLDER` (mutating): `name`, `parent_id?` with `parent_name?` (checked).
+- `GDRIVE_CREATE_TEXT_FILE` (mutating): `name`, `content` (≤ 100,000), `parent_id?` with `parent_name?` (checked).
+- `GDRIVE_SHARE_FILE` (outward): `file_id`, `name` (checked), `email`, `role` (enum: reader, commenter, writer), `notify?` (bool; null: yes). Only a file made here: Google lets this app share no other (research.md R9).
 
 **Google Sheets** (`googlesheets`, `GSHEETS_`)
-- `GSHEETS_GET_VALUES` (read_only): `spreadsheet_id`, `range` (A1, ≤ 100).
+- `GSHEETS_GET_VALUES` (read_only): `spreadsheet_id`, `range?` (A1, ≤ 100; null: `A1:Z200` of the first sheet). Its answer gives the title and the sheets' names, which a write needs.
 - `GSHEETS_CREATE_SPREADSHEET` (mutating): `title`.
-- `GSHEETS_APPEND_ROWS` (mutating): `spreadsheet_id`, `range`, `rows` (≤ 500 rows × 50 cells, each ≤ 5,000).
-- `GSHEETS_UPDATE_RANGE` (mutating): `spreadsheet_id`, `range`, `rows`.
+- `GSHEETS_APPEND_ROWS` (mutating): `spreadsheet_id`, `title` (checked), `range`, `rows` (≤ 500 rows × 50 cells, each ≤ 5,000).
+- `GSHEETS_UPDATE_RANGE` (mutating): `spreadsheet_id`, `title` (checked), `range`, `rows`.
+- A cell is sent as text; code makes a plain number a number and leaves the rest a text. **A formula is never written**, and a date stays a text.
 
 **Google Docs** (`googledocs`, `GDOCS_`)
 - `GDOCS_GET_TEXT` (read_only): `document_id`.
-- `GDOCS_CREATE_DOCUMENT` (mutating): `title`, `content?`.
-- `GDOCS_APPEND_TEXT` (mutating): `document_id`, `text` (≤ 50,000).
+- `GDOCS_CREATE_DOCUMENT` (mutating): `title`, `content?` (plain text, ≤ 50,000).
+- `GDOCS_APPEND_TEXT` (mutating): `document_id`, `title` (checked), `text` (≤ 50,000), at the end of the first tab.
 
 **Google Calendar** (`googlecalendar`, `GCAL_`)
-- `GCAL_LIST_EVENTS` (read_only): `start`, `end` (ISO 8601, ≤ 62 days apart), `query?`.
+- `GCAL_LIST_EVENTS` (read_only): `start?`, `end?` (ISO 8601, ≤ 62 days apart; both null: today and the next 7 days), `query?`. Its answer says what the time is now and the calendar's time zone.
 - `GCAL_FIND_FREE_TIME` (read_only): `start`, `end`, `duration_minutes` (15 to 480), `attendees[]?`.
 - `GCAL_CREATE_EVENT` (outward): `title`, `start`, `end`, `attendees[]` (≤ 50), `description?`, `location?`, `add_video_link` (bool).
-- `GCAL_UPDATE_EVENT` (outward): `event_id`, and any of the create fields.
-- `GCAL_CANCEL_EVENT` (outward): `event_id`, `notify_attendees` (bool).
+- `GCAL_UPDATE_EVENT` (outward): `event_id`, `current_title` (checked), and any of the create fields.
+- `GCAL_CANCEL_EVENT` (outward): `event_id`, `title` (checked), `notify_attendees?` (bool; null: yes).
+- A time with no offset is in the calendar's own time zone.
 
 **Notion** (`notion`, `NOTION_`)
-- `NOTION_SEARCH` (read_only): `query`, `kind` (enum: page, database, any).
-- `NOTION_GET_PAGE` (read_only): `page_id` (text of the page, bounded).
-- `NOTION_QUERY_DATABASE` (read_only): `database_id`, `filter_property?`, `filter_equals?`, `max_results`.
-- `NOTION_CREATE_PAGE` (mutating): `parent_id`, `title`, `content` (Markdown subset, ≤ 50,000).
-- `NOTION_APPEND_TO_PAGE` (mutating): `page_id`, `content`.
+- As built (PR 11). An id is taken from an id or a link.
+- `NOTION_SEARCH` (read_only): `query?` (words in the title; when no title has them: what changed last, and how the first pages begin; null: changed last), `kind?` (enum: page, database), `max_results?` (1 to 50).
+- `NOTION_GET_PAGE` (read_only): `page_id`. Its title, its properties and its text as Markdown.
+- `NOTION_QUERY_DATABASE` (read_only): `database_id`, `filter_property?` with `filter_equals?`, `max_results?` (1 to 100). Its columns with their types, and its rows. Code makes the filter from the column's type.
+- `NOTION_CREATE_PAGE` (mutating): `parent_id` (a page or a database), `parent_title` (checked), `title`, `content?` (Markdown, ≤ 50,000). In a database it is a row with its title and text.
+- `NOTION_APPEND_TO_PAGE` (mutating): `page_id`, `title` (checked), `content`.
 
 **Slack, as the person** (`slack`, `SLACK_`)
-- `SLACK_SEARCH_MESSAGES` (read_only): `query`, `max_results`.
-- `SLACK_LIST_CHANNELS` (read_only): `kind` (enum: public, private, im, any).
-- `SLACK_SEND_MESSAGE` (outward): `channel_id`, `text` (≤ 4,000), `thread_ts?`.
+- As built (PR 12). A conversation is named by its id or its link, never by a bare name: a name cannot be checked against what the card shows.
+- `SLACK_SEARCH_MESSAGES` (read_only): `query` (words and Slack's own filters, ≤ 500), `max_results?` (1 to 50). Newest first, each with its conversation, its author and its thread.
+- `SLACK_LIST_CHANNELS` (read_only): `kind?` (enum: public, private, direct; null: all), `name?` (words in the name, or in the person's for a direct message).
+- `SLACK_SEND_MESSAGE` (outward): `channel_id`, `channel_name` (checked), `text` (≤ 4,000, escaped), `thread_ts?`.
 
 **Slack bot** (`slackbot`, `SLACKBOT_`)
-- `SLACKBOT_LIST_CHANNELS` (read_only).
-- `SLACKBOT_READ_CHANNEL` (read_only): `channel_id`, `max_messages` (1 to 50).
-- `SLACKBOT_POST_MESSAGE` (outward): `channel_id`, `text`, `thread_ts?`.
+- As built (PR 12). Public channels only: everyone in the tenant reads through this one account.
+- `SLACKBOT_LIST_CHANNELS` (read_only): `name?`.
+- `SLACKBOT_READ_CHANNEL` (read_only): `channel_id`, `max_messages?` (1 to 50; null: 15). Only a channel the bot was invited to.
+- `SLACKBOT_POST_MESSAGE` (outward): as `SLACK_SEND_MESSAGE`.
 
 **Telegram** (`telegram`, `TELEGRAM_`)
 - `TELEGRAM_GET_BOT` (read_only): who the bot is.

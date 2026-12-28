@@ -173,6 +173,7 @@ async def test_an_apps_page_lists_my_accounts_and_the_teams_never_someone_elses(
     assert (detail.method, detail.configured, detail.can_manage_team) == ("oauth2", True, False)
     assert [(a.name, a.label, a.missing_scopes) for a in detail.yours] == [("Work", "Work", ("mail.send",))]
     assert [a.missing_scopes for a in detail.team] == [()]
+    assert [a.blocked_tools for a in (*detail.yours, *detail.team)] == [("Send an email",), ()], "a person reads tool names, not scopes"
 
 
 async def test_a_tool_says_its_kind_whether_it_asks_first_and_its_arguments(visible):

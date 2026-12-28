@@ -43,6 +43,16 @@ class Effect:
 
 
 @dataclass(frozen=True)
+class ConnectPrompt:
+    """A call that could not run until the person connects an account (specs/038 FR-046): a client shows a connect card instead of a plain step."""
+
+    kind: Literal["not_connected", "needs_reconnect"]
+    app: str  # the app's id, what the client opens the connect flow for
+    app_name: str
+    message: str
+
+
+@dataclass(frozen=True)
 class ToolDisplay:
     """How a person is told about a tool (specs/025). Code beside the tool, never model output: the runtime states these facts and every client renders
     them, so none of them shows a tool id, parses arguments or guesses a risk. What a call's arguments or result put into the words is scrubbed and
@@ -56,6 +66,8 @@ class ToolDisplay:
     # says so while no call of the tool ran is a false report (`output_guardrails.claimed_but_not_run`, specs/037). Only a write whose false report costs something, and
     # only wording that cannot be about someone else's action or a plan.
     claims: tuple[str, ...] = ()
+    # The tool's result -> what the person must connect before it can run, or None. Set by connected-app tools only (`app/domains/shared/app_tools.py`).
+    connect: Callable[[str], ConnectPrompt | None] | None = None
 
 
 class DomainPlugin(Protocol):
@@ -122,6 +134,9 @@ class AgentManifest:
     # the `search_docs` tool and its prompt must tell the model to call it. "always" is the shipped behaviour, for every domain: switching one over
     # changes what its answers are grounded on, which `make eval` and the domain's promptfoo suite judge, not a unit test.
     prefetch: Literal["always", "never"] = "always"
+    # Whether an answer may be replayed to the same person's near-identical question for an hour (the semantic cache, pattern 22). False for a domain whose
+    # answers come from what changes between two questions: a mailbox, a calendar, a page (pattern 212). Neither node then reads or writes the cache.
+    cache_answers: bool = True
     # The `mutating` tools that may run without an approval in autonomous mode, once an operator also names them (AUTO_APPROVE_TOOLS). A tool belongs
     # here only if what it writes stays inside the deployment, only adds, is read back only by a call that asks for it (framed as untrusted), and is
     # never treated as instructions later (constitution Principle II). `build_graph` refuses a tool of any other tier (pattern 134).

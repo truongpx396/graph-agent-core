@@ -22,7 +22,9 @@ LAN = Identity(tenant="t1", principal="lan", can_manage_team=False)
 # Assembled at run time: a whole token-shaped literal trips the host's secret scanning (packages/billing's tests do the same).
 SLACK_USER = "xox" + "p-1234567890-1234567890-abcdefFAKE"
 SLACK_BOT = "xox" + "b-1234567890-abcdefghijklFAKE"
-TOKENS = [memory.GOOGLE_ACCESS, memory.GOOGLE_REFRESH, memory.TELEGRAM_TOKEN, SLACK_USER, SLACK_BOT]
+SLACK_EXPIRING, SLACK_REFRESH = "xox" + "e.xoxp-1-Mi0yLTEyMzQ1FAKE", "xox" + "e-1-My0xLTEyMzQ1FAKE"
+NOTION_ACCESS, NOTION_REFRESH = "ntn" + "_0123456789abcdefghijFAKE", "nrt" + "_0123456789abcdefghijFAKE"
+TOKENS = [memory.GOOGLE_ACCESS, memory.GOOGLE_REFRESH, memory.TELEGRAM_TOKEN, SLACK_USER, SLACK_BOT, SLACK_EXPIRING, SLACK_REFRESH, NOTION_ACCESS, NOTION_REFRESH]
 
 
 def _leaks(text: str) -> list[str]:

@@ -22,9 +22,12 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from app.adapters.inbound.api.deps import get_staff_ctx
 from app.adapters.inbound.api.schemas import (
     AppAccount,
+    AppAccountChange,
     AppConnectRequest,
     AppConnectStarted,
     AppDetailResponse,
+    AppDisconnected,
+    AppReconnectRequest,
     AppsResponse,
 )
 from app.connections_integration import http as apps
@@ -33,6 +36,7 @@ from app.core.security import SecurityCtx
 router = APIRouter(tags=["apps"])
 
 AppId = Annotated[str, Path(pattern=r"^[a-z][a-z0-9]{1,31}$", description="The app's id, as `GET /v1/apps` lists it.")]
+ConnectionId = Annotated[str, Path(max_length=64, description="The account's id, as the app's page lists it.")]
 _NOT_STAFF: dict[int | str, dict[str, Any]] = {403: {"description": "The caller is not staff (`STAFF_ROLES`)."}}
 # An SVG opened on its own is a document that could run script; this one never has any, and these headers say so to the browser too.
 _SVG_HEADERS = {
@@ -93,11 +97,71 @@ async def connect(app_id: AppId, req: AppConnectRequest, ctx: SecurityCtx = Depe
         raise HTTPException(status_code=404, detail="This deployment does not offer that app.") from exc
     except apps.ConnectRefusedError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    return _sign_in(started)
+
+
+def _sign_in(started: apps.Started) -> Response:
     response = JSONResponse(AppConnectStarted(authorize_url=started.authorize_url).model_dump())
     response.set_cookie(
         apps.COOKIE_NAME, started.cookie, max_age=started.cookie_max_age, path=apps.COOKIE_PATH, secure=True, httponly=True, samesite="lax",
     )
     return response
+
+
+# One answer for an account that does not exist, one of somebody else and a team account the caller may not manage: it must not say which.
+_NO_ACCOUNT: dict[int | str, dict[str, Any]] = {**_NOT_STAFF, 404: {"description": "No such account of yours (or of the team's, for someone who may manage it)."}}
+
+
+def _no_account() -> HTTPException:
+    return HTTPException(status_code=404, detail="There is no such account of yours.")
+
+
+@router.patch(
+    "/v1/apps/connections/{connection_id}", response_model=AppAccount,
+    responses={**_NO_ACCOUNT, 422: {"description": "Nothing to change, a name that is not 1 to 60 characters, or `in_use: false`."}},
+)
+async def change_account(connection_id: ConnectionId, req: AppAccountChange, ctx: SecurityCtx = Depends(get_staff_ctx)) -> AppAccount:
+    """Rename an account, or make it the one the agent uses for its app, or both."""
+    named = "label" in req.model_fields_set
+    if not named and not req.in_use:
+        raise HTTPException(status_code=422, detail="Say what to change: `label`, `in_use`, or both.")
+    try:
+        account = await apps.change_account(ctx, connection_id, label=req.label if named else apps.KEEP_NAME, choose=bool(req.in_use))
+    except (apps.AccountNotFoundError, apps.AppNotOfferedError) as exc:
+        raise _no_account() from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="A name is 1 to 60 characters.") from exc
+    return AppAccount.model_validate(asdict(account))
+
+
+@router.delete("/v1/apps/connections/{connection_id}", response_model=AppDisconnected, responses=_NO_ACCOUNT)
+async def disconnect(connection_id: ConnectionId, ctx: SecurityCtx = Depends(get_staff_ctx)) -> AppDisconnected:
+    """Withdraw the access at the provider where that is possible, and delete the stored credentials whatever the provider answers."""
+    try:
+        done = await apps.disconnect(ctx, connection_id)
+    except apps.AccountNotFoundError as exc:
+        raise _no_account() from exc
+    return AppDisconnected.model_validate(asdict(done))
+
+
+@router.post(
+    "/v1/apps/connections/{connection_id}/reconnect", response_model=AppConnectStarted,
+    responses={
+        **_NO_ACCOUNT,
+        409: {"description": "The app is not set up, or is connected with a pasted secret: connect it again with a new one."},
+        422: {"description": "`return_to` is not a path on this site."},
+    },
+)
+async def reconnect(connection_id: ConnectionId, req: AppReconnectRequest, ctx: SecurityCtx = Depends(get_staff_ctx)) -> Response:
+    """Sign in again for an account that stopped working. Answers as a connect does (the sign-in page, and the `ca_flow` cookie); the same account comes
+    back working, with its name. Signing in to another account changes nothing (`connect_error=other_account`)."""
+    try:
+        started = await apps.start_reconnect(ctx, connection_id, return_to=req.return_to)
+    except (apps.AccountNotFoundError, apps.AppNotOfferedError) as exc:
+        raise _no_account() from exc
+    except apps.ConnectRefusedError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    return _sign_in(started)
 
 
 @router.get("/v1/apps/{app_id}", response_model=AppDetailResponse, responses={**_NOT_STAFF, 404: {"description": "This deployment does not offer that app."}})

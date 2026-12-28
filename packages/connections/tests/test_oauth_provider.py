@@ -69,4 +69,4 @@ async def test_revoke_says_confirmed_failed_or_not_possible():
     kwargs = {"token": "t", "client_id": "id", "client_secret": "s", "timeout": 5}
     assert await oauth.revoke("google", transport=_transport(200), **kwargs) is True
     assert await oauth.revoke("google", transport=_transport(400), **kwargs) is False
-    assert await oauth.revoke("notion", transport=_transport(200), **kwargs) is None
+    assert await oauth.revoke("facebook", transport=_transport(200), **kwargs) is None

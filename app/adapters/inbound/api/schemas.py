@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from app.adapters.inbound.api.events import ApprovalItem, Tier, UsageEvent
+from app.adapters.inbound.api.events import ApprovableBy, ApprovalItem, Tier, UsageEvent
 from app.core.config import (
     CHAT_IMAGE_MAX_CHARS,
     CHAT_MAX_IMAGES,
@@ -214,12 +214,14 @@ class AppTool(BaseModel):
 class AppAccount(BaseModel):
     id: str = Field(..., description="The connection's id.")
     name: str = Field(..., description="The person's name for it, else the provider's (an email, a workspace, a bot).")
+    account: str = Field(..., description="The provider's own name for it (an email, a workspace, a bot), whatever it was renamed to.")
     label: str | None = Field(..., description="The person's name for it, when they gave one.")
     status: Literal["active", "needs_reconnect"]
     in_use: bool = Field(..., description="The account the agent uses for this app (one per person, one for the team).")
     connected_at: datetime
     last_used_at: datetime | None
     missing_scopes: list[str] = Field(..., description="What the app asks for that the provider did not grant: the tools that need it are refused.")
+    blocked_tools: list[str] = Field(..., description="The titles of those tools, for a person to read. A reconnect that allows everything clears it.")
 
 
 class AppAccounts(BaseModel):
@@ -235,6 +237,22 @@ class AppConnectRequest(BaseModel):
 
 class AppConnectStarted(BaseModel):
     authorize_url: str = Field(..., description="The provider's sign-in page. Send the browser there; it comes back to `return_to`.")
+
+
+class AppReconnectRequest(BaseModel):
+    return_to: str = Field("/#/apps", max_length=500, description="Where the browser comes back after the provider's sign-in: a path on this site.")
+
+
+class AppAccountChange(BaseModel):
+    label: str | None = Field(None, max_length=200, description="Your name for the account, 1 to 60 characters; null goes back to the provider's. Omit to keep it.")
+    in_use: Literal[True] | None = Field(None, description="`true` makes it the account the agent uses for this app. To stop using it, choose another one.")
+
+
+class AppDisconnected(BaseModel):
+    revoked_at_provider: bool | None = Field(
+        ..., description="`true`: the provider withdrew the access. `false`: it did not confirm, so it may still list it. `null`: it was not asked.")
+    still_used: bool = Field(
+        ..., description="With `null`: another account here acts through the same sign-in, and this provider withdraws all of them at once, so it was left in place.")
 
 
 class AppDetailResponse(BaseModel):
@@ -292,9 +310,19 @@ class ConnectorTestResult(BaseModel):
 class ErrorResponse(BaseModel):
     """The envelope the front door answers with, for an error the API itself reports over plain HTTP (the streaming routes report theirs as an `error` event)."""
 
-    code: ErrorCode = Field(..., description="What went wrong, as a stable code a client can switch on.")
+    code: str = Field(
+        ...,
+        description="What went wrong, as a stable code a client can switch on. Ignore a value you do not know: the list grows.",
+        json_schema_extra={"x-extensible-enum": [code.value for code in ErrorCode]},
+    )
     message: str = Field(..., description="Written for the person; never an exception's text.")
     details: dict[str, Any] | None = Field(None, description="Extra fields for some codes.")
+
+
+class SessionBusyResponse(ErrorResponse):
+    """The one refusal a session's delete answers with. Its own model: a route that promised every code broke its clients whenever any code was added."""
+
+    code: Literal["thread_busy"]
 
 
 class IngestDeleteRequest(BaseModel):
@@ -474,6 +502,7 @@ class PendingApproval(BaseModel):
     )
     approval_id: str | None = Field(default=None, description="Send it with the answer. Null for a pause recorded by an older build.")
     items: list[ApprovalItem] = Field(default_factory=list, description="One per tool call, in order: the same as the `approval_required` event's.")
+    approvable_by: ApprovableBy | None = Field(default=None, description="Set when only one person may answer: the owner of the account a call would act through.")
     trail: AnswerTrail | None = Field(
         default=None,
         description="What the turn did before it paused: its steps and the time it worked, the same shape an answer's `trail` has once the turn ends. Null when none was kept or it could not be read.",

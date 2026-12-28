@@ -5,7 +5,14 @@ import { useSyncExternalStore } from "react";
 export type Tab = "all" | "connected" | "shared";
 /** How a connect came back from the provider (contracts/http-api.md, the callback): an app id, or the kind of failure. */
 export type ConnectOutcome = { connected: string } | { error: string } | null;
-export type AppsRoute = { page: "list"; q: string; category: string | null; tab: Tab } | { page: "app"; appId: string; outcome: ConnectOutcome };
+export type AppsRoute =
+  | { page: "list"; q: string; category: string | null; tab: Tab }
+  | { page: "app"; appId: string; outcome: ConnectOutcome }
+  // Where a connect started from a conversation's card comes back to, in the tab it opened (`#/apps/connected?connected=gmail`).
+  | { page: "connected"; outcome: ConnectOutcome };
+
+/** What the connect card asks the provider to come back to: a page that says it worked, so the person returns to the conversation's tab. */
+export const CONNECTED_RETURN = "/#/apps/connected";
 
 const TABS = new Set<string>(["all", "connected", "shared"]);
 
@@ -13,11 +20,12 @@ export function readRoute(hash: string = window.location.hash): AppsRoute {
   const [path = "", query = ""] = hash.split("?");
   const id = /^#\/apps\/([a-z][a-z0-9]{1,31})$/.exec(path)?.[1];
   const params = new URLSearchParams(query);
-  if (id) {
-    const connected = params.get("connected");
-    const error = params.get("connect_error");
-    return { page: "app", appId: id, outcome: connected ? { connected } : error ? { error } : null };
-  }
+  const connected = params.get("connected");
+  const error = params.get("connect_error");
+  const outcome: ConnectOutcome = connected ? { connected } : error ? { error } : null;
+  // Before the app id: "connected" has an app id's shape, and no app is called that.
+  if (path === "#/apps/connected") return { page: "connected", outcome };
+  if (id) return { page: "app", appId: id, outcome };
   const tab = params.get("tab");
   return { page: "list", q: params.get("q") ?? "", category: params.get("category"), tab: tab !== null && TABS.has(tab) ? (tab as Tab) : "all" };
 }

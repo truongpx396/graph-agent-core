@@ -86,12 +86,14 @@ class ToolView:
 class Account:
     id: str
     name: str
+    account: str  # the provider's own name for it, which a rename does not change
     label: str | None
     status: str
     in_use: bool
     connected_at: datetime
     last_used_at: datetime | None
     missing_scopes: tuple[str, ...]
+    blocked_tools: tuple[str, ...]  # the titles of the tools that need one of them
 
 
 @dataclass(frozen=True)
@@ -180,9 +182,10 @@ def offered_app(app_id: str, settings: ConnectedAppsSettings) -> AppDefinition:
 def _account(connection: store.Connection, entry: AppDefinition) -> Account:
     asked = entry.method.scopes if isinstance(entry.method, OAuth2Method) else ()
     return Account(
-        id=connection.id, name=connection.name, label=connection.label, status=connection.status, in_use=connection.in_use,
+        id=connection.id, name=connection.name, account=connection.display_name, label=connection.label, status=connection.status, in_use=connection.in_use,
         connected_at=connection.created_at, last_used_at=connection.last_used_at,
         missing_scopes=tuple(scope for scope in asked if scope not in connection.granted_scopes),
+        blocked_tools=tuple(tool.title for tool in entry.tools if tool.needs_scopes - set(connection.granted_scopes)),
     )
 
 
@@ -231,13 +234,17 @@ def _type_of(schema: dict[str, Any], definitions: dict[str, Any]) -> str:
     return str(schema.get("type", "object"))
 
 
+def _nullable(schema: dict[str, Any]) -> bool:
+    return any(option.get("type") == "null" for option in schema.get("anyOf", ()))
+
+
 def arguments(model: type[BaseModel]) -> tuple[Argument, ...]:
     """The tool's arguments as the Apps page lists them, from the same model the agent's tool schema is built from."""
     schema = model.model_json_schema()
     required = set(schema.get("required", ()))
     definitions = schema.get("$defs", {})
     return tuple(
-        Argument(name=name, type=_type_of(prop, definitions), required=name in required, description=str(prop.get("description", "")))
+        Argument(name=name, type=_type_of(prop, definitions), required=name in required and not _nullable(prop), description=str(prop.get("description", "")))
         for name, prop in schema.get("properties", {}).items()
     )
 

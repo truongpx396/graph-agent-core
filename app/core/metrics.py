@@ -159,6 +159,7 @@ agent_tool_errors_total = Counter(
 agent_human_approval_total = Counter(
     "agent_human_approval_total", "HITL approval decisions", ["decision"]
 )  # decision: approved | rejected | cancelled | superseded (the pause answered had been replaced)
+#    | not_owner (refused: the call would act through somebody else's personal account, specs/038 US7; the pause stays)
 
 agent_auto_approval_total = Counter(
     "agent_auto_approval_total", "Writes run without asking a person, in autonomous mode (specs/028, GRAPH_PATTERNS.md pattern 134)", ["tool"]

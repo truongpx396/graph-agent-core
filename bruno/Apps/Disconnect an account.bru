@@ -1,0 +1,19 @@
+meta {
+  name: Disconnect an account
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/v1/apps/connections/{{connectionId}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Withdraws the access at the provider where it can, and deletes the stored credentials whatever the provider answers. `revoked_at_provider` is false when it did not confirm, and null with `still_used: true` when another account here acts through the same sign-in (Google withdraws all of them at once).
+}

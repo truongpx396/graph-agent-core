@@ -14,7 +14,7 @@ In `.env` (never committed):
 ```dotenv
 CONNECTED_APPS_ENABLED=gmail,googlecalendar,googledrive,googlesheets,googledocs,notion,slack,slackbot,telegram,x,facebook
 CONNECTED_APPS_KEYS=<the key above>
-CONNECTED_APPS_PUBLIC_URL=https://api.localhost:8443   # the dev front door; the provider redirects to <it>/v1/apps/oauth/callback
+CONNECTED_APPS_PUBLIC_URL=https://localhost:8443   # the provider redirects to <it>/v1/apps/oauth/callback; the dev Caddy passes it on to https://api.localhost:8443, where you sign in
 GOOGLE_OAUTH_CLIENT_ID=...
 GOOGLE_OAUTH_CLIENT_SECRET=...
 # NOTION_*, SLACK_OAUTH_*, X_OAUTH_*, FACEBOOK_APP_* as each provider is set up
@@ -30,9 +30,9 @@ The redirect URI is the same for every provider: `<CONNECTED_APPS_PUBLIC_URL>/v1
 
 | Provider | Where | Development notes |
 |---|---|---|
-| Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the Gmail, Drive, Sheets, Docs and Calendar APIs; add yourself as a test user. **While the consent screen is in Testing, refresh tokens expire after 7 days (verify)**: a connection that dies after a week is this. |
-| Notion | notion.so/my-integrations → New integration → Public | the person picks pages to share at consent |
-| Slack | api.slack.com/apps → one app, OAuth & Permissions | user scopes for "Slack", bot scopes for "Slack bot"; both redirect to the same URI |
+| Google | Cloud Console → APIs & Services → Credentials → OAuth client (Web) | enable the API of each app you offer (Gmail, Calendar, Drive, Sheets, Docs; Sheets and Docs also need the Drive API, which makes their files); on the consent screen add the scopes `openid`, `userinfo.email`, and per app `gmail.modify`, `calendar.events` and `calendar.freebusy`, `drive.file` and `drive.readonly`, `spreadsheets` and `drive.file`, `documents` and `drive.file`; add yourself as a test user. **While the screen is External and in Testing, refresh tokens expire after 7 days**: a connection that dies after a week is this. `gmail.modify` and `drive.readonly` are restricted scopes, so going to production needs Google's verification and a security assessment. |
+| Notion | Notion's developer portal → a new public connection | give it the capabilities **read, insert and update content** (adding to a page needs update), and user information with email if accounts should show one. The person picks the pages to share at consent |
+| Slack | api.slack.com/apps → one app **of its own** (not the approvals bot's, specs/030), OAuth & Permissions | **User** token scopes for "Slack": `search:read`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `users:read`, `chat:write`. **Bot** token scopes for "Slack bot": `channels:read`, `channels:history`, `users:read`, `chat:write`. Leave token rotation and PKCE off (neither can be turned off again). The redirect URL must be https. The client id and secret are under Basic Information. After connecting the bot, invite it to a channel (`/invite @its-name`) |
 | X | developer.x.com → project → app → User authentication (OAuth 2.0, confidential client) | check the access tier that allows posting, and its price, before relying on it |
 | Facebook | developers.facebook.com → app → Facebook Login | development mode works for the app's admins and testers; others need App Review |
 
@@ -56,16 +56,43 @@ Each scenario names the user story it proves and what you should see. Hermetic c
 
 A row is filled when the app has been run once against its real provider: connect, one read, one write approved (where the app writes), disconnect. The date, who ran it, and what did not work go here. Until a row is filled, that app is "built, not run against the real provider", and the PR that built it says so.
 
+The first run of the Google apps (2026-12-27, one test account, the dev stack in identity mode) settled what Google does not document (research.md R8 and R9):
+
+- The consent finishes with PKCE, and with `https://localhost:8443` as the redirect host.
+- Every box on Google's page starts **unticked**, and a person can go on without ticking one. The connection is then saved with less than was asked. The tool says it lacks a permission, the account's row names the tools that cannot run, and **Reconnect** asks only for what is missing and keeps the same row.
+- Gmail keeps `X-Connected-Apps-Call`, so a second delivery of one call finds the first email. Google fills in the sender.
+- Drive lets this app make a file inside a folder the person made by hand, and refuses to share that folder, with the reason said.
+- Sheets: `1200` is a number; a phone number that starts with 0, a date and `=1+1` stay texts.
+- Docs: several paragraphs with Vietnamese accents are as they were written.
+- On demand (V7): the connect card, the new tab, and **Continue** finish the task.
+- Disconnecting one of several Google apps leaves the access listed at Google, because they share one sign-in; the page says so.
+
+The first run of Notion (the same day, one test workspace) settled:
+
+- The consent finishes without PKCE, and with `https://localhost:8443` as the redirect host. **It preselects the person's first workspace**, on a reconnect too: pick the right one in the corner.
+- A reconnect that adds a page keeps the same row. After a disconnect the agent has no access, and Notion's consent page still has the pages that were shared ticked.
+- A new row of a database has its text, and accents and line breaks are as they were approved.
+- A new page whose text starts with its only `# heading` lost it; an empty paragraph in front keeps it.
+
+Still open:
+
+- Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
+- Disconnect the last Google app: is the access gone from the Google account?
+- Slack: does a person's connect with only user scopes leave a bot in the workspace? After a disconnect, is the app gone from the person's authorised apps? Does a post to a thread that is gone fail, or start a new message?
+- Notion: is the connection still listed in Notion's own settings after a disconnect? (Its consent page still had the shared pages ticked.)
+
+What the run found and what was changed: docs/TOOL_PATTERNS.md 211 and 212. "Not withdrawn" below: the account is gone here, and the access at Google stays for the other apps.
+
 | App | Connect | Read | Write | Disconnect (revoke) | Run on, by | Notes |
 |---|---|---|---|---|---|---|
-| Gmail | | | | | | |
-| Google Drive | | | | | | |
-| Google Sheets | | | | | | |
-| Google Docs | | | | | | |
-| Google Calendar | | | | | | |
-| Notion | | | | | | |
-| Slack (as the person) | | | | | | |
-| Slack bot | | | | | | |
+| Gmail | yes | yes | send, reply, draft, label | not run | 2026-12-27, dev stack | sent only to the account itself |
+| Google Drive | yes | find, read, recent | folder, text file | not run | 2026-12-27, dev stack | sharing was tried only on a file it must refuse |
+| Google Sheets | yes | yes | create, add rows, change a cell | not run | 2026-12-27, dev stack | |
+| Google Docs | yes | yes | create, add text | yes, not withdrawn | 2026-12-27, dev stack | reconnected from the card in the conversation |
+| Google Calendar | yes | events, free time | create, change, cancel | not run | 2026-12-27, dev stack | no guest was invited |
+| Notion | yes | search, page, database | page, row, add text | yes | 2026-12-27, dev stack | reconnected with one more page, and again after the disconnect |
+| Slack (as the person) | | | | | | built (PR 12), not run: no client registered |
+| Slack bot | | | | | | built (PR 12), not run: no client registered |
 | Telegram | | | | | | |
 | X | | | | | | |
 | Facebook Page | | | | | | |

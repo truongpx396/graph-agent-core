@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, json } from "@/test/fakeApi";
 import { AppsPages } from "./AppsPages";
+import { outcomeText } from "./outcome";
 import { readRoute } from "./route";
 
 beforeEach(() => window.history.replaceState(null, "", "/#/apps"));
@@ -43,7 +44,7 @@ const detail = (overrides: object = {}) => ({
   scopes_allowed: ["personal", "team"],
   can_manage_team: false,
   accounts: {
-    yours: [{ id: "c1", name: "Work", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [] }],
+    yours: [{ id: "c1", name: "Work", account: "lan@example.com", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [] }],
     team: [],
   },
   tools: [
@@ -266,7 +267,7 @@ describe("connecting an account", () => {
     const { api, user, view } = show({
       "GET /v1/apps/gmail": () => json(bot()),
       "POST /v1/apps/gmail/connections": () => {
-        accounts = { yours: [{ id: "b1", name: "@helper_bot", label: null, status: "active", in_use: true, connected_at: "2026-12-26T00:00:00Z", last_used_at: null, missing_scopes: [] }], team: [] };
+        accounts = { yours: [{ id: "b1", name: "@helper_bot", account: "@helper_bot", label: null, status: "active", in_use: true, connected_at: "2026-12-26T00:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [] }], team: [] };
         return json(accounts.yours[0], 201);
       },
     });
@@ -329,5 +330,138 @@ describe("the route", () => {
     expect(readRoute("#/apps/gmail?connected=gmail")).toEqual({ page: "app", appId: "gmail", outcome: { connected: "gmail" } });
     expect(readRoute("#/apps/gmail?connect_error=denied")).toEqual({ page: "app", appId: "gmail", outcome: { error: "denied" } });
     expect(readRoute("#/apps/Gmail%2F..")).toEqual({ page: "list", q: "", category: null, tab: "all" });
+  });
+});
+
+const account = (overrides: object = {}) => ({ id: "c1", name: "Work", account: "lan@example.com", label: "Work", status: "active", in_use: true, connected_at: "2026-12-23T08:00:00Z", last_used_at: null, missing_scopes: [], blocked_tools: [], ...overrides });
+
+describe("managing an account", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/#/apps/gmail"));
+  const second = account({ id: "c2", name: "lan@example.com", account: "lan@example.com", label: null, in_use: false });
+  const page = (overrides: object = {}) => ({ "GET /v1/apps/gmail": () => json(detail({ accounts: { yours: [account(), second], team: [] }, ...overrides })) });
+
+  it("renames with the pencil, starting from the name it has", async () => {
+    const { api, user } = show({ ...page(), "PATCH /v1/apps/connections/c1": () => json(account({ name: "Office" })) });
+
+    await user.click(await screen.findByRole("button", { name: "Rename Work" }));
+    const field = screen.getByLabelText<HTMLInputElement>("New name for Work");
+    expect(field.value).toBe("Work");
+    await user.clear(field);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+    await user.type(field, " Office ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("New name for Work")).toBeNull());
+    expect(api.sent("PATCH /v1/apps/connections/c1")[0]?.body).toEqual({ label: "Office" });
+  });
+
+  it("offers Use this one only for an account that is not in use, and Disconnect in red", async () => {
+    const { api, user } = show({ ...page(), "PATCH /v1/apps/connections/c2": () => json(account()) });
+
+    await user.click(await screen.findByRole("button", { name: "More for Work" }));
+    expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Reconnect", "Disconnect"]);
+    expect(screen.getByRole("menuitem", { name: "Disconnect" }).className).toContain("text-danger");
+    await user.click(screen.getByRole("button", { name: "More for Work" }));
+    await user.click(screen.getByRole("button", { name: "More for lan@example.com" }));
+    await user.click(screen.getByRole("menuitem", { name: "Use this one" }));
+
+    await waitFor(() => expect(api.sent("PATCH /v1/apps/connections/c2")[0]?.body).toEqual({ in_use: true }));
+    await waitFor(() => expect(api.sent("GET /v1/apps/gmail").length).toBeGreaterThan(1));
+  });
+
+  it("asks before disconnecting, naming the app and the account, then says what the provider did", async () => {
+    const { api, user, view } = show({ ...page(), "DELETE /v1/apps/connections/c1": () => json({ revoked_at_provider: false, still_used: false }) });
+
+    await user.click(await screen.findByRole("button", { name: "More for Work" }));
+    await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+    expect(view.container.querySelector(".app-disconnect-confirm")?.textContent).toContain("Disconnect Work (lan@example.com) from Gmail? The agent loses access to it.");
+    expect(api.sent("DELETE /v1/apps/connections/c1")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Disconnect Work" }));
+
+    await waitFor(() => expect(view.container.querySelector(".app-disconnected")?.textContent).toContain("Gmail did not confirm that access was withdrawn"));
+  });
+
+  it("names the tools the agent can't use when something was left unticked at the provider", async () => {
+    const partial = account({ missing_scopes: ["https://www.googleapis.com/auth/calendar.freebusy"], blocked_tools: ["Find free time"] });
+    const { view } = show(page({ accounts: { yours: [partial, second], team: [] } }));
+
+    await screen.findByRole("button", { name: "More for Work" });
+    const said = [...view.container.querySelectorAll(".app-account-partial")].map((line) => line.textContent);
+    expect(said).toEqual(["Not everything was allowed, so the agent can't use: Find free time. Reconnect and allow every item to fix it."]);
+  });
+
+  it("says why Google still lists the access when another account here uses the same sign-in", async () => {
+    const { user, view } = show({ ...page(), "DELETE /v1/apps/connections/c1": () => json({ revoked_at_provider: null, still_used: true }) });
+
+    await user.click(await screen.findByRole("button", { name: "More for Work" }));
+    await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect Work" }));
+
+    await waitFor(() => expect(view.container.querySelector(".app-disconnected")?.textContent).toContain("another account connected here uses the same sign-in"));
+  });
+
+  it("reconnects through the provider's page and comes back to this app", async () => {
+    const assign = vi.fn<(url: string) => void>();
+    vi.stubGlobal("location", { assign, hash: "#/apps/gmail", pathname: "/", search: "", href: "http://localhost/#/apps/gmail" });
+    const { api, user } = show({ ...page(), "POST /v1/apps/connections/c1/reconnect": () => json({ authorize_url: "https://accounts.google.com/o?state=s" }) });
+
+    await user.click(await screen.findByRole("button", { name: "More for Work" }));
+    await user.click(screen.getByRole("menuitem", { name: "Reconnect" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o?state=s"));
+    expect(api.sent("POST /v1/apps/connections/c1/reconnect")[0]?.body).toEqual({ return_to: "/#/apps/gmail" });
+  });
+
+  it("keeps the real account beside a rename, so a person knows which mailbox it is", async () => {
+    const { view } = show(page());
+
+    await screen.findByText("Work");
+    expect([...view.container.querySelectorAll(".app-account-real")].map((real) => real.textContent)).toEqual(["lan@example.com"]);
+  });
+
+  it("shows the team's account without controls to someone who may not manage it", async () => {
+    show(page({ accounts: { yours: [], team: [account()] } }));
+
+    expect(await screen.findByText("Work")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Rename|More for/ })).toBeNull();
+  });
+
+  it("says a reconnect as somebody else changed nothing, and that is not a failure", () => {
+    expect(outcomeText({ error: "other_account" }, "Gmail")).toEqual({ text: expect.stringContaining("different account"), failed: false });
+  });
+});
+
+describe("team accounts", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/#/apps/gmail"));
+
+  it("offers + Share under Team to someone who may manage it, and connects for the team", async () => {
+    const assign = vi.fn<(url: string) => void>();
+    vi.stubGlobal("location", { assign, hash: "#/apps/gmail", pathname: "/", search: "", href: "http://localhost/#/apps/gmail" });
+    const { api, user } = show({
+      "GET /v1/apps/gmail": () => json(detail({ can_manage_team: true })),
+      "POST /v1/apps/gmail/connections": () => json({ authorize_url: "https://accounts.google.com/o?state=s" }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "+ Share" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(api.sent("POST /v1/apps/gmail/connections")[0]?.body).toEqual({ scope: "team", return_to: "/#/apps/gmail" });
+  });
+
+  it("has no + Share for anyone else", async () => {
+    show({ "GET /v1/apps/gmail": () => json(detail()) });
+
+    await screen.findByText("Team");
+    expect(screen.queryByRole("button", { name: "+ Share" })).toBeNull();
+  });
+
+  it("a team-only app has no For you, and tells someone who may not connect it why", async () => {
+    const { user } = show({ "GET /v1/apps/gmail": () => json(detail({ scopes_allowed: ["team"] })) });
+
+    const connect = await screen.findByRole<HTMLButtonElement>("button", { name: "Connect New" });
+    expect(connect.disabled).toBe(true);
+    expect(connect.title).toContain("Only the people your administrator named");
+    await user.click(screen.getByRole("button", { name: "Connect for" }));
+    expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual([expect.stringContaining("For your team")]);
   });
 });

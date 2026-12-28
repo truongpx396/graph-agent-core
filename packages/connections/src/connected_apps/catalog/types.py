@@ -47,6 +47,9 @@ class ToolDefinition:
     describe: Callable[[Mapping[str, object], str], str] | None = None
     # How a write is kept from reaching the provider twice (research.md R8). Every write has one.
     idempotency: Idempotency | None = None
+    # raw args -> what the call carries, as (label, value) rows a card lays out (To, Subject, Message). A client with a card shows these INSTEAD of
+    # the sentence, so they must say everything the person is approving.
+    rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None = None
 
 
 @dataclass(frozen=True)

@@ -42,9 +42,13 @@ class _Cursor:
 class FakeConnection:
     def __init__(self, *results):
         self.statements: list[tuple[str, tuple]] = []
+        self.locks: list[str] = []
         self._results = list(results)
 
     async def execute(self, sql, params=()):
+        if "pg_advisory_xact_lock" in sql:  # reads and changes no row, and answers nothing
+            self.locks.append(params[0])
+            return _Cursor([])
         self.statements.append((" ".join(sql.split()), tuple(params)))
         return _Cursor(self._results.pop(0) if self._results else [])
 
@@ -140,6 +144,7 @@ async def test_choosing_clears_the_previous_one_on_the_same_connection_first(own
 
     (clear, clear_params), (choose, choose_params) = conn.statements
     assert "SET in_use = false" in clear and "SET in_use = true" in choose
+    assert len(conn.locks) == 1 and TENANT in conn.locks[0], "two clicks at once would break the one-in-use index"
     expected_scope = "team" if owner is None else "personal"
     for sql, params in conn.statements:
         assert "owner IS NOT DISTINCT FROM %s::text" in sql and expected_scope in params
@@ -173,6 +178,7 @@ async def test_a_change_names_whose_connection_it_is(call):
             conn, tenant=TENANT, connection_id=ID, sealed_secret=b"s", secret_key_id="k", sealed_access_token=None, access_expires_at=None,
         ),
         lambda conn: store.touch(conn, tenant=TENANT, connection_id=ID),
+        lambda conn: store.shares_account(conn, tenant=TENANT, connection_id=ID, provider_account_id="sub-1", apps=("gmail", "googlecalendar")),
         lambda conn: store.record_event(
             conn, tenant=TENANT, connection_id=ID, app="gmail", scope="personal", owner=PRINCIPAL, actor=PRINCIPAL, kind="connected",
         ),
@@ -216,6 +222,15 @@ async def test_a_rename_is_stored_trimmed():
     assert await store.rename(conn, tenant=TENANT, owner=PRINCIPAL, connection_id=ID, label="  Work  ")
 
     assert conn.statements[0][1][0] == "Work"
+
+
+async def test_a_name_loses_what_cannot_be_seen_and_none_goes_back_to_the_providers():
+    conn = FakeConnection()
+
+    await store.rename(conn, tenant=TENANT, owner=PRINCIPAL, connection_id=ID, label="Wo\u202erk\u200b\n mail")
+    await store.rename(conn, tenant=TENANT, owner=PRINCIPAL, connection_id=ID, label=None)
+
+    assert [params[0] for _, params in conn.statements] == ["Work mail", None]
 
 
 async def test_an_event_detail_is_bounded_and_an_unknown_kind_refused():

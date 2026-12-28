@@ -39,33 +39,60 @@ class ProviderConfig:
     # How the client authenticates at the token endpoint: in the form body, or as HTTP Basic (Notion, X).
     client_auth: Literal["body", "basic"] = "body"
     pkce: bool = True
+    # Withdrawing one token withdraws everything the person granted this client, so every app of this provider loses the account at once.
+    revokes_everything: bool = False
+    # The authorize parameter that says which account a reconnect is for, when the provider has one: it is given the account's id up to a `/`.
+    account_hint: str | None = None
     extra_authorize_params: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    json_body: bool = False  # the token and revoke endpoints take JSON, not a form
+    headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # The provider does not say when an access token expires: one with no expiry is used until it is refused, not refreshed at every call.
+    lasting_tokens: bool = False
+    # Which token its revoke endpoint takes.
+    revokes: Literal["refresh", "access"] = "refresh"
 
+
+# Every call to Notion names the version it was written against. Not the newest (2026-12-01): that one answers a database query with titles only.
+NOTION_VERSION = "2026-03-11"
+
+# What Slack calls a token that opens nothing any more, in an answer with HTTP 200.
+SLACK_TOKEN_GONE = frozenset({"invalid_auth", "token_revoked", "token_expired", "account_inactive", "not_authed"})
 
 PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
-    # (verify) offline access and a consent prompt are what make Google return a refresh token every time.
+    # Read 2026-12-27 (developers.google.com/identity/protocols/oauth2/web-server): offline access and a consent prompt are what make Google return a
+    # refresh token every time. No `include_granted_scopes`: it would give the Calendar connection's token whatever Gmail was granted before it.
     "google": ProviderConfig(
         authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
         token_url="https://oauth2.googleapis.com/token",
         revoke_url="https://oauth2.googleapis.com/revoke",
-        extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent", "include_granted_scopes": "true"}),
+        revokes_everything=True,
+        account_hint="login_hint",
+        extra_authorize_params=MappingProxyType({"access_type": "offline", "prompt": "consent"}),
     ),
-    # (verify) Notion: no revoke endpoint, the person removes the integration in Notion.
+    # Read 2026-12-27 (developers.notion.com/docs/authorization, /reference/revoke-token). No scopes: what a connection may do is set in Notion's developer portal.
     "notion": ProviderConfig(
         authorize_url="https://api.notion.com/v1/oauth/authorize",
         token_url="https://api.notion.com/v1/oauth/token",
-        revoke_url=None,
+        revoke_url="https://api.notion.com/v1/oauth/revoke",
         client_auth="basic",
         pkce=False,
         extra_authorize_params=MappingProxyType({"owner": "user"}),
+        json_body=True,
+        headers=MappingProxyType({"Notion-Version": NOTION_VERSION}),
+        lasting_tokens=True,
+        revokes="access",
     ),
-    # (verify) Slack separates scopes with commas, and user scopes go in `user_scope`.
+    # Read 2026-12-27 (docs.slack.dev/authentication/installing-with-oauth, /using-token-rotation, /using-pkce). Scopes are separated by commas, and a
+    # person's go in `user_scope`. No PKCE: turning it on makes the Slack app a public client for good. A token lasts for ever unless the app turned rotation on.
     "slack": ProviderConfig(
         authorize_url="https://slack.com/oauth/v2/authorize",
         token_url="https://slack.com/api/oauth.v2.access",
         revoke_url="https://slack.com/api/auth.revoke",
         scope_separator=",",
         pkce=False,
+        account_hint="team",
+        lasting_tokens=True,
+        revokes="access",
     ),
     "x": ProviderConfig(  # (verify)
         authorize_url="https://x.com/i/oauth2/authorize",
@@ -79,6 +106,7 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
         revoke_url=None,
         scope_separator=",",
         pkce=False,
+        revokes_everything=True,
     ),
 })
 
@@ -86,6 +114,10 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
 def _auth(config: ProviderConfig, client_id: str, client_secret: str) -> httpx.BasicAuth | None:
     """HTTP Basic for a provider that wants it; none for one that takes the client in the form body (added by the caller)."""
     return httpx.BasicAuth(client_id, client_secret) if config.client_auth == "basic" else None
+
+
+def _body(config: ProviderConfig, fields: dict[str, str]) -> dict[str, Any]:
+    return {"json": fields} if config.json_body else {"data": fields}
 
 
 def new_verifier() -> str:
@@ -119,7 +151,7 @@ async def _post_token(provider: Provider, form: dict[str, str], client_id: str, 
         form = form | {"client_id": client_id, "client_secret": client_secret}
     try:
         async with httpx.AsyncClient(transport=transport, timeout=timeout, auth=auth) as client:
-            response = await client.post(config.token_url, data=form, headers={"Accept": "application/json"})
+            response = await client.post(config.token_url, **_body(config, form), headers={"Accept": "application/json", **config.headers})
     except httpx.HTTPError:
         raise ProviderError(provider, "unavailable") from None
     if response.status_code >= 500:
@@ -144,7 +176,10 @@ async def exchange_code(provider: Provider, *, code: str, redirect_uri: str, ver
 
 async def refresh(provider: Provider, *, refresh_token: str, client_id: str, client_secret: str,
                   transport: httpx.AsyncBaseTransport | None, timeout: float) -> dict[str, Any]:
-    return await _post_token(provider, {"grant_type": "refresh_token", "refresh_token": refresh_token}, client_id, client_secret, transport, timeout)
+    body = await _post_token(provider, {"grant_type": "refresh_token", "refresh_token": refresh_token}, client_id, client_secret, transport, timeout)
+    # Slack gives a bot's new tokens at the top and, at the first exchange, a person's under `authed_user`. It does not say where a person's are here.
+    person = body.get("authed_user")
+    return person if "access_token" not in body and isinstance(person, dict) else body
 
 
 async def revoke(provider: Provider, *, token: str, client_id: str, client_secret: str,
@@ -155,7 +190,16 @@ async def revoke(provider: Provider, *, token: str, client_id: str, client_secre
         return None
     try:
         async with httpx.AsyncClient(transport=transport, timeout=timeout, auth=_auth(config, client_id, client_secret)) as client:
-            response = await client.post(config.revoke_url, data={"token": token})
+            response = await client.post(config.revoke_url, **_body(config, {"token": token}), headers=dict(config.headers))
     except httpx.HTTPError:
         return False
-    return response.status_code < 400
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if response.status_code < 400:
+        # Slack refuses with a 200 too, and "withdrawn" must not be said of access that is still open.
+        return not (isinstance(body, dict) and body.get("ok") is False) or body.get("error") in SLACK_TOKEN_GONE - {"token_expired"}
+    # A token the provider no longer knows opens nothing, which is what was asked (RFC 7009 2.2 answers it with a 200): the person took the access
+    # back there first, and telling them it "may still be listed" would send them to look for nothing.
+    return isinstance(body, dict) and body.get("error") == "invalid_token"

@@ -30,7 +30,8 @@ _CONTAINERS = (list, tuple, set, frozenset, Sequence)
 
 
 def _bounded(metadata: Iterable[object]) -> bool:
-    return any(getattr(item, "max_length", None) is not None for item in metadata)
+    # A bound inside a list's item is a whole `Field(...)`, which keeps its own metadata.
+    return any(getattr(part, "max_length", None) is not None for item in metadata for part in (item, *getattr(item, "metadata", ())))
 
 
 def _annotation_problems(annotation: Any, metadata: list[object], where: str) -> list[str]:

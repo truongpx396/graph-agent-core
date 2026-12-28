@@ -97,6 +97,7 @@
             "reversible": false
           }
         ],
+        "approvable_by": null,
         "trail": {
           "steps": [],
           "worked_ms": 5,

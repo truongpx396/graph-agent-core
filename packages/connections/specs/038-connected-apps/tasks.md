@@ -128,22 +128,22 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 3
 
-- [ ] T047 [P] [US3] Write `packages/connections/tests/test_accounts.py`: the choice order of research.md R4 (personal *in use*, else team *in use*, else `not_connected`); a system-run identity sees team connections only; `needs_reconnect` on the chosen connection returns `needs_reconnect`, never the team's
-- [ ] T048 [P] [US3] Write `packages/connections/tests/test_runner.py`: refresh before expiry; refreshes for one connection serialized (two concurrent calls, one refresh); a refused refresh marks `needs_reconnect` and writes a `refresh_refused` event; the result is scrubbed then cut to `CONNECTED_APPS_RESULT_MAX_CHARS` (scrub before cut); a provider error becomes `provider_unavailable` or `provider_refused` with no body; a missing scope becomes `missing_scope`
-- [ ] T049 [P] [US3] Write `tests/connections/test_app_tools.py`: each `ToolSpec` becomes a `StructuredTool` named `tool_id.lower()` with the args model plus an injected `tool_call_id`; the tier is the catalog's in the domain's capabilities; writes go through `ctx_or_refuse`, `idempotent()` and `arun_with_timeout`; none is `auto_approvable`; a timeout surfaces as `MutatingToolTimedOutError`
-- [ ] T050 [P] [US3] Write `tests/agent/graph/test_connected_app_approval.py` (graph with fakes, as `tests/agent/graph/test_graph_integration.py`): an outward connected-app call pauses; the card's text comes from `describe(args, account_display_name)`; the pause records the connection id, owner and display name; approval runs the call once; if the connection changed before approval the call returns `account_changed`
-- [ ] T051 [P] [US3] Write `tests/agent/test_autonomous_never_connected_apps.py`: with autonomous mode on and every connected-app write named in `AUTO_APPROVE_TOOLS`, none is approved by the mode
+- [x] T047 [P] [US3] Write `packages/connections/tests/test_accounts.py`: the choice order of research.md R4 (personal *in use*, else team *in use*, else `not_connected`); a system-run identity sees team connections only; `needs_reconnect` on the chosen connection returns `needs_reconnect`, never the team's
+- [x] T048 [P] [US3] Write `packages/connections/tests/test_runner.py`: refresh before expiry; refreshes for one connection serialized (two concurrent calls, one refresh); a refused refresh marks `needs_reconnect` and writes a `refresh_refused` event; the result is scrubbed then cut to `CONNECTED_APPS_RESULT_MAX_CHARS` (scrub before cut); a provider error becomes `provider_unavailable` or `provider_refused` with no body; a missing scope becomes `missing_scope`
+- [x] T049 [P] [US3] Write `tests/connections/test_app_tools.py`: each `ToolSpec` becomes a `StructuredTool` named `tool_id.lower()` with the args model plus an injected `tool_call_id`; the tier is the catalog's in the domain's capabilities; writes go through `ctx_or_refuse`, `idempotent()` and `arun_with_timeout`; none is `auto_approvable`; a timeout surfaces as `MutatingToolTimedOutError`
+- [x] T050 [P] [US3] Write `tests/agent/graph/test_connected_app_approval.py` (graph with fakes, as `tests/agent/graph/test_graph_integration.py`): an outward connected-app call pauses; the card's text comes from `describe(args, account_display_name)`; the pause records the connection id, owner and display name; approval runs the call once; if the connection changed before approval the call returns `account_changed`
+- [x] T051 [P] [US3] Write `tests/agent/test_autonomous_never_connected_apps.py`: with autonomous mode on and every connected-app write named in `AUTO_APPROVE_TOOLS`, none is approved by the mode
 
 ### Implementation for User Story 3
 
-- [ ] T052 [US3] Implement `packages/connections/src/connected_apps/accounts.py` (R4) and `tokens.py` (sealed access-token cache, serialized refresh, rotated refresh token stored before use, `needs_reconnect`); make T047 pass
-- [ ] T053 [US3] Implement `packages/connections/src/connected_apps/runner.py`: `run(identity, tool_id, args, account, call_id)` dispatching to the app's provider module by Tool ID, then scrub, bound, frame as untrusted data; counts `connected_apps_tool_calls_total` and `connected_apps_tool_seconds`; make T048 pass
-- [ ] T054 [US3] Create `app/ports/outbound/connected_apps.py` with `ToolSpec`, `AccountRef`, `Refusal` (kinds `not_connected`, `needs_reconnect`, `missing_scope`, `account_changed`, `provider_unavailable`, `provider_refused`), `ConnectedApps` and the `connected_apps` `Slot`, exactly as data-model.md; no import of the package
-- [ ] T055 [US3] Implement `app/connections_integration/adapter.py` (the port over the package) and bind it in `app/bootstrap.py::adapters()`; a fake in `tests/fakes/connected_apps.py` for `Slot.overriding`
-- [ ] T056 [US3] Implement `app/domains/shared/app_tools.py`: `app_tools(apps)` reads `connected_apps.get().tool_specs(apps)` and returns the tools, their `TOOL_CAPABILITIES` and their `ToolDisplay`s (`label` from the title; `describe` wraps the catalog's `describe` with the account chosen at pause); make T049 pass
-- [ ] T057 [US3] Add `apps: tuple[str, ...] = ()` to `AgentManifest` in `app/ports/outbound/domains.py`; `build_graph` adds `app_tools(manifest.apps)` to the domain's tools and capabilities in `app/agent/graph/build.py` (no other change to the builder)
-- [ ] T058 [US3] In `app/agent/graph/hitl.py`, when building the card for a connected-app call, ask the port which account it would use and record `{connection_id, owner, scope, display_name}` with the pause beside the call; at run time the tool refuses with `account_changed` if the chosen connection differs; check whether the pause payload is part of `State` and bump `STATE_SCHEMA_VERSION` in `app/agent/graph/state.py` if it is; make T050 and T051 pass
-- [ ] T059 [US3] Create the `assistant` domain in `app/domains/assistant/` (`prompt.md`, `domain.py` with `apps = ()` until providers land, `display.py`, registry entry in `app/domains/registry.py`), following an existing small domain; run `make prompt-check ARGS="--out before.json"` for the empty baseline
+- [x] T052 [US3] Implement `packages/connections/src/connected_apps/accounts.py` (R4) and `tokens.py` (sealed access-token cache, serialized refresh, rotated refresh token stored before use, `needs_reconnect`); make T047 pass
+- [x] T053 [US3] Implement `packages/connections/src/connected_apps/runner.py`: `run(identity, tool_id, args, account, call_id)` dispatching to the app's provider module by Tool ID, then scrub, bound, frame as untrusted data; counts `connected_apps_tool_calls_total` and `connected_apps_tool_seconds`; make T048 pass. *Done with framing in the host's adapter (`frame_untrusted` is the host's), the package scrubs and bounds.*
+- [x] T054 [US3] Create `app/ports/outbound/connected_apps.py` with `ToolSpec`, `AccountRef`, `Refusal` (kinds `not_connected`, `needs_reconnect`, `missing_scope`, `account_changed`, `provider_unavailable`, `provider_refused`), `ConnectedApps` and the `connected_apps` `Slot`, exactly as data-model.md; no import of the package
+- [x] T055 [US3] Implement `app/connections_integration/adapter.py` (the port over the package) and bind it in `app/bootstrap.py::adapters()`; a fake in `tests/fakes/connected_apps.py` for `Slot.overriding`
+- [x] T056 [US3] Implement `app/domains/shared/app_tools.py`: `app_tools(apps)` reads `connected_apps.get().tool_specs(apps)` and returns the tools, their `TOOL_CAPABILITIES` and their `ToolDisplay`s (`label` from the title; `describe` wraps the catalog's `describe` with the account chosen at pause); make T049 pass
+- [x] T057 [US3] Add `apps: tuple[str, ...] = ()` to `AgentManifest` in `app/ports/outbound/domains.py`; `build_graph` adds `app_tools(manifest.apps)` to the domain's tools and capabilities in `app/agent/graph/build.py` (no other change to the builder). *Done differently: no `AgentManifest.apps`; a domain's plugin returns `app_tools(apps, policy)` itself, like `make_web_search_tool(policy)`, and `build_graph` finds connected-app tools by their metadata.*
+- [x] T058 [US3] In `app/agent/graph/hitl.py`, when building the card for a connected-app call, ask the port which account it would use and record `{connection_id, owner, scope, display_name}` with the pause beside the call; at run time the tool refuses with `account_changed` if the chosen connection differs; check whether the pause payload is part of `State` and bump `STATE_SCHEMA_VERSION` in `app/agent/graph/state.py` if it is; make T050 and T051 pass. *Done in `agent` rather than `human_approval` (the gate is synchronous and runs again on a resume): `app/agent/graph/app_accounts.py`; `State.app_accounts` needs no version bump.*
+- [x] T059 [US3] Create the `assistant` domain in `app/domains/assistant/` (`prompt.md`, `domain.py` with `apps = ()` until providers land, `display.py`, registry entry in `app/domains/registry.py`), following an existing small domain; run `make prompt-check ARGS="--out before.json"` for the empty baseline. *Moved to PR 7, with the first real provider: until then the domain would have no tool.*
 
 **Checkpoint**: the agent can use a test app through a connected account, and every write waits for a person.
 
@@ -157,15 +157,15 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 4
 
-- [ ] T060 [P] [US4] Write `tests/connections/test_refusal_shape.py`: `not_connected` and `needs_reconnect` produce exactly `{"connected_apps_refusal": {"kind", "app", "app_name", "message"}}` from contracts/http-api.md, with no provider call made
-- [ ] T061 [P] [US4] Add a recorded sequence with a `not_connected` result under `tests/contract/recordings/` (`make contract-record`) and check the Paperclip adapter's replay still passes (`cd integrations/paperclip && npm test`)
-- [ ] T062 [P] [US4] Write `web/src/features/apps/ConnectCard.test.tsx` and extend `web/src/features/chat/ui/turn.test.tsx`: a tool result carrying the refusal object renders the card (logo, name, **Connect** or **Reconnect**); **Continue** sends "I connected <app name>. Please continue." only on click; other refusal kinds render as text
+- [x] T060 [P] [US4] Write `tests/connections/test_refusal_shape.py`: `not_connected` and `needs_reconnect` produce exactly `{"connected_apps_refusal": {"kind", "app", "app_name", "message"}}` from contracts/http-api.md, with no provider call made
+- [x] T061 [P] [US4] Add a recorded sequence with a `not_connected` result under `tests/contract/recordings/` (`make contract-record`) and check the Paperclip adapter's replay still passes (`cd integrations/paperclip && npm test`)
+- [x] T062 [P] [US4] Write `web/src/features/apps/ConnectCard.test.tsx` and extend `web/src/features/chat/ui/turn.test.tsx`: a tool result carrying the refusal object renders the card (logo, name, **Connect** or **Reconnect**); **Continue** sends "I connected <app name>. Please continue." only on click; other refusal kinds render as text
 
 ### Implementation for User Story 4
 
-- [ ] T063 [US4] Make the tool return the refusal object for `not_connected` and `needs_reconnect` in `app/domains/shared/app_tools.py`; make T060 pass
-- [ ] T064 [US4] Implement `web/src/features/apps/ConnectCard.tsx` and `ConnectedLanding.tsx` (`#/apps/connected`: "Connected. You can close this tab."); the card starts the connect flow with `return_to=/#/apps/connected` in a new tab
-- [ ] T065 [US4] Render the card from the chat transcript where tool results are shown (`web/src/features/chat/ui/Steps.tsx` or `AssistantMessage.tsx`), and add the edge `chat → apps` to `web/src/test/architecture.test.ts`; make T062 pass
+- [x] T063 [US4] Make the tool return the refusal object for `not_connected` and `needs_reconnect` in `app/domains/shared/app_tools.py`; make T060 pass. *The refusal object itself landed in PR 4; this PR makes the two connect kinds reach the client as `tool_end.connect` (a client never sees result text), through a `ToolDisplay.connect` hook.*
+- [x] T064 [US4] Implement `web/src/features/apps/ConnectCard.tsx` and `ConnectedLanding.tsx` (`#/apps/connected`: "Connected. You can close this tab."); the card starts the connect flow with `return_to=/#/apps/connected` in a new tab
+- [x] T065 [US4] Render the card from the chat transcript where tool results are shown (`web/src/features/chat/ui/Steps.tsx` or `AssistantMessage.tsx`), and add the edge `chat → apps` to `web/src/test/architecture.test.ts`; make T062 pass
 
 **Checkpoint**: on-demand connection works end to end with the fake provider.
 
@@ -179,13 +179,15 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 7
 
-- [ ] T066 [P] [US7] Write `tests/adapters/inbound/api/test_resume_personal_connection.py`: the 403, the owner's approval, the team-connection case, and that a rejection by a non-owner is refused too (a decision either way is the owner's)
-- [ ] T067 [P] [US7] Extend `web/src/features/chat/ui/` tests for `ApprovalCard.tsx`: a card for someone else's personal account is read-only for a non-owner and says who can approve it
+- [x] T066 [P] [US7] Write `tests/adapters/inbound/api/test_resume_personal_connection.py`: the 403, the owner's approval, the team-connection case, and that a rejection by a non-owner is refused too (a decision either way is the owner's)
+- [x] T067 [P] [US7] Extend `web/src/features/chat/ui/` tests for `ApprovalCard.tsx`: a card for someone else's personal account is read-only for a non-owner and says who can approve it
 
 ### Implementation for User Story 7
 
-- [ ] T068 [US7] In the resume path (`app/adapters/inbound/api/routers/chat.py`, and `app/core/session_access.py` if the decision belongs there), refuse a decision on a pause that holds a personal-connection call unless the decider is that connection's owner; log and count the refusal; make T066 pass
-- [ ] T069 [US7] Expose `approvable_by` on the pause payload for connected-app calls and make `ApprovalCard.tsx` honour it; make T067 pass; confirm the CLI, Telegram and Slack approval paths go through the same resume check (they are clients of `/chat/resume`) and add one test per channel that the refusal text reaches the person
+- [x] T068 [US7] In the resume path (`app/adapters/inbound/api/routers/chat.py`, and `app/core/session_access.py` if the decision belongs there), refuse a decision on a pause that holds a personal-connection call unless the decider is that connection's owner; log and count the refusal; make T066 pass
+- [x] T069 [US7] Expose `approvable_by` on the pause payload for connected-app calls and make `ApprovalCard.tsx` honour it; make T067 pass; confirm the CLI, Telegram and Slack approval paths go through the same resume check (they are clients of `/chat/resume`) and add one test per channel that the refusal text reaches the person
+
+*As built*: the rule is asked twice, by the API (403 `approval_owner_only`) and by the worker (`astream_events_resume`). A client is told `approvable_by: {accounts, you}`, never the person's id. Cancelling stays with the conversation's approvers: it runs nothing. A team account approved by a teammate who has their own runs on the team's (`accounts.recorded`); before this it was refused as `account_changed`. docs/ACCESS_PATTERNS.md 205.
 
 **Checkpoint**: P1 stories done with a fake provider; safe to connect real ones.
 
@@ -199,17 +201,21 @@ description: "Task list for connected apps (038)"
 
 ### Tests
 
-- [ ] T070 [P] [US3] Write `packages/connections/tests/providers/test_google_oauth.py`: authorize URL with `access_type=offline`, `include_granted_scopes=true`, the app's scopes only; code exchange; refresh; revoke at Google's revoke endpoint; the account id is the token's `sub` and the name the email
-- [ ] T071 [P] [US3] Write `packages/connections/tests/providers/test_gmail.py` for the six Gmail tools of data-model.md: search (`query` ≤ 500, `max_results` 1 to 25), get, create draft and send with the derived `Message-ID` and the search-before-write check (R8), reply, label; bodies cut and scrubbed
-- [ ] T072 [P] [US3] Write `packages/connections/tests/providers/test_gcal.py` for the five Calendar tools: list (`start`/`end` "≤ 62 days apart"), free time (`duration_minutes` 15 to 480), create with the event `id` from `uuid5(tool_call_id)` in base32hex and a duplicate insert treated as success, update, cancel
+- [x] T070 [P] [US3] Write `packages/connections/tests/providers/test_google_oauth.py`: authorize URL with `access_type=offline`, without `include_granted_scopes` (research.md R9), the app's scopes only; code exchange; refresh; revoke at Google's revoke endpoint; the account id is the token's `sub` and the name the email
+- [x] T071 [P] [US3] Write `packages/connections/tests/providers/test_gmail.py` for the six Gmail tools of data-model.md: search (`query` ≤ 500, `max_results` 1 to 25), get, create draft and send with the call's key in a header and the look-before-write check (R8), reply, label; bodies cut and scrubbed
+- [x] T072 [P] [US3] Write `packages/connections/tests/providers/test_gcal.py` for the five Calendar tools: list (`start`/`end` "≤ 62 days apart"), free time (`duration_minutes` 15 to 480), create with the event `id` from `uuid5(tool_call_id)` in base32hex and a duplicate insert treated as success, update, cancel
 
 ### Implementation
 
-- [ ] T073 [US3] Add the Google provider config to `packages/connections/src/connected_apps/providers/oauth.py` and `GOOGLE_OAUTH_CLIENT_ID`/`SECRET` handling; make T070 pass
-- [ ] T074 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/gmail.py` (six tools, args exactly as data-model.md "The first catalog", descriptions written for a person and the model) and `providers/google/gmail.py`; make T071 pass
-- [ ] T075 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/googlecalendar.py` (five tools) and `providers/google/calendar.py`; make T072 pass
-- [ ] T076 [US3] Add Gmail and Google Calendar logos; set `apps = ("gmail", "googlecalendar")` in `app/domains/assistant/domain.py`; run `make prompt-check ARGS="--compare before.json"` and `make probe-tools` and record the result in the PR
-- [ ] T077 [US3] Run the Gmail and Calendar rows of `packages/connections/specs/038-connected-apps/quickstart.md` section 4 against real Google, fill the rows, and say in the PR what was not run
+- [x] T073 [US3] Add the Google provider config to `packages/connections/src/connected_apps/providers/oauth.py` and `GOOGLE_OAUTH_CLIENT_ID`/`SECRET` handling; make T070 pass
+- [x] T074 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/gmail.py` (six tools, args exactly as data-model.md "The first catalog", descriptions written for a person and the model) and `providers/google/gmail.py`; make T071 pass
+- [x] T075 [P] [US3] Implement `packages/connections/src/connected_apps/catalog/googlecalendar.py` (five tools) and `providers/google/calendar.py`; make T072 pass
+- [x] T076 [US3] Add Gmail and Google Calendar logos; set `apps = ("gmail", "googlecalendar")` in `app/domains/assistant/domain.py`; run `make prompt-check ARGS="--compare before.json"` and `make probe-tools` and record the result in the PR
+- [x] T077 [US3] Run the Gmail and Calendar rows of `packages/connections/specs/038-connected-apps/quickstart.md` section 4 against real Google, fill the rows, and say in the PR what was not run
+
+*As built (PR 7)*: T076 is open for its last half. The logos and the apps are in; `make prompt-check` and `make probe-tools` were **not** run (they need the running stack and spend a hosted model's quota), and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml` for whoever does. T077 is open: nothing has met the real Google. The MVP is complete when both are done. What differs from the design, and why: research.md R8 and R9, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 206. Found on the way: the web client's approval card showed only the account of a connected-app write, never what it would do (since PR 4), and no compose file passed the connected-apps settings to a container, so the feature could not be switched on there.
+
+*Done after PR 11 (2026-12-27)*: the assistant's cases ran on the hosted `chat` model and both rows were run against real Google; what was found and fixed is docs/TOOL_PATTERNS.md 211, and what is still open is in the quickstart, section 4. `make probe-tools` asks with Ecorp's tools only, so it says nothing about this domain; the checker, which sends the assistant's 29 tools, is the measurement.
 
 **Checkpoint (MVP)**: a person connects Gmail and Calendar and the agent reads and, with approval, writes through them.
 
@@ -223,15 +229,17 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 5
 
-- [ ] T078 [P] [US5] Write `packages/connections/tests/test_http_manage.py`: `label` "1 to 60 characters", trimmed; `in_use: true` moves the flag and `in_use: false` is refused; reconnect replaces credentials on the same row (no new row); disconnect revokes, deletes credentials even when revoke fails, returns `revoked_at_provider` true/false/null, and writes `disconnected` or `revoke_failed`; another owner's or tenant's id is 404
-- [ ] T079 [P] [US5] Write `tests/adapters/inbound/api/test_apps_routes_manage.py` for `PATCH`, `DELETE` and `POST .../reconnect`
-- [ ] T080 [P] [US5] Extend `web/src/features/apps/apps.test.tsx`: pencil rename, "⋯" menu (**Use this one**, **Reconnect**, **Disconnect** in red), the disconnect confirmation naming the app and account
+- [x] T078 [P] [US5] Write `packages/connections/tests/test_http_manage.py`: `label` "1 to 60 characters", trimmed; `in_use: true` moves the flag and `in_use: false` is refused; reconnect replaces credentials on the same row (no new row); disconnect revokes, deletes credentials even when revoke fails, returns `revoked_at_provider` true/false/null, and writes `disconnected` or `revoke_failed`; another owner's or tenant's id is 404; a Google account another connected app still uses is **not** revoked (revoking removes every scope of the project, research.md R9), and the answer says so
+- [x] T079 [P] [US5] Write `tests/adapters/inbound/api/test_apps_routes_manage.py` for `PATCH`, `DELETE` and `POST .../reconnect`
+- [x] T080 [P] [US5] Extend `web/src/features/apps/apps.test.tsx`: pencil rename, "⋯" menu (**Use this one**, **Reconnect**, **Disconnect** in red), the disconnect confirmation naming the app and account
 
 ### Implementation for User Story 5
 
-- [ ] T081 [US5] Implement `rename`, `choose`, `reconnect`, `disconnect` in `packages/connections/src/connected_apps/http.py` and the revoke dispatch in `providers/oauth.py`; make T078 pass
-- [ ] T082 [US5] Add `PATCH /v1/apps/connections/{connection_id}`, `DELETE /v1/apps/connections/{connection_id}`, `POST /v1/apps/connections/{connection_id}/reconnect` to the router, all `upload` in `services/authlimit/routes.json`, Bruno requests, `make openapi`, `make web-api`; make T079 pass
-- [ ] T083 [US5] Make `AccountsList.tsx` editable (rename, menu, confirmation); make T080 pass
+- [x] T081 [US5] Implement `rename`, `choose`, `reconnect`, `disconnect` in `packages/connections/src/connected_apps/http.py` and the revoke dispatch in `providers/oauth.py`; make T078 pass
+- [x] T082 [US5] Add `PATCH /v1/apps/connections/{connection_id}`, `DELETE /v1/apps/connections/{connection_id}`, `POST /v1/apps/connections/{connection_id}/reconnect` to the router, all `upload` in `services/authlimit/routes.json`, Bruno requests, `make openapi`, `make web-api`; make T079 pass
+- [x] T083 [US5] Make `AccountsList.tsx` editable (rename, menu, confirmation); make T080 pass
+
+*As built (PR 8)*: the actions are in `manage.py` (`flows.py` for the reconnect), not `http.py`, which already held the catalog. Decided while building: access is withdrawn **before** the row is deleted, so a crash between the two leaves something that says "reconnect" instead of access nobody here remembers; a reconnect signed in to another account changes nothing (`other_account`); disconnecting the account in use hands over to the person's next one, or the agent would fall through to the team's; a name loses invisible characters, since the approval card shows it. **Known gap**: the check that a Google account is still used looks inside the tenant only (Principle I), so the same Google account connected in two tenants of one deployment loses both when one is disconnected.
 
 ---
 
@@ -243,13 +251,15 @@ description: "Task list for connected apps (038)"
 
 ### Tests for User Story 6
 
-- [ ] T084 [P] [US6] Write `packages/connections/tests/test_team.py`: create, rename, choose and remove a team connection need `can_manage_team`; `scopes_allowed` refuses the other scope with 409; a team connection is listed under `team` for every member; the approval card text says "the team's account"
-- [ ] T085 [P] [US6] Extend `web/src/features/apps/apps.test.tsx`: **For your team** disabled with its reason for a non-admin; **+ Share** under Team for an admin; an app limited to team has no **For you**
+- [x] T084 [P] [US6] Write `packages/connections/tests/test_team.py`: create, rename, choose and remove a team connection need `can_manage_team`; `scopes_allowed` refuses the other scope with 409; a team connection is listed under `team` for every member; the approval card text says "the team's account"
+- [x] T085 [P] [US6] Extend `web/src/features/apps/apps.test.tsx`: **For your team** disabled with its reason for a non-admin; **+ Share** under Team for an admin; an app limited to team has no **For you**
 
 ### Implementation for User Story 6
 
-- [ ] T086 [US6] Enforce `can_manage_team` and `scopes_allowed` in `flows.py` and `http.py`; make T084 pass
-- [ ] T087 [US6] Wire the team UI in `ConnectButton.tsx` and `AccountsList.tsx`; make T085 pass
+- [x] T086 [US6] Enforce `can_manage_team` and `scopes_allowed` in `flows.py` and `http.py`; make T084 pass
+- [x] T087 [US6] Wire the team UI in `ConnectButton.tsx` and `AccountsList.tsx`; make T085 pass
+
+*As built (PR 9)*: the server's rules (T086) were already enforced by PRs 3 and 8; `test_team.py` holds them. New: an approval card says "the team's account support@example.com", the page has **+ Share**, and an app limited to the team offers no **For you**. Found and fixed: the connect card in a conversation always started a *personal* connect, so a team-only app could not be connected from it, and **Reconnect** added a second account instead of repairing the one that broke.
 
 ---
 
@@ -257,27 +267,33 @@ description: "Task list for connected apps (038)"
 
 **Goal**: three more Google apps. Read the current scope classification first and correct research.md R9.
 
-- [ ] T088 [P] [US3] Write `packages/connections/tests/providers/test_gdrive.py`, `test_gsheets.py`, `test_gdocs.py` for the tools in data-model.md, including Drive's `appProperties.ca_call` search-before-create (R8), Sheets append's first-layer-only behaviour, and the text export bound
-- [ ] T089 [P] [US3] Implement `catalog/googledrive.py` and `providers/google/drive.py` (five tools; `role` enum reader/commenter/writer)
-- [ ] T090 [P] [US3] Implement `catalog/googlesheets.py` and `providers/google/sheets.py` (four tools; `rows` "≤ 500 rows × 50 cells, each ≤ 5,000")
-- [ ] T091 [P] [US3] Implement `catalog/googledocs.py` and `providers/google/docs.py` (three tools; append `text` ≤ 50,000)
-- [ ] T092 [US3] Logos; add the three apps to `app/domains/assistant/domain.py`; `make prompt-check`, `make probe-tools` with the larger tool set and record the result (research.md R10); run their quickstart rows against real Google
+- [x] T088 [P] [US3] Write `packages/connections/tests/providers/test_gdrive.py`, `test_gsheets.py`, `test_gdocs.py` for the tools in data-model.md, including Drive's `appProperties.ca_call` search-before-create (R8), Sheets append's first-layer-only behaviour, and the text export bound
+- [x] T089 [P] [US3] Implement `catalog/googledrive.py` and `providers/google/drive.py` (five tools; `role` enum reader/commenter/writer)
+- [x] T090 [P] [US3] Implement `catalog/googlesheets.py` and `providers/google/sheets.py` (four tools; `rows` "≤ 500 rows × 50 cells, each ≤ 5,000")
+- [x] T091 [P] [US3] Implement `catalog/googledocs.py` and `providers/google/docs.py` (three tools; append `text` ≤ 50,000)
+- [x] T092 [US3] Logos; add the three apps to `app/domains/assistant/domain.py`; `make prompt-check`, `make probe-tools` with the larger tool set and record the result (research.md R10); run their quickstart rows against real Google
+
+*As built (PR 10)*: T092 is open for its second half. The logos and the apps are in, and the assistant's cases are in `scripts/checks/prompt_behaviour.yaml`; `make prompt-check` and `make probe-tools` were **not** run (the running stack and a hosted model's quota), and nothing has met the real Google. What was measured: the assistant now sends 24 tools in 18,225 characters of schema, less than finance's 21 tools (20,467). What differs from the design, and why: data-model.md "The first catalog", research.md R8 and R9, docs/TOOL_PATTERNS.md 209. *Done after PR 11 (2026-12-27)*: the three rows were run against real Google (docs/TOOL_PATTERNS.md 211).
 
 ---
 
 ## Phase 12: Notion (US3) (PR 11)
 
-- [ ] T093 [P] [US3] Read Notion's current OAuth documentation (token expiry, refresh, revoke) and correct research.md R13; write `packages/connections/tests/providers/test_notion.py` for the five tools and the OAuth exchange
-- [ ] T094 [US3] Implement the Notion provider config, `catalog/notion.py` and `providers/notion.py` (`kind` enum page/database/any; content "Markdown subset, ≤ 50,000"); disconnect says to remove the integration in Notion if there is no revoke endpoint
-- [ ] T095 [US3] Add `packages/connections/src/connected_apps/assets/logos/notion.svg`; add `"notion"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
+- [x] T093 [P] [US3] Read Notion's current OAuth documentation (token expiry, refresh, revoke) and correct research.md R13; write `packages/connections/tests/providers/test_notion.py` for the five tools and the OAuth exchange
+- [x] T094 [US3] Implement the Notion provider config, `catalog/notion.py` and `providers/notion.py` (`kind` enum page/database/any; content "Markdown subset, ≤ 50,000"); disconnect says to remove the integration in Notion if there is no revoke endpoint
+- [x] T095 [US3] Add `packages/connections/src/connected_apps/assets/logos/notion.svg`; add `"notion"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
+
+*As built (PR 11)*: T095 is open for its last part: the logo and the app are in, and nothing has met the real Notion. `make prompt-check` and `make probe-tools` were **not** run; the assistant now sends 29 tools in 21,395 characters of schema, 5% over finance, so R10's measurement on a model is due before a sixth provider. Notion has a revoke endpoint, so disconnect uses it. What the documentation changed, and why: research.md R8 and R13, data-model.md "The first catalog", docs/TOOL_PATTERNS.md 210. *Since then (2026-12-27)*: the assistant's cases ran on the hosted `chat` model with all 29 tools (research.md R10). Notion was run against the real provider the same day (docs/TOOL_PATTERNS.md 212).
 
 ---
 
 ## Phase 13: Slack as the person, and the Slack bot (US3, US6) (PR 12)
 
-- [ ] T096 [P] [US3] Read Slack's current OAuth v2 documentation (user vs bot tokens, rotation) and correct research.md R13; write `packages/connections/tests/providers/test_slack.py` for both apps: user token from `authed_user`, bot token and workspace id, `auth.revoke`, text ≤ 4,000, model-written text escaped (`& < >`) as CHANNEL_PATTERNS 138 does
-- [ ] T097 [US3] Implement the Slack provider config (`user_scopes` for `slack`), `catalog/slack.py` (`scopes_allowed = {"personal"}`), `catalog/slackbot.py` (`scopes_allowed = {"team"}`), `providers/slack.py`
+- [x] T096 [P] [US3] Read Slack's current OAuth v2 documentation (user vs bot tokens, rotation) and correct research.md R13; write `packages/connections/tests/providers/test_slack.py` for both apps: user token from `authed_user`, bot token and workspace id, `auth.revoke`, text ≤ 4,000, model-written text escaped (`& < >`) as CHANNEL_PATTERNS 138 does
+- [x] T097 [US3] Implement the Slack provider config (`user_scopes` for `slack`), `catalog/slack.py` (`scopes_allowed = {"personal"}`), `catalog/slackbot.py` (`scopes_allowed = {"team"}`), `providers/slack.py`
 - [ ] T098 [US3] Logos; add both to the assistant domain; run their quickstart rows; note in `packages/connections/README.md` how these differ from specs/029 and specs/030
+
+*As built (PR 12)*: T098 is open for its live check: the logos, the apps and the note are in, and nothing has met the real Slack (it needs a Slack app the operator registers). The six tools were measured on the hosted model first (research.md R10). Decided while building: the conversation's name is on the card and checked; the bot asks for public channels only, because everyone in the tenant reads through it; the person's messages are found by search, not by paging a channel. Found and fixed in the shared code: `oauth.revoke` took any HTTP 200 for "withdrawn". docs/TOOL_PATTERNS.md 213.
 
 ---
 
