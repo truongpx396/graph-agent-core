@@ -72,6 +72,16 @@ async def test_a_name_finds_a_channel_or_the_person_a_direct_message_is_with(fak
     assert f"- id {found}" in await run_tool(fake, "SLACK_LIST_CHANNELS", name=name)
 
 
+async def test_a_direct_message_has_a_name_when_the_list_of_everyone_leaves_its_person_out(fake):
+    fake.on("GET", "/api/users.list", ok(members=[BAO]))
+    fake.on("GET", "/api/conversations.list", ok(channels=[WITH_BAO, {"id": "D0LAN00001", "is_im": True, "user": "U0LAN"}, {"id": "D0GONE0001", "is_im": True, "user": "U0GONE"}]))
+
+    text = await run_tool(fake, "SLACK_LIST_CHANNELS", kind="direct")
+
+    assert "- id D0LAN00001 | Lan (@lan) | direct message" in text and "- id D0GONE0001 | U0GONE | direct message" in text
+    assert [query(one)["user"] for one in fake.sent("GET", "users.info")] == [["U0LAN"], ["U0GONE"]]
+
+
 async def test_an_empty_page_is_not_the_end_of_the_list(fake):
     """Slack filters after it cuts a page, so one can come back empty with more behind it."""
     pages = {None: ok(channels=[], response_metadata={"next_cursor": "two"}), "two": ok(channels=[GENERAL], response_metadata={"next_cursor": ""})}

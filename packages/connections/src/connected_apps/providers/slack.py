@@ -164,6 +164,8 @@ async def _list(slack: Slack, types: str, name: str | None) -> str:
     if any(one.get("is_im") for one in found):
         # One list of everyone, not a call for each: a person has more direct messages than Slack allows calls a minute.
         names = {str(user.get("id")): _person(user) for user in (await _pages(slack, "/users.list", "members", {}))[0]}
+        # Asked for one by one: whoever the list leaves out (one of Slack's own accounts, seen live) or never reached in a large workspace.
+        names |= await _people(slack, (str(one["user"]) for one in found if one.get("is_im") and one.get("user") and str(one["user"]) not in names))
     wanted = (name or "").lstrip("#@").casefold()
     matching = [one for one in found if wanted in _name(one, names).casefold()]
     if not matching:

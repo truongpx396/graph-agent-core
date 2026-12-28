@@ -45,9 +45,10 @@ class SendMessage(Args):
 
 
 def _thread(args: Mapping[str, object]) -> str:
+    """To the second, as Slack shows it over a message: two messages of one minute read the same on the card otherwise."""
     given = text(args, "thread_ts")
     try:
-        return f"reply to the message of {moment(datetime.fromtimestamp(float(given), UTC))}" if given else ""
+        return f"reply to the message of {moment(datetime.fromtimestamp(float(given), UTC), seconds=True)}" if given else ""
     except (ValueError, OverflowError, OSError):
         return given
 

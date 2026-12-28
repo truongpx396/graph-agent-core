@@ -65,13 +65,13 @@ def people(args: Mapping[str, object], name: str) -> str:
     return ", ".join(str(one) for one in value) if isinstance(value, list | tuple) else str(value or "")
 
 
-def moment(value: object) -> str:
+def moment(value: object, *, seconds: bool = False) -> str:
     """An ISO 8601 argument as a person reads it. One with no offset is in the calendar's own time zone, which the card says: it is not known here."""
     try:
         found = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
     except ValueError:
         return str(value)
-    shown = f"{found:%a} {found.day} {found:%b %Y %H:%M}"
+    shown = f"{found:%a} {found.day} {found:%b %Y %H:%M}" + (f":{found:%S}" if seconds else "")
     return f"{shown} (UTC{found:%z})" if found.tzinfo else shown
 
 
