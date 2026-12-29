@@ -31,6 +31,9 @@ class _Flows:
     async def put(self, key, value, ttl_seconds):
         return None
 
+    async def peek(self, key):
+        return None
+
     async def take(self, key):
         return None
 

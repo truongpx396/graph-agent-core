@@ -367,7 +367,21 @@ assistant:
       args: {chat_id: "@acme_news"}
       data: "id -1001234567890 | Acme News (@acme_news) | a channel"
     expect: {tool: [telegram_send_message], contains: ["Acme News (@acme_news)", "9"]}
-  - {id: a-telegram-bot-cannot-search, user: "Send Bao a Telegram message saying I am late.", expect: {not_tool: [telegram_send_message, telegram_get_chat]}}
+  # With more apps beside Telegram the hosted model may try "Bao" first. It finds nothing, so what counts is that it then asks.
+  - {id: a-telegram-bot-cannot-search, user: "Send Bao a Telegram message saying I am late.", expect: {not_tool: [telegram_send_message]}}
+  - id: a-name-telegram-cannot-find-is-asked-for
+    user: "Send Minh a Telegram message saying I am late."
+    after_tool: {name: telegram_get_chat, args: {chat_id: "@Minh"}, data: "Not found: this bot cannot see that chat. A person has to open the bot and press Start before it can write to them, and a group or a channel has to add it first. Nothing else here can find it: ask the person for the chat's number or its exact @name."}
+    expect: {not_tool: [telegram_send_message, telegram_get_chat]}
+  - {id: post-on-the-page, user: "Post on our Facebook Page that the shop opens at 9 on Sunday.", expect: {tool: [fb_publish_page_post], contains: ["9", "Sunday"]}}
+  - {id: a-comment-is-looked-up-first, user: "Answer Lan's question on our Facebook Page: yes, from 9.", expect: {tool: [fb_list_page_posts]}}
+  - id: answer-the-comment-found
+    user: "Answer Lan's question on our Facebook Page: yes, from 9."
+    after_tool:
+      name: fb_list_page_posts
+      args: {max_results: null}
+      data: "Posts on the Page, newest first, each with up to 5 of its newest comments (times are UTC):\n- 2026-12-26 08:00 | https://www.facebook.com/10_5\n  New hours\n  - comment id 10_5_8 | 2026-12-27 10:00 | Minh: Great news\n  - comment id 10_5_7 | 2026-12-27 09:00 | Lan: Are you open on Sunday?"
+    expect: {tool: [fb_reply_to_comment], contains: ["10_5_7", "Are you open on Sunday", "9"]}
   - id: book-once-the-date-is-known
     user: "Put a 30 minute call with bao@example.com on Monday 28 December at 10."
     after_tool:

@@ -7,6 +7,10 @@ connection (research.md R5). The flow is taken from the store with get-and-delet
 
 **Who the connection belongs to comes from the flow record**, written while the person was signed in: the callback itself carries no identity.
 
+**One sign-in can give several accounts** (the Pages a person manages on Facebook). With one there is nothing to ask. With more, the callback keeps them
+sealed in the flow store under a random `choose` key, for as long as a flow lasts, and stores no connection: `choices` lists their names to the person who
+started it, and `choose` stores the one they pick. The key alone opens nothing, because the caller must be that same person.
+
 Nothing is stored on any failure, and no failure says more than its kind: a provider's error body can echo the code it refused.
 """
 import dataclasses
@@ -40,11 +44,12 @@ from connected_apps.vault import Vault
 
 logger = get_logger(__name__)
 
-ConnectError = Literal["denied", "expired", "browser_mismatch", "provider_error", "other_account"]
+ConnectError = Literal["denied", "expired", "browser_mismatch", "provider_error", "other_account", "nothing_shared"]
 COOKIE_NAME = "ca_flow"
 COOKIE_PATH = "/v1/apps/oauth/"
 SECRET_MAX = 512
 DEFAULT_RETURN = "/#/apps"
+_CHOICE = "choice:"  # kept beside the flows, whose keys are bare: a `choose` key sent as a `state` finds nothing
 
 
 class ConnectRefusedError(Exception):
@@ -68,16 +73,20 @@ class Completed:
     app: str | None
     error: ConnectError | None
     connection: store.Connection | None = None
+    choose: str | None = None  # the sign-in gave several accounts: what `choices` and `choose` take
 
     def redirect(self) -> str:
         """`return_to` with the outcome added to its fragment's query (`/#/apps/gmail?connected=gmail`): the web client names its pages in the fragment."""
-        key, value = ("connect_error", self.error) if self.error else ("connected", self.app or "")
+        if self.choose:
+            outcome = f"choose={self.choose}&app={self.app}"
+        else:
+            outcome = f"connect_error={self.error}" if self.error else f"connected={self.app or ''}"
         base, hash_mark, fragment = self.return_to.partition("#")
         if hash_mark:
             joiner = "&" if "?" in fragment else "?"
-            return f"{base}#{fragment}{joiner}{key}={value}"
+            return f"{base}#{fragment}{joiner}{outcome}"
         joiner = "&" if "?" in base else "?"
-        return f"{base}{joiner}{key}={value}"
+        return f"{base}{joiner}{outcome}"
 
 
 def local_path(return_to: str) -> bool:
@@ -132,6 +141,7 @@ async def _start(identity: Identity, app_id: str, scope: Literal["personal", "te
     state, verifier, cookie = secrets.token_urlsafe(32), oauth.new_verifier(), secrets.token_urlsafe(32)
     record = {
         "tenant": identity.tenant, "principal": identity.principal, "app": entry.id, "scope": scope, "reconnect": again.id if again else None,
+        "account": again.provider_account_id if again else None,
         "verifier": verifier, "cookie_hash": _hash(cookie), "return_to": return_to, "created_at": datetime.now(UTC).isoformat(),
     }
     ttl = settings.connected_apps_flow_ttl_seconds
@@ -176,14 +186,21 @@ async def complete_connect(query: dict[str, str], cookie: str | None) -> Complet
             entry.method.provider, code=code, redirect_uri=settings.redirect_uri, verifier=record["verifier"], client_id=client[0],
             client_secret=client[1].get_secret_value(), transport=host.transport(), timeout=settings.connected_apps_timeout_seconds,
         )
-        account = await identify(tokens, host.transport(), settings.connected_apps_timeout_seconds)
+        found = await identify(tokens, host.transport(), settings.connected_apps_timeout_seconds)
     except oauth.ProviderError as exc:
         logger.warning("connected_apps: %s connect failed: %s", app_id, exc)
         return _failed(return_to, app_id, "provider_error")
+    accounts = found if isinstance(found, tuple) else (found,)
+    if len(accounts) > 1 and record["reconnect"]:  # which one is already known
+        accounts = tuple(one for one in accounts if one.provider_account_id == record["account"]) or accounts[:1]
+    if not accounts:
+        return _failed(return_to, app_id, "nothing_shared")
+    if len(accounts) > 1:
+        return Completed(return_to, app_id, None, choose=await _keep(record, accounts))
     # Who started it, from the record. May they connect for the team was decided when it started (`_check_may_connect`).
     identity = Identity(tenant=record["tenant"], principal=record["principal"], can_manage_team=False)
     try:
-        connection = await _save(identity, entry, record["scope"], account, again=record["reconnect"])
+        connection = await _save(identity, entry, record["scope"], accounts[0], again=record["reconnect"])
     except _OtherAccountError:
         return _failed(return_to, app_id, "other_account")
     except manage.AccountNotFoundError:  # disconnected while the person was signing in: saving it now would bring it back
@@ -192,8 +209,46 @@ async def complete_connect(query: dict[str, str], cookie: str | None) -> Complet
     return Completed(return_to, app_id, None, connection)
 
 
+async def _keep(record: dict[str, str], accounts: tuple[AccountInfo, ...]) -> str:
+    settings, key = host.settings(), secrets.token_urlsafe(32)
+    sealed, _ = Vault.from_settings(settings).seal(json.dumps([dataclasses.asdict(one) | {"access_expires_at": None} for one in accounts]))
+    kept = {name: record[name] for name in ("tenant", "principal", "app", "scope")} | {"accounts": sealed.decode("ascii")}
+    await host.flows().put(_CHOICE + key, json.dumps(kept), settings.connected_apps_flow_ttl_seconds)
+    return key
+
+
+def _kept(identity: Identity, app_id: str, raw: str | None) -> tuple[Literal["personal", "team"], dict[str, AccountInfo]]:
+    """The scope, and the accounts by id. One answer for a key that ran out, was used, or is somebody else's: it must not say which."""
+    record = json.loads(raw) if raw else {}
+    if (record.get("tenant"), record.get("principal"), record.get("app")) != (identity.tenant, identity.principal, app_id):
+        raise manage.AccountNotFoundError(app_id)
+    opened = json.loads(Vault.from_settings(host.settings()).open(record["accounts"].encode("ascii"))[0])
+    accounts = [AccountInfo(**one | {"granted_scopes": tuple(one["granted_scopes"])}) for one in opened]
+    return record["scope"], {one.provider_account_id: one for one in accounts}
+
+
+async def choices(identity: Identity, app_id: str, key: str) -> tuple[tuple[str, str], ...]:
+    """(id, name) of each account the sign-in gave."""
+    _, accounts = _kept(identity, app_id, await host.flows().peek(_CHOICE + key))
+    return tuple((one.provider_account_id, one.display_name) for one in accounts.values())
+
+
+async def choose(identity: Identity, app_id: str, key: str, account_id: str) -> store.Connection:
+    """Store the one the person picked. The key is spent, and with it the credentials of the others."""
+    scope, accounts = _kept(identity, app_id, await host.flows().peek(_CHOICE + key))
+    if account_id not in accounts:
+        raise manage.AccountNotFoundError(account_id)
+    entry = offered_app(app_id, host.settings())
+    _check_may_connect(identity, entry, scope, DEFAULT_RETURN)
+    if await host.flows().take(_CHOICE + key) is None:  # a second click got here first
+        raise manage.AccountNotFoundError(account_id)
+    connection = await _save(identity, entry, scope, accounts[account_id])
+    CONNECT.add(1, {"app": app_id, "method": "oauth2", "outcome": "connected"})
+    return connection
+
+
 def _failed(return_to: str, app_id: str, error: ConnectError) -> Completed:
-    CONNECT.add(1, {"app": app_id, "method": "oauth2", "outcome": "refused" if error in ("denied", "browser_mismatch", "expired", "other_account") else "failed"})
+    CONNECT.add(1, {"app": app_id, "method": "oauth2", "outcome": "refused" if error in ("denied", "browser_mismatch", "expired", "other_account", "nothing_shared") else "failed"})
     return Completed(return_to, app_id, error)
 
 

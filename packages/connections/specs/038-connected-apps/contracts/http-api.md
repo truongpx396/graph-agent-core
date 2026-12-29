@@ -80,7 +80,17 @@ Secret app, **201**: the new account as in `accounts.yours[]`. **422** when the 
 
 Query: what the provider sends (`code`, `state`, or `error`). No bearer token; the `ca_flow` cookie is required. `public` in `routes.json`, and charged to the network address by `import address_limit signin` in the gateway Caddyfile.
 
-Always answers **303** to `return_to` with `connected=<app_id>` or `connect_error=<kind>` added to the query of its fragment (`/#/apps/gmail?connected=gmail`), where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `other_account` (a reconnect that came back signed in to another account), and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/#/apps/connected`), that page says "Connected. You can close this tab."
+Always answers **303** to `return_to` with `connected=<app_id>` or `connect_error=<kind>` added to the query of its fragment (`/#/apps/gmail?connected=gmail`), where `kind` is one of `denied`, `expired`, `browser_mismatch`, `provider_error`, `other_account` (a reconnect that came back signed in to another account), `nothing_shared` (the person shared no Page), and clears the cookie. Nothing is stored for any error. The page at `return_to` turns the kind into words. When `return_to` is the in-chat card's landing page (`/#/apps/connected`), that page says "Connected. You can close this tab."
+
+When one sign-in gave several accounts (a person's Facebook Pages), nothing is stored yet and the outcome is `choose=<key>&app=<app_id>`. A reconnect never asks: it takes the account it was for.
+
+### `GET /v1/apps/{app_id}/choices/{choice}`
+
+`choice` is that key. **200** with `{"accounts": [{"id": "77/10", "name": "Acme Shop"}]}`. It lasts as long as a flow (`CONNECTED_APPS_FLOW_TTL_SECONDS`), and only for the person who started it: everyone else, and a key that ran out or was used, gets the same **404**. Front door class: `read`.
+
+### `POST /v1/apps/{app_id}/choices/{choice}`
+
+Body `{"account_id": "77/10"}`. **201** with the account, as in `accounts.yours[]`. The key is spent, and the credentials of the others with it. **403** for the team's when the caller may no longer manage it. Front door class: `upload`.
 
 ### `POST /v1/apps/connections/{connection_id}/reconnect`
 

@@ -16,3 +16,4 @@ does), unchanged, and taken from the provider's published brand assets. Note the
 | `notion.svg` | [Notion logo](https://commons.wikimedia.org/wiki/File:Notion-logo.svg), as kept by Wikimedia Commons, 2026-12-27 | Too simple for copyright; a trademark of Notion Labs, Inc. |
 | `slack.svg`, `slackbot.svg` | [Slack icon (2019)](https://commons.wikimedia.org/wiki/File:Slack_icon_2019.svg), as kept by Wikimedia Commons, 2026-12-27; a `viewBox` was added so that it scales | Too simple for copyright; a trademark of Slack Technologies, LLC |
 | `telegram.svg` | [Telegram logo](https://commons.wikimedia.org/wiki/File:Telegram_logo.svg), as kept by Wikimedia Commons, 2026-12-27 | Too simple for copyright; a trademark of Telegram FZ-LLC |
+| `facebook.svg` | Facebook's own mark, the path as [Simple Icons](https://simpleicons.org/?q=facebook) kept it, 2026-12-28 | Too simple for copyright; a trademark of Meta Platforms, Inc. |

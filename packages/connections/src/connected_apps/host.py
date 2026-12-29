@@ -35,6 +35,10 @@ class FlowStore(Protocol):
 
     async def put(self, key: str, value: str, ttl_seconds: int) -> None: ...
 
+    async def peek(self, key: str) -> str | None:
+        """Read it and leave it: a page that lists what can be chosen may be loaded twice."""
+        ...
+
     async def take(self, key: str) -> str | None:
         """Get and delete, atomically: a second take of the same key gets None (a replayed callback finds nothing)."""
         ...

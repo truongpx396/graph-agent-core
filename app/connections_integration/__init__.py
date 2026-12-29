@@ -33,6 +33,10 @@ class RedisFlowStore:
     async def put(self, key: str, value: str, ttl_seconds: int) -> None:
         await redis_client.get_client().set(FLOW_KEY_PREFIX + key, value, ex=ttl_seconds)
 
+    async def peek(self, key: str) -> str | None:
+        value = await redis_client.get_client().get(FLOW_KEY_PREFIX + key)
+        return value if isinstance(value, str) else None
+
     async def take(self, key: str) -> str | None:
         value = await redis_client.get_client().getdel(FLOW_KEY_PREFIX + key)
         return value if isinstance(value, str) else None

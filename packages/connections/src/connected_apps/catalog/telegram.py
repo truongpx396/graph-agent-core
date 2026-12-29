@@ -19,7 +19,7 @@ def _chat_id(value: str) -> str:
         return value
     found = _NAMED.fullmatch(value)
     if not found:
-        raise ValueError("must be a chat's number, or the @name of a public group or channel")
+        raise ValueError("must be a chat's number, or the @name of a public group or channel. Nothing else finds one: ask the person for it")
     return f"@{found[1]}"
 
 
@@ -37,7 +37,7 @@ class GetChat(Args):
 
 class SendMessage(Args):
     chat_id: ChatId = Field(description="As in telegram_get_chat")
-    chat_name: str = Field(max_length=300, description="Its name as telegram_get_chat gave it: the person approving sees it, and it is checked")
+    chat_name: str = Field(max_length=300, description="Its whole name as telegram_get_chat gave it, with the @name in brackets: the person approving sees it, and it is checked")
     text: Prose = Field(min_length=1, max_length=4_096, description="Plain text")
     silent: bool | None = Field(description="True: it arrives with no sound. Null for no")
 

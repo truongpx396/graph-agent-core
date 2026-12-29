@@ -250,6 +250,19 @@ class AppConnectStarted(BaseModel):
     authorize_url: str = Field(..., description="The provider's sign-in page. Send the browser there; it comes back to `return_to`.")
 
 
+class AppChoice(BaseModel):
+    id: str = Field(..., description="What to send back to pick it.")
+    name: str = Field(..., description="The provider's name for it (a Facebook Page).")
+
+
+class AppChoices(BaseModel):
+    accounts: list[AppChoice] = Field(..., description="The accounts the sign-in gave. None is connected yet.")
+
+
+class AppChoose(BaseModel):
+    account_id: str = Field(..., min_length=1, max_length=200, description="The `id` of one of them.")
+
+
 class AppReconnectRequest(BaseModel):
     return_to: str = Field("/#/apps", max_length=500, description="Where the browser comes back after the provider's sign-in: a path on this site.")
 

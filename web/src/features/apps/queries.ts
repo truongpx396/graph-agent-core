@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@/features/workspace";
-import { changeAccount, connectApp, disconnectAccount, getApp, listApps, reconnectAccount } from "./api";
+import { changeAccount, chooseAccount, connectApp, disconnectAccount, getApp, listApps, listChoices, reconnectAccount } from "./api";
 import type { Tab } from "./route";
 
 export const APPS_KEY = "apps";
@@ -33,6 +33,19 @@ export function useConnect(appId: string) {
       else void client.invalidateQueries({ queryKey: [APPS_KEY] });
     },
   });
+}
+
+/** The accounts one sign-in gave, and picking one. A key that ran out is not asked for again: the answer cannot change. */
+export function useChoices(appId: string, key: string, enabled: boolean) {
+  const scope = useScope();
+  const client = useQueryClient();
+  return {
+    list: useQuery({ queryKey: [APPS_KEY, ...scope, "choices", appId, key], queryFn: () => listChoices(appId, key), enabled, retry: false, staleTime: Infinity }),
+    pick: useMutation({
+      mutationFn: (accountId: string) => chooseAccount(appId, key, accountId),
+      onSuccess: () => client.invalidateQueries({ queryKey: [APPS_KEY, ...scope, "app", appId] }),
+    }),
+  };
 }
 
 export type Disconnected = Awaited<ReturnType<typeof disconnectAccount>>;

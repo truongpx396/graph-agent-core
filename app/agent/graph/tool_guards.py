@@ -11,7 +11,7 @@ self-correcting retry, instead of running or surfacing it. `batch_problem` check
   `197ab4e1`);
 - `playbook_gate`: a call a system run's playbook forbids at this point (an incident for a verdict the run recorded as unconfirmed): the domain's
   `PlaybookGate`, kept in code so a model cannot talk past it (`graph/playbook_gates.py`, specs/037);
-- `no_app_account`: a connected-app write that found no account to act through (`State.app_refusals`). It could only be refused after a person
+- `unrunnable_app_write`: a connected-app write with no account to act through, or with arguments its tool does not take (`State.app_refusals`). It could only be refused after a person
   approved it, so nobody is asked: the call gets the refusal the tool would have given (TOOL_PATTERNS.md 215).
 
 All five answer every pending call with a `ToolMessage` (`reject_tool_calls`) and loop back to `agent`, each
@@ -29,12 +29,12 @@ from app.agent.graph.state import MAX_TOOL_CALLS_PER_TURN, State
 from app.core import metrics
 from app.ports.outbound.domains import PlaybookGate
 
-BatchProblem = Literal["too_many_tool_calls", "invalid_tool_call", "use_skill_without_search", "playbook_gate", "no_app_account"]
+BatchProblem = Literal["too_many_tool_calls", "invalid_tool_call", "use_skill_without_search", "playbook_gate", "unrunnable_app_write"]
 
-# What the other calls of a `no_app_account` batch are told. A batch is approved or refused as one, so they did not run either.
+# What the other calls of an `unrunnable_app_write` batch are told. A batch is approved or refused as one, so they did not run either.
 _NOT_RUN_BESIDE_A_REFUSAL = (
-    "This call did not run, because another call made with it needs an app that is not connected. "
-    "Make this call again without that one if it is still needed."
+    "This call did not run, because another call made with it could not run. "
+    "Make this call again if it is still needed."
 )
 
 
@@ -69,7 +69,7 @@ def batch_problem(
     if gate_refusal(tool_calls, messages, gates):
         return "playbook_gate"
     if app_refusals and any(tc["id"] in app_refusals for tc in tool_calls):
-        return "no_app_account"
+        return "unrunnable_app_write"
     return None
 
 
@@ -102,7 +102,7 @@ _COUNTERS: dict[str, Any] = {
     "too_many_tool_calls": metrics.agent_tool_budget_exceeded_total,
     "invalid_tool_call": metrics.agent_invalid_tool_call_total,
     "use_skill_without_search": metrics.agent_use_skill_without_search_total,
-    "no_app_account": metrics.agent_no_app_account_total,
+    "unrunnable_app_write": metrics.agent_unrunnable_app_write_total,
 }
 
 
@@ -122,6 +122,6 @@ def graph_node_tool_batch_guard(
         metrics.agent_playbook_gate_total.labels(playbook=opening_playbook(state["messages"]) or "none").inc()
     else:
         _COUNTERS[problem].inc()
-    if problem == "no_app_account":
+    if problem == "unrunnable_app_write":
         return {"messages": [m for tc in tool_calls for m in reject_tool_calls([tc], refusals.get(tc["id"] or "", _NOT_RUN_BESIDE_A_REFUSAL))]}
     return {"messages": reject_tool_calls(tool_calls, _rejection_reason(problem, tool_calls, valid_tool_names, state["messages"], gates))}

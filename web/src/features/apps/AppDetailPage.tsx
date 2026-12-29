@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError } from "@/shared/api";
 import { cx, label, retryLine, skeleton } from "@/shared/lib/classes";
 import { AccountsList } from "./AccountsList";
+import { ChooseAccount } from "./ChooseAccount";
 import { ConnectButton } from "./ConnectButton";
 import { useApp } from "./queries";
 import { disconnectedText, outcomeText } from "./outcome";
@@ -56,6 +57,9 @@ export function AppDetailPage({ appId, outcome, enabled }: { appId: string; outc
             </div>
             <ConnectButton app={data} />
           </header>
+          {outcome && "choose" in outcome && outcome.app === data.id && (
+            <ChooseAccount appId={data.id} choice={outcome.choose} enabled={enabled} onDone={() => replace(`${appHash(data.id)}?connected=${data.id}`)} />
+          )}
           {said && (
             <output className={cx("app-outcome flex items-center gap-2 rounded-lg px-3 py-2 text-sm", said.failed ? "bg-danger-soft text-ink" : "bg-surface text-ink")}>
               <span className="flex-1">{said.text}</span>

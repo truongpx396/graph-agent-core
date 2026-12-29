@@ -28,8 +28,8 @@ class OutcomeUnknownError(TimeoutError):
     host already treats as "check before trying again"; any other error reads as "it failed", and a second attempt would send the email twice."""
 
 
-# (token response, transport, timeout) -> the account
-Identify = Callable[[Mapping[str, Any], httpx.AsyncBaseTransport | None, float], Awaitable[AccountInfo]]
+# (token response, transport, timeout) -> the account, or each one the sign-in gave (a person's Facebook Pages), of which the person picks one
+Identify = Callable[[Mapping[str, Any], httpx.AsyncBaseTransport | None, float], Awaitable[AccountInfo | tuple[AccountInfo, ...]]]
 # (secret, transport, timeout) -> the account; raises SecretRefusedError
 CheckSecret = Callable[[str, httpx.AsyncBaseTransport | None, float], Awaitable[AccountInfo]]
 # (credential, args, transport, timeout, key) -> the provider's answer as text. Raises oauth.ProviderError when the provider answered with a

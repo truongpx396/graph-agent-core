@@ -181,7 +181,15 @@ The assistant domain that opts into all eleven apps would bind about 45 tools. A
   - *Errors*: `ok`, `error_code` and `description`. The texts are not documented, nor that a bot cannot write first to a person who has not started it; the tools turn both into what to do.
   - *Updates*: reading them confirms them, so a second reader would take them from the person's own program. Nothing here reads them.
 - **X**: OAuth 2.0 with PKCE, scopes `tweet.read tweet.write users.read offline.access` **(verify)**. Which access tier allows posting, and its price, changes; checked when the provider lands. Revoke: the token revocation endpoint **(verify)**.
-- **Facebook**: Facebook Login with `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` **(verify)**; the person picks one Page; the long-lived Page token is what is stored. Non-admin users need App Review. Revoke: `DELETE /me/permissions`.
+- **Facebook** (read 2026-12-28, developers.facebook.com, Graph API v27.0: the manual login flow, long-lived tokens, user permissions, Pages posts and comments, error handling), and run once against the real Facebook on 2026-12-29.
+  - *API, not MCP*: Meta's MCP servers are for ads, WhatsApp and developer tools. None covers a Page's posts.
+  - *Sign-in*: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`. No PKCE. The person may untick any of them and the answer does not say which, so `/me/permissions` is read. `auth_type=rerequest` asks again for what was declined, which a reconnect needs.
+  - *Which token is kept*: the sign-in's short token is traded for a long-lived one, whose Pages come with tokens that have no end. Only the chosen Page's token is stored; the person's is dropped.
+  - *Which Page*: `/me/accounts` lists what the person shared. One is connected at once; of several, the person picks (contracts/http-api.md).
+  - *Revoke*: `DELETE /{user}/permissions`, which takes the app's own token, so nothing of the person's is kept for it. It ends every Page of that person's at once: the id stored is `<user>/<page>`, and it is not called while another one is used.
+  - *Refusals* are a `code` in the body: 190 the token, 4, 17, 32, 341, 613 and 80001 too many calls, 10 and 200 to 299 a permission, 506 the same post twice, 368 blocked.
+  - *Not documented, and seen to work*: the token endpoint takes a POST (its examples are GETs, which would put the secret in a URL), and a Page's token is taken in an `Authorization` header.
+  - *Facebook Login for Business* is what a new app gets. Meta advises it a configuration (`config_id`) in place of `scope`; `scope` is still accepted, and gives a person's token as before.
 
 ## R14. The front door
 

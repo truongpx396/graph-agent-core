@@ -28,6 +28,7 @@ export type AppSummary = Schemas["AppSummary"];
 export type AppDetail = Schemas["AppDetailResponse"];
 export type AppTool = Schemas["AppTool"];
 export type AppAccount = Schemas["AppAccount"];
+export type AppChoices = Schemas["AppChoices"];
 export type AppConnectStarted = Schemas["AppConnectStarted"];
 export type AppDisconnected = Schemas["AppDisconnected"];
 export type ConnectPrompt = Schemas["ConnectPromptEvent"];

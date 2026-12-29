@@ -661,6 +661,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/apps/{app_id}/choices/{choice}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Choices
+         * @description The accounts one sign-in gave, when it gave several (the Facebook Pages a person manages). Only for the person who started it.
+         */
+        get: operations["list_choices_v1_apps__app_id__choices__choice__get"];
+        put?: never;
+        /**
+         * Choose
+         * @description Connect one of them. The choice is spent: another account of the same sign-in is another connect.
+         */
+        post: operations["choose_v1_apps__app_id__choices__choice__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/apps/connections/{connection_id}": {
         parameters: {
             query?: never;
@@ -1043,6 +1067,35 @@ export interface components {
              * @description How many apps in it match the search and the tab.
              */
             count: number;
+        };
+        /** AppChoice */
+        AppChoice: {
+            /**
+             * Id
+             * @description What to send back to pick it.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The provider's name for it (a Facebook Page).
+             */
+            name: string;
+        };
+        /** AppChoices */
+        AppChoices: {
+            /**
+             * Accounts
+             * @description The accounts the sign-in gave. None is connected yet.
+             */
+            accounts: components["schemas"]["AppChoice"][];
+        };
+        /** AppChoose */
+        AppChoose: {
+            /**
+             * Account Id
+             * @description The `id` of one of them.
+             */
+            account_id: string;
         };
         /** AppConnectRequest */
         AppConnectRequest: {
@@ -4279,7 +4332,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Back to `return_to`, with `connected=<app>` or `connect_error=<kind>` in its fragment's query. */
+            /** @description Back to `return_to`, with `connected=<app>` `choose=<key>&app=<app>` or `connect_error=<kind>` in its fragment's query. */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -4365,6 +4418,127 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_choices_v1_apps__app_id__choices__choice__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The app's id, as `GET /v1/apps` lists it. */
+                app_id: string;
+                /** @description The `choose` value the callback came back with. */
+                choice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppChoices"];
+                };
+            };
+            /** @description The caller is not staff (`STAFF_ROLES`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It ran out (ten minutes), was used, or was started by somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_v1_apps__app_id__choices__choice__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                /** @description The app's id, as `GET /v1/apps` lists it. */
+                app_id: string;
+                /** @description The `choose` value the callback came back with. */
+                choice: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppChoose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppAccount"];
+                };
+            };
+            /** @description Not staff, or no longer one who may connect for the team. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It ran out (ten minutes), was used, or was started by somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The app is no longer set up. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -119,7 +119,8 @@ async def _get_chat(telegram: Telegram, args: GetChat, key: uuid.UUID) -> str:
     try:
         chat = await _chat(telegram, args.chat_id)
     except TelegramRefusedError as refused:
-        return f"Not found: {refused.why}."
+        ask = " Nothing else here can find it: ask the person for the chat's number or its exact @name." if refused.why == _CANNOT_SEE else ""
+        return f"Not found: {refused.why}.{ask}"
     kind = "a direct chat with one person" if chat.get("type") == "private" else f"a {chat.get('type')}"
     about = chat.get("description")
     return f"id {chat.get('id')} | {_name(chat)} | {kind}" + (f"\nAbout: {about}" if about else "")

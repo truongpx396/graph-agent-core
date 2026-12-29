@@ -137,3 +137,23 @@ async def test_a_refused_secret_is_422_in_the_apps_words_and_stores_nothing(clie
 
     assert response.status_code == 422 and response.json()["detail"] == "Telegram did not accept this bot token."
     assert rows.rows == {}
+
+
+async def test_a_sign_in_that_gave_two_accounts_lists_them_and_connects_the_one_picked(client, monkeypatch):
+    async def two(tokens, transport, timeout):
+        return tuple(AccountInfo(f"7/{one}", one, ("mail.read",), "token") for one in ("Shop", "Cafe"))
+
+    monkeypatch.setitem(IDENTIFY, "mail", two)
+    started = await client.post("/v1/apps/mail/connections", json={"scope": "personal", "return_to": "/#/apps/mail"})
+    state = parse_qs(urlsplit(started.json()["authorize_url"]).query)["state"][0]
+    back = await client.get("/v1/apps/oauth/callback", params={"state": state, "code": "c"})
+    outcome = parse_qs(back.headers["location"].partition("?")[2])
+    path = f"/v1/apps/mail/choices/{outcome['choose'][0]}"
+
+    assert outcome["app"] == ["mail"] and "connected" not in outcome
+    assert (await client.get(path)).json() == {"accounts": [{"id": "7/Shop", "name": "Shop"}, {"id": "7/Cafe", "name": "Cafe"}]}
+    assert (await client.get(path.replace("/mail/", "/bot/"))).status_code == 404
+    assert (await client.post(path, json={"account_id": "7/Other"})).status_code == 404
+    picked = await client.post(path, json={"account_id": "7/Cafe"})
+    assert (picked.status_code, picked.json()["name"], picked.json()["in_use"]) == (201, "Cafe", True)
+    assert (await client.post(path, json={"account_id": "7/Shop"})).status_code == 404 and (await client.get(path)).status_code == 404

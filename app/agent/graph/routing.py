@@ -81,7 +81,7 @@ def graph_edge_route_after_agent(
     Checked in order: iteration/token/cost caps (turn-wide safety nets, first whatever the LLM said) -> is
     this a tool call -> a malformed batch (`batch_problem`: too many calls, a name that isn't one of this
     domain's tools, `use_skill` before `skill_search`, a playbook's gate, or a
-    connected-app write with no account to use) -> human approval. The batch check runs BEFORE
+    connected-app write that could not run) -> human approval. The batch check runs BEFORE
     human_approval on purpose: none of those is a real call a human could meaningfully approve, so all go to
     `tool_batch_guard`, which answers every call and loops back to `agent` for a self-correcting retry instead
     of surfacing garbage for review.
