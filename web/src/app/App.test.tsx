@@ -958,6 +958,8 @@ describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
     expect(element("#side").dataset["folded"]).toBe("true");
     expect(screen.getByRole("button", { name: /^Needs you/ }).title).toContain("Needs you");
     expect(element("#nav-needs-you .needs-you-count")?.textContent).toBe("1");
+    // Under its icon, never over it: "10" hid the bell.
+    expect(element("#nav-needs-you .needs-you-count").className).not.toContain("absolute");
     await user.click(element("#conversationsToggle"));
     expect(putAway(element("#domainSidebar"))).toBe(true);
     // Its button for a new one goes with it, so the bar above the conversation has one.

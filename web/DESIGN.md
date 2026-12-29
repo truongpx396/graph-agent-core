@@ -72,7 +72,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 - Three parts, always in the same places: where to go (the navigation, on every page), which conversation (its column, on the chat), and the work.
 - The navigation groups the pages by what a person comes for, and each page has an icon. A new page joins a group; it does not get a place of its own.
   What belongs to the person or to no conversation (uploading documents, the theme, the account) is at its foot.
-- Folded to icons, everything keeps its name (`title`, `sr-only`) and its count. The two choices, folded and conversations put away, are remembered.
+- Folded to icons, everything keeps its name (`title`, `sr-only`) and its count, which stands under the icon and not over it, and no button goes away. The two choices, folded and conversations put away, are remembered.
 - The middle column is the conversation: its title, its transcript, its pause and the composer. What most messages do not need (an image, the questions
   to try) is behind one button beside the message box, not a row of its own.
 - A page says its name once.

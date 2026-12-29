@@ -68,7 +68,8 @@ export function SideNav({ view, shown, counts }: { view: View; shown: (page: Vie
                   type="button"
                   id={`nav-${page.view}`}
                   aria-current={page.view === view ? "page" : undefined}
-                  className={navRow}
+                  // Folded, the count stands under the icon: laid over it, two digits hid the icon that says which page it is.
+                  className={cx(navRow, "desk:group-data-folded/nav:flex-col desk:group-data-folded/nav:gap-0.5")}
                   title={page.about ? `${page.name}: ${page.about.charAt(0).toLowerCase()}${page.about.slice(1)}` : page.name}
                   onClick={() => {
                     showView(page.view);
@@ -79,7 +80,7 @@ export function SideNav({ view, shown, counts }: { view: View; shown: (page: Vie
                   <span className={navWords}>{page.name}</span>
                   {count && count.n > 0 && (
                     <span
-                      className={cx("rounded-full px-1.5 text-xs leading-4 font-bold desk:group-data-folded/nav:absolute desk:group-data-folded/nav:top-0 desk:group-data-folded/nav:right-0", count.className)}
+                      className={cx("rounded-full px-1.5 text-xs leading-4 font-bold", count.className)}
                       title={`${count.n} ${count.title}`}
                     >
                       {count.n}

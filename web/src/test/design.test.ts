@@ -40,6 +40,10 @@ describe("web/DESIGN.md", () => {
     expect(raw).toEqual([]);
   });
 
+  it("keeps every button of the folded navigation: signing out was one of the things folding hid", () => {
+    expect(sources.filter(({ text }) => /<button[^>]*group-data-folded\/nav:hidden/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
   it("keeps every kind of text readable on every surface it is put on, in both themes (WCAG AA: 4.5 to 1)", () => {
     const css = sources.find((file) => file.path === "app/styles.css")?.text ?? "";
     const block = (start: string) => tokens(css.slice(css.indexOf(start), css.indexOf("}", css.indexOf(start))));

@@ -13,16 +13,16 @@ export function AuthBox() {
     void signIn(organization);
   };
   return (
-    <form id="authBox" className={cx("relative flex min-w-0 items-center gap-1.5", who && "px-2 py-1 phone:col-span-2")} onSubmit={submit}>
+    <form id="authBox" className={cx("relative flex min-w-0 items-center gap-1.5", who && "px-2 py-1 phone:col-span-2 desk:group-data-folded/nav:flex-col")} onSubmit={submit}>
       {who ? (
         <>
-          <span aria-hidden="true" title={`Signed in as ${who}`} className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs font-semibold text-ink-2 uppercase desk:group-data-folded/nav:mx-auto">
+          <span aria-hidden="true" title={`Signed in as ${who}`} className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs font-semibold text-ink-2 uppercase">
             {who.charAt(0)}
           </span>
           <span id="authWho" title={who} className={cx(navWords, "text-sm font-semibold")}>
             {who}
           </span>
-          <button type="button" id="authSignOut" className={cx(iconButton, "desk:group-data-folded/nav:hidden")} title="Sign out" aria-label="Sign out" onClick={signOut}>
+          <button type="button" id="authSignOut" className={iconButton} title="Sign out" aria-label="Sign out" onClick={signOut}>
             <Icon name="exit" label="" className="size-4" />
           </button>
         </>
