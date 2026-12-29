@@ -58,8 +58,17 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 ## Layout
 
-- The middle column is the conversation: its transcript, its pause and the composer. What belongs to no conversation (uploading documents) opens from
-  the sidebar, in a dialog.
+- Three parts, always in the same places: where to go (the navigation, on every page), which conversation (its column, on the chat), and the work.
+- The navigation groups the pages by what a person comes for, and each page has an icon. A new page joins a group; it does not get a place of its own.
+  What belongs to the person or to no conversation (uploading documents, the theme, the account) is at its foot.
+- Folded to icons, everything keeps its name (`title`, `sr-only`) and its count. The two choices, folded and conversations put away, are remembered.
+- The middle column is the conversation: its title, its transcript, its pause and the composer. What most messages do not need (an image, the questions
+  to try) is behind one button beside the message box, not a row of its own.
+- A page says its name once.
+- One breakpoint, `phone:` and `desk:` (`app/styles.css`). On a phone the navigation and the conversations are one drawer, a pop-up is a sheet along
+  the bottom, what is pressed often is 44px high, a field's text is 16px (iOS zooms into a smaller one), and nothing depends on hover.
+- The focus follows what covers the page: into the drawer, and back to its button. A touch screen's composer does not take the focus by itself, since
+  that opens the keyboard over the answer.
 - A box that scrolls is `relative`. A screen-reader label (`sr-only`) is `position: absolute`: with no positioned box around it, it stretches the
   whole page.
 

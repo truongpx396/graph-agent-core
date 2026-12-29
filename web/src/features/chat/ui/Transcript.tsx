@@ -16,6 +16,10 @@ export interface History {
   retry: () => void;
 }
 
+export const MESSAGES_ID = "messages";
+/** Where an entry is on the page, for the outline to go to it. */
+export const entryId = (id: string) => `entry-${id}`;
+
 /** How close to the end still counts as reading the newest line. */
 const NEAR_END_PX = 80;
 
@@ -68,7 +72,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
   const ask = (text: string) => void send(text);
   const empty = !history.loading && !history.failed && history.entries.length === 0 && live.length === 0;
   return (
-    <div id="messages" ref={element} onScroll={(event) => look(event.currentTarget)} className="relative min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
+    <div id={MESSAGES_ID} ref={element} onScroll={(event) => look(event.currentTarget)} className="relative min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
       {history.hasEarlier && (
         <button type="button" className={loadEarlierClass} disabled={history.loadingEarlier} onClick={history.loadEarlier}>
           Load earlier messages
@@ -97,6 +101,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
         return (
           <div
             key={entry.id}
+            id={entryId(entry.id)}
             className={
               entry.kind === "user"
                 ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl bg-linear-135 from-accent to-accent-2 px-3.5 py-2.5 text-accent-contrast shadow-card wrap-anywhere"

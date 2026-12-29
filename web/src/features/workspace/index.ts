@@ -1,4 +1,4 @@
-export { DomainBrief } from "./DomainBrief";
+export { TryAsking } from "./TryAsking";
 export { DomainSelect } from "./DomainSelect";
 export { workspaceDot } from "./dots";
 export { IdentityPickers } from "./IdentityPickers";

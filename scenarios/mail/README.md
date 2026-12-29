@@ -171,7 +171,7 @@ make mail-demo SCENARIO=01        send the email, run the watcher's passes, prin
 make mail-demo-status             where each email went, its run, and who may answer it
 ```
 
-Then open https://api.localhost:8443/, sign in to the `ecorp` organization as `lead`, and answer the run's pause from **Needs you** in the header. Opened while it runs, the run's conversation shows the agent working (RUNTIME_PATTERNS.md 165). The button beside the context ring lists the playbook's steps: which are done, which were skipped and which are left (CHANNEL_PATTERNS.md 166).
+Then open https://api.localhost:8443/, sign in to the `ecorp` organization as `lead`, and answer the run's pause from **Needs you** in the navigation. Opened while it runs, the run's conversation shows the agent working (RUNTIME_PATTERNS.md 165). The button beside the context ring lists the playbook's steps: which are done, which were skipped and which are left (CHANNEL_PATTERNS.md 166).
 
 The emails themselves are in Mailpit's inbox at http://localhost:8025. Port 1025 takes mail over SMTP only, so a browser shows an error there.
 

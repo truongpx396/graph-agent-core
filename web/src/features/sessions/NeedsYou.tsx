@@ -1,5 +1,5 @@
-// What is waiting for the person, in any domain: a page of its own in the header (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
-// class name `needs-you-item` are what the tests find it by; the count is the header's (`needs-you-count`).
+// What is waiting for the person, in any domain: a page of its own in the navigation (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
+// class name `needs-you-item` are what the tests find it by; the count is the navigation's (`needs-you-count`).
 import { RunTags, useChat } from "@/features/chat";
 import { label, retryLine } from "@/shared/lib/classes";
 import type { Inbox } from "./inbox";

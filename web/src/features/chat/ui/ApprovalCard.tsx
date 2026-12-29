@@ -13,9 +13,9 @@
 import type { KeyboardEvent } from "react";
 import type { RunMail } from "@/shared/api";
 import { button, cx } from "@/shared/lib/classes";
+import { Icon, TIER_NAMES } from "@/shared/ui/icons";
 import type { Approval } from "../model/entry";
 import { someoneElses } from "../model/store";
-import { Icon, TIER_NAMES } from "./icons";
 
 interface ItemView {
   key: string;

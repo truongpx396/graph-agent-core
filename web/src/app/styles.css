@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* The one breakpoint: below it the page is one column and the navigation is a drawer (web/DESIGN.md, "Layout"). */
+@custom-variant phone (@media (width < 700px));
+@custom-variant desk (@media (width >= 700px));
+
 /* The palette. Light on :root; the system's dark preference applies unless the person picked light; an explicit dark always wins.
    Components use the Tailwind names below (bg-elevated, text-muted, ...), never a raw colour, so both themes have one source. */
 :root {
@@ -84,6 +88,11 @@
 
 body {
   @apply m-0 bg-page text-ink antialiased;
+}
+
+/* iOS zooms the page into any field whose text is smaller than this, and does not zoom back out. */
+@media (width < 700px) {
+  input, select, textarea { font-size: 16px; }
 }
 
 /* Something is in progress: a light passes over the words. Only on what is running (web/DESIGN.md, "Motion"). */

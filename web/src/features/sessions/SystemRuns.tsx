@@ -1,14 +1,17 @@
 // The conversations a deployment's pipeline started (system runs, specs/032), in every domain, apart from the person's own (specs/034, Part 4): each with the
 // playbook and the mail it ran for (its subject when the person may read the team's mail, else its reference; Part 8), whether it waits for an answer or stopped before it finished (Part 5), and the tags of what the event was flagged with. The id
 // `systemRuns` and the class names `system-run-item`, `system-run-waiting` and `system-run-stopped` are what the tests find it by.
-import { Icon, isCritical, RunTags, useChat } from "@/features/chat";
+import { isCritical, RunTags, useChat } from "@/features/chat";
 import type { SessionSummary } from "@/shared/api";
 import { cx, label } from "@/shared/lib/classes";
 import { useNow } from "@/shared/lib/useNow";
+import { Icon } from "@/shared/ui/icons";
 import { ago } from "./ago";
+import type { ListProps } from "./Conversations";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
 import { titleParts } from "./runTitle";
+import { matches } from "./search";
 
 /** Why a run's last turn ended before it finished, as its row says (RUNTIME_PATTERNS.md 163). */
 export const STOPPED: Record<NonNullable<SessionSummary["stopped"]>, string> = { timeout: "timed out", cancelled: "stopped by a person", error: "failed" };
@@ -23,12 +26,12 @@ function edgeOf(run: SessionSummary): string {
   return run.waiting ? "border-l-accent" : "border-l-line-strong";
 }
 
-export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signedOut: boolean; names: Record<string, string> }) {
+export function SystemRuns({ ready, signedOut, names, query, onOpen }: ListProps) {
   const threadId = useChat((state) => state.threadId);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const { data: sessions = [] } = useSessions(ready && !signedOut);
   const now = useNow(60_000);
-  const runs = sessions.filter((session) => session.system_run);
+  const runs = sessions.filter((session) => session.system_run && matches(session, query));
   // Most people never see one: only the team the operator named does.
   if (signedOut || runs.length === 0) return null;
   // What waits for an answer first, then what stopped (nothing more happens to it on its own), then a suspected attack, then the server's order.
@@ -39,7 +42,7 @@ export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signed
   const stopped = runs.filter((run) => run.stopped).length;
   const counts = [waiting > 0 && `${waiting} waiting`, stopped > 0 && `${stopped} stopped`].filter(Boolean).join(" · ");
   return (
-    <section id="systemRuns" aria-label="System runs" className="flex max-h-[30%] shrink-0 flex-col border-t border-line px-2 pt-3 pb-2 max-[700px]:max-h-[25vh]">
+    <section id="systemRuns" aria-label="System runs" className="flex shrink-0 flex-col border-t border-line px-2 pt-3 pb-2 desk:max-h-[35%]">
       <div className="flex shrink-0 items-center gap-2 px-2">
         <h2 className={label}>System runs</h2>
         <span className="text-[0.68rem] text-muted" title="Started by the deployment's own pipeline (the mail watcher), not by a person">
@@ -58,7 +61,10 @@ export function SystemRuns({ ready, signedOut, names }: { ready: boolean; signed
                 title={run.mail_subject ? `${run.mail_subject} (${run.title})` : run.title}
                 aria-current={run.thread_id === threadId ? "page" : undefined}
                 disabled={streaming || domain === ""}
-                onClick={() => void openIn(domain, run.thread_id, accessOf(run))}
+                onClick={() => {
+                  onOpen();
+                  void openIn(domain, run.thread_id, accessOf(run));
+                }}
               >
                 <span className="flex items-center gap-1.5">
                   <Icon name="robot" label="Started by the pipeline" className="size-3.5 text-muted" />

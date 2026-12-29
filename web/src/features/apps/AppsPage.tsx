@@ -67,7 +67,7 @@ export function AppsPage({ route, enabled }: { route: Extract<AppsRoute, { page:
           aria-label="Search apps"
           placeholder="Search apps…"
           maxLength={100}
-          className={cx(control, "ml-auto w-56 max-[700px]:w-full")}
+          className={cx(control, "ml-auto w-56 phone:w-full")}
           value={typed}
           onChange={(event) => type(event.target.value)}
         />
@@ -108,7 +108,7 @@ export function AppsPage({ route, enabled }: { route: Extract<AppsRoute, { page:
         </p>
       )}
       {data && data.apps.length > 0 && (
-        <ul className="grid grid-cols-2 gap-2 max-[700px]:grid-cols-1">
+        <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3 phone:grid-cols-1">
           {data.apps.map((app) => (
             <AppCard key={app.id} app={app} />
           ))}

@@ -7,6 +7,7 @@ import { useAuth } from "@/features/auth";
 import { useChat } from "@/features/chat";
 import { deferred, fakeApi, json, openStream, sse } from "@/test/fakeApi";
 import { App } from "./App";
+import { useLayout } from "./layout";
 import { createQueryClient } from "./queryClient";
 import { wire } from "./wiring";
 
@@ -14,6 +15,8 @@ let unwire = () => {};
 afterEach(() => {
   unwire();
   window.location.hash = "";
+  localStorage.clear();
+  useLayout.setState({ folded: false, conversationsHidden: false, drawer: false });
 });
 
 const session = { thread_id: "t-old", title: "An older chat", created_at: "2026-01-01T00:00:00Z", last_active_at: "2026-01-01T00:00:00Z" };
@@ -271,7 +274,7 @@ describe("the page", () => {
     expect(container.querySelector("#input")).toBeNull();
   });
 
-  it("keeps what asks for the person in the header, so the sidebar holds the domain and the conversations", async () => {
+  it("keeps what asks for the person in the navigation, so the conversation column holds the domain and the conversations", async () => {
     const { element, container } = start({ "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [], resumable: true }]) });
     await waitFor(() => expect(element("#nav-needs-you .needs-you-count")?.textContent).toBe("1"));
     expect([...container.querySelectorAll("nav[aria-label=Pages] button")].map((node) => node.id)).toEqual(["nav-chat", "nav-needs-you", "nav-notices", "nav-apps", "nav-connectors"]);
@@ -764,7 +767,7 @@ describe("the page", () => {
     expect(container.querySelectorAll("#messages .msg")).toHaveLength(0);
     expect(element("#send").disabled).toBe(false);
     await waitFor(() => expect(api.sent("GET /chat/sessions").at(-1)?.headers["X-Domain"]).toBe("support"));
-    expect(screen.getByText("Tier-1 Support Copilot:")).toBeTruthy();
+    expect(container.querySelector(".empty-conversation")?.textContent).toContain("What Tier-1 Support Copilot does.");
   });
 
   it.each(["tenant", "principal"])("starts a new conversation when the %s changes, since the old one is someone else's", async (field) => {
@@ -839,8 +842,11 @@ describe("the page", () => {
   });
 });
 
+/** jsdom applies no stylesheet: a wide window hides the column by this class, and a phone's drawer keeps it. */
+const putAway = (element: HTMLElement) => element.classList.contains("desk:hidden");
+
 describe("the pages", () => {
-  it("opens Connectors from the header, keeps a half-typed message while there, and comes back to it", async () => {
+  it("opens Connectors from the navigation, keeps a half-typed message while there, and comes back to it", async () => {
     const { api, user, element } = start({ "GET /v1/connectors": () => json({ connectors: [], can_edit: true }) });
     await user.type(element("#input"), "a half-typed question");
 
@@ -849,17 +855,17 @@ describe("the pages", () => {
     expect(await screen.findByRole("heading", { name: "Connectors" })).toBeTruthy();
     expect(window.location.hash).toBe("#/connectors");
     expect(api.sent("GET /v1/connectors")).toHaveLength(1);
-    expect(element("#domainSidebar").hidden).toBe(true);
+    expect(putAway(element("#domainSidebar"))).toBe(true);
     expect(screen.getByRole("button", { name: "Connectors" }).getAttribute("aria-current")).toBe("page");
 
     await user.click(screen.getByRole("button", { name: "Chat" }));
 
-    expect(element("#domainSidebar").hidden).toBe(false);
+    expect(putAway(element("#domainSidebar"))).toBe(false);
     expect(element("#input").value).toBe("a half-typed question");
     expect(screen.queryByRole("heading", { name: "Connectors" })).toBeNull();
   });
 
-  it("offers the payment controls only where the finance agent is enabled, and opens them from the header", async () => {
+  it("offers the payment controls only where the finance agent is enabled, and opens them from the navigation", async () => {
     const without = start();
     await screen.findByRole("option", { name: "General Assistant" });
     expect(without.container.querySelector("#nav-controls")).toBeNull();
@@ -874,7 +880,7 @@ describe("the pages", () => {
     expect(await screen.findByRole("heading", { name: "Payment controls" })).toBeTruthy();
     expect(window.location.hash).toBe("#/controls");
     expect(api.sent("GET /v1/finance/overview")).toHaveLength(1);
-    expect(element("#domainSidebar").hidden).toBe(true);
+    expect(putAway(element("#domainSidebar"))).toBe(true);
   });
 
   it("opens on Connectors when the address says so, and reads nothing of it for a signed-out person", async () => {
@@ -887,3 +893,134 @@ describe("the pages", () => {
   });
 });
 
+
+describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
+  const listed = [
+    { ...session, thread_id: "a", title: "Hợp đồng thuê văn phòng" },
+    { ...session, thread_id: "b", title: "Password reset", domain: "support" },
+    { ...run("sysrun:1", "mail-incident-report · a1", [], false), mail_subject: "Checkout API returning 502" },
+  ];
+
+  it("searches the titles of every list at once, without case or accents, and says when nothing matches", async () => {
+    const { user, element, container } = start({ "GET /chat/sessions": () => json(listed) });
+    await screen.findByRole("button", { name: "Hợp đồng thuê văn phòng" });
+    const found = () => [...container.querySelectorAll(".session-item, .system-run-item")].map((node) => node.getAttribute("title")?.split(" (")[0]);
+    const search = async (words: string) => {
+      await user.clear(element("#conversationSearch"));
+      await user.type(element("#conversationSearch"), words);
+    };
+    await search("van HOP dong");
+    expect(found()).toEqual(["Hợp đồng thuê văn phòng"]);
+    await search("password");
+    expect(found()).toEqual(["Password reset"]);
+    // In another domain, whose list is folded until something in it is looked for.
+    expect((container.querySelector(".other-domain") as HTMLDetailsElement).open).toBe(true);
+    await search("checkout");
+    expect(found()).toEqual(["Checkout API returning 502"]);
+    await search("nothing like it");
+    expect(container.querySelector(".search-empty")?.textContent).toContain("nothing like it");
+    await user.clear(element("#conversationSearch"));
+    expect(found()).toHaveLength(3);
+    expect((container.querySelector(".other-domain") as HTMLDetailsElement).open).toBe(false);
+  });
+
+  it("names the open conversation above it, and goes back to any question asked in it", async () => {
+    const { user, element, container } = start({
+      "GET /chat/sessions/t-old/messages": () => json([message(0, "user", "first question"), message(1, "assistant", "one"), message(2, "user", "second question"), message(3, "assistant", "two")]),
+      "GET /chat/sessions/t-old/pending_approval": () => json(null),
+    });
+    expect(element("#conversationTitle").textContent).toBe("New conversation");
+    expect(container.querySelector("#outlineButton")).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "An older chat" }));
+    await screen.findByText("second question");
+    expect(element("#conversationTitle").textContent).toBe("An older chat");
+    const box = element("#messages") as unknown as HTMLDivElement;
+    Object.defineProperty(screen.getByText("first question"), "offsetTop", { value: 108 });
+    Object.defineProperty(box, "scrollHeight", { value: 900 });
+    await user.click(element("#outlineButton"));
+    expect([...container.querySelectorAll("#outline .outline-item")].map((node) => node.textContent)).toEqual(["first question", "second question", "Go to the newest message"]);
+    await user.click(screen.getByRole("button", { name: "first question" }));
+    expect(box.scrollTop).toBe(100);
+    expect(container.querySelector("#outline")).toBeNull();
+    await user.click(element("#outlineButton"));
+    await user.click(screen.getByRole("button", { name: "Go to the newest message" }));
+    expect(box.scrollTop).toBe(900);
+  });
+
+  it("folds the navigation to icons that keep their names and counts, puts the conversations away, and remembers both", async () => {
+    const { user, element } = start({ "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [], resumable: true }]) });
+    await waitFor(() => expect(element("#nav-needs-you .needs-you-count")?.textContent).toBe("1"));
+    await user.click(element("#navToggle"));
+    expect(element("#side").dataset["folded"]).toBe("true");
+    expect(screen.getByRole("button", { name: /^Needs you/ }).title).toContain("Needs you");
+    expect(element("#nav-needs-you .needs-you-count")?.textContent).toBe("1");
+    await user.click(element("#conversationsToggle"));
+    expect(putAway(element("#domainSidebar"))).toBe(true);
+    // Its button for a new one goes with it, so the bar above the conversation has one.
+    expect(putAway(screen.getByRole("button", { name: "Start a new conversation" }))).toBe(false);
+    vi.resetModules();
+    const { useLayout: reloaded } = await import("./layout");
+    expect(reloaded.getState()).toMatchObject({ folded: true, conversationsHidden: true, drawer: false });
+  });
+
+  it("opens the drawer over an inert page, and closes it on Escape, on a page and on a conversation chosen in it", async () => {
+    const { user, element, container } = start({
+      "GET /chat/sessions/t-old/messages": () => json([message(0, "user", "an old question")]),
+      "GET /chat/sessions/t-old/pending_approval": () => json(null),
+    });
+    const main = container.querySelector("main") as HTMLElement;
+    const open = async () => {
+      await user.click(element("#menuButton"));
+      expect(element("#side").className).toContain("phone:flex");
+      expect(main.hasAttribute("inert")).toBe(true);
+      expect(document.activeElement?.id).toBe("side");
+    };
+    const closed = () => {
+      expect(element("#side").className).toContain("phone:hidden");
+      expect(main.hasAttribute("inert")).toBe(false);
+    };
+    await open();
+    await user.keyboard("{Escape}");
+    closed();
+    expect(document.activeElement?.id).toBe("menuButton");
+    await open();
+    await user.click(element("#nav-connectors"));
+    closed();
+    // A conversation chosen from another page's drawer shows the chat.
+    await open();
+    await user.click(await screen.findByRole("button", { name: "An older chat" }));
+    closed();
+    expect(window.location.hash).toBe("");
+    expect(await screen.findByText("an old question")).toBeTruthy();
+  });
+
+  it("asks one of the questions to try from the message box's row, in the middle of a conversation", async () => {
+    const { api, user, element, container } = start({ "POST /chat/stream/queued": () => sse({ type: "token", content: "ok" }, { type: "done" }) });
+    expect(container.querySelectorAll(".empty-conversation .suggested-question")).toHaveLength(4);
+    await user.type(element("#input"), "hi{Enter}");
+    await waitFor(() => expect(useChat.getState().turn).toBeNull());
+    expect(container.querySelector(".empty-conversation")).toBeNull();
+    await user.click(element("#tryAsking"));
+    const last = [...container.querySelectorAll<HTMLElement>("#suggestedQuestions .suggested-question")].at(-1) as HTMLElement;
+    await user.click(last);
+    expect(container.querySelector("#suggestedQuestions")).toBeNull();
+    await waitFor(() => expect(api.sent("POST /chat/stream/queued")).toHaveLength(2));
+    const sent = api.sent("POST /chat/stream/queued")[1]?.body as { message: string } | undefined;
+    expect(last.textContent).toContain(sent?.message);
+  });
+
+  it("keeps the image behind one button, and shows an address that will be sent before it is", async () => {
+    const { api, user, element, container } = start({ "POST /chat/stream/queued": () => sse({ type: "done" }) });
+    expect(container.querySelector("#imageUrl")).toBeNull();
+    await user.click(element("#attachButton"));
+    // Enter in the address closes the pop-up; it does not send the message.
+    await user.type(element("#imageUrl"), "https://pictures.example/a.png{Enter}");
+    expect(container.querySelector("#imageUrl")).toBeNull();
+    expect(api.sent("POST /chat/stream/queued")).toHaveLength(0);
+    expect(element("#imagePreview").textContent).toContain("https://pictures.example/a.png");
+    // Said, not fetched.
+    expect(container.querySelector("#imagePreview img")).toBeNull();
+    await user.type(element("#input"), "what is this{Enter}");
+    await waitFor(() => expect(api.sent("POST /chat/stream/queued")[0]?.body).toMatchObject({ images: ["https://pictures.example/a.png"] }));
+  });
+});

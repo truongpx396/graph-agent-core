@@ -1,17 +1,70 @@
-import { type DragEvent, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { control, cx } from "@/shared/lib/classes";
+import { type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { control, cx, iconButton, popover } from "@/shared/lib/classes";
+import { useDismiss } from "@/shared/lib/useDismiss";
+import { Icon } from "@/shared/ui/icons";
 import { COMPACT_COMMAND, pendingApproval, someoneElses, useChat } from "../model/store";
 import { ContextMeter } from "./ContextMeter";
 import { Steps } from "./Steps";
 import { useAttachment } from "./useAttachment";
 
-const round = "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
+const round = "inline-flex size-9 phone:size-11 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-50";
 const NOTHING: string[] = [];
+
+/** An image for the message: a file, or an address. Behind one button, since most messages carry neither. */
+function AttachImage({ image }: { image: ReturnType<typeof useAttachment> }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, box);
+  return (
+    <div ref={box} className="relative">
+      <button type="button" id="attachButton" className={cx(iconButton, "rounded-full")} title="Attach an image, or drop one here" aria-label="Attach an image" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="clip" label="" className="size-4.5" />
+      </button>
+      {open && (
+        <dialog open aria-label="Attach an image" className={cx(popover, "desk:right-auto desk:left-0 desk:w-72")}>
+          {/* The input keeps the keyboard's way in; the label is what a pointer presses. */}
+          <label htmlFor="imageFile" className="flex cursor-pointer items-center justify-center rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink has-focus-visible:outline-2 has-focus-visible:outline-accent hover:bg-surface-hover phone:min-h-11">
+            Choose an image
+            <input
+              id="imageFile"
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                image.pickFile(event.target.files?.[0]);
+                close();
+              }}
+            />
+          </label>
+          <input
+            id="imageUrl"
+            className={cx(control, "mt-2 w-full")}
+            autoComplete="off"
+            placeholder="or paste an image address"
+            aria-label="Image address"
+            value={image.url}
+            onChange={(event) => image.typeUrl(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter would send the message from here.
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              close();
+            }}
+          />
+          {/* Not verified with this app: GRAPH_PATTERNS.md pattern 44. */}
+          <p className="mt-2 text-muted">Not every model can see images.</p>
+        </dialog>
+      )}
+    </div>
+  );
+}
+
 /**
  * `domainName`: which agent the message goes to, picked in the sidebar. `automatic`: what that agent may do without asking in autonomous
- * mode, in the server's words. Empty here means the mode does not exist and there is no switch.
+ * mode, in the server's words. Empty here means the mode does not exist and there is no switch. `ideas`: what to ask, composed by the app.
  */
-export function Composer({ domainName, automatic = NOTHING }: { domainName: string; automatic?: string[] }) {
+export function Composer({ domainName, automatic = NOTHING, ideas }: { domainName: string; automatic?: string[]; ideas?: ReactNode }) {
   const busy = useChat((state) => state.turn !== null);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const asking = useChat((state) => pendingApproval(state) !== null);
@@ -29,7 +82,8 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (!busy) input.current?.focus();
+    // Not on a touch screen: the focus opens the keyboard there, over the answer that has just arrived.
+    if (!busy && !window.matchMedia?.("(pointer: coarse)").matches) input.current?.focus();
   }, [busy]);
 
   const submit = (event?: FormEvent) => {
@@ -72,7 +126,19 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
   const mayAnswer = access?.canApprove !== false;
 
   return (
-    <form id="form" className="mt-1 flex flex-wrap gap-2 border-t border-line pt-3.5" onSubmit={submit}>
+    // The whole form takes a dropped image. The keyboard's way is the attach button.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <form
+      id="form"
+      className="mt-1 flex flex-wrap gap-2 pt-2"
+      onSubmit={submit}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={drop}
+    >
       {reconnecting && (
         <output id="reconnecting" className="block basis-full rounded-lg bg-surface px-3 py-1.5 text-xs text-ink-2">
           Reconnecting… picks up where it left off
@@ -89,46 +155,51 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
         </div>
       )}
       {/* Above the input, where the person looks before sending. */}
-      {image.file && (
+      {image.attachment && (
         <div id="imagePreview" className="flex basis-full items-center gap-2 rounded-lg bg-surface px-2 py-1.5 text-xs text-ink-2">
-          <img src={image.file.uri} alt="" className="size-8 rounded object-cover" />
-          <span className="flex-1 truncate">{image.file.label}</span>
-          <button type="button" className="cursor-pointer px-1" title="Remove attached image" aria-label="Remove attached image" onClick={image.removeFile}>
+          {/* An address is not fetched to be shown: only a file already here has a picture. */}
+          {image.file && <img src={image.file.uri} alt="" className="size-8 rounded object-cover" />}
+          <span className="flex-1 truncate">{image.attachment.label}</span>
+          <button type="button" className="cursor-pointer px-1" title="Remove attached image" aria-label="Remove attached image" onClick={image.clear}>
             ✕
           </button>
         </div>
       )}
-      <textarea
-        id="input"
-        ref={input}
-        rows={1}
-        className={cx(control, "field-sizing-content max-h-40 min-w-0 flex-1 resize-none rounded-xl py-2.5 text-[0.95rem]")}
-        autoComplete="off"
-        placeholder="Ask a question"
-        aria-label="Message"
-        title={`Enter sends · Shift+Enter starts a new line · Esc stops · ${COMPACT_COMMAND} summarizes earlier messages`}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      {/* One place for both. Send stays in the page while a turn runs, since the browser tests read whether it is enabled. */}
-      <button type="submit" id="send" className={cx(round, "bg-linear-135 from-accent to-accent-2 text-accent-contrast shadow-card enabled:hover:brightness-110")} disabled={busy} hidden={busy} title="Send">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
-          <line x1="22" y1="2" x2="11" y2="13" />
-          <polygon points="22 2 15 22 11 13 2 9 22 2" />
-        </svg>
-        <span className="sr-only">Send</span>
-      </button>
-      {busy && mayAnswer && (
-        <button type="button" id="stop" className={cx(round, "border border-line-strong bg-elevated text-ink hover:bg-surface-hover")} title="Stop" onClick={() => void stop()}>
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-3.5">
-            <rect x="5" y="5" width="14" height="14" rx="2" />
+      <div className={cx("flex basis-full items-end gap-1 rounded-2xl border border-line-strong bg-elevated p-1.5 shadow-card focus-within:border-accent", dragging && "border-accent bg-accent-soft")}>
+        <AttachImage image={image} />
+        <textarea
+          id="input"
+          ref={input}
+          rows={1}
+          className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[0.95rem] text-ink outline-none placeholder:text-muted phone:py-2.5"
+          autoComplete="off"
+          placeholder="Ask a question"
+          aria-label="Message"
+          title={`Enter sends · Shift+Enter starts a new line · Esc stops · ${COMPACT_COMMAND} summarizes earlier messages`}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        {/* One place for both. Send stays in the page while a turn runs, since the browser tests read whether it is enabled. */}
+        <button type="submit" id="send" className={cx(round, "bg-linear-135 from-accent to-accent-2 text-accent-contrast shadow-card enabled:hover:brightness-110")} disabled={busy} hidden={busy} title="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
           </svg>
-          <span className="sr-only">Stop</span>
+          <span className="sr-only">Send</span>
         </button>
-      )}
+        {busy && mayAnswer && (
+          <button type="button" id="stop" className={cx(round, "border border-line-strong bg-elevated text-ink hover:bg-surface-hover")} title="Stop" onClick={() => void stop()}>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-3.5">
+              <rect x="5" y="5" width="14" height="14" rx="2" />
+            </svg>
+            <span className="sr-only">Stop</span>
+          </button>
+        )}
+      </div>
       <div className="composer-pills flex basis-full flex-wrap items-center gap-1.5">
-        <span id="composerDomain" className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2" title="Pick another in the sidebar">
+        {ideas}
+        <span id="composerDomain" className="truncate rounded-full border border-line px-2.5 py-1 text-xs text-ink-2 phone:max-w-28" title="Pick another above the conversations">
           {domainName}
         </span>
         {automatic.length > 0 && (
@@ -148,48 +219,6 @@ export function Composer({ domainName, automatic = NOTHING }: { domainName: stri
           <ContextMeter />
         </div>
       </div>
-      <div className="flex basis-full items-center gap-2">
-        <input
-          id="imageUrl"
-          className={cx(control, "min-w-0 flex-1")}
-          autoComplete="off"
-          placeholder="Image address (optional)"
-          aria-label="Image address"
-          value={image.url}
-          onChange={(event) => image.typeUrl(event.target.value)}
-        />
-        {/* A label for the file input that also accepts a drop: the keyboard path is the input itself. */}
-        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-        <label
-          id="dropZone"
-          htmlFor="imageFile"
-          className={cx(
-            "cursor-pointer whitespace-nowrap rounded-lg border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted hover:bg-surface",
-            dragging && "border-accent bg-accent-soft text-accent",
-          )}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={drop}
-        >
-          📎 Attach an image
-        </label>
-        <input
-          id="imageFile"
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => {
-            image.pickFile(event.target.files?.[0]);
-            // So picking the same file again after removing it still fires.
-            event.target.value = "";
-          }}
-        />
-      </div>
-      {/* Said only when it matters. Not verified with this app: GRAPH_PATTERNS.md pattern 44. */}
-      {(image.file || image.url) && <div className="basis-full text-[0.72rem] text-muted">Not every model can see images.</div>}
     </form>
   );
 }

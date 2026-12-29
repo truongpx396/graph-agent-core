@@ -1,6 +1,6 @@
 // What the team channel told the tenant (specs/034, Parts 4 and 5): the mail watcher's alerts and digest, a run waiting, stopped or cancelled, an escalation.
-// Critical first, as the server orders them; a page of its own in the header. The id `notices`, `noticesSeen` and the class names `notice-item` and `notice-new`
-// are what the tests find it by; the count is the header's (`notices-count`).
+// Critical first, as the server orders them; a page of its own in the navigation. The id `notices`, `noticesSeen` and the class names `notice-item` and `notice-new`
+// are what the tests find it by; the count is the navigation's (`notices-count`).
 import { useMemo } from "react";
 import { useChat } from "@/features/chat";
 import type { Notice } from "@/shared/api";

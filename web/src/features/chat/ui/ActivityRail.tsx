@@ -2,8 +2,8 @@
 // call that handed it the work. While the turn runs the rows are open and only the running ones move; afterwards they fold to one line.
 import { useState } from "react";
 import { cx } from "@/shared/lib/classes";
+import { Icon, type IconName, TIER_NAMES } from "@/shared/ui/icons";
 import type { Step } from "../model/entry";
-import { Icon, type IconName, TIER_NAMES } from "./icons";
 
 function seconds(ms: number): string {
   if (ms < 50) return "<0.1 s";

@@ -8,10 +8,10 @@ import { useCallback, useRef, useState } from "react";
 import type { PlaybookProgress, PlaybookStep } from "@/shared/api";
 
 type PlaybookTool = NonNullable<PlaybookStep["tools"]>[number];
-import { cx } from "@/shared/lib/classes";
+import { cx, popover } from "@/shared/lib/classes";
+import { useDismiss } from "@/shared/lib/useDismiss";
 import { readSteps, STEPS_KEY } from "../api";
 import { useChat } from "../model/store";
-import { useDismiss } from "./useDismiss";
 
 /** While a turn runs here, its steps are read again this often. A turn that settles makes them stale at once (app/wiring.ts). */
 export const STEPS_EVERY_MS = 4_000;
@@ -109,7 +109,7 @@ function Panel({ progress }: { progress: PlaybookProgress }) {
   const passed = passedJudgment(progress);
   return (
     // `left-auto m-0`: a dialog centres itself by default.
-    <dialog open id="playbookSteps" aria-label="Playbook steps" className="absolute right-0 bottom-full left-auto z-10 m-0 mb-2 w-88 rounded-xl border border-line bg-elevated p-3 text-xs text-ink-2 shadow-card">
+    <dialog open id="playbookSteps" aria-label="Playbook steps" className={cx(popover, "desk:right-0 desk:left-auto desk:w-88")}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-mono font-bold text-ink">{progress.skill}</span>
         <span id="playbookPhase" className="text-muted">
@@ -207,7 +207,7 @@ export function Steps() {
         type="button"
         id="stepsButton"
         className={cx(
-          "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[0.7rem] text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent",
+          "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[0.7rem] text-muted phone:min-h-9 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent",
           attention ? "border-warning" : "border-line",
         )}
         title={progressWords(data)}
