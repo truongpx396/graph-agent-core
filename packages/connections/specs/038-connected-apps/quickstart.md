@@ -20,6 +20,14 @@ GOOGLE_OAUTH_CLIENT_SECRET=...
 # NOTION_*, SLACK_OAUTH_*, X_OAUTH_*, FACEBOOK_APP_* as each provider is set up
 ```
 
+**Gmail over Google's MCP server** (optional now, required for most deployments from 2027-02-01: research.md R16). In the Google Cloud project that holds the OAuth client:
+
+1. Enable the **Gmail MCP API** service (`gcloud services enable gmailmcp.googleapis.com --project=<project>`). The Gmail API stays enabled: sending and replying still use it.
+2. Google Auth Platform → Clients → your client → select **Use this client for an AI-powered agent**. If it cannot be changed, make a new client; every Google account then has to be connected again.
+3. Set `CONNECTED_APPS_GOOGLE_MCP=gmail` and recreate the API and the agent worker.
+
+If every Gmail account asks to be reconnected after that, step 2 is missing: Google calls the token invalid. The worker's log says so.
+
 An app missing its client shows *Not set up* and has no tools; Telegram needs no client.
 
 Apply the schema to an existing volume: `make appdata-migrate` (or `make connections-migrate` for the package alone).

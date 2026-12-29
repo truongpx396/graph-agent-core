@@ -340,6 +340,26 @@ description: "Task list for connected apps (038)"
 
 ---
 
+## Phase 18: Google over its MCP servers, Gmail first (US3) (PR 17)
+
+**Goal**: the transport the Google apps need from 2027-02-01 (research.md R16), off by default. Before X and Facebook, because it has a date.
+
+- [x] T116 [US3] Record the decision, the dates and what is lost in research.md R16
+- [x] T117 [P] [US3] Write `packages/connections/tests/providers/test_gmail_mcp.py` against the servers' own schemas: the request, JSON and event-stream answers, Google's question, an administrator's block, a server not enabled, and which failures leave a write's outcome unknown
+- [x] T118 [US3] Implement `providers/google/mcp.py` (one call) and `providers/google/gmail_mcp.py` (search, read, draft, label), chosen by `CONNECTED_APPS_GOOGLE_MCP`
+- [ ] T119 [US3] Run the four tools against the real server (quickstart.md section 2 has what to set up first) and correct R16
+
+---
+
+## Phase 19: Google's own question, and the rest of its apps (US3) (before 2027-02-01)
+
+- [ ] T120 [US3] Show Google's question: a second pause that carries its words and choices, answered only by whoever may answer the approval, then the same call again with `requestState` and the choice made. Nothing is ever chosen for the person
+- [ ] T121 [US3] Move `GMAIL_SEND_EMAIL` and `GMAIL_REPLY_TO_THREAD`, with an answer for the second-send guard that R16 loses
+- [ ] T122 [P] [US3] Calendar, Drive, Sheets and Docs over their servers, with each one's losses added to R16
+- [ ] T123 [US3] Make MCP the default for the Google apps, and say in the runbook who may stay on REST
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies
@@ -354,6 +374,7 @@ description: "Task list for connected apps (038)"
 - **Phase 8 (Gmail, Calendar)** needs US2, US3 and US7.
 - **US5 (Phase 9)** and **US6 (Phase 10)** need US2; they are independent of each other and of the providers.
 - **Phases 11 to 16** each need Phase 8's Google config (Phase 11 only) or US3 (the rest). **Phase 13 (Slack) needs US6** because the Slack bot is team only. Phases 11, 12, 14, 15 and 16 are independent of each other.
+- **Phases 18 and 19** before Phases 15 and 16: Google closes its REST APIs to agents on 2027-02-01.
 - **Phase 17** after the providers it documents; T109 and T113 can land any time after Phase 5.
 
 ### User story dependencies

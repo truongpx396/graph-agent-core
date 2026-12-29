@@ -190,3 +190,33 @@ The callback `GET /v1/apps/oauth/callback` carries no bearer token. It is `publi
 ## R15. Owner-only approval for a personal connection
 
 A pause already records its tool calls, and a tool does not run before it is approved. So when `human_approval` builds the card for a connected-app call, it asks the port which connection the call would use (R4) and records that connection's id, owner and display name with the pause, beside the call. When the approved call runs, the tool checks it is still that connection and refuses with `account_changed` otherwise. The resume path (`/chat/resume`, `app/core/session_access.py` for shared conversations) refuses a decision on a pause holding a personal-connection call unless the decider is that connection's owner. This narrows who may approve, so it can only remove permission (Principle II); it never adds an approver.
+
+## R16. Google's API or Google's MCP servers
+
+**Decision** (2026-12-28): the five Google apps move from Google's REST APIs to its Workspace MCP servers, one at a time, behind `CONNECTED_APPS_GOOGLE_MCP`, and all of them before **2027-02-01**. The servers are the transport only. The model is still offered this package's own tools, with their cards, checks and approvals, and never a server's list. The other apps stay on their APIs.
+
+**Why the API first.** What this package owns is the account a call runs on, the card a person approves, the check that an id is what the card named, and the guard against a second delivery. An API gives all four. An MCP server is made for a model to choose from its tools directly, and it changes its tools when it likes.
+
+**Why that changed for Google.** Its [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools.html) (read 2026-12-28, last modified 2026-12-21) takes effect on 2027-02-01: a tool driven by an AI agent must reach Workspace data through a Google MCP server (its [tiers page](https://developers.google.com/workspace/tools-safety) also names its command line). It is a rule about who may call, not a technical limit: the REST calls may go on working and break the terms. Exempt is a project used only inside one Google Workspace organisation, certified by its administrator. A deployment in that position may stay on REST.
+
+**What the servers are** (read from the setup guides, the elicitation guide and each server's own `tools/list`, 2026-12-28; **nothing run with an account yet**):
+
+- One address per product (`https://gmailmcp.googleapis.com/mcp/v1`). Stateless: one POST per call and no `initialize`. The answer is JSON or an event stream.
+- The OAuth client must have **Use this client for an AI-powered agent** selected, and the product's MCP service enabled in the same project. Without the first Google calls the token invalid, which looks like an account that must reconnect; without the second it answers 403 with its whole tool list. Both are logged with the cause.
+- The scopes this package asks for are enough: `gmail.modify` is among the Gmail server's.
+- 5,000 requests a day for each project and product at no charge; some tools count as several. More is paid for from the first request (from 2027-04-01).
+- **Google asks the person itself.** For an action such as mail to someone else, the server does nothing and answers `input_required` with a question. The guide says the host must show it. So this package may not answer it from the approval the person already gave, and there is no dry run that would let one card hold both. An administrator can also block an action, or have reads confirmed.
+
+**What is lost, tool by tool** (Gmail):
+
+| Tool | Over MCP | Compared with REST |
+|---|---|---|
+| search | `search_threads` | finds conversations and does not say which email of one matched; Google leaves out what it holds to be unsafe, and says how many only sometimes |
+| read | `get_message` | no `Reply-To` header, so an answer goes to the sender; no size for an attachment |
+| draft | `create_draft` | no header can be set, so R8's mark is lost. The 20 newest drafts are read for one with the same people, subject and words. A person who asks for the same draft twice gets one |
+| label | `label_message` | the same |
+| send, reply | **still REST** | Google asks its own question for these, and the app cannot show it yet. No header either: R8's guard against a second send goes when they move |
+
+**Open**: showing Google's question (tasks.md, Phase 19); the guard for a second send; and the Addendum's rules on what is kept. It forbids keeping data obtained this way after an account is disconnected, and here a conversation keeps what a tool answered until the conversation is deleted. That needs a decision by whoever runs a deployment, and it is not solved here.
+
+**Alternatives considered**: offering the servers' tools to the model through the app's MCP client (loses the cards, the account chosen by code and the checks); the `mcp` SDK in this package (a dependency and a session for what is one POST); moving all six tools now (a send would always end in "confirm it in Gmail yourself").

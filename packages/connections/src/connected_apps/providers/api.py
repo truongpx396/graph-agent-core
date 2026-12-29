@@ -16,7 +16,7 @@ from connected_apps.providers import oauth
 from connected_apps.providers.types import OutcomeUnknownError, ToolRunner
 from connected_apps.settings import Provider
 
-_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class Api:
         """`content` with its `content_type` is a body that is not JSON (a file's upload)."""
         try:
             return await self._call(method, path, params, json, content, content_type, write=True)
-        except _NEVER_SENT:
+        except NEVER_SENT:
             raise oauth.ProviderError(self.provider, "unavailable") from None
 
     def _client(self) -> httpx.AsyncClient:

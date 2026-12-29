@@ -17,6 +17,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 Provider = Literal["google", "notion", "slack", "x", "facebook"]
 
 _APP_ID = re.compile(r"^[a-z][a-z0-9]{1,31}$")
+# The Google apps whose tools can run over Google's MCP servers so far (`providers/google/`; a test holds the two equal).
+GOOGLE_MCP_APPS = frozenset({"gmail"})
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
@@ -47,6 +49,9 @@ class ConnectedAppsSettings(BaseSettings):
     # watcher's GMAIL_* credential, which reads one shared mailbox and must not become a person's.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: SecretStr = SecretStr("")
+    # Google apps whose tools call Google's MCP server instead of its REST API, which Google closes to AI agents on 2027-02-01 (research.md R16).
+    # The OAuth client must be marked as an agent's and the server enabled in its project first, so it is off until an operator has done both.
+    connected_apps_google_mcp: str = ""
     notion_oauth_client_id: str = ""
     notion_oauth_client_secret: SecretStr = SecretStr("")
     # The Slack app that both Slack apps install; separate from specs/030's SLACK_BOT_TOKEN, which is the deployment's own approvals bot.
@@ -63,6 +68,14 @@ class ConnectedAppsSettings(BaseSettings):
         bad = [index for index, app in enumerate(_split(value), start=1) if not _APP_ID.match(app)]
         if bad:
             raise ValueError(f"CONNECTED_APPS_ENABLED: entry {bad[0]} is not an app id (lower-case letters and digits)")
+        return value
+
+    @field_validator("connected_apps_google_mcp")
+    @classmethod
+    def _apps_can_run_over_mcp(cls, value: str) -> str:
+        """Refused, not ignored: whoever lists an app here has to know that it did not move."""
+        if set(_split(value)) - GOOGLE_MCP_APPS:
+            raise ValueError(f"CONNECTED_APPS_GOOGLE_MCP: only {', '.join(sorted(GOOGLE_MCP_APPS))} can run over Google's MCP servers so far")
         return value
 
     @field_validator("connected_apps_keys")
@@ -92,6 +105,10 @@ class ConnectedAppsSettings(BaseSettings):
     @property
     def enabled_app_ids(self) -> list[str]:
         return _split(self.connected_apps_enabled)
+
+    @property
+    def google_mcp_app_ids(self) -> frozenset[str]:
+        return frozenset(_split(self.connected_apps_google_mcp))
 
     @property
     def keys(self) -> list[str]:

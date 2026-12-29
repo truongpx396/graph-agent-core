@@ -1,5 +1,6 @@
 """A tool call through a connected account: the credential (fresh, refreshed once, or needing reconnect), the provider, scrub then bound."""
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import parse_qs
 
@@ -18,6 +19,7 @@ from .memory import (
     BOT,
     GOOGLE_ACCESS,
     GOOGLE_REFRESH,
+    MAIL,
     TELEGRAM_TOKEN,
     Search,
     Send,
@@ -298,3 +300,15 @@ async def test_account_for_an_app_not_in_the_catalog_is_not_connected(memory):
 def test_a_tool_id_not_in_the_catalog_is_the_hosts_bug(memory):
     with pytest.raises(LookupError):
         runner.lookup("NOPE_TOOL")
+
+
+@pytest.mark.parametrize(("setting", "tool", "text"), [("gmail", "MAIL_SEARCH", "over mcp"), ("", "MAIL_SEARCH", "over rest"), ("gmail", "MAIL_SEND", "over rest")])
+async def test_an_app_listed_for_googles_mcp_server_uses_it_for_the_tools_that_have_moved(memory, monkeypatch, setting, tool, text):
+    monkeypatch.setattr(runner.registry, "_APPS", (replace(MAIL, id="gmail"),))
+    monkeypatch.setitem(runner.TOOL_RUNNERS, "MAIL_SEARCH", Provider("over rest"))
+    monkeypatch.setitem(runner.TOOL_RUNNERS, "MAIL_SEND", Provider("over rest"))
+    monkeypatch.setitem(runner.MCP_RUNNERS, "gmail", {"MAIL_SEARCH": Provider("over mcp")})
+    reconfigure(connected_apps_google_mcp=setting)
+    connection = await connect(memory, app="gmail")
+
+    assert await (search(connection) if tool == "MAIL_SEARCH" else send(connection)) == text

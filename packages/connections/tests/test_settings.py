@@ -94,3 +94,9 @@ def test_an_oauth_app_missing_any_part_is_not_configured(missing):
 def test_a_secret_app_needs_no_client_or_return_address():
     assert is_configured(SECRET_APP, _settings(connected_apps_enabled="chat", connected_apps_keys=KEY))
     assert not is_configured(SECRET_APP, _settings(connected_apps_enabled="chat"))
+
+
+def test_an_app_that_cannot_run_over_googles_mcp_servers_is_refused_not_ignored():
+    assert _settings().google_mcp_app_ids == frozenset() and _settings(connected_apps_google_mcp=" gmail ,").google_mcp_app_ids == {"gmail"}
+    with pytest.raises(ValidationError, match="only gmail can run over"):
+        _settings(connected_apps_google_mcp="gmail,googledrive")

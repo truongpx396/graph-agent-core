@@ -14,10 +14,11 @@ from connected_apps.providers.types import (
 )
 
 __all__ = [
-    "CHECK_SECRET", "IDENTIFY", "TOOL_RUNNERS", "AccountInfo", "CheckSecret", "Identify", "OutcomeUnknownError", "SecretRefusedError", "ToolRunner",
+    "CHECK_SECRET", "IDENTIFY", "MCP_RUNNERS", "TOOL_RUNNERS", "AccountInfo", "CheckSecret", "Identify", "OutcomeUnknownError", "SecretRefusedError", "ToolRunner",
 ]
 
 # By app id: Slack and the Slack bot share a provider but read different tokens.
 IDENTIFY: dict[str, Identify] = {**google.IDENTIFY, "notion": notion.identify, "slack": slack.identify_person, "slackbot": slack.identify_bot}
 CHECK_SECRET: dict[str, CheckSecret] = {"telegram": telegram.check_token}  # by app id
 TOOL_RUNNERS: dict[str, ToolRunner] = {**google.TOOL_RUNNERS, **notion.RUNNERS, **slack.RUNNERS, **telegram.RUNNERS}  # by Tool ID
+MCP_RUNNERS = google.MCP_RUNNERS
