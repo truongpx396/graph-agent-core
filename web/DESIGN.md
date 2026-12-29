@@ -59,7 +59,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 ## Text
 
-- An answer is the size of a book's text (16px) and has no box around it. The person's own message has a quiet one: it says who spoke.
+- An answer is the size of a book's text (16px) and stands in a quiet box with its sources: a faint fill, a thin line, its square corner on the agent's side. The person's own message has the accent's tint and its square corner on theirs. The steps stay above the box, the thumbs and the usage line below it.
 - Nothing is smaller than 12px (`design.test.ts`). Small text is for facts beside a title, never for what has to be read.
 - A page's name is a title (`pageTitle`). A part's name is a `label`, in sentence case: no capitals, no letter spacing.
 - A row leads with what a person knows it by: a run by the subject of its mail, not by its playbook. A playbook is named in words

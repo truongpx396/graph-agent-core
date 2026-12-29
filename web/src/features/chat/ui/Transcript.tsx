@@ -104,7 +104,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
             id={entryId(entry.id)}
             className={
               entry.kind === "user"
-                ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-surface px-4 py-2.5 text-ink wrap-anywhere"
+                ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 text-ink wrap-anywhere"
                 : "msg system my-2 text-center text-sm italic text-muted wrap-anywhere"
             }
           >

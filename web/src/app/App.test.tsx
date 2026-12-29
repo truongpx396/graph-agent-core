@@ -74,6 +74,9 @@ describe("the page", () => {
     expect(element(".tool-activity-line").textContent).toBe("Reads: Calculate420.4 s");
     expect(element(".usage").textContent).toBe("qwen2.5:7b · default tier · 2.0k tokens (1.2k cached) · $0.0021");
     expect(element(".citations .citation-item").textContent).toBe("[1]Support Hours");
+    // The box holds what was said and its sources; how it was reached and what it cost stand outside it.
+    const inBox = (selector: string) => element(".answer-box").contains(element(selector));
+    expect([".answer-text", ".citations", ".usage"].map(inBox)).toEqual([true, true, false]);
     expect(screen.getByRole("button", { name: "And doubled?" })).toBeTruthy();
     expect(element("#send").disabled).toBe(false);
     await waitFor(() => expect(api.sent("GET /chat/sessions").length).toBeGreaterThan(1));
