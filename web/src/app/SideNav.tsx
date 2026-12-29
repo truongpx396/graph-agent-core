@@ -3,7 +3,7 @@
 import { cx, iconButton, navRow, navWords } from "@/shared/lib/classes";
 import { Icon, type IconName } from "@/shared/ui/icons";
 import { useLayout } from "./layout";
-import { showView, type View } from "./view";
+import type { View } from "./view";
 
 interface Page {
   view: View;
@@ -19,7 +19,7 @@ const GROUPS: { name: string | null; pages: Page[] }[] = [
     name: "Inbox",
     pages: [
       { view: "needs-you", name: "Needs you", icon: "inbox", about: "Actions waiting for your answer" },
-      { view: "notices", name: "Notices", icon: "bell", about: "What the team was told" },
+      { view: "runs", name: "System runs", icon: "robot", about: "What the pipeline started, not a person" },
     ],
   },
   { name: "Finance", pages: [{ view: "controls", name: "Controls", icon: "ledger", about: "Payment holds, the last payment run and the bank lines" }] },
@@ -38,8 +38,8 @@ export interface Count {
   title: string;
 }
 
-/** `shown`: the pages this person has here. `counts`: what a page's name carries. */
-export function SideNav({ view, shown, counts }: { view: View; shown: (page: View) => boolean; counts: Partial<Record<View, Count>> }) {
+/** `shown`: the pages this person has here. `counts`: what a page's name carries. `onPick`: a page was chosen. */
+export function SideNav({ view, shown, counts, onPick }: { view: View; shown: (page: View) => boolean; counts: Partial<Record<View, Count>>; onPick: (page: View) => void }) {
   const folded = useLayout((state) => state.folded);
   const toggleNav = useLayout((state) => state.toggleNav);
   const closeDrawer = useLayout((state) => state.closeDrawer);
@@ -71,10 +71,7 @@ export function SideNav({ view, shown, counts }: { view: View; shown: (page: Vie
                   // Folded, the count stands under the icon: laid over it, two digits hid the icon that says which page it is.
                   className={cx(navRow, "desk:group-data-folded/nav:flex-col desk:group-data-folded/nav:gap-0.5")}
                   title={page.about ? `${page.name}: ${page.about.charAt(0).toLowerCase()}${page.about.slice(1)}` : page.name}
-                  onClick={() => {
-                    showView(page.view);
-                    closeDrawer();
-                  }}
+                  onClick={() => onPick(page.view)}
                 >
                   <Icon name={page.icon} label="" className="size-4" />
                   <span className={navWords}>{page.name}</span>

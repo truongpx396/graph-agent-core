@@ -204,7 +204,7 @@ Without `REPEAT=1`, each run sends new mail under new ids, so a scenario can be 
 
 ### 5. See a run stop (optional)
 
-Set `REQUEST_TIMEOUT_SECONDS=10` in `.env`, run `make up-all`, then `make mail-demo SCENARIO=01`. If `.env` sets `LLM_READ_TIMEOUT_SECONDS`, lower it to 10 too, or the API refuses to start. The run times out. Its row under the system runs in the sidebar says "Stopped: timed out", its conversation says the last turn ended before it finished, and **Notices** gets a critical entry, as does the team's Slack channel if a connector is set up (RUNTIME_PATTERNS.md 163). Put the old values back and run `make up-all` again.
+Set `REQUEST_TIMEOUT_SECONDS=10` in `.env`, run `make up-all`, then `make mail-demo SCENARIO=01`. If `.env` sets `LLM_READ_TIMEOUT_SECONDS`, lower it to 10 too, or the API refuses to start. The run times out. Its card on the System runs page says "Stopped: timed out", its conversation says the last turn ended before it finished, and **Notices** gets a critical entry, as does the team's Slack channel if a connector is set up (RUNTIME_PATTERNS.md 163). Put the old values back and run `make up-all` again.
 
 ### 6. Clean up
 

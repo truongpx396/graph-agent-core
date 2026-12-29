@@ -62,9 +62,9 @@ function AttachImage({ image }: { image: ReturnType<typeof useAttachment> }) {
 
 /**
  * `domainName`: which agent the message goes to, picked in the sidebar. `automatic`: what that agent may do without asking in autonomous
- * mode, in the server's words. Empty here means the mode does not exist and there is no switch. `ideas`: what to ask, composed by the app.
+ * mode, in the server's words. Empty here means the mode does not exist and there is no switch. `ideas`: what to ask, composed by the app. `prompt`: what the empty box says.
  */
-export function Composer({ domainName, automatic = NOTHING, ideas }: { domainName: string; automatic?: string[]; ideas?: ReactNode }) {
+export function Composer({ domainName, automatic = NOTHING, ideas, prompt = "Ask a question" }: { domainName: string; automatic?: string[]; ideas?: ReactNode; prompt?: string }) {
   const busy = useChat((state) => state.turn !== null);
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const asking = useChat((state) => pendingApproval(state) !== null);
@@ -173,7 +173,7 @@ export function Composer({ domainName, automatic = NOTHING, ideas }: { domainNam
           rows={1}
           className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-base text-ink outline-none placeholder:text-muted phone:py-2.5"
           autoComplete="off"
-          placeholder="Ask a question"
+          placeholder={prompt}
           aria-label="Message"
           title={`Enter sends · Shift+Enter starts a new line · Esc stops · ${COMPACT_COMMAND} summarizes earlier messages`}
           value={text}

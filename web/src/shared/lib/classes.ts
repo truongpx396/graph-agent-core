@@ -8,7 +8,6 @@ export const control =
 export const button = `${control} cursor-pointer disabled:cursor-default enabled:hover:bg-surface-hover`;
 export const chip = `${button} rounded-full text-xs`;
 export const label = "text-xs font-semibold text-ink-2";
-export const pageTitle = "text-xl font-semibold tracking-tight";
 // A pop-up that opens above its button. On a phone it is a sheet along the bottom, since a box hung from a button there runs off the screen.
 export const popover =
   "z-10 m-0 rounded-xl border border-line bg-elevated p-3 text-xs text-ink-2 shadow-card desk:absolute desk:bottom-full desk:mb-2 phone:fixed phone:inset-x-2 phone:top-auto phone:bottom-2 phone:w-auto";

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Connector } from "@/shared/api";
-import { button, cx, label, pageTitle, retryLine, skeleton } from "@/shared/lib/classes";
+import { button, cx, label, retryLine, skeleton } from "@/shared/lib/classes";
 import { type AgentOption, ConnectorForm } from "./ConnectorForm";
 import { useConnectorActions, useConnectors } from "./queries";
 
@@ -69,11 +69,8 @@ export function ConnectorsPage({ ready, signedOut, agents }: { ready: boolean; s
   const [editing, setEditing] = useState<string | null>(null);
   const canEdit = data?.can_edit ?? false;
   return (
-    <section id="connectorsPage" aria-labelledby="connectorsTitle" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
+    <section id="connectorsPage" aria-label="Slack notices" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
       <div className="flex flex-col gap-1">
-        <h2 id="connectorsTitle" className={pageTitle}>
-          Slack notices
-        </h2>
         <p className="text-sm text-ink-2">
           Send your agents' critical notices (a support escalation, a sales hand-off, an ops incident) to a Slack channel as they happen. Each channel can carry every agent or only the ones you pick.
         </p>

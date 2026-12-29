@@ -1,4 +1,4 @@
-export { TryAsking } from "./TryAsking";
+export { AgentInfo } from "./AgentInfo";
 export { DomainSelect } from "./DomainSelect";
 export { workspaceDot } from "./dots";
 export { IdentityPickers } from "./IdentityPickers";

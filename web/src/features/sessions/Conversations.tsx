@@ -1,4 +1,5 @@
-// The conversation column: a new one, a search over all of them, the runs a pipeline started, then the person's own. The ids `newChat` and
+// The conversation column: a new one, a search over the titles, then the person's own and the team's. What a pipeline started is on a page of its own
+// (SystemRuns.tsx). The ids `newChat` and
 // `conversationSearch` are what the tests find things by.
 import { useState } from "react";
 import { useChat } from "@/features/chat";
@@ -7,7 +8,6 @@ import { Icon } from "@/shared/ui/icons";
 import { useSessions } from "./queries";
 import { matches } from "./search";
 import { SessionList } from "./SessionList";
-import { SystemRuns } from "./SystemRuns";
 
 export interface ListProps {
   ready: boolean;
@@ -22,7 +22,8 @@ export interface ListProps {
 export function Conversations({ ready, signedOut, names, onOpen }: Omit<ListProps, "query">) {
   const streaming = useChat((state) => state.turn?.phase === "streaming");
   const startFresh = useChat((state) => state.startFresh);
-  const { data: sessions = [] } = useSessions(ready && !signedOut);
+  const { data: everything = [] } = useSessions(ready && !signedOut);
+  const sessions = everything.filter((session) => !session.system_run);
   const [typed, setTyped] = useState("");
   const query = typed.trim();
   const nothing = query !== "" && !sessions.some((session) => matches(session, query));
@@ -58,7 +59,6 @@ export function Conversations({ ready, signedOut, names, onOpen }: Omit<ListProp
         )}
         {nothing && <p className="search-empty px-1 py-2 text-xs text-muted">No conversation has “{query}” in its title.</p>}
       </div>
-      <SystemRuns {...lists} />
       <SessionList {...lists} />
     </>
   );

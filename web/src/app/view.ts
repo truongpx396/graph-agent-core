@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
 
 // Which page is showing. The address's fragment carries it, so a page can be linked to and the back button works, and no server route is needed
-// (the `web` service and `make serve` both answer only `/`). What asks for the person (Needs you, Notices) is a page here, not a part of the sidebar, so the
-// sidebar keeps its room for the domain and the conversations (specs/034, Part 5).
-export type View = "chat" | "needs-you" | "notices" | "controls" | "connectors" | "apps";
+// (the `web` service and `make serve` both answer only `/`). What asks for the person (Needs you) and what a pipeline started (System runs) are pages here, not
+// parts of the sidebar, so the sidebar keeps its room for the domain and the person's own conversations (specs/034, Part 5; CHANNEL_PATTERNS.md 220).
+export type View = "chat" | "needs-you" | "runs" | "controls" | "connectors" | "apps";
 
-const HASH: Record<View, string> = { chat: "", "needs-you": "#/needs-you", notices: "#/notices", controls: "#/controls", connectors: "#/connectors", apps: "#/apps" };
+const HASH: Record<View, string> = { chat: "", "needs-you": "#/needs-you", runs: "#/runs", controls: "#/controls", connectors: "#/connectors", apps: "#/apps" };
+/** What the bar above a page calls it. The chat's names the open conversation instead. */
+export const PAGE_TITLE: Record<Exclude<View, "chat">, string> = { "needs-you": "Needs you", runs: "System runs", controls: "Payment controls", connectors: "Slack notices", apps: "Apps" };
 const PAGES = Object.keys(HASH) as View[];
 
 // The Apps pages carry more after their name (`#/apps?q=mail`, `#/apps/gmail`: features/apps/route.ts), so they are matched by prefix.

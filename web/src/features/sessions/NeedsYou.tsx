@@ -1,7 +1,7 @@
 // What is waiting for the person, in any domain: a page of its own in the navigation (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
 // class name `needs-you-item` are what the tests find it by; the count is the navigation's (`needs-you-count`).
 import { RunTags, useChat } from "@/features/chat";
-import { pageTitle, retryLine } from "@/shared/lib/classes";
+import { retryLine } from "@/shared/lib/classes";
 import type { Inbox } from "./inbox";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
@@ -20,14 +20,11 @@ export function NeedsYou({ inbox, names, onOpen }: { inbox: Inbox; names: Record
   const { waiting, waitingFailed, permission } = inbox;
   return (
     <section id="needsYou" aria-label="Needs you" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mb-3 flex shrink-0 items-center gap-2">
-        <h2 className={pageTitle}>Needs you</h2>
-        {permission === "default" && (
-          <button type="button" className="ml-auto cursor-pointer text-xs font-semibold text-accent" onClick={() => void inbox.ask()}>
-            Notify me
-          </button>
-        )}
-      </div>
+      {permission === "default" && (
+        <button type="button" className="mb-2 shrink-0 cursor-pointer self-end text-xs font-semibold text-accent" onClick={() => void inbox.ask()}>
+          Notify me
+        </button>
+      )}
       {waitingFailed && waiting.length === 0 && (
         <p className={retryLine}>
           Couldn't check what needs you ·{" "}

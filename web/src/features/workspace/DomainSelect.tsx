@@ -1,10 +1,11 @@
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { RuntimeAgent } from "@/shared/api";
 import { control, cx, label, retryLine } from "@/shared/lib/classes";
 import { workspaceDot } from "./dots";
 import { useWorkspace } from "./store";
 
-export function DomainSelect({ agents, failed, onRetry }: { agents: RuntimeAgent[]; failed: boolean; onRetry: () => void }) {
+/** `about`: what stands beside the name, composed by the app. */
+export function DomainSelect({ agents, failed, onRetry, about }: { agents: RuntimeAgent[]; failed: boolean; onRetry: () => void; about?: ReactNode }) {
   const domain = useWorkspace((state) => state.domain);
   const setDomain = useWorkspace((state) => state.setDomain);
   const index = agents.findIndex((agent) => agent.id === domain);
@@ -35,6 +36,7 @@ export function DomainSelect({ agents, failed, onRetry }: { agents: RuntimeAgent
             </option>
           ))}
         </select>
+        {about}
       </div>
       {failed && agents.length === 0 && (
         <p className={retryLine}>

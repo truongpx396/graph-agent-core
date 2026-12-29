@@ -5,7 +5,7 @@ import { SUGGESTED_QUESTIONS } from "./domains";
 import { Questions } from "./Questions";
 import { useWorkspace } from "./store";
 
-/** Enough to show what the agent is for; the rest are under "Try asking" beside the message box. */
+/** Enough to show what the agent is for; the rest are in the agent's pop-up (AgentInfo.tsx). */
 const SHOWN = 4;
 
 function About({ description }: { description: string }) {

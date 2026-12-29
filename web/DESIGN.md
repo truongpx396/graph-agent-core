@@ -61,7 +61,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 - An answer is the size of a book's text (16px) and stands in a quiet box with its sources: a faint fill, a thin line, its square corner on the agent's side. The person's own message has the accent's tint and its square corner on theirs. The steps stay above the box, the thumbs and the usage line below it.
 - Nothing is smaller than 12px (`design.test.ts`). Small text is for facts beside a title, never for what has to be read.
-- A page's name is a title (`pageTitle`). A part's name is a `label`, in sentence case: no capitals, no letter spacing.
+- A page's name is in the bar above it, not in the page. A part's name is a `label`, in sentence case: no capitals, no letter spacing.
 - A row leads with what a person knows it by: a run by the subject of its mail, not by its playbook. A playbook is named in words
   ("Incident report"); its name on disk and its reference stay in the tooltip.
 - A border or a filled shape is for what can be pressed, or for a state. A fact (which agent, which domain, how long ago) is plain text.
@@ -69,10 +69,11 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 ## Layout
 
-- Three parts, always in the same places: where to go (the navigation, on every page), which conversation (its column, on the chat), and the work.
+- Three parts, always in the same places: where to go (the navigation, on every page), which conversation (its column, on the chat), and the work, under one bar that names it.
+- Work to do is a page with its count in the navigation. News is behind the bell at the end of the bar. What a pipeline started is not among a person's conversations.
 - The navigation groups the pages by what a person comes for, and each page has an icon. A new page joins a group; it does not get a place of its own.
   What belongs to the person or to no conversation (uploading documents, the theme, the account) is at its foot.
-- Folded to icons, everything keeps its name (`title`, `sr-only`) and its count, which stands under the icon and not over it, and no button goes away. The two choices, folded and conversations put away, are remembered.
+- Folded to icons, everything keeps its name (`title`, `sr-only`) and its count, which stands under the icon and not over it (beside it, on the bell), and no button goes away. The two choices, folded and conversations put away, are remembered.
 - The middle column is the conversation: its title, its transcript, its pause and the composer. What most messages do not need (an image, the questions
   to try) is behind one button beside the message box, not a row of its own.
 - A page says its name once.

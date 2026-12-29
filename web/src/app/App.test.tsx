@@ -226,8 +226,8 @@ describe("the page", () => {
     ];
     const known = { ...run("sysrun:w", `mail-incident-report · ${REF3}`, [], true), domain: "ops", mail_subject: "Checkout API returning 502 since 09:10 UTC" };
     const { container } = start({ "GET /v1/notices": () => json({ notices }), "GET /chat/sessions": () => json([session, known]) });
-    await waitFor(() => expect(container.querySelector("#nav-notices .notices-count")?.textContent).toBe("4"));
-    await userEvent.setup().click(container.querySelector("#nav-notices") as HTMLElement);
+    await waitFor(() => expect(container.querySelector("#noticesButton .notices-count")?.textContent).toBe("4"));
+    await userEvent.setup().click(container.querySelector("#noticesButton") as HTMLElement);
     await screen.findByText("Waiting for an approver");
     const [waiting, ticket, post, plain] = [...container.querySelectorAll("#notices .notice-item")];
 
@@ -283,7 +283,7 @@ describe("the page", () => {
   it("keeps what asks for the person in the navigation, so the conversation column holds the domain and the conversations", async () => {
     const { element, container } = start({ "GET /chat/approvals": () => json([{ thread_id: "t-wait", session_title: "VPN down", domain: "support", approval_id: "apr_7", items: [], resumable: true }]) });
     await waitFor(() => expect(element("#nav-needs-you .needs-you-count")?.textContent).toBe("1"));
-    expect([...container.querySelectorAll("nav[aria-label=Pages] button")].map((node) => node.id)).toEqual(["nav-chat", "nav-needs-you", "nav-notices", "nav-apps", "nav-connectors"]);
+    expect([...container.querySelectorAll("nav[aria-label=Pages] button")].map((node) => node.id)).toEqual(["nav-chat", "nav-needs-you", "nav-apps", "nav-connectors"]);
     expect(container.querySelector("#domainSidebar #needsYou, #domainSidebar #notices")).toBeNull();
     // jsdom lays nothing out, so this holds the classes that do it: the page is what scrolls, with a stacking context for what it holds.
     await userEvent.setup().click(element("#nav-needs-you"));
@@ -297,7 +297,7 @@ describe("the page", () => {
     expect((await screen.findByText("Nothing is waiting for you.")).className).toContain("needs-you-empty");
   });
 
-  it("lists the team's notices critical first on their own page, and opens the conversation a notice is about", async () => {
+  it("lists the team's notices critical first behind the bell, and opens the conversation a notice is about", async () => {
     const notices = [
       { id: 9, domain: null, channel: "mailbox-alerts", severity: "critical", text: "Held back: auth_failed from evil.example", thread_id: null, created_at: "2026-01-01T00:00:00Z" },
       { id: 8, domain: "support", channel: "support-runs", severity: "info", text: "A run is waiting under Needs you", thread_id: "sysrun:a", created_at: "2026-01-01T00:00:00Z" },
@@ -310,10 +310,10 @@ describe("the page", () => {
       "GET /chat/sessions/sysrun%3Aa/messages": () => json([message(0, "user", "System run: triage")]),
       "GET /chat/sessions/sysrun%3Aa/pending_approval": () => json(null),
     });
-    await waitFor(() => expect(element("#nav-notices .notices-count")?.textContent).toBe("2"));
+    await waitFor(() => expect(element("#noticesButton .notices-count")?.textContent).toBe("2"));
     // A critical one among the new: the count says so in red.
-    expect(element("#nav-notices .notices-count").className).toContain("bg-danger");
-    await user.click(element("#nav-notices"));
+    expect(element("#noticesButton .notices-count").className).toContain("bg-danger");
+    await user.click(element("#noticesButton"));
     await waitFor(() => expect(container.querySelector("#notices")?.textContent).toContain("Held back: auth_failed from evil.example"));
     const items = [...container.querySelectorAll("#notices li")];
     expect(items.map((node) => node.getAttribute("data-severity"))).toEqual(["critical", "info"]);
@@ -321,6 +321,7 @@ describe("the page", () => {
     expect(items[0]?.textContent).toContain("Team · mailbox-alerts");
     await user.click(screen.getByRole("button", { name: /A run is waiting under Needs you/ }));
     expect(await screen.findByText("System run: triage")).toBeTruthy();
+    expect(container.querySelector("#notices")).toBeNull();
     expect(element("#domainSelect").value).toBe("support");
     expect(api.sent("GET /chat/sessions/sysrun%3Aa/messages")[0]?.headers["X-Domain"]).toBe("support");
   });
@@ -328,23 +329,24 @@ describe("the page", () => {
   it("counts new notices until they are marked seen, and remembers that in this browser", async () => {
     const notices = [{ id: 5, domain: "support", channel: "support-escalations", severity: "info", text: "Ticket 7 escalated", thread_id: null, created_at: "2026-01-01T00:00:00Z" }];
     const first = start({ "GET /v1/notices": () => json({ notices }) });
-    await waitFor(() => expect(first.element("#nav-notices .notices-count")?.textContent).toBe("1"));
-    expect(first.element("#nav-notices .notices-count").className).not.toContain("bg-danger");
-    await first.user.click(first.element("#nav-notices"));
+    await waitFor(() => expect(first.element("#noticesButton .notices-count")?.textContent).toBe("1"));
+    expect(first.element("#noticesButton .notices-count").className).not.toContain("bg-danger");
+    await first.user.click(first.element("#noticesButton"));
     await screen.findByText(/Ticket 7 escalated/);
     await first.user.click(first.element("#noticesSeen"));
-    expect(first.container.querySelector("#nav-notices .notices-count")).toBeNull();
+    expect(first.container.querySelector("#noticesButton .notices-count")).toBeNull();
     expect(first.container.querySelector("#notices .notice-new")).toBeNull();
   });
 
   it("counts nothing for someone who has no notices and no runs, and shows no runs list", async () => {
     const { container } = start();
     await screen.findByRole("button", { name: "An older chat" });
-    expect(container.querySelector("#nav-notices .notices-count, #nav-needs-you .needs-you-count")).toBeNull();
-    expect(container.querySelector("#systemRuns")).toBeNull();
+    expect(container.querySelector("#noticesButton .notices-count, #nav-needs-you .needs-you-count")).toBeNull();
+    expect(container.querySelector("#systemRuns, #nav-runs")).toBeNull();
   });
 
   it("lists the runs a pipeline started apart from the person's conversations, with their tags and whether they wait", async () => {
+    window.location.hash = "#/runs";
     const { element, container } = start({
       "GET /chat/sessions": () => json([run("sysrun:q", "support-tier1-triage · quiet", ["routine"], false), run("sysrun:w", "support-tier1-triage · bad", ["urgent", "suspected_attack"], true), session]),
     });
@@ -362,11 +364,12 @@ describe("the page", () => {
     ]);
     expect(runs[0]?.querySelector(".system-run-waiting")?.textContent).toContain("Waiting for an answer");
     expect(runs[1]?.querySelector(".run-tag")).toBeNull();
-    expect(element("#systemRuns h2").textContent).toBe("System runs");
+    expect(element("#pageTitle").textContent).toBe("System runs");
     expect([...container.querySelectorAll("#sessionList .session-item")].map((node) => node.textContent)).toEqual(["An older chat"]);
   });
 
   it("marks a run's state on the edge of its card: needs an answer, stopped or flagged as an attack, or nothing asked", async () => {
+    window.location.hash = "#/runs";
     const { container } = start({
       "GET /chat/sessions": () =>
         json([
@@ -391,6 +394,7 @@ describe("the page", () => {
 
   it("names a run by the mail it is about when the server says which, and keeps the reference where it can still be found", async () => {
     const known = { ...run("sysrun:k", `mail-incident-report · ${REF}`, ["urgent"], true), mail_subject: SUBJECT };
+    window.location.hash = "#/runs";
     const { container } = start({ "GET /chat/sessions": () => json([known, run("sysrun:u", "mail-incident-report · other", [], false)]) });
     await screen.findByText(SUBJECT);
     const [first, second] = [...container.querySelectorAll("#systemRuns .system-run-item")];
@@ -405,6 +409,7 @@ describe("the page", () => {
   });
 
   it("puts a run's state on a row of its own, so it never takes the title's room", async () => {
+    window.location.hash = "#/runs";
     const { container } = start({ "GET /chat/sessions": () => json([run("sysrun:w", `mail-incident-report · ${REF}`, ["urgent"], true), run("sysrun:s", "mail-incident-report · late", [], false, "timeout")]) });
     await screen.findByText(REF);
     const [waiting, stopped] = [...container.querySelectorAll("#systemRuns .system-run-item")];
@@ -420,6 +425,7 @@ describe("the page", () => {
   });
 
   it("tags each run with the domain it belongs to, apart from what its event was flagged with", async () => {
+    window.location.hash = "#/runs";
     const { container } = start({
       "GET /chat/sessions": () => json([{ ...run("sysrun:o", "mail-incident-report · a", ["urgent"], false), domain: "ops" }, run("sysrun:s", "mail-customer-complaint · b", [], false)]),
     });
@@ -435,6 +441,7 @@ describe("the page", () => {
   });
 
   it("shows a title that is not `playbook · reference` whole, as it was", async () => {
+    window.location.hash = "#/runs";
     const { container } = start({ "GET /chat/sessions": () => json([run("sysrun:o", "An older run's title", [], false)]) });
     await screen.findByText("An older run's title");
 
@@ -443,6 +450,7 @@ describe("the page", () => {
 
   it("says a run stopped before it finished, after the waiting ones, and in the conversation itself with what can be done", async () => {
     const stopped = { ...run("sysrun:s", "support-tier1-triage · late", [], false, "timeout"), can_send: true, can_approve: true };
+    window.location.hash = "#/runs";
     const { user, element, container } = start({
       "GET /chat/sessions": () => json([run("sysrun:q", "support-tier1-triage · quiet", [], false), stopped, run("sysrun:w", "support-tier1-triage · asks", [], true)]),
       "GET /chat/sessions/sysrun%3As/messages": () =>
@@ -453,16 +461,26 @@ describe("the page", () => {
     const runs = [...container.querySelectorAll("#systemRuns .system-run-item")];
     expect(runs.map((node) => node.querySelector(".system-run-ref")?.textContent)).toEqual(["asks", "late", "quiet"]);
     expect(runs[1]?.querySelector(".system-run-stopped")?.textContent).toBe("Stopped: timed out");
-    expect(element("#systemRuns h2 + span").textContent).toBe("1 waiting · 1 stopped");
+    expect([...container.querySelectorAll("#systemRuns h2")].map((node) => node.textContent)).toEqual(["Waiting for an answer 1", "Stopped before it finished 1", "No answer needed 1"]);
     await user.click(runs[1] as HTMLElement);
     expect((await screen.findByText(/the support-tier1-triage playbook for item late/)).closest(".run-start")?.textContent).toContain("Started by the pipeline");
     expect(element("#messages .msg.user")).toBeNull();
     expect(element("#runStopped").textContent).toContain("Stopped: timed out.");
     expect(element("#runStopped").textContent).toContain("send a message to continue it");
+    // Read and answered as a conversation is, but a part of System runs: the person's own conversations are not beside it, nor questions to try.
+    expect(element("#nav-runs").getAttribute("aria-current")).toBe("page");
+    expect(element("#nav-chat").getAttribute("aria-current")).toBeNull();
+    expect(putAway(element("#domainSidebar"))).toBe(true);
+    expect(container.querySelector("#tryAsking, #conversationsToggle")).toBeNull();
+    expect(element("#input").placeholder).toBe("Reply to this run");
+    await user.click(element("#backToRuns"));
+    expect(window.location.hash).toBe("#/runs");
+    expect(container.querySelectorAll("#systemRuns .system-run-item")).toHaveLength(3);
   });
 
   it("lays a run's opening out as the playbook, the item and the flags when the server sends the parts", async () => {
     const sentence = "Started by the deployment's pipeline, not a person: the mail-customer-complaint playbook for item mp39. Flagged: needs reply.";
+    window.location.hash = "#/runs";
     const { user } = start({
       "GET /chat/sessions": () => json([run("sysrun:p", "mail-customer-complaint · mp39", ["needs_reply"], false)]),
       "GET /chat/sessions/sysrun%3Ap/messages": () =>
@@ -483,6 +501,7 @@ describe("the page", () => {
   });
 
   it("tells a reader of a stopped run that an approver can continue it", async () => {
+    window.location.hash = "#/runs";
     const { user, element } = start({
       "GET /chat/sessions": () => json([run("sysrun:s", "support-tier1-triage · late", [], false, "error")]),
       "GET /chat/sessions/sysrun%3As/messages": () => json([]),
@@ -495,6 +514,7 @@ describe("the page", () => {
 
   it("shows a run a pipeline started as it works, though this page never started it", async () => {
     let asked = 0;
+    window.location.hash = "#/runs";
     const { api, user, element } = start({
       "GET /chat/sessions": () => json([run("sysrun:l", "mail-customer-complaint · m1", [], false)]),
       "GET /chat/sessions/sysrun%3Al/messages": () => json([{ ...message(0, "system", "Started by the deployment's pipeline, not a person."), origin: "system_run" }]),
@@ -529,6 +549,7 @@ describe("the page", () => {
         { title: "Call count_similar_mail", tools: [{ name: "count_similar_mail", label: "Count similar emails" }], status: "skipped" },
       ],
     };
+    window.location.hash = "#/runs";
     const { user, element, container } = start({
       "GET /chat/sessions": () => json([run("sysrun:p", "mail-customer-complaint · m2", [], false), session]),
       "GET /chat/sessions/sysrun%3Ap/messages": () => json([]),
@@ -592,6 +613,7 @@ describe("the page", () => {
         },
       ],
     };
+    window.location.hash = "#/runs";
     const { user, element, container } = start({
       "GET /chat/sessions": () => json([run("sysrun:q", "mail-incident-report · m3", [], false), session]),
       "GET /chat/sessions/sysrun%3Aq/messages": () => json([]),
@@ -908,13 +930,13 @@ describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
     { ...run("sysrun:1", "mail-incident-report · a1", [], false), mail_subject: "Checkout API returning 502" },
   ];
 
-  it("searches the titles of every list at once, without case or accents, and says when nothing matches", async () => {
+  it("searches the titles of every domain at once, without case or accents, and says when nothing matches", async () => {
     const { user, element, container } = start({ "GET /chat/sessions": () => json(listed) });
     await screen.findByRole("button", { name: "Hợp đồng thuê văn phòng" });
     const found = () => [...container.querySelectorAll(".session-item, .system-run-item")].map((node) => node.getAttribute("title")?.split(" (")[0]);
-    const search = async (words: string) => {
-      await user.clear(element("#conversationSearch"));
-      await user.type(element("#conversationSearch"), words);
+    const search = async (words: string, box = "#conversationSearch") => {
+      await user.clear(element(box));
+      await user.type(element(box), words);
     };
     await search("van HOP dong");
     expect(found()).toEqual(["Hợp đồng thuê văn phòng"]);
@@ -922,13 +944,74 @@ describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
     expect(found()).toEqual(["Password reset"]);
     // In another domain, whose list is folded until something in it is looked for.
     expect((container.querySelector(".other-domain") as HTMLDetailsElement).open).toBe(true);
-    await search("checkout");
-    expect(found()).toEqual(["Checkout API returning 502"]);
     await search("nothing like it");
     expect(container.querySelector(".search-empty")?.textContent).toContain("nothing like it");
     await user.clear(element("#conversationSearch"));
-    expect(found()).toHaveLength(3);
+    // The person's own: what a pipeline started is on its page, with a search of its own.
+    expect(found()).toHaveLength(2);
     expect((container.querySelector(".other-domain") as HTMLDetailsElement).open).toBe(false);
+    await user.click(element("#nav-runs"));
+    const runs = () => [...container.querySelectorAll(".system-run-item")].map((node) => node.getAttribute("title")?.split(" (")[0]);
+    await search("checkout", "#runSearch");
+    expect(runs()).toEqual(["Checkout API returning 502"]);
+    await search("password", "#runSearch");
+    expect(runs()).toEqual([]);
+    expect(container.querySelector("#systemRuns .search-empty")?.textContent).toContain("password");
+  });
+
+  it("goes back from a run to the conversation the person had open before it, in its own domain", async () => {
+    const { user, element } = start({
+      "GET /chat/sessions": () => json([session, { ...run("sysrun:o", "mail-incident-report · o1", [], false), domain: "support" }]),
+      "GET /chat/sessions/t-old/messages": () => json([message(0, "user", "an old question")]),
+      "GET /chat/sessions/t-old/pending_approval": () => json(null),
+      "GET /chat/sessions/sysrun%3Ao/messages": () => json([message(0, "user", "the run's words")]),
+      "GET /chat/sessions/sysrun%3Ao/pending_approval": () => json(null),
+    });
+    await user.click(await screen.findByRole("button", { name: "An older chat" }));
+    await screen.findByText("an old question");
+    await user.click(element("#nav-runs"));
+    await user.click(await screen.findByRole("button", { name: /Incident report.*o1/ }));
+    await screen.findByText("the run's words");
+    expect(element("#domainSelect").value).toBe("support");
+    await user.click(element("#nav-chat"));
+    expect(await screen.findByText("an old question")).toBeTruthy();
+    expect(element("#domainSelect").value).toBe("ecorp");
+    expect(element("#nav-chat").getAttribute("aria-current")).toBe("page");
+    expect(putAway(element("#domainSidebar"))).toBe(false);
+  });
+
+  it("has the bell at the end of the bar above every page, with what is new beside it, and closes it on Escape and on a click outside", async () => {
+    const notices = [{ id: 5, domain: "support", channel: "support-escalations", severity: "info", text: "Ticket 7 escalated", thread_id: null, created_at: "2026-01-01T00:00:00Z" }];
+    const { user, element, container } = start({ "GET /v1/notices": () => json({ notices }) });
+    await waitFor(() => expect(element("#noticesButton").getAttribute("aria-label")).toBe("Notices, 1 new"));
+    expect(element("#noticesButton .notices-count").className).not.toContain("absolute");
+    for (const page of ["#nav-needs-you", "#nav-apps", "#nav-connectors", "#nav-chat"]) {
+      await user.click(element(page));
+      expect(element("main > header").lastElementChild?.querySelector("#noticesButton")).not.toBeNull();
+    }
+    await user.click(element("#noticesButton"));
+    expect(element("#notices").textContent).toContain("Ticket 7 escalated");
+    await user.keyboard("{Escape}");
+    expect(container.querySelector("#notices")).toBeNull();
+    await user.click(element("#noticesButton"));
+    await user.click(element("#input"));
+    expect(container.querySelector("#notices")).toBeNull();
+    // Reading them is not marking them seen.
+    expect(element("#noticesButton .notices-count").textContent).toBe("1");
+  });
+
+  it("says what the agent is for beside its name, with every question to try, also in the middle of a conversation", async () => {
+    const { api, user, element, container } = start({ "POST /chat/stream/queued": () => sse({ type: "token", content: "ok" }, { type: "done" }) });
+    await screen.findByRole("option", { name: "General Assistant" });
+    await user.type(element("#input"), "hi{Enter}");
+    await waitFor(() => expect(useChat.getState().turn).toBeNull());
+    await user.click(element("#agentInfo"));
+    expect(element(".agent-description").textContent).toBe("What General Assistant does. And more about it.");
+    const questions = [...container.querySelectorAll<HTMLElement>("#suggestedQuestions .suggested-question")];
+    expect(questions.length).toBeGreaterThan(4);
+    await user.click(questions[0] as HTMLElement);
+    expect(container.querySelector(".agent-description")).toBeNull();
+    await waitFor(() => expect(api.sent("POST /chat/stream/queued")).toHaveLength(2));
   });
 
   it("names the open conversation above it, and goes back to any question asked in it", async () => {
@@ -1005,7 +1088,10 @@ describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
 
   it("asks one of the questions to try from the message box's row, in the middle of a conversation", async () => {
     const { api, user, element, container } = start({ "POST /chat/stream/queued": () => sse({ type: "token", content: "ok" }, { type: "done" }) });
-    expect(container.querySelectorAll(".empty-conversation .suggested-question")).toHaveLength(4);
+    const offered = [...container.querySelectorAll(".empty-conversation .suggested-question")];
+    expect(offered).toHaveLength(4);
+    // With what each is meant to exercise, here as in the full list.
+    expect(offered.some((node) => /tool/.test(node.querySelector("span")?.textContent ?? ""))).toBe(true);
     await user.type(element("#input"), "hi{Enter}");
     await waitFor(() => expect(useChat.getState().turn).toBeNull());
     expect(container.querySelector(".empty-conversation")).toBeNull();
