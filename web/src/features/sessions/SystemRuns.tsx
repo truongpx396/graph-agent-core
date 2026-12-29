@@ -18,7 +18,7 @@ export const STOPPED: Record<NonNullable<SessionSummary["stopped"]>, string> = {
 
 // A card, not a line of text like the person's own conversations: a pipeline's run is somebody else's work waiting to be looked at, and its left edge says what state it is in.
 const item =
-  "system-run-item block w-full cursor-pointer rounded-xl border border-l-[3px] border-line px-3.5 py-2.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default aria-[current=page]:bg-surface-hover";
+  "system-run-item block w-full cursor-pointer rounded-lg border border-l-[3px] border-line bg-page px-2.5 py-2 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft";
 
 /** Where a run stands, as the colour of its left edge: it needs an answer, it failed, it was flagged as an attack, or nothing is asked of anyone. */
 function edgeOf(run: SessionSummary): string {
@@ -93,7 +93,7 @@ function RunCard({ run, names, onOpen }: { run: SessionSummary; names: Record<st
   );
 }
 
-/** `onOpen`: a run was chosen, so the chat is shown. */
+/** The list of runs: the column beside the run that is open, as the conversations are beside the chat; on a phone the page itself, until one is chosen. */
 export function SystemRuns({ names, onOpen }: { names: Record<string, string>; onOpen: () => void }) {
   const { data: sessions = [], isPending, isError, refetch } = useSessions(true);
   const [typed, setTyped] = useState("");
@@ -101,23 +101,13 @@ export function SystemRuns({ names, onOpen }: { names: Record<string, string>; o
   const runs = sessions.filter((session) => session.system_run);
   const found = runs.filter((run) => matches(run, query));
   return (
-    <section id="systemRuns" aria-label="System runs" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <p className="text-sm text-ink-2">Started by the deployment's own pipeline (the mail watcher), not by a person.</p>
-      {isPending && <div className={cx(skeleton, "h-40 shrink-0")} aria-hidden="true" />}
-      {isError && runs.length === 0 && (
-        <p className={retryLine}>
-          Couldn't load the runs ·{" "}
-          <button type="button" className="cursor-pointer font-semibold text-accent" onClick={() => void refetch()}>
-            Retry
-          </button>
-        </p>
-      )}
-      {!isPending && !isError && runs.length === 0 && <p className="system-runs-empty mt-6 text-center text-sm text-muted">No run yet.</p>}
-      {runs.length > 0 && (
+    <section id="systemRuns" aria-label="System runs" className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col gap-2 px-3 pb-3 phone:px-0">
+        <h2 className={cx(label, "phone:hidden")}>System runs</h2>
         <input
           id="runSearch"
           type="search"
-          className={cx(control, "w-full shrink-0")}
+          className={cx(control, "w-full")}
           placeholder="Search system runs"
           aria-label="Search system runs"
           title="Searches the playbook, the reference and the subject of the mail"
@@ -125,26 +115,49 @@ export function SystemRuns({ names, onOpen }: { names: Record<string, string>; o
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
-      )}
-      {runs.length > 0 && found.length === 0 && <p className="search-empty text-sm text-muted">No run has “{query}” in its title.</p>}
-      {GROUPS.map(({ name, has }) => {
-        // A suspected attack first, then the server's order.
-        const rows = found.filter(has).toSorted((a, b) => Number(isCritical(b.labels)) - Number(isCritical(a.labels)));
-        return (
-          rows.length > 0 && (
-            <section key={name} aria-label={name} className="run-group">
-              <h2 className={cx(label, "mb-2")}>
-                {name} <span className="font-normal text-muted">{rows.length}</span>
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {rows.map((run) => (
-                  <RunCard key={run.thread_id} run={run} names={names} onOpen={onOpen} />
-                ))}
-              </ul>
-            </section>
-          )
-        );
-      })}
+      </div>
+      <div className="relative min-h-0 flex-1 overflow-y-auto border-t border-line px-2 pb-3 phone:px-0">
+        {isPending && <div className={cx(skeleton, "mt-3 h-40")} aria-hidden="true" />}
+        {isError && runs.length === 0 && (
+          <p className={retryLine}>
+            Couldn't load the runs ·{" "}
+            <button type="button" className="cursor-pointer font-semibold text-accent" onClick={() => void refetch()}>
+              Retry
+            </button>
+          </p>
+        )}
+        {!isPending && !isError && runs.length === 0 && <p className="system-runs-empty px-2.5 py-3 text-xs text-muted">No run yet.</p>}
+        {runs.length > 0 && found.length === 0 && <p className="search-empty px-2.5 py-3 text-xs text-muted">No run has “{query}” in its title.</p>}
+        {GROUPS.map(({ name, has }) => {
+          // A suspected attack first, then the server's order.
+          const rows = found.filter(has).toSorted((a, b) => Number(isCritical(b.labels)) - Number(isCritical(a.labels)));
+          return (
+            rows.length > 0 && (
+              <section key={name} aria-label={name} className="run-group">
+                <h3 className="px-1 pt-3 pb-1.5 text-xs font-semibold text-muted">
+                  {name} ({rows.length})
+                </h3>
+                <ul className="flex flex-col gap-1.5">
+                  {rows.map((run) => (
+                    <RunCard key={run.thread_id} run={run} names={names} onOpen={onOpen} />
+                  ))}
+                </ul>
+              </section>
+            )
+          );
+        })}
+      </div>
     </section>
+  );
+}
+
+/** Beside the list, before a run is chosen. */
+export function NoRunOpen() {
+  return (
+    <div id="noRunOpen" className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <Icon name="robot" label="" className="size-8 text-muted" />
+      <p className="text-xl font-semibold tracking-tight">Choose a run</p>
+      <p className="max-w-sm text-sm text-ink-2">The deployment's own pipeline (the mail watcher) starts these, not a person. Open one to read what the agent did, answer what it asks, or reply to continue it.</p>
+    </div>
   );
 }

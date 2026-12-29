@@ -4,14 +4,14 @@ import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, Outline, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
 import { PaymentControlsPage } from "@/features/finance";
-import { ConversationTitle, Conversations, NeedsYou, NoticesBell, StoppedNote, SystemRuns, useConversationLink, useHasRuns, useHistory, useInbox, useOwnConversation } from "@/features/sessions";
+import { ConversationTitle, Conversations, NeedsYou, NoRunOpen, NoticesBell, StoppedNote, SystemRuns, useConversationLink, useHasRuns, useHistory, useInbox, useOwnConversation } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
 import { AgentInfo, DomainSelect, IdentityPickers, useRuntime, useWorkspace, Welcome } from "@/features/workspace";
 import { cx, iconButton } from "@/shared/lib/classes";
 import { Icon } from "@/shared/ui/icons";
 import { useTurnHints } from "./hints";
-import { useDrawerDismiss, useLayout } from "./layout";
+import { useDrawerDismiss, useLayout, useWideWindow } from "./layout";
 import { type Count, SideNav } from "./SideNav";
 import { PAGE_TITLE, showView, useView, type View } from "./view";
 
@@ -22,6 +22,9 @@ const toChat = () => {
   showView("chat");
   useLayout.getState().closeDrawer();
 };
+
+/** A run was chosen in the list of them. */
+const toRuns = () => showView("runs");
 
 export function App() {
   const ready = useAuth((state) => state.ready);
@@ -54,7 +57,6 @@ export function App() {
   // A conversation's own address (`#/c/<domain>/<thread>`, what a Slack notice links to) opens it once the person's list and the domains are known.
   useConversationLink(ready && !signedOut, agents.map((candidate) => candidate.id));
   const view = useView();
-  const chatting = view === "chat";
   const signedIn = ready && !signedOut;
   // Read here, for every page: the navigation's counts, and a browser notification for a new pause whichever page is showing.
   const inbox = useInbox(signedIn);
@@ -63,11 +65,21 @@ export function App() {
   // The server says when one starts or ends, so the page does not have to keep asking (the poll stays behind it, slower).
   useTurnHints(signedIn);
   const hasRuns = useHasRuns(signedIn);
-  // An opened run is read and answered as a conversation is, and stays a part of System runs: without the person's own conversations and questions to try around it.
+  // System runs is laid out as the chat is: the list in the column, what is open beside it. An open run belongs there however it was opened (a notice, Needs you).
   const { runOpen, resume } = useOwnConversation(signedIn);
-  const readingRun = chatting && runOpen;
+  const wide = useWideWindow();
+  const chatting = view === "chat" && !runOpen;
+  const inRuns = view === "runs" || (view === "chat" && runOpen);
+  const readingRun = inRuns && runOpen;
+  /** A conversation is on screen: the person's, or a run. */
+  const talking = chatting || readingRun;
+  /** On a phone the list is in the run's place, so the way back to it closes the run. */
+  const backToRuns = () => {
+    resume();
+    showView("runs");
+  };
   const pick = (page: View) => {
-    if (page === "chat" && runOpen) resume();
+    if (runOpen && (page === "chat" || (page === "runs" && !wide))) resume();
     showView(page);
     useLayout.getState().closeDrawer();
   };
@@ -105,36 +117,39 @@ export function App() {
         )}
       >
         <div className="contents desk:row-start-1 desk:flex desk:min-h-0 desk:flex-col desk:border-r desk:border-line">
-          <SideNav view={readingRun ? "runs" : view} shown={shown} counts={counts} onPick={pick} />
+          <SideNav view={inRuns ? "runs" : view} shown={shown} counts={counts} onPick={pick} />
         </div>
         {/* Hidden, not unmounted, on the other pages: the search and what was scrolled to are still there on the way back. A phone's drawer always has it. */}
         <aside
           id="domainSidebar"
-          aria-label="Conversations"
-          className={cx("flex flex-col pt-3 desk:col-start-2 desk:row-span-2 desk:row-start-1 desk:h-dvh desk:w-72 desk:border-r desk:border-line phone:flex-1", (!chatting || readingRun || conversationsHidden) && "desk:hidden")}
+          aria-label={inRuns && wide ? "Runs" : "Conversations"}
+          className={cx("flex flex-col pt-3 desk:col-start-2 desk:row-span-2 desk:row-start-1 desk:h-dvh desk:w-72 desk:border-r desk:border-line phone:flex-1", ((!chatting && !inRuns) || (talking && conversationsHidden)) && "desk:hidden")}
         >
-          <div className="shrink-0 px-3 pb-3">
-            <DomainSelect
-              agents={agents}
-              failed={runtime.isError}
-              onRetry={() => void runtime.refetch()}
-              about={
-                !signedOut && (
-                  <AgentInfo
-                    key={domain}
-                    at="picker"
-                    agent={agent}
-                    disabled={busy}
-                    onAsk={(question) => {
-                      toChat();
-                      ask(question);
-                    }}
-                  />
-                )
-              }
-            />
+          {inRuns && wide && signedIn && <SystemRuns names={names} onOpen={toRuns} />}
+          <div hidden={inRuns && wide} className="contents">
+            <div className="shrink-0 px-3 pb-3">
+              <DomainSelect
+                agents={agents}
+                failed={runtime.isError}
+                onRetry={() => void runtime.refetch()}
+                about={
+                  !signedOut && (
+                    <AgentInfo
+                      key={domain}
+                      at="picker"
+                      agent={agent}
+                      disabled={busy}
+                      onAsk={(question) => {
+                        toChat();
+                        ask(question);
+                      }}
+                    />
+                  )
+                }
+              />
+            </div>
+            <Conversations ready={ready} signedOut={signedOut} names={names} onOpen={toChat} />
           </div>
-          <Conversations ready={ready} signedOut={signedOut} names={names} onOpen={toChat} />
         </aside>
         {/* What belongs to the person, or to no conversation at all. */}
         <div className="flex flex-col gap-0.5 phone:grid phone:grid-cols-[1.4fr_1fr] border-t border-line bg-sidebar px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] desk:col-start-1 desk:row-start-2 desk:border-r phone:sticky phone:bottom-0">
@@ -151,29 +166,29 @@ export function App() {
             <Icon name="menu" label="" className="size-5" />
             {calling > 0 && <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2 rounded-full bg-accent" />}
           </button>
-          {chatting && !readingRun && (
+          {talking && (
             <button
               type="button"
               id="conversationsToggle"
               className={cx(iconButton, "phone:hidden")}
-              title={conversationsHidden ? "Show the conversations" : "Hide the conversations"}
-              aria-label="Conversations"
+              title={conversationsHidden ? "Show the list" : "Hide the list"}
+              aria-label={readingRun ? "Runs" : "Conversations"}
               aria-pressed={!conversationsHidden}
               onClick={toggleConversations}
             >
               <Icon name="panel" label="" className="size-4" />
             </button>
           )}
-          {chatting ? (
-            <ConversationTitle enabled={signedIn} onRuns={() => showView("runs")} />
+          {talking || view === "chat" ? (
+            <ConversationTitle enabled={signedIn} onRuns={backToRuns} />
           ) : (
             <h1 id="pageTitle" className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">
               {PAGE_TITLE[view]}
             </h1>
           )}
-          {chatting && <Outline key={threadId} history={history} />}
+          {talking && <Outline key={threadId} history={history} />}
           {/* Where the list, and its own button, are out of sight. */}
-          {chatting && !readingRun && (
+          {chatting && (
             <button type="button" className={cx(iconButton, !conversationsHidden && "desk:hidden")} aria-label="Start a new conversation" title="New conversation" disabled={streaming} onClick={startFresh}>
               <Icon name="plus" label="" className="size-5" />
             </button>
@@ -181,8 +196,8 @@ export function App() {
           {signedIn && <NoticesBell inbox={inbox} names={names} onOpen={toChat} />}
           {signedOut && <AuthBox />}
         </header>
-        <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !chatting && "pt-4 phone:pt-3", WIDE.has(view) ? "max-w-5xl" : "max-w-[760px]")}>
-          <div hidden={!chatting} className="flex min-h-0 flex-1 flex-col">
+        <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !talking && "pt-4 phone:pt-3", WIDE.has(view) ? "max-w-5xl" : "max-w-[760px]")}>
+          <div hidden={!talking} className="flex min-h-0 flex-1 flex-col">
             <Transcript history={history} welcome={<Welcome agent={agent} signedOut={signedOut} onAsk={ask} />} />
             {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
             {!history.loading && <StoppedNote enabled={signedIn} />}
@@ -195,7 +210,7 @@ export function App() {
             />
           </div>
           {signedIn && view === "needs-you" && <NeedsYou inbox={inbox} names={names} onOpen={toChat} />}
-          {signedIn && view === "runs" && <SystemRuns names={names} onOpen={toChat} />}
+          {signedIn && inRuns && !runOpen && (wide ? <NoRunOpen /> : <SystemRuns names={names} onOpen={toRuns} />)}
           {view === "controls" && hasFinance && <PaymentControlsPage ready={ready} signedOut={signedOut} />}
           {view === "apps" && <AppsPages ready={ready} signedOut={signedOut} />}
           {view === "connectors" && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}

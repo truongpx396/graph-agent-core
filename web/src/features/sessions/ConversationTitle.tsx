@@ -1,9 +1,9 @@
 import { useChat } from "@/features/chat";
-import { iconButton } from "@/shared/lib/classes";
+import { cx, iconButton } from "@/shared/lib/classes";
 import { Icon } from "@/shared/ui/icons";
 import { useSessions } from "./queries";
 
-/** Which conversation this is, above its transcript: the list that says so may be put away, or in a phone's drawer. `onRuns`: back to the page a run was opened from. */
+/** Which conversation this is, above its transcript: the list that says so may be put away, or in a phone's drawer. `onRuns`: back to the list a run was opened from. */
 export function ConversationTitle({ enabled, onRuns }: { enabled: boolean; onRuns: () => void }) {
   const threadId = useChat((state) => state.threadId);
   const { data: sessions = [] } = useSessions(enabled);
@@ -11,9 +11,9 @@ export function ConversationTitle({ enabled, onRuns }: { enabled: boolean; onRun
   const title = session?.mail_subject || session?.title || "New conversation";
   return (
     <h1 id="conversationTitle" className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-      {/* A run is not in the conversation column, so what lists it is one click away from it. */}
+      {/* On a phone the list is not beside the run but in its place. */}
       {session?.system_run && (
-        <button type="button" id="backToRuns" className={iconButton} title="Back to System runs" aria-label="Back to System runs" onClick={onRuns}>
+        <button type="button" id="backToRuns" className={cx(iconButton, "desk:hidden")} title="Back to System runs" aria-label="Back to System runs" onClick={onRuns}>
           <Icon name="back" label="" className="size-4" />
         </button>
       )}

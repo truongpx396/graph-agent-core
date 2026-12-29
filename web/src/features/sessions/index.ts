@@ -6,5 +6,5 @@ export { APPROVALS_KEY, NOTICES_KEY, SESSIONS_KEY, useHistory } from "./queries"
 export { Conversations } from "./Conversations";
 export { ConversationTitle } from "./ConversationTitle";
 export { StoppedNote } from "./StoppedNote";
-export { SystemRuns, useHasRuns } from "./SystemRuns";
+export { NoRunOpen, SystemRuns, useHasRuns } from "./SystemRuns";
 export { useOwnConversation } from "./useOwnConversation";

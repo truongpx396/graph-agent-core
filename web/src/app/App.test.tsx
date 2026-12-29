@@ -461,21 +461,27 @@ describe("the page", () => {
     const runs = [...container.querySelectorAll("#systemRuns .system-run-item")];
     expect(runs.map((node) => node.querySelector(".system-run-ref")?.textContent)).toEqual(["asks", "late", "quiet"]);
     expect(runs[1]?.querySelector(".system-run-stopped")?.textContent).toBe("Stopped: timed out");
-    expect([...container.querySelectorAll("#systemRuns h2")].map((node) => node.textContent)).toEqual(["Waiting for an answer 1", "Stopped before it finished 1", "No answer needed 1"]);
+    expect([...container.querySelectorAll("#systemRuns h3")].map((node) => node.textContent)).toEqual(["Waiting for an answer (1)", "Stopped before it finished (1)", "No answer needed (1)"]);
     await user.click(runs[1] as HTMLElement);
     expect((await screen.findByText(/the support-tier1-triage playbook for item late/)).closest(".run-start")?.textContent).toContain("Started by the pipeline");
     expect(element("#messages .msg.user")).toBeNull();
     expect(element("#runStopped").textContent).toContain("Stopped: timed out.");
     expect(element("#runStopped").textContent).toContain("send a message to continue it");
-    // Read and answered as a conversation is, but a part of System runs: the person's own conversations are not beside it, nor questions to try.
+    // Laid out as the chat is, and a part of System runs: the runs are beside it, not the person's own conversations, and no questions to try.
     expect(element("#nav-runs").getAttribute("aria-current")).toBe("page");
     expect(element("#nav-chat").getAttribute("aria-current")).toBeNull();
-    expect(putAway(element("#domainSidebar"))).toBe(true);
-    expect(container.querySelector("#tryAsking, #conversationsToggle")).toBeNull();
+    expect(putAway(element("#domainSidebar"))).toBe(false);
+    expect([...container.querySelectorAll("#domainSidebar #systemRuns .system-run-item")].map((node) => node.getAttribute("aria-current"))).toEqual([null, "page", null]);
+    expect(element("#newChat").closest("[hidden]")).not.toBeNull();
+    expect(container.querySelector("#tryAsking")).toBeNull();
     expect(element("#input").placeholder).toBe("Reply to this run");
-    await user.click(element("#backToRuns"));
-    expect(window.location.hash).toBe("#/runs");
-    expect(container.querySelectorAll("#systemRuns .system-run-item")).toHaveLength(3);
+    // The list can be put away while one is read, and comes back when none is.
+    await user.click(element("#conversationsToggle"));
+    expect(putAway(element("#domainSidebar"))).toBe(true);
+    await user.click(element("#nav-chat"));
+    await user.click(element("#nav-runs"));
+    expect(putAway(element("#domainSidebar"))).toBe(false);
+    expect(element("#noRunOpen").textContent).toContain("Choose a run");
   });
 
   it("lays a run's opening out as the playbook, the item and the flags when the server sends the parts", async () => {
@@ -578,6 +584,7 @@ describe("the page", () => {
     await user.keyboard("{Escape}");
     expect(container.querySelector("#playbookSteps")).toBeNull();
     // A conversation that follows no playbook has no button.
+    await user.click(element("#nav-chat"));
     await user.click(screen.getByRole("button", { name: /An older chat/ }));
     await waitFor(() => expect(container.querySelector("#stepsButton")).toBeNull());
   });
@@ -978,6 +985,22 @@ describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
     expect(element("#domainSelect").value).toBe("ecorp");
     expect(element("#nav-chat").getAttribute("aria-current")).toBe("page");
     expect(putAway(element("#domainSidebar"))).toBe(false);
+  });
+
+  it("shows the runs in the page's own place on a phone, and one of them in theirs, with a way back", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    window.location.hash = "#/runs";
+    const { user, element, container } = start({
+      "GET /chat/sessions": () => json([run("sysrun:o", "mail-incident-report · o1", [], false)]),
+      "GET /chat/sessions/sysrun%3Ao/messages": () => json([message(0, "user", "the run's words")]),
+      "GET /chat/sessions/sysrun%3Ao/pending_approval": () => json(null),
+    });
+    await user.click(await screen.findByRole("button", { name: /Incident report.*o1/ }));
+    await screen.findByText("the run's words");
+    expect(container.querySelector("#systemRuns")).toBeNull();
+    await user.click(element("#backToRuns"));
+    expect(element("main #systemRuns .system-run-item").getAttribute("aria-current")).toBeNull();
+    expect(element("#pageTitle").textContent).toBe("System runs");
   });
 
   it("has the bell at the end of the bar above every page, with what is new beside it, and closes it on Escape and on a click outside", async () => {

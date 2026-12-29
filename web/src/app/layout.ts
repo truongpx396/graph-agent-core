@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { localStore } from "@/shared/lib/storage";
 
@@ -41,6 +41,15 @@ export const useLayout = create<Layout>((set, get) => ({
   closeDrawer: () => set({ drawer: false }),
 }));
 
+const WIDE_WINDOW = "(width >= 700px)";
+const onWidth = (notify: () => void) => {
+  const wide = window.matchMedia?.(WIDE_WINDOW);
+  wide?.addEventListener("change", notify);
+  return () => wide?.removeEventListener("change", notify);
+};
+/** `desk:` for what is not only a matter of style: where a list is, beside what it opens or in its place. */
+export const useWideWindow = (): boolean => useSyncExternalStore(onWidth, () => window.matchMedia?.(WIDE_WINDOW).matches ?? true);
+
 /** While the drawer is open: Escape closes it, and so does a window that grew past a phone's width, which would otherwise leave the page behind it inert. */
 export function useDrawerDismiss(): void {
   const open = useLayout((state) => state.drawer);
@@ -50,7 +59,7 @@ export function useDrawerDismiss(): void {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") close();
     };
-    const wide = window.matchMedia?.("(width >= 700px)");
+    const wide = window.matchMedia?.(WIDE_WINDOW);
     document.addEventListener("keydown", escape);
     wide?.addEventListener("change", close);
     return () => {
