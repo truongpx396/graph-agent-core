@@ -30,6 +30,7 @@ TIERS = {
     "slack_search_messages": "read_only", "slack_list_channels": "read_only", "slack_send_message": "outward",
     "slackbot_list_channels": "read_only", "slackbot_read_channel": "read_only", "slackbot_post_message": "outward",
     "telegram_get_bot": "read_only", "telegram_get_chat": "read_only", "telegram_send_message": "outward",
+    "x_get_my_posts": "read_only", "x_get_mentions": "read_only", "x_create_post": "outward", "x_reply_to_post": "outward",
     "fb_list_page_posts": "read_only", "fb_publish_page_post": "outward", "fb_reply_to_comment": "outward", "ask_clarification": "read_only",
 }  # fmt: skip
 

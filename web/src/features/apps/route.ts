@@ -19,12 +19,12 @@ const TABS = new Set<string>(["all", "connected", "shared"]);
 
 export function readRoute(hash: string = window.location.hash): AppsRoute {
   const [path = "", query = ""] = hash.split("?");
-  const id = /^#\/apps\/([a-z][a-z0-9]{1,31})$/.exec(path)?.[1];
+  const id = /^#\/apps\/([a-z][a-z0-9]{0,31})$/.exec(path)?.[1];
   const params = new URLSearchParams(query);
   const connected = params.get("connected");
   const error = params.get("connect_error");
   const choose = params.get("choose");
-  const app = /^[a-z][a-z0-9]{1,31}$/.exec(params.get("app") ?? "")?.[0];
+  const app = /^[a-z][a-z0-9]{0,31}$/.exec(params.get("app") ?? "")?.[0];
   const outcome: ConnectOutcome = connected ? { connected } : error ? { error } : choose && app ? { choose, app } : null;
   // Before the app id: "connected" has an app id's shape, and no app is called that.
   if (path === "#/apps/connected") return { page: "connected", outcome };

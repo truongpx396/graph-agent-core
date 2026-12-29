@@ -20,7 +20,7 @@ from connected_apps.catalog.types import (
 )
 
 TOOL_ID = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
-APP_ID = re.compile(r"^[a-z][a-z0-9]{1,31}$")
+APP_ID = re.compile(r"^[a-z][a-z0-9]{0,31}$")
 IDEMPOTENCY = frozenset({"target_key", "natural", "first_layer_only"})
 SCOPES = frozenset({"personal", "team"})
 

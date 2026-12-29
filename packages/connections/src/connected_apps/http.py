@@ -30,7 +30,7 @@ from connected_apps.settings import ConnectedAppsSettings
 
 Tab = Literal["all", "connected", "shared"]
 QUERY_MAX = 100
-_APP_ID = re.compile(r"^[a-z][a-z0-9]{1,31}$")
+_APP_ID = re.compile(r"^[a-z][a-z0-9]{0,31}$")
 _LOGOS = "assets/logos"
 
 

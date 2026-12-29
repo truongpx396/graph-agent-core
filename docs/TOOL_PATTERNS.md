@@ -354,18 +354,19 @@ Telegram, through a bot the person owns (specs/038): three more tools of the `as
 - **A refusal says what to do.** Telegram documents none of its error texts. The code and the gist become one of a few sentences (press Start, add the bot, make it an administrator, the group's number changed); one we do not know stays a plain refusal.
 - **Nothing reads the bot's updates.** The bot may already serve another program, and an update that one reader confirms is gone for the other.
 - **More tools made a wrong turn likelier, so the wrong turn now points back.** With 38 tools the model once read a pasted Notion database as a page and got "nothing with that id", which a person would hear as "it does not exist". `NOTION_GET_PAGE` now answers that it is a database, and which tool reads one.
-- **A name is not an address, and the model may still try it.** Asked to write to "Bao", it used to ask for the chat (8 of 8 runs). With another app's four tools beside these it looked up `@Bao` first (8 of 8), and more words in the prompt did not stop it. The lookup finds nothing and changes nothing, so it now answers with what to do next, and the model asks (8 of 8).
+- **A name is not an address, and the model may still try it.** Asked to write to "Bao", it used to ask for the chat (8 of 8 runs). With X's four tools beside these it looked up `@Bao` first (8 of 8), and more words in the prompt did not stop it. The lookup finds nothing and changes nothing, so it now answers with what to do next, and the model asks (8 of 8).
 - **Held by:** `packages/connections/tests/providers/test_telegram.py`, `test_notion.py`, `packages/connections/tests/test_no_credential_leaks.py`, `tests/adapters/inbound/api/test_chat_drops_a_pasted_bot_token.py`, `tests/core/test_scrubbing.py`, `web/src/features/apps/apps.test.tsx`.
 - **Run once against the real Telegram** (2026-12-28), with nothing to fix. A public channel can be looked up by a bot that is not in it, so finding a chat does not mean the bot may write there: the send finds out, after the approval.
 - **Gaps:** of the refusals, only an unknown chat and a wrong token were met for real; a group, a blocked bot and a channel where the bot is no administrator were not. A send has no key there, so only the host's own guard keeps one from being sent twice, and nothing here can check whether it went. Replies are not read. A person has to know the chat's number or its public @name. A token pasted into the chat stays on the person's screen until the page is reloaded, and one pasted to the deployment's own Telegram or Slack bot stays in that conversation there. The error texts are read from experience, not from documentation.
 
 ### 215. An approval that could run nothing is not asked for
 Connected apps (specs/038). A write was given its account when it paused, and one that found none still paused: the card said "Account: none connected", the person approved it, and only then heard that the app had to be connected (seen live on Telegram, 2026-12-28). Safe, and a click for nothing. It was built that way so that the person saw it before anything ran; a connect card tells them the same without asking.
-- **The refusal is recorded where the account would be.** `agent` writes `State.app_refusals` beside `app_accounts`, and `batch_problem` sends the batch to `tool_batch_guard` (`no_app_account`), the way a playbook's gate already refuses a call before a person sees it.
+- **The refusal is recorded where the account would be.** `agent` writes `State.app_refusals` beside `app_accounts`, and `batch_problem` sends the batch to `tool_batch_guard` (`unrunnable_app_write`), the way a playbook's gate already refuses a call before a person sees it.
 - **It is not a way around the approval** (constitution Principle II). The guard runs no tool: it only ever removes a call. The same request, once the app is connected, pauses with the account on its card.
 - **A batch is refused as one.** Another write in it must not run unasked, and a pause for only half of a batch does not exist, so the others are told that they did not run and to be asked for again.
 - **The step is still announced.** The connect card comes from `tool_end`, which only the tools node sent, so `announcing_refusals` (`app/agent/graph/tool_node.py`) sends the same `tool_start` and `tool_end` for these calls. A client changes nothing.
-- **Counted:** `agent_no_app_account_total`.
+- **Arguments the tool would refuse are the same case.** Rows of a sheet nested one list too deep were put on a card, approved, and refused by the tool's own check (seen live, 2026-12-28). `make_resolver` now runs that check when the call is made. The model hears what is wrong with it and the person sees the corrected call only.
+- **Counted:** `agent_unrunnable_app_write_total`.
 - **Held by:** `tests/agent/graph/test_connected_app_approval.py`.
 - **Gaps:** a conversation that was already paused on "none connected" before the update still shows that card, and approving it still runs nothing. An account disconnected while a card waits is refused after the approval, as before (`account_changed`): the choice is recorded once and not looked up again. A provider's own refusal, such as a channel the bot may not write to, is still only known after the approval.
 
@@ -392,6 +393,17 @@ Google Calendar, Drive, Docs and Sheets over Google's MCP servers (specs/038 res
 - **Shared code moved, the REST tools did not.** What both routes say to the model comes from the REST module, so the two cannot drift in their words.
 - **Held by:** `packages/connections/tests/providers/test_gcal_mcp.py`, `test_gfiles_mcp.py`, `test_gmail_mcp.py` (which tools stay on REST).
 - **Gaps:** not seen in a real run: a repeating event (listed by its days or not, it is handled), a document with several tabs, and Google's question. Adding to a shared document does nothing until that question can be shown.
+
+### 218. A limit is counted the way its owner counts it, and a rule of the provider shapes the tools
+X, as the person (specs/038): four more tools of the `assistant` domain, all for one's own account only.
+- **280 is not 280 letters.** X counts a link as 23 and an emoji, an Asian letter and many accented ones (`ế`) as 2. Vietnamese text of 200 letters can be too long, and a long link is not. `counted` (`catalog/x.py`) uses X's own table in the tool's schema check, so a post that would be refused is corrected before a card is shown (215). It is refused, never cut: what a person approves is what is published.
+- **A tool that could not be used needed one more.** Since 2026-02-23 X lets an app reply only to someone who mentioned the account or quoted it. The plan had a reply and no way to find such a post, so `x_get_mentions` was added. The reply names the author, and code checks the name against the post before it writes.
+- **The refusals are different people's to fix.** 402 is the operator's (the credit is used up), 403 on a reply is X's rule, 403 on the same text twice is the person's. Each has its own sentence, in our words, never X's.
+- **A key the provider may ignore is sent and not counted on.** X takes an `Idempotency-Key` "when enabled for the calling app" and does not say whether it is. The post stays "first layer only".
+- **Every read costs money**, so a list asks for ten and nothing is fetched that is not shown.
+- **An app id can be one letter.** The rule wanted two in five places (settings, catalog, HTTP, route, web), and the first app to break it would have stopped the process from starting.
+- **Held by:** `packages/connections/tests/providers/test_x.py`.
+- **Gaps:** never run against the real X, which needs paid credit. Its texts for a repeated post are not documented, so an unknown one says only that X did not allow it. A link without `http` is counted by its letters. Pictures, polls, quotes and long posts are not offered.
 
 ### 219. One sign-in, several accounts
 A Facebook Page (specs/038): three more tools of the `assistant` domain, and the first sign-in that does not say which account it is for. A person manages several Pages, and Facebook lets no app post to a profile.

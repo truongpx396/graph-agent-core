@@ -96,7 +96,7 @@ async def test_an_app_not_offered_is_404(client, app_id):
     assert (await client.get(f"/v1/apps/{app_id}")).status_code == 404
 
 
-@pytest.mark.parametrize("app_id", ["Mail", "a", "mail.svg", "x" * 40])
+@pytest.mark.parametrize("app_id", ["Mail", "1", "mail.svg", "x" * 40])
 async def test_an_id_not_shaped_like_one_is_refused_by_the_route(client, recorder, app_id):
     assert (await client.get(f"/v1/apps/{app_id}")).status_code == 422
     assert recorder.identities == []

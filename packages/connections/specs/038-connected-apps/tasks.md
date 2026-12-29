@@ -313,9 +313,11 @@ description: "Task list for connected apps (038)"
 
 ## Phase 15: X (US3) (PR 14)
 
-- [ ] T102 [P] [US3] Read X's current OAuth 2.0 and access-tier documentation and correct research.md R13 and quickstart section 2; write `packages/connections/tests/providers/test_x.py`: PKCE, `offline.access` refresh, revoke, `text` ≤ 280 refused (not cut) when longer
-- [ ] T103 [US3] Implement the X provider config, `catalog/x.py` (`scopes_allowed = {"personal"}`), `providers/x.py`
+- [x] T102 [P] [US3] Read X's current OAuth 2.0 and access-tier documentation and correct research.md R13 and quickstart section 2; write `packages/connections/tests/providers/test_x.py`: PKCE, `offline.access` refresh, revoke, `text` ≤ 280 refused (not cut) when longer
+- [x] T103 [US3] Implement the X provider config, `catalog/x.py` (`scopes_allowed = {"personal"}`), `providers/x.py`
 - [ ] T104 [US3] Add `packages/connections/src/connected_apps/assets/logos/x.svg`; add `"x"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md` (or record that the access tier was not available)
+
+*As built (PR 14)*: T104 is open for its live check only: it needs an X app with paid credit. One tool more than planned (`X_GET_MENTIONS`), and the rule for an app id, which wanted two letters, now takes one. docs/TOOL_PATTERNS.md 218.
 
 ---
 

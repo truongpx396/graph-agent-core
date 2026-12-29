@@ -282,9 +282,11 @@ acts on, checked against the real one.
 - `TELEGRAM_SEND_MESSAGE` (outward): `chat_id`, `chat_name` (checked), `text` (≤ 4,096, sent as it is), `silent?` (bool).
 
 **X** (`x`, `X_`)
-- `X_GET_MY_POSTS` (read_only): `max_results` (5 to 100).
-- `X_CREATE_POST` (outward): `text` (≤ 280; longer is refused, not cut).
-- `X_REPLY_TO_POST` (outward): `post_id`, `text`.
+- As built (PR 14). Personal only. `X_GET_MENTIONS` was not planned: X lets an app reply only where the author mentioned the person, so without it there is nothing to reply to.
+- `X_GET_MY_POSTS` (read_only): `max_results?` (5 to 100; null: 10).
+- `X_GET_MENTIONS` (read_only): `max_results?` (as above).
+- `X_CREATE_POST` (outward): `text` (≤ 280 as X counts them; longer is refused, not cut).
+- `X_REPLY_TO_POST` (outward): `post_id` (an id or a link), `author` (checked), `text`.
 
 **Facebook Page** (`facebook`, `FB_`)
 - As built (PR 15). The Page's comments come with its posts, so no tool is needed to find one.
@@ -292,4 +294,4 @@ acts on, checked against the real one.
 - `FB_PUBLISH_PAGE_POST` (outward): `message` (≤ 10,000), `link?` (https only, no user name in it).
 - `FB_REPLY_TO_COMMENT` (outward): `comment_id`, `comment` (how it begins, checked), `message` (≤ 8,000).
 
-43 tools in all: 19 read, 11 mutating, 13 outward.
+44 tools in all: 20 read, 11 mutating, 13 outward.

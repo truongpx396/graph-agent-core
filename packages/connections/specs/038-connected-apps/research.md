@@ -109,7 +109,7 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 | Notion | create page, append | none: no key is documented, and Notion says a write answered 503 may have been saved | first layer only; **disclosed**. A 5xx is reported as an outcome nobody knows |
 | Slack, Slack bot | post | none (`chat.postMessage` has no key) | first layer only; **disclosed** |
 | Telegram | send | none | first layer only; **disclosed** |
-| X | post, reply | none **(verify)** | first layer only; **disclosed** |
+| X | post, reply | an `Idempotency-Key` header holding the call's key: X replays its first answer for it, but only "when enabled for the calling app", and does not say when that is | counted as first layer only; **disclosed** |
 | Facebook | publish, reply | none | first layer only; **disclosed** |
 
 **Why not a derived `Message-ID` for Gmail** (the first design; changed in PR 7). Google does not document what it does with a `Message-ID` a client sets, and the reports there are say it is replaced and the client's kept as `X-Google-Original-Message-ID` ([comp.mail.sendmail](https://groups.google.com/g/comp.mail.sendmail/c/gkRdBwka4iw), [ConnectOnion](https://docs.connectonion.com/blog/gmail-kept-the-body-and-changed-the-id)). `rfc822msgid:` would then never find the first send, and the guard would look right and do nothing. The same reports say other headers survive. **Not yet seen on a real mailbox** (T077): if the header is dropped too, a second delivery sends twice.
@@ -180,7 +180,13 @@ The assistant domain that opts into all eleven apps would bind about 45 tools. A
   - *Chats*: no method lists a bot's chats. `getChat` takes a number, or the @name of a public group or channel; not a person's @name. A public channel is found by a bot that is not in it.
   - *Errors*: `ok`, `error_code` and `description`. The texts are not documented, nor that a bot cannot write first to a person who has not started it; the tools turn both into what to do.
   - *Updates*: reading them confirms them, so a second reader would take them from the person's own program. Nothing here reads them.
-- **X**: OAuth 2.0 with PKCE, scopes `tweet.read tweet.write users.read offline.access` **(verify)**. Which access tier allows posting, and its price, changes; checked when the provider lands. Revoke: the token revocation endpoint **(verify)**.
+- **X** (read 2026-12-28, docs.x.com: OAuth 2.0 user context, pricing, response codes, and the reference of each endpoint used). Not yet run against the real X.
+  - *API, not MCP*: X has an official MCP server (`https://api.x.com/mcp`). Its documentation does not list creating a post among its tools, and it allows one live grant for each app and person, so a second client would end this one's. The API gives the person's own post, its price and its refusals.
+  - *Sign-in*: OAuth 2.0 with PKCE and a confidential client, scopes `tweet.read tweet.write users.read offline.access`. A code is good for 30 seconds, an access token for two hours; the refresh token comes only with `offline.access`, so an account that did not get one is not stored. Revoke: `/2/oauth2/revoke`.
+  - *Price*: pay per call, from credit the app's owner buys; no free allowance is documented. Prices are in quickstart.md section 2. Out of credit is a 402, which the tools report as the operator's to fix.
+  - *Replies*: since 2026-02-23 an app on the self-serve plan may reply only to a post whose author mentioned the account or quoted one of its posts. Anything else is a 403, which the tool explains.
+  - *Length*: 280, counted by X's own table: many accented letters, Asian letters and emoji are 2, a link is 23. The longer posts of X Premium are not offered.
+  - *Names*: a query asks for `post.fields`; the object in the path is still `tweets`.
 - **Facebook** (read 2026-12-28, developers.facebook.com, Graph API v27.0: the manual login flow, long-lived tokens, user permissions, Pages posts and comments, error handling), and run once against the real Facebook on 2026-12-29.
   - *API, not MCP*: Meta's MCP servers are for ads, WhatsApp and developer tools. None covers a Page's posts.
   - *Sign-in*: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`. No PKCE. The person may untick any of them and the answer does not say which, so `/me/permissions` is read. `auth_type=rerequest` asks again for what was declined, which a reconnect needs.

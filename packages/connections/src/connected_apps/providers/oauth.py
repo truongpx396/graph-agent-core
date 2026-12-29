@@ -99,7 +99,7 @@ PROVIDERS: Mapping[Provider, ProviderConfig] = MappingProxyType({
         lasting_tokens=True,
         revokes="access",
     ),
-    "x": ProviderConfig(  # (verify)
+    "x": ProviderConfig(  # read 2026-12-28; a code is good for 30 seconds
         authorize_url="https://x.com/i/oauth2/authorize",
         token_url="https://api.x.com/2/oauth2/token",
         revoke_url="https://api.x.com/2/oauth2/revoke",
