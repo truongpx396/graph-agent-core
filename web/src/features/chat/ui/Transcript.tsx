@@ -104,13 +104,13 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
             id={entryId(entry.id)}
             className={
               entry.kind === "user"
-                ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl bg-linear-135 from-accent to-accent-2 px-3.5 py-2.5 text-accent-contrast shadow-card wrap-anywhere"
+                ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-surface px-4 py-2.5 text-ink wrap-anywhere"
                 : "msg system my-2 text-center text-sm italic text-muted wrap-anywhere"
             }
           >
-            {entry.kind === "user" && entry.author && <span className="msg-author mb-0.5 block text-right text-[0.7rem] opacity-80">{entry.author}</span>}
+            {entry.kind === "user" && entry.author && <span className="msg-author mb-0.5 block text-right text-xs text-muted">{entry.author}</span>}
             {entry.text}
-            {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-[0.7rem] opacity-80">Autonomous</span>}
+            {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-xs text-muted">Autonomous</span>}
           </div>
         );
       })}

@@ -4,14 +4,14 @@
 import { useMemo } from "react";
 import { useChat } from "@/features/chat";
 import type { Notice } from "@/shared/api";
-import { cx, label } from "@/shared/lib/classes";
+import { cx, pageTitle } from "@/shared/lib/classes";
 import { useNow } from "@/shared/lib/useNow";
 import { ago } from "./ago";
 import type { Inbox } from "./inbox";
 import { openLinked } from "./link";
 import { keyed, type NoticePart, noticeView } from "./noticeText";
 import { useSessions } from "./queries";
-import { subjectsByReference } from "./runTitle";
+import { playbookWords, subjectsByReference } from "./runTitle";
 
 const row = "notice-item block w-full rounded-xl border-l-2 px-3.5 py-2.5 text-left text-sm";
 
@@ -35,9 +35,9 @@ export function Notices({ inbox, names, onOpen }: { inbox: Inbox; names: Record<
   return (
     <section id="notices" aria-label="Notices" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mb-3 flex shrink-0 items-center gap-2">
-        <h2 className={label}>Notices</h2>
+        <h2 className={pageTitle}>Notices</h2>
         {fresh > 0 && (
-          <button type="button" id="noticesSeen" className="ml-auto cursor-pointer text-[0.75rem] font-semibold text-accent" onClick={inbox.catchUp}>
+          <button type="button" id="noticesSeen" className="ml-auto cursor-pointer text-xs font-semibold text-accent" onClick={inbox.catchUp}>
             Mark all seen
           </button>
         )}
@@ -66,7 +66,15 @@ export function Notices({ inbox, names, onOpen }: { inbox: Inbox; names: Record<
                   </span>
                   {subject && <span className="notice-subject mt-0.5 block break-words font-medium text-ink">{subject}</span>}
                   <span className="mt-0.5 block break-words text-xs text-muted">
-                    <span className="notice-playbook font-medium text-ink-2">{view.run.playbook}</span> · <code className="notice-ref font-mono">{view.run.reference}</code>
+                    <span className="notice-playbook font-medium text-ink-2" title={`${view.run.playbook} · ${view.run.reference}`}>
+                      {playbookWords(view.run.playbook)}
+                    </span>
+                    {!subject && (
+                      <>
+                        {" · "}
+                        <code className="notice-ref font-mono">{view.run.reference}</code>
+                      </>
+                    )}
                   </span>
                   {/* The standing invitation to open it repeats what clicking the notice does: kept, but out of the way. */}
                   <span className={cx("notice-detail mt-1 block text-xs", view.run.routine ? "text-muted" : "text-ink-2")}>{view.run.detail}</span>

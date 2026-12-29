@@ -34,7 +34,7 @@ function Rows({ sessions, domain, onOpen }: { sessions: SessionSummary[]; domain
             >
               <span className="truncate">{session.title}</span>
               {/* Another person's, open to this one by role: the tag says it is not theirs alone (specs/031). */}
-              {session.shared && <span className="session-team ml-auto shrink-0 rounded-full border border-line px-1.5 text-[0.62rem] text-muted">Team</span>}
+              {session.shared && <span className="session-team ml-auto shrink-0 rounded-full border border-line px-1.5 text-xs text-muted">Team</span>}
             </button>
           </li>
         );

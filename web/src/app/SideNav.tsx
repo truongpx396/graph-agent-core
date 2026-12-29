@@ -27,7 +27,7 @@ const GROUPS: { name: string | null; pages: Page[] }[] = [
     name: "Connections",
     pages: [
       { view: "apps", name: "Apps", icon: "apps", about: "The accounts an agent acts through" },
-      { view: "connectors", name: "Connectors", icon: "plug", about: "Where critical notices are sent" },
+      { view: "connectors", name: "Slack notices", icon: "plug", about: "The Slack channels critical notices are sent to" },
     ],
   },
 ];
@@ -79,7 +79,7 @@ export function SideNav({ view, shown, counts }: { view: View; shown: (page: Vie
                   <span className={navWords}>{page.name}</span>
                   {count && count.n > 0 && (
                     <span
-                      className={cx("rounded-full px-1.5 text-[0.65rem] leading-4 font-bold desk:group-data-folded/nav:absolute desk:group-data-folded/nav:top-0 desk:group-data-folded/nav:right-0", count.className)}
+                      className={cx("rounded-full px-1.5 text-xs leading-4 font-bold desk:group-data-folded/nav:absolute desk:group-data-folded/nav:top-0 desk:group-data-folded/nav:right-0", count.className)}
                       title={`${count.n} ${count.title}`}
                     >
                       {count.n}

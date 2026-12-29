@@ -64,7 +64,7 @@ export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantE
   const [streamed, setStreamed] = useState(false);
   if (draft && !streamed) setStreamed(true);
   return (
-    <div className="msg assistant my-2 max-w-[85%] rounded-xl border border-line bg-elevated px-3.5 py-2.5 shadow-card wrap-anywhere">
+    <div className="msg assistant my-5 wrap-anywhere">
       <ActivityRail steps={steps} done={done} workedMs={workedMs} />
       {connectPrompts(steps).map((prompt) => (
         <ConnectCard key={prompt.app} prompt={prompt} onContinue={onAsk} />
@@ -100,7 +100,7 @@ export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantE
       {/* Keyed by the answer: another conversation's must never inherit a pressed thumb or a half-written comment. */}
       {messageId && <Rating key={`${threadId}:${messageId}`} threadId={threadId} messageId={messageId} initial={rating} />}
       {usage && (
-        <div className="usage mt-2 font-mono text-[0.68rem] text-muted" title={usage.model ?? undefined}>
+        <div className="usage mt-2 font-mono text-xs text-muted" title={usage.model ?? undefined}>
           {usageText(usage)}
         </div>
       )}

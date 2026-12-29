@@ -159,7 +159,7 @@ function Panel({ progress }: { progress: PlaybookProgress }) {
                 )}
                 {(step.calls ?? []).map((call) => (
                   // What the call was about is the model's own argument, shown as the answer trail shows it: a reader checks it against the step.
-                  <div key={call.call_id} className="playbook-call truncate font-mono text-[0.68rem] text-ink-2" title={[call.label, call.subject, call.summary].filter(Boolean).join(" · ")}>
+                  <div key={call.call_id} className="playbook-call truncate font-mono text-xs text-ink-2" title={[call.label, call.subject, call.summary].filter(Boolean).join(" · ")}>
                     {call.label}
                     {call.subject ? ` · ${call.subject}` : ""}
                     {call.summary ? ` — ${call.summary}` : ""}
@@ -207,7 +207,7 @@ export function Steps() {
         type="button"
         id="stepsButton"
         className={cx(
-          "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[0.7rem] text-muted phone:min-h-9 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent",
+          "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs text-muted phone:min-h-9 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent",
           attention ? "border-warning" : "border-line",
         )}
         title={progressWords(data)}

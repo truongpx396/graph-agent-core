@@ -42,7 +42,7 @@ function Row({ step, own = NONE }: { step: Step; own?: Step[] }) {
         </span>
         {step.autoApproved && <span className="step-unasked shrink-0 font-medium text-accent">without asking</span>}
         {result && <span className="max-w-[50%] truncate text-ink-2">{result}</span>}
-        {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
+        {step.durationMs !== null && <span className="shrink-0 font-mono text-xs">{seconds(step.durationMs)}</span>}
       </div>
       {own.length > 0 && (
         <ul className="step-children ml-1.5 border-l border-line pl-3">

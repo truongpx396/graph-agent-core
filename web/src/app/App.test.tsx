@@ -202,8 +202,10 @@ describe("the page", () => {
     const [known, unknown, own] = [...container.querySelectorAll("#needsYou .needs-you-item")];
 
     expect(known?.querySelector(".needs-you-subject")?.textContent).toBe("Checkout API returning 502 since 09:10 UTC");
-    expect(known?.querySelector(".needs-you-ref")?.textContent).toBe(REF2);
-    expect(known?.textContent).toContain("mail-incident-report");
+    // The reference tells runs apart only where the subject does not; the playbook's own name and the reference stay in the tooltip.
+    expect(known?.querySelector(".needs-you-ref")).toBeNull();
+    expect(known?.textContent).toContain("Incident report");
+    expect(known?.querySelector("[title]")?.getAttribute("title")).toBe(`mail-incident-report · ${REF2}`);
     expect(unknown?.querySelector(".needs-you-subject")).toBeNull();
     expect(unknown?.querySelector(".needs-you-ref")?.textContent).toBe("nomail");
     expect(own?.querySelector(".needs-you-ref")).toBeNull();
@@ -226,11 +228,12 @@ describe("the page", () => {
     await screen.findByText("Waiting for an approver");
     const [waiting, ticket, post, plain] = [...container.querySelectorAll("#notices .notice-item")];
 
-    // The run: what happened, the mail's subject, then the playbook and its id; the standing invitation stays but is muted.
+    // The run: what happened, the mail's subject, then the playbook; the standing invitation stays but is muted.
     expect(waiting?.querySelector(".notice-run .notice-strong")?.textContent).toBe("Waiting for an approver");
     expect(waiting?.querySelector(".notice-subject")?.textContent).toBe("Checkout API returning 502 since 09:10 UTC");
-    expect(waiting?.querySelector(".notice-playbook")?.textContent).toBe("mail-incident-report");
-    expect(waiting?.querySelector(".notice-ref")?.textContent).toBe(REF3);
+    expect(waiting?.querySelector(".notice-playbook")?.textContent).toBe("Incident report");
+    expect(waiting?.querySelector(".notice-ref")).toBeNull();
+    expect(waiting?.querySelector(".notice-playbook")?.getAttribute("title")).toBe(`mail-incident-report · ${REF3}`);
     expect(waiting?.querySelector(".notice-detail")?.className).toContain("text-muted");
     // Another notice that names a mail by its reference gets the subject too, and a ticket and a reference stand out of the sentence.
     expect([...(ticket?.querySelectorAll(".notice-strong") ?? [])].map((node) => node.textContent).join("")).toBe("Ticket #89 escalated by lead (f5d13509)");
@@ -346,8 +349,8 @@ describe("the page", () => {
     const runs = [...container.querySelectorAll("#systemRuns .system-run-item")];
     // The playbook is the name and the item's reference sits under it, no longer glued into one line.
     expect(runs.map((node) => [node.querySelector(".font-medium")?.textContent, node.querySelector(".system-run-ref")?.textContent])).toEqual([
-      ["support-tier1-triage", "bad"],
-      ["support-tier1-triage", "quiet"],
+      ["Support tier1 triage", "bad"],
+      ["Support tier1 triage", "quiet"],
     ]);
     expect(runs.map((node) => node.querySelector('[data-icon="robot"]') !== null)).toEqual([true, true]); // every row says a pipeline started it
     expect([...(runs[0]?.querySelectorAll(".run-tag") ?? [])].map((node) => [node.textContent, node.getAttribute("data-tone")])).toEqual([
@@ -390,6 +393,7 @@ describe("the page", () => {
     const [first, second] = [...container.querySelectorAll("#systemRuns .system-run-item")];
 
     expect(first?.querySelector(".system-run-subject")?.textContent).toBe(SUBJECT);
+    expect(first?.querySelector(".system-run-playbook")?.textContent).toContain("Incident report");
     expect(first?.querySelector(".system-run-ref")).toBeNull();
     expect(first?.getAttribute("title")).toBe(`${SUBJECT} (mail-incident-report · ${REF})`);
     // Not allowed to read the team's mail, or not a stored message: the reference is all there is, as before.
@@ -406,9 +410,9 @@ describe("the page", () => {
       const titleRow = item?.querySelector(".font-medium")?.parentElement;
       expect(titleRow?.querySelector(".system-run-waiting, .system-run-stopped")).toBeNull();
     }
-    // With the domain and the event's tags, in the row under the title.
+    // With the event's tags; the domain is in the line above, since it is a fact and not a state.
     const row = waiting?.querySelector(".system-run-waiting")?.parentElement;
-    expect([...(row?.children ?? [])].map((node) => node.className.split(" ")[0])).toEqual(["system-run-waiting", "system-run-domain", "run-tags"]);
+    expect([...(row?.children ?? [])].map((node) => node.className.split(" ")[0])).toEqual(["system-run-waiting", "run-tags"]);
     expect(stopped?.querySelector(".system-run-stopped")?.textContent).toBe("Stopped: timed out");
   });
 
@@ -481,7 +485,7 @@ describe("the page", () => {
       "GET /chat/sessions/sysrun%3As/messages": () => json([]),
       "GET /chat/sessions/sysrun%3As/pending_approval": () => json(null),
     });
-    await user.click(await screen.findByRole("button", { name: /support-tier1-triage.*late/ }));
+    await user.click(await screen.findByRole("button", { name: /Support tier1 triage.*late/ }));
     await waitFor(() => expect(element("#runStopped")?.textContent).toContain("Stopped: failed."));
     expect(element("#runStopped").textContent).toContain("an approver can send a message to continue it");
   });
@@ -503,7 +507,7 @@ describe("the page", () => {
           { type: "done" },
         ),
     });
-    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint.*m1/ }));
+    await user.click(await screen.findByRole("button", { name: /Customer complaint.*m1/ }));
     await waitFor(() => expect(element("#messages").textContent).toContain("A ticket is proposed."));
     // Read from its first event: what it did before this page opened it is there too.
     expect(api.sent("GET /chat/stream/r-live")[0]?.headers["Last-Event-ID"]).toBeUndefined();
@@ -531,7 +535,7 @@ describe("the page", () => {
       "GET /chat/sessions/t-old/pending_approval": () => json(null),
       "GET /chat/sessions/t-old/steps": () => json(null),
     });
-    await user.click(await screen.findByRole("button", { name: /mail-customer-complaint.*m2/ }));
+    await user.click(await screen.findByRole("button", { name: /Customer complaint.*m2/ }));
     await user.click(await screen.findByRole("button", { name: "Playbook steps: 2 of 3 steps done · 1 verified by a tool, 1 judgment, unverified" }));
     expect(element("#playbookSteps").textContent).toContain("mail-customer-complaint");
     // The run ended, so the step with no tool is one it moved past: counted, with a mark of its own, and said to be unverified.
@@ -594,7 +598,7 @@ describe("the page", () => {
       "GET /chat/sessions/t-old/pending_approval": () => json(null),
       "GET /chat/sessions/t-old/steps": () => json(null),
     });
-    await user.click(await screen.findByRole("button", { name: /mail-incident-report.*m3/ }));
+    await user.click(await screen.findByRole("button", { name: /Incident report.*m3/ }));
     // Two steps ran a tool, one with a condition did not: it is not what the button flags (the border stays the quiet one).
     const button = await screen.findByRole("button", { name: "Playbook steps: 2 of 3 steps done" });
     expect(button.className).not.toContain("border-warning");
@@ -846,23 +850,23 @@ describe("the page", () => {
 const putAway = (element: HTMLElement) => element.classList.contains("desk:hidden");
 
 describe("the pages", () => {
-  it("opens Connectors from the navigation, keeps a half-typed message while there, and comes back to it", async () => {
+  it("opens Slack notices from the navigation, keeps a half-typed message while there, and comes back to it", async () => {
     const { api, user, element } = start({ "GET /v1/connectors": () => json({ connectors: [], can_edit: true }) });
     await user.type(element("#input"), "a half-typed question");
 
-    await user.click(screen.getByRole("button", { name: "Connectors" }));
+    await user.click(screen.getByRole("button", { name: "Slack notices" }));
 
-    expect(await screen.findByRole("heading", { name: "Connectors" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Slack notices" })).toBeTruthy();
     expect(window.location.hash).toBe("#/connectors");
     expect(api.sent("GET /v1/connectors")).toHaveLength(1);
     expect(putAway(element("#domainSidebar"))).toBe(true);
-    expect(screen.getByRole("button", { name: "Connectors" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "Slack notices" }).getAttribute("aria-current")).toBe("page");
 
     await user.click(screen.getByRole("button", { name: "Chat" }));
 
     expect(putAway(element("#domainSidebar"))).toBe(false);
     expect(element("#input").value).toBe("a half-typed question");
-    expect(screen.queryByRole("heading", { name: "Connectors" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Slack notices" })).toBeNull();
   });
 
   it("offers the payment controls only where the finance agent is enabled, and opens them from the navigation", async () => {
@@ -883,7 +887,7 @@ describe("the pages", () => {
     expect(putAway(element("#domainSidebar"))).toBe(true);
   });
 
-  it("opens on Connectors when the address says so, and reads nothing of it for a signed-out person", async () => {
+  it("opens on Slack notices when the address says so, and reads nothing of it for a signed-out person", async () => {
     identityMode();
     window.location.hash = "#/connectors";
     const { api } = start();

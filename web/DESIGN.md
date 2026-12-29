@@ -10,6 +10,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 - Only the tokens in `app/styles.css` (`bg-elevated`, `text-muted`, `border-line`, `text-danger`, ...). No hex, no `rgb()`, no Tailwind palette name.
 - Colour never carries meaning alone: a state also has words or an icon.
+- Every text colour reads at 4.5 to 1 or better on every surface it is put on, in both themes (WCAG AA). `design.test.ts` works it out from the tokens.
 - `danger` is for something that failed. A refusal is not a failure.
 
 ## Status words
@@ -55,6 +56,16 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 - What the conversation has **used** (tokens, cost, calls) is a total, kept in its own part of the panel and never mixed into the size. The page adds up no
   totals of its own: a sum over what one tab has seen starts again on reload and reads like the size.
 - The figures are estimates and say so.
+
+## Text
+
+- An answer is the size of a book's text (16px) and has no box around it. The person's own message has a quiet one: it says who spoke.
+- Nothing is smaller than 12px (`design.test.ts`). Small text is for facts beside a title, never for what has to be read.
+- A page's name is a title (`pageTitle`). A part's name is a `label`, in sentence case: no capitals, no letter spacing.
+- A row leads with what a person knows it by: a run by the subject of its mail, not by its playbook. A playbook is named in words
+  ("Incident report"); its name on disk and its reference stay in the tooltip.
+- A border or a filled shape is for what can be pressed, or for a state. A fact (which agent, which domain, how long ago) is plain text.
+- The words of the code stay out of the page: the picker says **Agent**, not domain; the page for Slack channels is **Slack notices**.
 
 ## Layout
 

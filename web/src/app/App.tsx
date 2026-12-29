@@ -122,7 +122,7 @@ export function App() {
         </div>
       </div>
       <main inert={drawer} className="flex h-dvh min-w-0 flex-1 flex-col">
-        <header className={cx("flex flex-wrap items-center gap-1.5 px-4 py-2 phone:border-b phone:border-line phone:px-2 phone:py-1", !chatting && !signedOut && "desk:hidden")}>
+        <header className={cx("flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2 phone:px-2 phone:py-1", !chatting && !signedOut && "desk:hidden")}>
           <button type="button" id="menuButton" ref={menu} className={cx(iconButton, "relative desk:hidden")} aria-label={calling > 0 ? `Menu, ${calling} for you` : "Menu"} aria-expanded={drawer} onClick={openDrawer}>
             <Icon name="menu" label="" className="size-5" />
             {calling > 0 && <span aria-hidden="true" className={cx("absolute top-2.5 right-2.5 size-2 rounded-full", inbox.freshCritical ? "bg-danger" : "bg-accent")} />}
@@ -150,7 +150,7 @@ export function App() {
           )}
           {signedOut && <AuthBox />}
         </header>
-        <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !chatting && "pt-5 phone:pt-3", WIDE.has(view) ? "max-w-5xl" : "max-w-[800px]")}>
+        <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !chatting && "pt-5 phone:pt-3", WIDE.has(view) ? "max-w-5xl" : "max-w-[760px]")}>
           <div hidden={!chatting} className="flex min-h-0 flex-1 flex-col">
             <Transcript history={history} welcome={<Welcome agent={agent} signedOut={signedOut} onAsk={ask} />} />
             {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}

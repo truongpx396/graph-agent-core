@@ -30,6 +30,7 @@ export function TryAsking({ disabled, onAsk }: { disabled: boolean; onAsk: (ques
           <div className="relative flex max-h-[55vh] flex-col gap-1.5 overflow-y-auto">
             <Questions
               questions={questions}
+              tags
               disabled={disabled}
               onAsk={(question) => {
                 close();

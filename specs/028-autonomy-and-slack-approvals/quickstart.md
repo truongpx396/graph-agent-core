@@ -35,7 +35,7 @@ pytest -q tests/agent/runtime/test_connectors.py tests/adapters/inbound/api/test
 **Autonomous mode.** Set `AUTO_APPROVE_TOOLS=add_ticket_comment` for the API and the workers and restart both. In the support agent, turn the switch on and ask for a comment on a ticket: no card, and the step says "without
 asking". Ask for a web search first, then a comment: the card is back. Not verified when it was written: no run against a real model, a real browser or a live stack.
 
-**Connectors.** Open Connectors, add a Slack incoming webhook, send a test, then escalate a ticket and approve it.
+**Connectors.** Open Slack notices, add a Slack incoming webhook, send a test, then escalate a ticket and approve it.
 
 ### Setup for approving from Slack
 

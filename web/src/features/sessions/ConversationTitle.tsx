@@ -12,7 +12,7 @@ export function ConversationTitle({ enabled }: { enabled: boolean }) {
       <span className="truncate" title={title}>
         {title}
       </span>
-      {session?.shared && <span className="shrink-0 rounded-full border border-line px-1.5 text-[0.62rem] font-medium text-muted">Team</span>}
+      {session?.shared && <span className="shrink-0 rounded-full border border-line px-1.5 text-xs font-medium text-muted">Team</span>}
     </h1>
   );
 }

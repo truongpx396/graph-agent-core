@@ -60,7 +60,7 @@ function CacheHint({ call }: { call: LastCall }) {
   return (
     <span
       id="contextCache"
-      className="font-mono text-[0.7rem] whitespace-nowrap text-muted"
+      className="font-mono text-xs whitespace-nowrap text-muted"
       title="How much of the latest model call's input the provider served from its prompt cache, and when that call finished. A cache usually expires after a few minutes without a call; the provider promises no time."
     >
       {text}
@@ -128,7 +128,7 @@ export function ContextMeter() {
       <button
         type="button"
         id="contextMeter"
-        className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-[0.7rem] text-muted phone:min-h-9 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-xs text-muted phone:min-h-9 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
         title="Context used"
         aria-label={`Context used: ${used}`}
         aria-expanded={open}

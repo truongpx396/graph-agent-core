@@ -21,7 +21,7 @@ export function AppCard({ app }: { app: AppSummary }) {
             </span>
             {app.active_connections > 0 && <span className={cx("app-active font-semibold text-success")}>{app.active_connections} Active</span>}
             {!app.configured && (
-              <span className="app-not-set-up rounded-full bg-surface-hover px-2 text-[0.7rem] text-ink-2" title="An administrator has to finish setting this app up before anyone can connect it.">
+              <span className="app-not-set-up rounded-full bg-surface-hover px-2 text-xs text-ink-2" title="An administrator has to finish setting this app up before anyone can connect it.">
                 Not set up
               </span>
             )}

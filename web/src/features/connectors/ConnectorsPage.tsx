@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Connector } from "@/shared/api";
-import { button, cx, label, retryLine, skeleton } from "@/shared/lib/classes";
+import { button, cx, label, pageTitle, retryLine, skeleton } from "@/shared/lib/classes";
 import { type AgentOption, ConnectorForm } from "./ConnectorForm";
 import { useConnectorActions, useConnectors } from "./queries";
 
@@ -16,7 +16,7 @@ function Row({ connector, agents, canEdit, onEdit }: { connector: Connector; age
     <li className="connector-row flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{connector.name}</span>
-        <span className={cx("rounded-full px-2 text-[0.7rem] font-semibold", connector.enabled ? "bg-accent-soft text-accent" : "bg-surface-hover text-muted")}>{connector.enabled ? "On" : "Off"}</span>
+        <span className={cx("rounded-full px-2 text-xs font-semibold", connector.enabled ? "bg-accent-soft text-accent" : "bg-surface-hover text-muted")}>{connector.enabled ? "On" : "Off"}</span>
         <span className="ml-auto text-xs text-muted">Slack · …{connector.webhook_hint}</span>
       </div>
       <p className="text-xs text-ink-2">Notices from: {scope(connector, agents)}</p>
@@ -71,22 +71,22 @@ export function ConnectorsPage({ ready, signedOut, agents }: { ready: boolean; s
   return (
     <section id="connectorsPage" aria-labelledby="connectorsTitle" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
       <div className="flex flex-col gap-1">
-        <h2 id="connectorsTitle" className="text-base font-semibold">
-          Connectors
+        <h2 id="connectorsTitle" className={pageTitle}>
+          Slack notices
         </h2>
         <p className="text-sm text-ink-2">
-          Send your agents' critical notices (a support escalation, a sales hand-off, an ops incident) to a Slack channel as they happen. Each connector can carry every agent or only the ones you pick.
+          Send your agents' critical notices (a support escalation, a sales hand-off, an ops incident) to a Slack channel as they happen. Each channel can carry every agent or only the ones you pick.
         </p>
         <p className="text-xs text-muted">
           A channel here only carries notices: it cannot answer an approval. A pause that needs you waits in the chat, under "Needs you", and, where your administrator has set up the Slack approvals bot and you
           have connected your Slack user with /agent login, in your Slack direct messages with Approve and Reject buttons.
         </p>
       </div>
-      {signedOut && <p className={retryLine}>Sign in to see and change this organization's connectors.</p>}
+      {signedOut && <p className={retryLine}>Sign in to see and change this organization's Slack channels.</p>}
       {!signedOut && isPending && ready && <div className={cx(skeleton, "h-20")} aria-hidden />}
       {!signedOut && isError && (
         <p className={retryLine}>
-          Couldn't load the connectors ·{" "}
+          Couldn't load the channels ·{" "}
           <button type="button" className="cursor-pointer font-semibold text-accent" onClick={() => void refetch()}>
             Retry
           </button>

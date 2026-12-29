@@ -18,7 +18,7 @@ export function DomainSelect({ agents, failed, onRetry }: { agents: RuntimeAgent
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor="domainSelect" className={label}>
-        Domain
+        Agent
       </label>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className={cx("domain-dot size-2.5 shrink-0 rounded-full", workspaceDot(index))} />

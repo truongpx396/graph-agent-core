@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { chip, control, cx, retryLine, skeleton } from "@/shared/lib/classes";
+import { chip, control, cx, pageTitle, retryLine, skeleton } from "@/shared/lib/classes";
 import { AppCard } from "./AppCard";
 import { useApps } from "./queries";
 import { type AppsRoute, go, listHash, readRoute, replace, type Tab } from "./route";
@@ -42,7 +42,7 @@ export function AppsPage({ route, enabled }: { route: Extract<AppsRoute, { page:
   const to = (change: Partial<{ category: string | null; tab: Tab }>) => go(listHash({ ...route, ...change }));
   return (
     <section id="appsPage" aria-labelledby="appsTitle" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <h2 id="appsTitle" className="text-base font-semibold">
+      <h2 id="appsTitle" className={pageTitle}>
         Apps
       </h2>
       <div className="flex flex-wrap items-center gap-2">

@@ -35,7 +35,7 @@ function show(routes: Parameters<typeof fakeApi>[0], props: { signedOut?: boolea
   return { api, user: userEvent.setup(), view };
 }
 
-describe("the Connectors page", () => {
+describe("the Slack notices page", () => {
   it("lists a channel with the end of its URL and the agents it carries, and never the URL", async () => {
     const { view } = show({ "GET /v1/connectors": () => json({ connectors: [connector()], can_edit: true }) });
 

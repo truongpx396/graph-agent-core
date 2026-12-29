@@ -11,6 +11,12 @@ export function titleParts(title: string): { name: string; reference: string | n
   return at === -1 ? { name: title, reference: null } : { name: title.slice(0, at), reference: title.slice(at + 3) };
 }
 
+/** A playbook's name as words ("mail-incident-report" is "Incident report"): the name on disk is for who writes them, and stays in the tooltip. */
+export function playbookWords(name: string): string {
+  const words = name.replace(/^mail-/, "").replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** Each system run's reference with the subject its mail has, from the conversation list: the join a notice (which names a run by its reference) needs. */
 export function subjectsByReference(sessions: readonly SessionSummary[]): ReadonlyMap<string, string> {
   const found = new Map<string, string>();

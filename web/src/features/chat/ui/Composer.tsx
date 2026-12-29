@@ -171,7 +171,7 @@ export function Composer({ domainName, automatic = NOTHING, ideas }: { domainNam
           id="input"
           ref={input}
           rows={1}
-          className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[0.95rem] text-ink outline-none placeholder:text-muted phone:py-2.5"
+          className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-base text-ink outline-none placeholder:text-muted phone:py-2.5"
           autoComplete="off"
           placeholder="Ask a question"
           aria-label="Message"
@@ -181,7 +181,7 @@ export function Composer({ domainName, automatic = NOTHING, ideas }: { domainNam
           onKeyDown={onKeyDown}
         />
         {/* One place for both. Send stays in the page while a turn runs, since the browser tests read whether it is enabled. */}
-        <button type="submit" id="send" className={cx(round, "bg-linear-135 from-accent to-accent-2 text-accent-contrast shadow-card enabled:hover:brightness-110")} disabled={busy} hidden={busy} title="Send">
+        <button type="submit" id="send" className={cx(round, "bg-accent text-accent-contrast enabled:hover:bg-accent-hover")} disabled={busy} hidden={busy} title="Send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
             <line x1="22" y1="2" x2="11" y2="13" />
             <polygon points="22 2 15 22 11 13 2 9 22 2" />
@@ -199,7 +199,7 @@ export function Composer({ domainName, automatic = NOTHING, ideas }: { domainNam
       </div>
       <div className="composer-pills flex basis-full flex-wrap items-center gap-1.5">
         {ideas}
-        <span id="composerDomain" className="truncate rounded-full border border-line px-2.5 py-1 text-xs text-ink-2 phone:max-w-28" title="Pick another above the conversations">
+        <span id="composerDomain" className="truncate px-1 text-xs text-ink-2 phone:max-w-28" title="Pick another above the conversations">
           {domainName}
         </span>
         {automatic.length > 0 && (
