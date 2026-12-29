@@ -56,7 +56,7 @@ async def test_a_new_spreadsheet_is_said_to_be_empty_so_its_column_names_are_add
 
     text = await run(google, "GSHEETS_CREATE_SPREADSHEET", title="Money")
 
-    assert "(id s2)" in text and text.endswith("It is empty: the column names go in as its first row.")
+    assert "(id s2)" in text and "It is empty: the column names go in as its first row." in text and "without a sheet's name" in text
 
 
 async def test_rows_are_added_below_the_table_as_numbers_and_texts_never_formulas(google):
@@ -83,6 +83,27 @@ async def test_another_spreadsheet_or_a_sheet_the_card_did_not_name_is_left_alon
     text = await run(google, tool, **(WRITE | args), rows=[["1"]])
 
     assert text.startswith("Nothing was done") and said in text and len(google.requests) == 1
+
+
+@pytest.mark.parametrize("given", ["Sheet1!A:C", "'Sheet1'!A1", "Sheet1"])
+@pytest.mark.parametrize("tool", ["GSHEETS_GET_VALUES", "GSHEETS_APPEND_ROWS", "GSHEETS_UPDATE_RANGE"])
+async def test_a_guessed_sheet_name_is_answered_with_the_real_ones(google, tool, given):
+    """Live, in a Vietnamese account: Google only refused, so the same wrong write was put on a second card."""
+    google.on("GET", BOOK, about("Trang tính1"))
+    more = {} if tool == "GSHEETS_GET_VALUES" else {"title": "Money", "rows": [["1"]]}
+
+    text = await run(google, tool, spreadsheet_id="s1", range=given, **more)
+
+    assert text.startswith("Nothing was") and text.endswith("no sheet named 'Sheet1'. Its sheets: Trang tính1.") and len(google.requests) == 1
+
+
+async def test_a_sheets_name_is_known_in_any_case_and_with_its_quotes_doubled(google):
+    google.on("GET", BOOK, about("Lan's plan"))
+    google.on("PUT", f"{BOOK}/values/%27Lan%27%27s%20plan%27%21B2", {})
+    google.on("PUT", f"{BOOK}/values/%27lan%27%27s%20plan%27%21B2", {})
+
+    for given in ("'Lan''s plan'!B2", "lan's plan!B2"):
+        assert (await run(google, "GSHEETS_UPDATE_RANGE", **WRITE, range=given, rows=[["1"]])).startswith("Changed")
 
 
 async def test_with_one_sheet_there_is_nothing_to_choose(google):

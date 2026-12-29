@@ -10,62 +10,27 @@ from connected_apps.catalog import registry
 from connected_apps.providers import MCP_RUNNERS, OutcomeUnknownError, oauth
 from connected_apps.settings import GOOGLE_MCP_APPS
 
-from .google import KEY
+from .google_mcp import ASKS, Server, failed, result, run
 
 DRAFT = {"to": ["bao@example.com"], "cc": None, "subject": "Lunch", "body": "At noon?", "reply_to_message_id": None}
 MESSAGE = {"id": "m1", "threadId": "t1", "date": "2025-12-26T10:00:00Z", "sender": "lan@example.com", "subject": "Budget", "snippet": "Hi &amp; bye",
            "toRecipients": ["ana@example.com"], "addressDisplayNames": [{"emailAddress": "lan@example.com", "displayName": "Lan"}]}
-ASKS = {"resultType": "input_required", "requestState": "opaque", "inputRequests": {"approval_choice": {"method": "elicitation/create", "params": {
-    "mode": "form", "message": "**Lunch** to bao@example.com", "requestedSchema": {}}}}}
-
-
-def result(content: dict) -> dict:
-    return {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "structuredContent": content, "content": [{"type": "text", "text": json.dumps(content)}]}}
-
-
-def failed(status: str | None = None, reason: str = "", text: str = "secret provider words") -> dict:
-    meta = {"_meta": {"google.com/error": {"status": status, "details": [{"reason": reason}]}}} if status else {}
-    return {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "isError": True, "content": [{"type": "text", "text": text}], **meta}}
-
-
-class Server:
-    """Answers by tool name: a dict is the tool's result, an `httpx.Response` or an exception stands for itself."""
-
-    def __init__(self) -> None:
-        self.answers: dict = {"list_drafts": {}, "create_draft": {"id": "d1"}, "get_message": MESSAGE, "label_message": {},
-                              "list_labels": {"labels": [{"labelId": "Label_1", "name": "Money", "labelType": "USER"}, {"labelId": "TRASH", "name": "TRASH", "labelType": "SYSTEM"}]}}
-        self.requests: list[httpx.Request] = []
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        answer = self.answers[json.loads(request.content)["params"]["name"]]
-        if isinstance(answer, Exception):
-            raise answer
-        if isinstance(answer, httpx.Response):
-            return answer
-        return httpx.Response(200, json=answer if "jsonrpc" in answer else result(answer))
-
-    def calls(self) -> list[tuple[str, dict]]:
-        return [(params["name"], params["arguments"]) for params in (json.loads(r.content)["params"] for r in self.requests)]
 
 
 @pytest.fixture
 def server():
-    return Server()
-
-
-async def run(server: Server, tool_id: str, **args) -> str:
-    definition = registry.tool(tool_id)
-    return await MCP_RUNNERS["gmail"][tool_id]("access-token", definition.args.model_validate(args), httpx.MockTransport(server), 5.0, KEY)
+    return Server(list_drafts={}, create_draft={"id": "d1"}, get_message=MESSAGE, label_message={}, list_labels={"labels": [
+        {"labelId": "Label_1", "name": "Money", "labelType": "USER"}, {"labelId": "TRASH", "name": "TRASH", "labelType": "SYSTEM"}]})
 
 
 async def read(server: Server) -> str:
     return await run(server, "GMAIL_GET_MESSAGE", message_id="m1")
 
 
-def test_the_setting_accepts_exactly_the_apps_that_have_runners():
+def test_the_setting_accepts_exactly_the_apps_that_have_runners_and_what_stays_on_rest_is_known():
     assert set(MCP_RUNNERS) == GOOGLE_MCP_APPS
-    assert set(MCP_RUNNERS["gmail"]) == {t.tool_id for t in registry.app("gmail").tools} - {"GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD"}
+    left = {tool.tool_id for app in MCP_RUNNERS for tool in registry.app(app).tools if tool.tool_id not in MCP_RUNNERS[app]}
+    assert left == {"GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD", "GCAL_CANCEL_EVENT", "GDRIVE_SHARE_FILE", "GSHEETS_APPEND_ROWS", "GSHEETS_UPDATE_RANGE"}
 
 
 async def test_a_call_is_one_post_that_says_which_protocol_and_that_a_question_can_be_shown(server):
@@ -163,7 +128,7 @@ async def test_the_wrong_email_or_a_label_of_gmails_own_changes_nothing(server, 
     assert text.startswith("Nothing was done") and "label_message" not in dict(server.calls())
 
 
-@pytest.mark.parametrize("answer", [{"jsonrpc": "2.0", "id": 1, "result": ASKS}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32021, "message": "x"}}])
+@pytest.mark.parametrize("answer", [ASKS, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32021, "message": "x"}}])
 async def test_googles_question_is_never_answered_for_the_person(server, answer):
     server.answers["create_draft"] = answer
 
@@ -240,6 +205,12 @@ async def test_the_same_failure_of_a_read_is_only_a_failure(server, answer):
 
     with pytest.raises(oauth.ProviderError):
         await read(server)
+
+
+async def test_an_answer_too_long_to_hold_is_said(server, monkeypatch):
+    monkeypatch.setattr("connected_apps.providers.google.mcp._MOST_BYTES", 100)
+
+    assert "too long to read" in await read(server)
 
 
 async def test_a_write_whose_answer_never_came_is_left_to_the_runner(server):

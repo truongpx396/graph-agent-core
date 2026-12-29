@@ -17,7 +17,7 @@ DOCUMENT = "application/vnd.google-apps.document"
 SPREADSHEET = "application/vnd.google-apps.spreadsheet"
 SHARED_DRIVES = {"supportsAllDrives": "true"}  # without it a file on a shared drive is "not found"
 IN_SHARED_DRIVES = {**SHARED_DRIVES, "includeItemsFromAllDrives": "true"}
-_KEY = "ca_call"
+KEY = "ca_call"
 _FIELDS = "id,name,webViewLink"
 
 
@@ -25,10 +25,10 @@ async def create(drive: Google, key: uuid.UUID, *, name: str, mime_type: str, pa
                  content_type: str = "text/plain") -> dict[str, Any]:
     """The file this call made: found by its key, or made now, in one request with its content. A `mime_type` that is a Google one has the content
     imported into it."""
-    search = {"q": f"appProperties has {{ key='{_KEY}' and value='{key}' }}", "pageSize": 1, "fields": f"files({_FIELDS})", **IN_SHARED_DRIVES}
+    search = {"q": f"appProperties has {{ key='{KEY}' and value='{key}' }}", "pageSize": 1, "fields": f"files({_FIELDS})", **IN_SHARED_DRIVES}
     if found := (await drive.read(FILES, params=search)).get("files"):
         return dict(found[0])
-    metadata: dict[str, Any] = {"name": name, "mimeType": mime_type, "appProperties": {_KEY: str(key)}}
+    metadata: dict[str, Any] = {"name": name, "mimeType": mime_type, "appProperties": {KEY: str(key)}}
     if parent:
         metadata["parents"] = [parent]
     params = {"fields": _FIELDS, **SHARED_DRIVES}

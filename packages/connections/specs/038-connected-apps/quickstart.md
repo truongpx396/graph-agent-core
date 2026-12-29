@@ -20,13 +20,19 @@ GOOGLE_OAUTH_CLIENT_SECRET=...
 # NOTION_*, SLACK_OAUTH_*, X_OAUTH_*, FACEBOOK_APP_* as each provider is set up
 ```
 
-**Gmail over Google's MCP server** (optional now, required for most deployments from 2027-02-01: research.md R16). In the Google Cloud project that holds the OAuth client:
+**The Google apps over Google's MCP servers** (optional now, required for most deployments from 2027-02-01: research.md R16). In the Google Cloud project that holds the OAuth client:
 
-1. Enable the **Gmail MCP API** service (`gcloud services enable gmailmcp.googleapis.com --project=<project>`). The Gmail API stays enabled: sending and replying still use it.
+1. Enable the MCP service of each app you offer. Docs and Sheets need Drive's too, which makes their files:
+
+   ```bash
+   gcloud services enable gmailmcp.googleapis.com calendarmcp.googleapis.com drivemcp.googleapis.com docsmcp.googleapis.com sheetsmcp.googleapis.com --project=<project>
+   ```
+
+   In the console they are **Gmail MCP API**, **Google Calendar MCP API** and so on, under APIs & Services → Library. The ordinary APIs stay enabled: some tools still use them.
 2. Google Auth Platform → Clients → your client → select **Use this client for an AI-powered agent**. If it cannot be changed, make a new client; every Google account then has to be connected again.
-3. Set `CONNECTED_APPS_GOOGLE_MCP=gmail` and recreate the API and the agent worker.
+3. Set `CONNECTED_APPS_GOOGLE_MCP=gmail,googlecalendar,googledrive,googlesheets,googledocs` (or some of them) and recreate the API and the agent worker.
 
-If every Gmail account asks to be reconnected after that, step 2 is missing: Google calls the token invalid. The worker's log says so.
+If every Google account asks to be reconnected after that, step 2 is missing: Google calls the token invalid. The worker's log says so. Sending mail, events with guests, cancelling, sharing a file, adding rows and changing cells still go over the ordinary APIs.
 
 An app missing its client shows *Not set up* and has no tools; Telegram needs no client.
 
@@ -101,7 +107,20 @@ The first run of Telegram (2026-12-28, one bot, its owner's own chat and one pub
 - **A public channel can be looked up by a bot that is not in it.** So a found chat is not yet one the bot may write to.
 - The first connect took 18.5 seconds, nearly all of it Telegram's answer, under a limit of 20. No later call took as long.
 
+The five Google apps over Google's MCP servers (2026-12-28, the same test account and stack, `CONNECTED_APPS_GOOGLE_MCP` naming all five):
+
+- Every call was refused at first: the protocol wants the method and the tool's name in headers too. Fixed (docs/TOOL_PATTERNS.md 216).
+- `update_values` stored `008` as the number 8. Changing cells is back on REST, and there `008` and `1/2` stay texts (217).
+- The scopes asked for are enough, `suggest_time` for another address included. The connected accounts did not have to be connected again.
+- Drafts are listed newest first, and an asked-for draft already there is recognised.
+- The new spreadsheet's first sheet was named in the account's language, and the model guessed `Sheet1`. The tools now answer with the real names (217).
+- What the model says it stored is not evidence: it said 008 while the sheet held 8. Read the document or the sheet itself.
+- On an unattended approval a wrong year went through: the model wrote 2027 for tomorrow, and the card showed it. Read the card.
+- Google's own question never appeared: nothing was shared, sent or had guests.
+
 Still open:
+
+- Google over MCP: a repeating event, a document with several tabs, a shared document, and Google's question.
 
 - Telegram: a group, a person who blocked the bot, a channel where the bot is not an administrator, and a token replaced in @BotFather while it is connected were not tried.
 - Cancel an event with a guest: does the guest get the email? (The run invited nobody.)
@@ -118,6 +137,7 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211 to 215. "Not 
 | Google Sheets | yes | yes | create, add rows, change a cell | not run | 2026-12-27, dev stack | |
 | Google Docs | yes | yes | create, add text | yes, not withdrawn | 2026-12-27, dev stack | reconnected from the card in the conversation |
 | Google Calendar | yes | events, free time | create, change, cancel | not run | 2026-12-27, dev stack | no guest was invited |
+| The five Google apps over MCP | as above | yes, all | draft, label, event (create, change), folder, text file, document, text added, spreadsheet | not run | 2026-12-28, dev stack | what stays on REST was used for cancelling, adding rows and changing cells |
 | Notion | yes | search, page, database | page, row, add text | yes | 2026-12-27, dev stack | reconnected with one more page, and again after the disconnect |
 | Slack (as the person) | yes | search, list | channel, thread, direct message | yes | 2026-12-28, dev stack | the direct message went to the account itself; reconnected from the card in the conversation |
 | Slack bot | yes | list, read a channel | channel, thread | yes | 2026-12-28, dev stack | invited again after the reconnect |

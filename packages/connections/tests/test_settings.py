@@ -98,5 +98,5 @@ def test_a_secret_app_needs_no_client_or_return_address():
 
 def test_an_app_that_cannot_run_over_googles_mcp_servers_is_refused_not_ignored():
     assert _settings().google_mcp_app_ids == frozenset() and _settings(connected_apps_google_mcp=" gmail ,").google_mcp_app_ids == {"gmail"}
-    with pytest.raises(ValidationError, match="only gmail can run over"):
-        _settings(connected_apps_google_mcp="gmail,googledrive")
+    with pytest.raises(ValidationError, match="only gmail, googlecalendar, googledocs, googledrive, googlesheets can run over"):
+        _settings(connected_apps_google_mcp="gmail,googleslides")

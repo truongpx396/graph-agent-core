@@ -18,7 +18,7 @@ Provider = Literal["google", "notion", "slack", "x", "facebook"]
 
 _APP_ID = re.compile(r"^[a-z][a-z0-9]{1,31}$")
 # The Google apps whose tools can run over Google's MCP servers so far (`providers/google/`; a test holds the two equal).
-GOOGLE_MCP_APPS = frozenset({"gmail"})
+GOOGLE_MCP_APPS = frozenset({"gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs"})
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
