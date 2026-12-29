@@ -23,6 +23,9 @@ from app.adapters.inbound.api.deps import get_staff_ctx
 from app.adapters.inbound.api.schemas import (
     AppAccount,
     AppAccountChange,
+    AppChoice,
+    AppChoices,
+    AppChoose,
     AppConnectRequest,
     AppConnectStarted,
     AppDetailResponse,
@@ -61,7 +64,7 @@ async def list_apps(
 # Beside `/v1/apps/{app_id}/logo` the paths differ only in their last part, so neither shadows the other; `oauth` is never a catalog id.
 @router.get(
     "/v1/apps/oauth/callback", response_class=RedirectResponse, status_code=303,
-    responses={303: {"description": "Back to `return_to`, with `connected=<app>` or `connect_error=<kind>` in its fragment's query."}},
+    responses={303: {"description": "Back to `return_to`, with `connected=<app>` `choose=<key>&app=<app>` or `connect_error=<kind>` in its fragment's query."}},
 )
 async def oauth_callback(request: Request, ca_flow: Annotated[str | None, Cookie(include_in_schema=False)] = None) -> RedirectResponse:
     """Where the provider sends the browser after its sign-in. Needs no identity: the flow it finishes says whose it is, and it is honoured only
@@ -106,6 +109,39 @@ def _sign_in(started: apps.Started) -> Response:
         apps.COOKIE_NAME, started.cookie, max_age=started.cookie_max_age, path=apps.COOKIE_PATH, secure=True, httponly=True, samesite="lax",
     )
     return response
+
+
+ChoiceKey = Annotated[str, Path(min_length=20, max_length=100, pattern=r"^[A-Za-z0-9_-]+$", description="The `choose` value the callback came back with.")]
+_NO_CHOICE: dict[int | str, dict[str, Any]] = {**_NOT_STAFF, 404: {"description": "It ran out (ten minutes), was used, or was started by somebody else."}}
+
+
+def _no_choice() -> HTTPException:
+    return HTTPException(status_code=404, detail="That choice has run out. Connect again.")
+
+
+@router.get("/v1/apps/{app_id}/choices/{choice}", response_model=AppChoices, responses=_NO_CHOICE)
+async def list_choices(app_id: AppId, choice: ChoiceKey, ctx: SecurityCtx = Depends(get_staff_ctx)) -> AppChoices:
+    """The accounts one sign-in gave, when it gave several (the Facebook Pages a person manages). Only for the person who started it."""
+    try:
+        found = await apps.choices(ctx, app_id, choice)
+    except apps.AccountNotFoundError as exc:
+        raise _no_choice() from exc
+    return AppChoices(accounts=[AppChoice(id=one, name=name) for one, name in found])
+
+
+@router.post(
+    "/v1/apps/{app_id}/choices/{choice}", response_model=AppAccount, status_code=201,
+    responses={**_NO_CHOICE, 403: {"description": "Not staff, or no longer one who may connect for the team."}, 409: {"description": "The app is no longer set up."}},
+)
+async def choose(app_id: AppId, choice: ChoiceKey, req: AppChoose, ctx: SecurityCtx = Depends(get_staff_ctx)) -> AppAccount:
+    """Connect one of them. The choice is spent: another account of the same sign-in is another connect."""
+    try:
+        account = await apps.choose(ctx, app_id, choice, req.account_id)
+    except (apps.AccountNotFoundError, apps.AppNotOfferedError) as exc:
+        raise _no_choice() from exc
+    except apps.ConnectRefusedError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    return AppAccount.model_validate(asdict(account))
 
 
 # One answer for an account that does not exist, one of somebody else and a team account the caller may not manage: it must not say which.

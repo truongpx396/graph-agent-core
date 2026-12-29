@@ -321,10 +321,12 @@ description: "Task list for connected apps (038)"
 
 ## Phase 16: Facebook Pages (US2, US3) (PR 15)
 
-- [ ] T105 [P] [US3] Read Facebook's current Login and Pages documentation and correct research.md R13; write `packages/connections/tests/providers/test_facebook.py`: login, long-lived user token, Page list, the chosen Page's token stored, `DELETE /me/permissions` on disconnect, `link` https only
-- [ ] T106 [US2] Add the Page choice step after the callback: `complete_connect` returns `choose_page` with the person's Pages, and `POST /v1/apps/facebook/pages` (class `upload`) finishes the connection; route, Bruno, OpenAPI; a page in `web/src/features/apps/` to pick the Page
-- [ ] T107 [US3] Implement `catalog/facebook.py` and `providers/facebook.py` (three tools; `message` ≤ 10,000)
-- [ ] T108 [US3] Add `packages/connections/src/connected_apps/assets/logos/facebook.svg`; add `"facebook"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
+- [x] T105 [P] [US3] Read Facebook's current Login and Pages documentation and correct research.md R13; write `packages/connections/tests/providers/test_facebook.py`: login, long-lived user token, Page list, the chosen Page's token stored, `DELETE /me/permissions` on disconnect, `link` https only
+- [x] T106 [US2] Add the Page choice step after the callback: `complete_connect` returns `choose_page` with the person's Pages, and `POST /v1/apps/facebook/pages` (class `upload`) finishes the connection; route, Bruno, OpenAPI; a page in `web/src/features/apps/` to pick the Page
+- [x] T107 [US3] Implement `catalog/facebook.py` and `providers/facebook.py` (three tools; `message` ≤ 10,000)
+- [x] T108 [US3] Add `packages/connections/src/connected_apps/assets/logos/facebook.svg`; add `"facebook"` to `apps` in `app/domains/assistant/domain.py`; run its row of `packages/connections/specs/038-connected-apps/quickstart.md`
+
+*As built (PR 15)*: T108's live check was run on 2026-12-29 (quickstart.md section 4). T106's route is `/v1/apps/{app_id}/choices/{choice}` (a GET that lists, a POST that picks), for any app whose sign-in gives several accounts, and it is skipped when there is only one. T105's `DELETE /me/permissions` is `/{user}/permissions` with the app's token, so the person's token is not kept. docs/TOOL_PATTERNS.md 219.
 
 ---
 

@@ -276,13 +276,13 @@ async def touch(conn: psycopg.AsyncConnection[Any], *, tenant: str, connection_i
 
 
 async def shares_account(conn: psycopg.AsyncConnection[Any], *, tenant: str, connection_id: str, provider_account_id: str, apps: tuple[str, ...]) -> bool:
-    """Whether another connection of this tenant, anybody's, is the same account at the provider through one of these apps. Only yes or no: a person
-    learns that access is still used, not by whom."""
+    """Whether another connection of this tenant, anybody's, came from the same sign-in at the provider, through one of these apps. The id up to a
+    `/` says who signed in (two Pages of one person on Facebook). Only yes or no: a person learns that access is still used, not by whom."""
     key = _uuid(connection_id)
     if key is None or not apps:
         return False
     cur = await conn.execute(
-        "SELECT 1 FROM ca_connections WHERE tenant = %s AND provider_account_id = %s AND app = ANY(%s) AND id <> %s LIMIT 1",
+        "SELECT 1 FROM ca_connections WHERE tenant = %s AND split_part(provider_account_id, '/', 1) = split_part(%s, '/', 1) AND app = ANY(%s) AND id <> %s LIMIT 1",
         (tenant, provider_account_id, list(apps), key),
     )
     return await cur.fetchone() is not None

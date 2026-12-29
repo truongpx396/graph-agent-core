@@ -74,5 +74,13 @@ async def complete_connect(query: dict[str, str], cookie: str | None) -> Complet
     return await flows.complete_connect(query, cookie)
 
 
+async def choices(ctx: SecurityCtx, app_id: str, key: str) -> tuple[tuple[str, str], ...]:
+    return await flows.choices(identity(ctx), app_id, key)
+
+
+async def choose(ctx: SecurityCtx, app_id: str, key: str, account_id: str) -> Account:
+    return package_http.account_view(await flows.choose(identity(ctx), app_id, key, account_id))
+
+
 def logo(app_id: str) -> bytes:
     return package_http.logo(app_id)

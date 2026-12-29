@@ -1,0 +1,20 @@
+meta {
+  name: List a sign-in's accounts
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/apps/{{appId}}/choices/{{choice}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.accounts: isArray
+}
+
+docs {
+  When one sign-in gave several accounts (the Facebook Pages a person manages), the callback comes back with `choose=<key>&app=<app>` instead of `connected`. Put the key in `choice`. It lasts ten minutes, for the person who started it.
+}

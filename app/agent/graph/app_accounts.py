@@ -4,15 +4,17 @@
 both carry it); `tools` hands it to the tool, which runs on that account or refuses. Recorded once, like `auto_approved_calls` (pattern 134): the
 gate runs again on a resume and must read the same answer, not a fresh choice the person never saw.
 
-A write with no account to use cannot run, whatever a person answers, so it is not offered for approval: its refusal is recorded instead
-(`State.app_refusals`), and `tool_batch_guard` answers the call with it (TOOL_PATTERNS.md 215). That only ever removes a call; it approves none.
+A write with no account to use, or with arguments its tool does not take, cannot run, whatever a person answers, so it is not offered for approval: its
+refusal is recorded instead (`State.app_refusals`), and `tool_batch_guard` answers the call with it (TOOL_PATTERNS.md 215). That only ever removes a
+call; it approves none.
 """
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from langchain_core.messages import ToolCall
 from langchain_core.tools import BaseTool
+from pydantic import BaseModel, ValidationError
 
 from app.agent.graph.loop_guards import tool_capability
 from app.core.security import SecurityCtx, valid_ctx
@@ -47,7 +49,19 @@ def connected_writes(tools: Sequence[BaseTool], capabilities: Mapping[str, str])
     return found
 
 
-def make_resolver(writes: Mapping[str, str]) -> Resolver:
+def _arguments_problem(tool: BaseTool, call: ToolCall) -> str | None:
+    """What the tool's own check would say after the approval, without repeating the value."""
+    try:
+        cast(type[BaseModel], tool.args_schema).model_validate({**call["args"], "tool_call_id": call["id"]})
+    except ValidationError as error:
+        wrong = "; ".join(f"{'.'.join(str(part) for part in one['loc']) or 'arguments'}: {one['msg'].removeprefix('Value error, ')}" for one in error.errors())
+        return f"This call did not run, and the person was not asked about it, because its arguments are not valid. {wrong}. Correct them and call it again."
+    return None
+
+
+def make_resolver(writes: Mapping[str, str], tools: Sequence[BaseTool]) -> Resolver:
+    by_name = {tool.name: tool for tool in tools}
+
     async def resolve(ctx: SecurityCtx | None, calls: Sequence[ToolCall]) -> AccountChoice:
         if not valid_ctx(ctx):
             return {"app_accounts": {}, "app_refusals": {}}  # the tool refuses without a ctx anyway
@@ -58,10 +72,12 @@ def make_resolver(writes: Mapping[str, str]) -> Resolver:
             if app is None or not call.get("id"):
                 continue
             account = await connected_apps.get().account_for(ctx, app)
-            if isinstance(account, AccountRef):
-                records[str(call["id"])] = account.as_record()
-            else:
+            if not isinstance(account, AccountRef):
                 refusals[str(call["id"])] = json.dumps(account.as_result())
+            elif problem := _arguments_problem(by_name[call["name"]], call):
+                refusals[str(call["id"])] = problem
+            else:
+                records[str(call["id"])] = account.as_record()
         return {"app_accounts": records, "app_refusals": refusals}
 
     return resolve

@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.33.0"
+    "version": "4.34.0"
   },
   "servers": [
     {
@@ -3079,7 +3079,7 @@
         "operationId": "oauth_callback_v1_apps_oauth_callback_get",
         "responses": {
           "303": {
-            "description": "Back to `return_to`, with `connected=<app>` or `connect_error=<kind>` in its fragment's query."
+            "description": "Back to `return_to`, with `connected=<app>` `choose=<key>&app=<app>` or `connect_error=<kind>` in its fragment's query."
           },
           "422": {
             "description": "Validation Error",
@@ -3213,6 +3213,257 @@
           },
           "422": {
             "description": "`return_to` is not a path on this site, or the provider refused the secret."
+          }
+        }
+      }
+    },
+    "/v1/apps/{app_id}/choices/{choice}": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "List Choices",
+        "description": "The accounts one sign-in gave, when it gave several (the Facebook Pages a person manages). Only for the person who started it.",
+        "operationId": "list_choices_v1_apps__app_id__choices__choice__get",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "description": "The app's id, as `GET /v1/apps` lists it.",
+              "title": "App Id"
+            },
+            "description": "The app's id, as `GET /v1/apps` lists it."
+          },
+          {
+            "name": "choice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The `choose` value the callback came back with.",
+              "title": "Choice"
+            },
+            "description": "The `choose` value the callback came back with."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppChoices"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not staff (`STAFF_ROLES`)."
+          },
+          "404": {
+            "description": "It ran out (ten minutes), was used, or was started by somebody else."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Choose",
+        "description": "Connect one of them. The choice is spent: another account of the same sign-in is another connect.",
+        "operationId": "choose_v1_apps__app_id__choices__choice__post",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "description": "The app's id, as `GET /v1/apps` lists it.",
+              "title": "App Id"
+            },
+            "description": "The app's id, as `GET /v1/apps` lists it."
+          },
+          {
+            "name": "choice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The `choose` value the callback came back with.",
+              "title": "Choice"
+            },
+            "description": "The `choose` value the callback came back with."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppChoose"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppAccount"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not staff, or no longer one who may connect for the team."
+          },
+          "404": {
+            "description": "It ran out (ten minutes), was used, or was started by somebody else."
+          },
+          "409": {
+            "description": "The app is no longer set up."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -4602,6 +4853,59 @@
           "count"
         ],
         "title": "AppCategory"
+      },
+      "AppChoice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "What to send back to pick it."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The provider's name for it (a Facebook Page)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AppChoice"
+      },
+      "AppChoices": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AppChoice"
+            },
+            "type": "array",
+            "title": "Accounts",
+            "description": "The accounts the sign-in gave. None is connected yet."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts"
+        ],
+        "title": "AppChoices"
+      },
+      "AppChoose": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Account Id",
+            "description": "The `id` of one of them."
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "title": "AppChoose"
       },
       "AppConnectRequest": {
         "properties": {

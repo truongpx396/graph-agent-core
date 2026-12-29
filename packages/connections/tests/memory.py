@@ -64,6 +64,9 @@ class MemoryFlows:
     async def put(self, key, value, ttl_seconds):
         self.values[key], self.ttls[key] = value, ttl_seconds
 
+    async def peek(self, key):
+        return self.values.get(key)
+
     async def take(self, key):
         return self.values.pop(key, None)
 
@@ -123,7 +126,7 @@ class MemoryStore:
         return True
 
     async def shares_account(self, conn, *, tenant, connection_id, provider_account_id, apps):
-        return any(r["tenant"] == tenant and r["provider_account_id"] == provider_account_id and r["app"] in apps and r["id"] != connection_id
+        return any(r["tenant"] == tenant and r["provider_account_id"].partition("/")[0] == provider_account_id.partition("/")[0] and r["app"] in apps and r["id"] != connection_id
                    for r in self.rows.values())
 
     async def delete(self, conn, *, tenant, owner, connection_id):

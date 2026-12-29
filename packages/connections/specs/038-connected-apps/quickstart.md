@@ -49,7 +49,7 @@ The redirect URI is the same for every provider: `<CONNECTED_APPS_PUBLIC_URL>/v1
 | Slack | api.slack.com/apps → one app **of its own** (not the approvals bot's, specs/030), OAuth & Permissions | **User** token scopes for "Slack": `search:read`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `users:read`, `chat:write`. **Bot** token scopes for "Slack bot": `channels:read`, `channels:history`, `users:read`, `chat:write`. Leave token rotation and PKCE off (neither can be turned off again). The redirect URL must be https. The client id and secret are under Basic Information. After connecting the bot, invite it to a channel (`/invite @its-name`) |
 | Telegram | @BotFather in Telegram: `/newbot`, or `/token` for a bot you have | no client: add `telegram` to `CONNECTED_APPS_ENABLED`, and each person pastes their bot's token on the Apps page. Do not use the deployment's own bot (`TELEGRAM_BOT_TOKEN`). Open the bot and press Start before it can write to you. A group's or a channel's @name can be given as it is; your own chat's number is `message.chat.id` in the bot's `getUpdates` |
 | X | developer.x.com → project → app → User authentication (OAuth 2.0, confidential client) | check the access tier that allows posting, and its price, before relying on it |
-| Facebook | developers.facebook.com → app → Facebook Login | development mode works for the app's admins and testers; others need App Review |
+| Facebook | developers.facebook.com → My Apps → Create app → the use case **Manage everything on your Page** → its login product (a new app gets **Facebook Login for Business**, which works too) → Settings: the redirect URI above under Valid OAuth Redirect URIs | a new app has only the first of these, so under the use case → Customize add the rest, or Facebook answers "Invalid Scopes": `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement`. The id and secret are under App settings → Basic. Leave **Require app secret** (Advanced) off. In development mode only people with a role on the app can connect; anyone else needs Meta's App Review. The person must manage the Page. **Facebook's consent preselects every Page they have, now and later**: choose the second option there and tick the one Page |
 
 ## 3. Validation scenarios
 
@@ -143,7 +143,7 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211 to 215. "Not 
 | Slack bot | yes | list, read a channel | channel, thread | yes | 2026-12-28, dev stack | invited again after the reconnect |
 | Telegram | yes | the bot, a chat | message, silent post | yes, not withdrawn | 2026-12-28, dev stack | the token still works until it is replaced in @BotFather |
 | X | | | | | | |
-| Facebook Page | | | | | | |
+| Facebook Page | yes | posts, comments | post, answer a comment | yes | 2026-12-29, dev stack | through Facebook Login for Business; a cancelled consent too. One Page was shared, so picking one of several was not run, nor a post with a link |
 
 ## 5. Lifting the package into another project
 

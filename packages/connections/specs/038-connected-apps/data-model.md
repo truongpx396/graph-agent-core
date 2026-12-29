@@ -62,7 +62,7 @@ The package owns its schema in `packages/connections/src/connected_apps/sql/` (n
 | `app` | `text NOT NULL` | a catalog id; a row for an app no longer in the catalog is listed as *Unavailable* |
 | `scope` | `text NOT NULL CHECK (scope IN ('personal','team'))` | |
 | `owner` | `text NULL` | the person's principal; `CHECK ((scope = 'personal') = (owner IS NOT NULL))` |
-| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack workspace and user, or the workspace for its bot, Telegram bot id, X user id, Facebook Page id |
+| `provider_account_id` | `text NOT NULL` | Google `sub`, Notion bot id, Slack workspace and user, or the workspace for its bot, Telegram bot id, X user id, `<who signed in>/<the Page>` on Facebook. What is before a `/` is the sign-in, which two accounts can share |
 | `display_name` | `text NOT NULL` | the provider's name for the account (an email, a workspace, `@bot`), at most 200 characters |
 | `label` | `text NULL` | the person's rename, 1 to 60 characters |
 | `granted_scopes` | `text[] NOT NULL` | what the provider actually granted |
@@ -287,8 +287,9 @@ acts on, checked against the real one.
 - `X_REPLY_TO_POST` (outward): `post_id`, `text`.
 
 **Facebook Page** (`facebook`, `FB_`)
-- `FB_LIST_PAGE_POSTS` (read_only): `max_results`.
-- `FB_PUBLISH_PAGE_POST` (outward): `message` (≤ 10,000), `link?` (https only).
-- `FB_REPLY_TO_COMMENT` (outward): `comment_id`, `message`.
+- As built (PR 15). The Page's comments come with its posts, so no tool is needed to find one.
+- `FB_LIST_PAGE_POSTS` (read_only): `max_results?` (1 to 50; null: 10). Each post with up to 5 of its newest comments and their ids.
+- `FB_PUBLISH_PAGE_POST` (outward): `message` (≤ 10,000), `link?` (https only, no user name in it).
+- `FB_REPLY_TO_COMMENT` (outward): `comment_id`, `comment` (how it begins, checked), `message` (≤ 8,000).
 
 43 tools in all: 19 read, 11 mutating, 13 outward.

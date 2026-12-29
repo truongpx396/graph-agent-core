@@ -3,6 +3,7 @@
 Each provider's pull request adds its apps to `_APPS`, in the order the Apps page shows them. `tests/test_catalog_rules.py` runs `catalog_problems` over
 whatever is here, so an app cannot be added that breaks a rule.
 """
+from connected_apps.catalog.facebook import FACEBOOK
 from connected_apps.catalog.gmail import GMAIL
 from connected_apps.catalog.googlecalendar import GOOGLE_CALENDAR
 from connected_apps.catalog.googledocs import GOOGLE_DOCS
@@ -15,7 +16,7 @@ from connected_apps.catalog.telegram import TELEGRAM
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 from connected_apps.settings import ConnectedAppsSettings
 
-_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR, GOOGLE_DRIVE, GOOGLE_SHEETS, GOOGLE_DOCS, NOTION, SLACK, SLACKBOT, TELEGRAM)
+_APPS: tuple[AppDefinition, ...] = (GMAIL, GOOGLE_CALENDAR, GOOGLE_DRIVE, GOOGLE_SHEETS, GOOGLE_DOCS, NOTION, SLACK, SLACKBOT, TELEGRAM, FACEBOOK)
 
 
 def all_apps() -> tuple[AppDefinition, ...]:

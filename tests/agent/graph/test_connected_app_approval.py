@@ -168,7 +168,7 @@ def results(state) -> dict[str, ToolMessage]:
 async def test_a_write_with_no_account_asks_nobody_and_shows_the_connect_card(fake, drive, kind):
     """An approval of it could run nothing: the person was asked, clicked, and only then told to connect (seen live on Telegram, 2026-12-28)."""
     fake.accounts[(TEST_CTX["principal"], "mail")] = Refusal(kind, "mail", "Mail", "Connect Mail first.")
-    before = metric_value(metrics.agent_no_app_account_total)
+    before = metric_value(metrics.agent_unrunnable_app_write_total)
     compiled = graph(call("mail_send", SEND_HI, "c1"), AIMessage(content="Mail has to be connected first."))
     turn, _ = drive(compiled)
 
@@ -181,7 +181,7 @@ async def test_a_write_with_no_account_asks_nobody_and_shows_the_connect_card(fa
     assert end["connect"] == {"kind": kind, "app": "mail", "app_name": "Mail", "message": "Connect Mail first."}
     result = results(await compiled.aget_state({"configurable": {"thread_id": "mail-thread"}}))["c1"]
     assert json.loads(result.content)["connected_apps_refusal"]["kind"] == kind and result.artifact == NOT_RUN
-    assert fake.calls == [] and metric_value(metrics.agent_no_app_account_total) == before + 1
+    assert fake.calls == [] and metric_value(metrics.agent_unrunnable_app_write_total) == before + 1
 
 
 async def test_a_batch_with_one_write_that_has_no_account_runs_none_of_it_and_the_other_write_still_waits_for_a_person(fake, drive):
@@ -206,6 +206,21 @@ async def test_a_batch_with_one_write_that_has_no_account_runs_none_of_it_and_th
     assert [c[1] for c in fake.calls] == ["MAIL_SEND"]
 
 
+async def test_a_write_its_tool_would_refuse_is_corrected_before_a_person_is_asked(fake, drive):
+    """Live, a spreadsheet's cells came one list too deep: the person approved, and only then did the tool say the arguments were wrong."""
+    wrong = {"to": "bo@example.com", "subject": "x" * 201}
+    compiled = graph(call("mail_send", wrong, "c1"), call("mail_send", SEND_HI, "c2"), AIMessage(content=DONE))
+    turn, answer = drive(compiled)
+
+    events = await turn()
+
+    assert [c["args"]["subject"] for c in paused(events)["tool_calls"]] == ["Hi"] and not [e for e in events if e["type"] == "tool_end"]
+    told = results(await compiled.aget_state({"configurable": {"thread_id": "mail-thread"}}))["c1"].content
+    assert "the person was not asked" in told and "subject: String should have at most 200 characters" in told and "xxx" not in told
+    await answer(True)
+    assert [c[2] for c in fake.calls] == [SEND_HI]
+
+
 async def test_once_connected_the_same_request_pauses_for_approval_with_the_new_account(fake, drive):
     del fake.accounts[(TEST_CTX["principal"], "mail")]
     turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content="Mail has to be connected first."),
@@ -227,7 +242,7 @@ async def test_a_pause_from_before_the_refusal_was_recorded_says_none_connected_
     async def older(ctx, calls):
         return {"app_accounts": {}}
 
-    monkeypatch.setattr("app.agent.graph.build.make_resolver", lambda writes: older)
+    monkeypatch.setattr("app.agent.graph.build.make_resolver", lambda writes, tools: older)
     turn, answer = drive(graph(call("mail_send", SEND_HI, "c1"), AIMessage(content="Mail is not connected yet.")))
 
     pause = paused(await turn())

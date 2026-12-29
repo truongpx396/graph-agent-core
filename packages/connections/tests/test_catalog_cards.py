@@ -35,6 +35,8 @@ CARDS = {
     "SLACK_SEND_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00:00"]),
     "SLACKBOT_POST_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00:00"]),
     "TELEGRAM_SEND_MESSAGE": ({"chat_id": "42", "chat_name": "Bao Tran (@bao)", "text": "Hello", "silent": True}, ["Bao Tran (@bao)", "Hello", "none"]),
+    "FB_PUBLISH_PAGE_POST": ({"message": "Open on Sunday", "link": "https://example.com/hours"}, ["Open on Sunday", "https://example.com/hours"]),
+    "FB_REPLY_TO_COMMENT": ({"comment_id": "10_20", "comment": "Are you open on Sunday?", "message": "Yes"}, ["Are you open on Sunday?", "10_20", "Yes"]),
     "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
 

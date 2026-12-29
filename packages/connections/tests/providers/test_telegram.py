@@ -198,3 +198,11 @@ async def test_too_many_messages_is_try_later_and_nothing_was_sent(bot):
 
 def test_telegram_needs_no_client_and_is_no_oauth_provider():
     assert "telegram" not in oauth.PROVIDERS
+
+
+async def test_a_chat_that_cannot_be_found_is_asked_for_and_a_moved_one_is_looked_up(bot):
+    """The model went on guessing after a lookup that only said what a bot cannot see."""
+    assert "ask the person for the chat's number" in await call("TELEGRAM_GET_CHAT", chat_id="@minh")
+    bot.answers["getChat"] = no(400, "Bad Request: group chat was upgraded", migrate_to_chat_id=-1009)
+    moved = await call("TELEGRAM_GET_CHAT", chat_id="-9")
+    assert "is now -1009. Look that one up" in moved and "ask the person" not in moved

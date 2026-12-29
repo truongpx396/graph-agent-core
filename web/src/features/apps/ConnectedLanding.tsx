@@ -1,7 +1,8 @@
 import { cx } from "@/shared/lib/classes";
+import { ChooseAccount } from "./ChooseAccount";
 import { outcomeText } from "./outcome";
 import { useApp } from "./queries";
-import type { ConnectOutcome } from "./route";
+import { type ConnectOutcome, replace } from "./route";
 
 /** The tab a conversation's connect card opened comes back here: it says whether it worked, and that the conversation is in the other tab. */
 export function ConnectedLanding({ outcome, enabled }: { outcome: ConnectOutcome; enabled: boolean }) {
@@ -14,6 +15,13 @@ export function ConnectedLanding({ outcome, enabled }: { outcome: ConnectOutcome
         <p className="text-sm text-ink-2">
           {app.data ? `${app.data.name} is connected. ` : ""}You can close this tab and press Continue in the conversation.
         </p>
+      </section>
+    );
+  }
+  if (outcome && "choose" in outcome) {
+    return (
+      <section id="appsConnected" className="flex flex-1 flex-col items-center justify-center gap-2 p-6">
+        <ChooseAccount appId={outcome.app} choice={outcome.choose} enabled={enabled} onDone={() => replace(`#/apps/connected?connected=${outcome.app}`)} />
       </section>
     );
   }

@@ -46,6 +46,8 @@ EXPECTED_CLASS = {
     ("GET", "/v1/apps/{app_id}/logo"): "public",  # an SVG naming a provider: an <img> cannot send a token, and it carries nothing personal
     ("GET", "/v1/apps/oauth/callback"): "public",  # a provider's redirect carries no token; the app binds it to the browser by a cookie, the door charges the address
     ("POST", "/v1/apps/{app_id}/connections"): "upload",  # a small write, and for a secret app a call out to the provider: never unlimited
+    ("GET", "/v1/apps/{app_id}/choices/{choice}"): "read",
+    ("POST", "/v1/apps/{app_id}/choices/{choice}"): "upload",
     ("PATCH", "/v1/apps/connections/{connection_id}"): "upload",
     ("DELETE", "/v1/apps/connections/{connection_id}"): "upload",  # it calls the provider to withdraw the access
     ("POST", "/v1/apps/connections/{connection_id}/reconnect"): "upload",
@@ -154,6 +156,7 @@ def test_only_the_routes_that_start_work_are_limited():
         ("DELETE", "/v1/connectors/{connector_id}"),
         ("POST", "/v1/connectors/{connector_id}/test"),
         ("POST", "/v1/apps/{app_id}/connections"),
+        ("POST", "/v1/apps/{app_id}/choices/{choice}"),
         ("PATCH", "/v1/apps/connections/{connection_id}"),
         ("DELETE", "/v1/apps/connections/{connection_id}"),
         ("POST", "/v1/apps/connections/{connection_id}/reconnect"),

@@ -1,4 +1,4 @@
-import { type AppAccount, type AppConnectStarted, type AppDetail, type AppDisconnected, type AppList, apiJson } from "@/shared/api";
+import { type AppAccount, type AppChoices, type AppConnectStarted, type AppDetail, type AppDisconnected, type AppList, apiJson } from "@/shared/api";
 import type { Tab } from "./route";
 
 export function listApps({ q, category, tab }: { q: string; category: string | null; tab: Tab }) {
@@ -15,6 +15,11 @@ export const getApp = (appId: string) => apiJson<AppDetail>(`/v1/apps/${encodeUR
 /** An OAuth app answers with the provider's sign-in page (and sets the cookie that binds it to this browser); a secret app with the account. */
 export const connectApp = (appId: string, body: { scope: "personal" | "team"; return_to: string; secret?: string }) =>
   apiJson<AppConnectStarted | AppAccount>(`/v1/apps/${encodeURIComponent(appId)}/connections`, { method: "POST", json: body });
+
+const choice = (appId: string, key: string) => `/v1/apps/${encodeURIComponent(appId)}/choices/${encodeURIComponent(key)}` as const;
+export const listChoices = (appId: string, key: string) => apiJson<AppChoices>(choice(appId, key));
+export const chooseAccount = (appId: string, key: string, accountId: string) =>
+  apiJson<AppAccount>(choice(appId, key), { method: "POST", json: { account_id: accountId } });
 
 const connection = (id: string) => `/v1/apps/connections/${encodeURIComponent(id)}` as const;
 

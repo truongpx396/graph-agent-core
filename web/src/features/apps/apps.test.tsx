@@ -303,10 +303,37 @@ describe("connecting an account", () => {
     expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Connect account" })).disabled).toBe(true);
   });
 
+  it("asks which account when one sign-in gave several, and connects the one picked", async () => {
+    window.history.replaceState(null, "", "/#/apps/gmail?choose=the-key&app=gmail");
+    const picked: unknown[] = [];
+    const { user } = show({
+      "GET /v1/apps/gmail": () => json(detail()),
+      "GET /v1/apps/gmail/choices/the-key": () => json({ accounts: [{ id: "7/1", name: "Acme Shop" }, { id: "7/2", name: "Acme Cafe" }] }),
+      "POST /v1/apps/gmail/choices/the-key": (call) => {
+        picked.push(call.body);
+        return json(detail().accounts.yours[0], 201);
+      },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Acme Cafe" }));
+
+    await waitFor(() => expect(window.location.hash).toBe("#/apps/gmail?connected=gmail"));
+    expect(picked).toEqual([{ account_id: "7/2" }]);
+    expect(screen.queryByText("Which one should the agent use?")).toBeNull();
+  });
+
+  it("says that a choice has run out", async () => {
+    window.history.replaceState(null, "", "/#/apps/gmail?choose=old&app=gmail");
+    show({ "GET /v1/apps/gmail": () => json(detail()), "GET /v1/apps/gmail/choices/old": () => json({ detail: "That choice has run out. Connect again." }, 404) });
+
+    expect(await screen.findByText("That choice has run out. Connect again.")).toBeTruthy();
+  });
+
   it.each([
     ["connected=gmail", "Connected. The agent can now use Gmail through this account.", false],
     ["connect_error=denied", "You didn't allow access in Gmail, so nothing was connected.", false],
     ["connect_error=browser_mismatch", "That sign-in was started in another browser, so nothing was connected. Start it again here.", false],
+    ["connect_error=nothing_shared", "Gmail shared nothing that can be connected here.", false],
     ["connect_error=provider_error", "Gmail had a problem, so nothing was connected. Try again in a moment.", true],
   ])("says what came back from the provider (%s), in words, and only a provider error as a failure", async (query, words, failed) => {
     window.history.replaceState(null, "", `/#/apps/gmail?${query}`);
@@ -328,6 +355,8 @@ describe("the route", () => {
     expect(readRoute("#/apps?tab=everyone")).toEqual({ page: "list", q: "", category: null, tab: "all" });
     expect(readRoute("#/apps/gmail")).toEqual({ page: "app", appId: "gmail", outcome: null });
     expect(readRoute("#/apps/gmail?connected=gmail")).toEqual({ page: "app", appId: "gmail", outcome: { connected: "gmail" } });
+    expect(readRoute("#/apps/facebook?choose=k&app=facebook")).toEqual({ page: "app", appId: "facebook", outcome: { choose: "k", app: "facebook" } });
+    expect(readRoute("#/apps/facebook?choose=k&app=..%2Fx")).toEqual({ page: "app", appId: "facebook", outcome: null });
     expect(readRoute("#/apps/gmail?connect_error=denied")).toEqual({ page: "app", appId: "gmail", outcome: { error: "denied" } });
     expect(readRoute("#/apps/Gmail%2F..")).toEqual({ page: "list", q: "", category: null, tab: "all" });
   });

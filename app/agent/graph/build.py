@@ -400,7 +400,7 @@ def build_graph(
         read_only_llm=read_only_llm,
         read_only_tool_names=read_only_names,
         autonomy=autonomy,
-        app_accounts=make_resolver(app_writes) if app_writes else None,
+        app_accounts=make_resolver(app_writes, domain_tools) if app_writes else None,
         count_resent_tokens=profile.count_resent_tokens,
         context_overhead=overhead_tokens(system_prompt, domain_tools),
         read_only_context_overhead=overhead_tokens(system_prompt, [t for t in domain_tools if t.name in read_only_names]),

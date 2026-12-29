@@ -141,6 +141,17 @@ async def test_a_shared_sign_in_is_seen_across_apps_and_people_but_not_tenants(c
         assert await store.shares_account(conn, tenant=t, connection_id=mail.id, provider_account_id="sub-1", apps=google)
 
 
+async def test_two_pages_of_one_person_are_one_sign_in(connection):
+    """Facebook withdraws a person's whole grant, so a Page still in use would stop when another is disconnected."""
+    t = tenant()
+    async with connection() as conn:
+        shop, _ = await connect(conn, t, app="facebook", account="77/10")
+        await connect(conn, t, owner="minh", app="facebook", account="78/10")
+        assert not await store.shares_account(conn, tenant=t, connection_id=shop.id, provider_account_id="77/10", apps=("facebook",))
+        await connect(conn, t, owner="minh", app="facebook", account="77/11")
+        assert await store.shares_account(conn, tenant=t, connection_id=shop.id, provider_account_id="77/10", apps=("facebook",))
+
+
 async def test_two_choices_at_once_leave_one_in_use(connection):
     t = tenant()
     async with connection() as conn:

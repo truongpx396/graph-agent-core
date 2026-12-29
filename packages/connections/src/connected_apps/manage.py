@@ -102,7 +102,9 @@ async def _withdraw(tenant: str, found: store.Connection, sealed: store.Credenti
     client = settings.client_for(entry.method.provider)
     token = None
     try:
-        if oauth.PROVIDERS[entry.method.provider].revokes == "access":
+        if oauth.PROVIDERS[entry.method.provider].revokes == "app":
+            token = ""  # the client's own: `oauth.revoke` makes it
+        elif oauth.PROVIDERS[entry.method.provider].revokes == "access":
             token = await tokens.credential(tenant, found, entry)  # renewed when it ran out: a dead one withdraws nothing, and the refresh token would live on
         elif sealed:
             token = Vault.from_settings(settings).open(sealed.sealed_secret)[0]
@@ -112,7 +114,7 @@ async def _withdraw(tenant: str, found: store.Connection, sealed: store.Credenti
         return Disconnected(revoked_at_provider=False)
     revoked = await oauth.revoke(
         entry.method.provider, token=token, client_id=client[0] if client else "", client_secret=client[1].get_secret_value() if client else "",
-        transport=host.transport(), timeout=settings.connected_apps_timeout_seconds,
+        transport=host.transport(), timeout=settings.connected_apps_timeout_seconds, account=found.provider_account_id.partition("/")[0],
     )
     if revoked is False:
         logger.warning("connected_apps: %s did not confirm that access was withdrawn", entry.id)
