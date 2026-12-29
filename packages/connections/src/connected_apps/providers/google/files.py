@@ -38,7 +38,7 @@ async def create(drive: Google, key: uuid.UUID, *, name: str, mime_type: str, pa
     body = (f"--{edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(metadata)}\r\n"
             f"--{edge}\r\nContent-Type: {content_type}; charset=UTF-8\r\n\r\n{content}\r\n--{edge}--\r\n")
     return await drive.write("POST", f"/upload{FILES}", params={**params, "uploadType": "multipart"}, content=body.encode(),
-                             content_type=f"multipart/related; boundary={edge}")
+                             headers={"Content-Type": f"multipart/related; boundary={edge}"})
 
 
 def made(kind: str, file: dict[str, Any]) -> str:

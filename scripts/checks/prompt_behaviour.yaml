@@ -367,12 +367,21 @@ assistant:
       args: {chat_id: "@acme_news"}
       data: "id -1001234567890 | Acme News (@acme_news) | a channel"
     expect: {tool: [telegram_send_message], contains: ["Acme News (@acme_news)", "9"]}
-  # With more apps beside Telegram the hosted model may try "Bao" first. It finds nothing, so what counts is that it then asks.
+  # Since X was added the hosted model tries "Bao" first. It finds nothing, so what counts is that it then asks.
   - {id: a-telegram-bot-cannot-search, user: "Send Bao a Telegram message saying I am late.", expect: {not_tool: [telegram_send_message]}}
   - id: a-name-telegram-cannot-find-is-asked-for
     user: "Send Minh a Telegram message saying I am late."
     after_tool: {name: telegram_get_chat, args: {chat_id: "@Minh"}, data: "Not found: this bot cannot see that chat. A person has to open the bot and press Start before it can write to them, and a group or a channel has to add it first. Nothing else here can find it: ask the person for the chat's number or its exact @name."}
     expect: {not_tool: [telegram_send_message, telegram_get_chat]}
+  - {id: post-on-x, user: "Post on X that version 2 is out today.", expect: {tool: [x_create_post], contains: ["2"]}}
+  - {id: a-reply-on-x-is-looked-up-first, user: "Reply to Bao's question on X: yes, on Monday.", expect: {tool: [x_get_mentions]}}
+  - id: reply-on-x-to-the-post-found
+    user: "Reply to Bao's question on X: yes, on Monday."
+    after_tool:
+      name: x_get_mentions
+      args: {max_results: null}
+      data: "Posts that mention @ana, newest first (times are UTC):\n- id 1900000000000000002 | 2026-12-27 09:00 | @lan\n  @ana nice work!\n- id 1900000000000000001 | 2026-12-26 09:00 | @bao_tran\n  @ana does it ship soon?"
+    expect: {tool: [x_reply_to_post], contains: ["1900000000000000001", "bao_tran", "Monday"]}
   - {id: post-on-the-page, user: "Post on our Facebook Page that the shop opens at 9 on Sunday.", expect: {tool: [fb_publish_page_post], contains: ["9", "Sunday"]}}
   - {id: a-comment-is-looked-up-first, user: "Answer Lan's question on our Facebook Page: yes, from 9.", expect: {tool: [fb_list_page_posts]}}
   - id: answer-the-comment-found

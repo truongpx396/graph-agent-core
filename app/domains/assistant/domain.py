@@ -21,7 +21,7 @@ from app.domains.shared.policy import ActionAllowlistPolicy
 from app.ports.outbound.domains import AgentManifest, DomainPlugin, ToolDisplay
 
 # Each provider's pull request adds its app here and its tools below. An app the deployment has not configured contributes no tool.
-APPS = ("gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs", "notion", "slack", "slackbot", "telegram", "facebook")
+APPS = ("gmail", "googlecalendar", "googledrive", "googlesheets", "googledocs", "notion", "slack", "slackbot", "telegram", "x", "facebook")
 
 # Named one by one, not read from the catalog: a tool the package gains is one this assistant may not use until somebody decides it may.
 ASSISTANT_POLICY = ActionAllowlistPolicy(
@@ -36,6 +36,7 @@ ASSISTANT_POLICY = ActionAllowlistPolicy(
             "slack_search_messages", "slack_list_channels", "slack_send_message",
             "slackbot_list_channels", "slackbot_read_channel", "slackbot_post_message",
             "telegram_get_bot", "telegram_get_chat", "telegram_send_message",
+            "x_get_my_posts", "x_get_mentions", "x_create_post", "x_reply_to_post",
             "fb_list_page_posts", "fb_publish_page_post", "fb_reply_to_comment",
         }
     )
@@ -70,7 +71,7 @@ ASSISTANT_MANIFEST = AgentManifest(
     auto_approvable=(),
     display_name="Personal Assistant",
     description=(
-        "Works in the accounts you connect on the Apps page: finds and reads your email, calendar, files, documents, notes and Slack messages, writes through your Telegram bot, reads the posts on your "
+        "Works in the accounts you connect on the Apps page: finds and reads your email, calendar, files, documents, notes and Slack messages, writes through your Telegram bot, reads your posts on X and on your "
         "Facebook Page, and sends, books, posts, writes and shares once you approve. Every change waits for you."
     ),
     icon="user",

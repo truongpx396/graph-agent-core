@@ -38,7 +38,7 @@ from app.core.security import SecurityCtx
 
 router = APIRouter(tags=["apps"])
 
-AppId = Annotated[str, Path(pattern=r"^[a-z][a-z0-9]{1,31}$", description="The app's id, as `GET /v1/apps` lists it.")]
+AppId = Annotated[str, Path(pattern=r"^[a-z][a-z0-9]{0,31}$", description="The app's id, as `GET /v1/apps` lists it.")]
 ConnectionId = Annotated[str, Path(max_length=64, description="The account's id, as the app's page lists it.")]
 _NOT_STAFF: dict[int | str, dict[str, Any]] = {403: {"description": "The caller is not staff (`STAFF_ROLES`)."}}
 # An SVG opened on its own is a document that could run script; this one never has any, and these headers say so to the browser too.

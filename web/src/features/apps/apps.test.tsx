@@ -354,6 +354,7 @@ describe("the route", () => {
     expect(readRoute("#/apps?q=mail&category=communication&tab=shared")).toEqual({ page: "list", q: "mail", category: "communication", tab: "shared" });
     expect(readRoute("#/apps?tab=everyone")).toEqual({ page: "list", q: "", category: null, tab: "all" });
     expect(readRoute("#/apps/gmail")).toEqual({ page: "app", appId: "gmail", outcome: null });
+    expect(readRoute("#/apps/x")).toEqual({ page: "app", appId: "x", outcome: null });
     expect(readRoute("#/apps/gmail?connected=gmail")).toEqual({ page: "app", appId: "gmail", outcome: { connected: "gmail" } });
     expect(readRoute("#/apps/facebook?choose=k&app=facebook")).toEqual({ page: "app", appId: "facebook", outcome: { choose: "k", app: "facebook" } });
     expect(readRoute("#/apps/facebook?choose=k&app=..%2Fx")).toEqual({ page: "app", appId: "facebook", outcome: null });

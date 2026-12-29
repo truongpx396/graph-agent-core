@@ -71,10 +71,10 @@ class Api:
             raise oauth.ProviderError(self.provider, "unavailable") from None
 
     async def write(self, method: Literal["POST", "PUT", "PATCH", "DELETE"], path: str, *, params: Any = None, json: Any = None,
-                    content: bytes | None = None, content_type: str | None = None) -> dict[str, Any]:
-        """`content` with its `content_type` is a body that is not JSON (a file's upload)."""
+                    content: bytes | None = None, headers: Mapping[str, str] | None = None) -> dict[str, Any]:
+        """`content`, with its `Content-Type` in `headers`, is a body that is not JSON (a file's upload)."""
         try:
-            return await self._call(method, path, params, json, content, content_type, write=True)
+            return await self._call(method, path, params, json, content, headers, write=True)
         except NEVER_SENT:
             raise oauth.ProviderError(self.provider, "unavailable") from None
 
@@ -92,11 +92,10 @@ class Api:
         if status >= 400:
             raise oauth.ProviderError(self.provider, "refused", status)
 
-    async def _call(self, method: str, path: str, params: Any, json: Any, content: bytes | None = None, content_type: str | None = None, *,
+    async def _call(self, method: str, path: str, params: Any, json: Any, content: bytes | None = None, headers: Mapping[str, str] | None = None, *,
                     write: bool) -> dict[str, Any]:
         async with self._client() as client:
-            response = await client.request(method, self.base + path, params=params, json=json, content=content,
-                                            headers={"Content-Type": content_type} if content_type else None)
+            response = await client.request(method, self.base + path, params=params, json=json, content=content, headers=headers)
         self._check(response, write=write)
         if not response.content:  # a delete
             return {}
