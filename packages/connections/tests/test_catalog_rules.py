@@ -11,6 +11,7 @@ from connected_apps.catalog import (
     AppDefinition,
     OAuth2Method,
     SecretMethod,
+    Source,
     ToolDefinition,
     catalog_problems,
 )
@@ -117,6 +118,8 @@ class Nested(BaseModel):
         ([_with_tool(MAIL, 0, tier="mutating")], "a write needs `describe`"),
         ([_with_tool(MAIL, 0, needs_scopes=frozenset({"drive"}))], "never asks for them"),
         ([_with_tool(CHAT, 0, needs_scopes=frozenset({"chat.write"}))], "a secret grants no scopes"),
+        ([_with_tool(MAIL, 1, source=Source("files", frozenset()))], "reads from 'files', which is not an app here"),
+        ([MAIL, _with_tool(CHAT, 0, source=Source("mail", frozenset({"mail.delete"})))], "CHAT_SEND: reads from 'mail'"),
         ([_with_tool(MAIL, 0, args=Unbounded)], "MAIL_SEARCH.args.text is a string with no max_length"),
         ([_with_tool(MAIL, 0, args=UnboundedOptional)], "MAIL_SEARCH.args.text is a string with no max_length"),
         ([_with_tool(MAIL, 0, args=UnboundedList)], "MAIL_SEARCH.args.to is a list with no max_length"),

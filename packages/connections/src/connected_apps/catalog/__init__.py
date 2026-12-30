@@ -5,6 +5,7 @@ from connected_apps.catalog.registry import (
     app,
     enabled_apps,
     is_configured,
+    offered_tools,
     tool,
 )
 from connected_apps.catalog.types import (
@@ -13,11 +14,12 @@ from connected_apps.catalog.types import (
     OAuth2Method,
     Scope,
     SecretMethod,
+    Source,
     Tier,
     ToolDefinition,
 )
 
 __all__ = [
-    "CATEGORIES", "AppDefinition", "OAuth2Method", "Scope", "SecretMethod", "Tier", "ToolDefinition", "all_apps", "app", "catalog_problems",
-    "enabled_apps", "is_configured", "tool",
+    "CATEGORIES", "AppDefinition", "OAuth2Method", "Scope", "SecretMethod", "Source", "Tier", "ToolDefinition", "all_apps", "app", "catalog_problems",
+    "enabled_apps", "is_configured", "offered_tools", "tool",
 ]

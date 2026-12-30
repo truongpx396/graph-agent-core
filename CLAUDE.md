@@ -137,7 +137,7 @@ they delete volumes or kill running processes.
 - `packages/connections/` — connected apps (specs/038, whose docs moved here: `packages/connections/specs/038-connected-apps/`), the second
   independent package (`connected_apps`), built one delivery PR at a time; so far settings, the host seam (`configure`), the vault (Fernet over `CONNECTED_APPS_KEYS`), the store,
   the connect flows, `runner.py` (one tool call), and the five Google apps, Notion, Slack, the Slack bot, Telegram and a Facebook Page: what a tool is in `catalog/`, what runs it in
-  `providers/` (TOOL_PATTERNS.md 206, 209, 210, 213, 214, 219), bound by `app/domains/assistant/`, a module with no store of its own. It
+  `providers/` (TOOL_PATTERNS.md 206, 209, 210, 213, 214, 219, 220), bound by `app/domains/assistant/`, a module with no store of its own. It
   imports nothing from `app`; the app reaches it only through `app/connections_integration/` (which wires it to the appdata pool
   and Redis), `app/core/config.py` inherits its settings, and no module that defines a tool imports either
   (`tests/connections/test_connections_core_boundary.py`, and `packages/connections/tests/test_boundary.py`). Edit the package's

@@ -1,6 +1,7 @@
 """Connected-app tools as the agent calls them (specs/038 US3, T049): one per catalog tool, the account chosen by code, a write only on the
 account recorded at its pause, exactly-once, and a timeout surfaced as a write that may have run."""
 import asyncio
+import dataclasses
 import json
 
 import pytest
@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.core.tool_idempotency import MutatingToolTimedOutError
 from app.core.tool_runtime import NO_CTX_REFUSAL
+from app.core.untrusted import frame_untrusted
 from app.domains.shared import app_tools
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.ports.outbound import idempotency
@@ -151,6 +153,22 @@ async def test_a_write_that_times_out_is_surfaced_as_one_that_may_have_run(fake,
         await send.coroutine(config(accounts={"call-1": ANA.as_record()}), "call-1", to="bo@example.com", subject="Hi")
 
 
+async def test_a_tool_that_carries_files_is_waited_for_longer_than_the_rest(fake, monkeypatch):
+    monkeypatch.setattr("app.core.tool_runtime.TOOL_TIMEOUT_SECONDS", 0.01)
+    real, accounts = fake.run, {"call-1": ANA.as_record(), "call-2": ANA.as_record()}
+
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(0.05)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(fake, "run", slow)
+
+    with pytest.raises(MutatingToolTimedOutError):
+        await call(tools(fake)["mail_send"], {"to": "a", "subject": "b"}, accounts=accounts)
+    fake.specs[1] = dataclasses.replace(SEND, timeout_seconds=5)
+    assert "ran MAIL_SEND" in await call(tools(fake)["mail_send"], {"to": "a", "subject": "c"}, accounts=accounts, call_id="call-2")
+
+
 async def test_a_tool_the_domains_policy_does_not_list_is_refused(fake):
     send = {t.name: t for t in app_tools.app_tools(["mail"], ActionAllowlistPolicy(frozenset({"mail_search"}))).tools}["mail_send"]
 
@@ -176,3 +194,23 @@ def test_a_card_with_no_account_found_says_so(fake):
     effect = app_tools.app_tools(["mail"], POLICY).display["mail_send"].describe({"to": "bo@example.com", "subject": "Hi"})
 
     assert ("Account", NO_ACCOUNT) in effect.fields
+
+
+def _step(name, **words):
+    return app_tools._display(ToolSpec("MAIL_SEARCH", name, "mail", "Mail", "Search", "Search the mailbox.", "read_only", Search, None, **words))
+
+
+def test_a_steps_row_says_what_the_catalog_says_of_the_call_and_of_its_unframed_result():
+    """"Search files" five times over, with nothing else, told a person nothing about what the agent was doing."""
+    display = _step("mail_search", subject=lambda args: f"Mail · {args['query']}", summarize=lambda result: result.upper())
+
+    assert display.subject({"query": "rent"}) == "Mail · rent"
+    assert display.summarize(frame_untrusted("two emails")) == "TWO EMAILS"
+
+
+@pytest.mark.parametrize("words", [{}, {"summarize": lambda result: "3 emails"}], ids=["no words of its own", "with words"])
+def test_a_call_that_did_not_run_says_why_on_its_row(words):
+    """It is no error to the graph, so its step looked like one that had worked."""
+    refused = Refusal("provider_unavailable", "mail", "Mail", "Mail did not answer, so nothing was done.")
+
+    assert _step("mail_search", **words).summarize(app_tools._text(refused)) == "Mail did not answer, so nothing was done."

@@ -10,6 +10,7 @@ from cryptography.fernet import Fernet
 from pydantic import BaseModel
 
 from connected_apps import host, runner, tokens
+from connected_apps.catalog import registry
 from connected_apps.host import Identity
 from connected_apps.providers import oauth
 from connected_apps.refusals import Refused
@@ -312,3 +313,88 @@ async def test_an_app_listed_for_googles_mcp_server_uses_it_for_the_tools_that_h
     connection = await connect(memory, app="gmail")
 
     assert await (search(connection) if tool == "MAIL_SEARCH" else send(connection)) == text
+
+
+# --- a tool that reads from a second app ---
+
+class Both:
+    """Facebook and Drive behind one transport, and the token each was given."""
+
+    def __init__(self) -> None:
+        self.drive_status, self.page_status, self.seen = 200, 200, []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.seen.append((request.url.host, request.method, request.headers["authorization"]))
+        if request.url.host == "www.googleapis.com":
+            media = "alt=media" in str(request.url)
+            return httpx.Response(self.drive_status, **({"content": b"x"} if media else {"json": {"id": "d1", "name": "a.png", "mimeType": "image/png", "size": "1"}}))
+        if self.page_status != 200:
+            return httpx.Response(self.page_status, json={"error": {"code": 190}})
+        return httpx.Response(200, json={"id": "10_6"})
+
+
+@pytest.fixture
+def both(monkeypatch):
+    real, found = registry._APPS, Both()
+    found.memory, _ = configure(monkeypatch, transport=httpx.MockTransport(found), connected_apps_enabled="facebook,googledrive", facebook_app_id="id", facebook_app_secret="sec")
+    monkeypatch.setattr(registry, "_APPS", real)
+    return found
+
+
+async def page(both, **more):
+    return await connect(both.memory, app="facebook", account="77/10", secret="page-token", access="page-token", expires_in=None, granted=registry.app("facebook").method.scopes, **more)
+
+
+async def drive(both, **more):
+    return await connect(both.memory, app="googledrive", **({"granted": registry.app("googledrive").method.scopes} | more))
+
+
+async def post_picture(connection):
+    args = registry.tool("FB_PUBLISH_PAGE_PHOTOS").args.model_validate({"message": "Hello", "pictures": [{"file_id": "d1", "name": "a.png"}]})
+    return await runner.run(ANA, "FB_PUBLISH_PAGE_PHOTOS", args, connection_id=connection.id, call_id="c1")
+
+
+async def test_a_picture_goes_from_the_persons_drive_to_their_page_each_with_its_own_token(both):
+    source, target = await drive(both), await page(both)
+
+    assert await post_picture(target) == "Posted with 1 picture: https://www.facebook.com/10_6"
+    assert {(host, token) for host, _, token in both.seen} == {("www.googleapis.com", f"Bearer {GOOGLE_ACCESS}"), ("graph.facebook.com", "Bearer page-token")}
+    assert all(both.memory.rows[one.id]["last_used_at"] for one in (source, target))
+
+
+@pytest.mark.parametrize(("connected", "kind"), [(None, "not_connected"), ({"granted": ("openid",)}, "missing_scope"), ({"owner": "bao"}, "not_connected")])
+async def test_without_a_drive_it_may_read_nothing_is_sent_and_the_refusal_names_drive(both, connected, kind):
+    """The kind and the app are what the connect card is made of: naming the Page would send the person to reconnect the wrong account."""
+    if connected:
+        await drive(both, **connected)
+    found = await post_picture(await page(both))
+
+    assert (found.kind, found.app) == (kind, "googledrive") and both.seen == []
+
+
+@pytest.mark.parametrize(("status", "kind"), [(401, "needs_reconnect"), (403, "provider_refused"), (500, "provider_unavailable")])
+async def test_a_drive_that_refuses_is_not_taken_for_the_page(both, status, kind):
+    source, target = await drive(both), await page(both)
+    both.drive_status = status
+
+    found = await post_picture(target)
+
+    assert (found.kind, found.app) == (kind, "googledrive") and all(host == "www.googleapis.com" for host, _, _ in both.seen)
+    assert both.memory.rows[target.id]["status"] == "active" and (both.memory.rows[source.id]["status"] == "needs_reconnect") is (status == 401)
+
+
+async def test_a_page_that_refuses_is_not_taken_for_the_drive(both):
+    source, target = await drive(both), await page(both)
+    both.page_status = 400
+
+    found = await post_picture(target)
+
+    assert (found.kind, found.app) == ("needs_reconnect", "facebook") and both.memory.rows[source.id]["status"] == "active"
+
+
+def test_a_tool_that_reads_from_an_app_not_offered_here_is_not_offered(both):
+    page_app = registry.app("facebook")
+    alone = settings(connected_apps_enabled="facebook", facebook_app_id="id", facebook_app_secret="sec")
+
+    assert "FB_PUBLISH_PAGE_PHOTOS" in {tool.tool_id for tool in registry.offered_tools(page_app, host.settings())}
+    assert {tool.tool_id for tool in registry.offered_tools(page_app, alone)} == {"FB_LIST_PAGE_POSTS", "FB_PUBLISH_PAGE_POST", "FB_REPLY_TO_COMMENT"}

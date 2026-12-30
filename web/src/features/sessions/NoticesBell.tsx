@@ -1,6 +1,6 @@
 // What the team channel told the tenant (specs/034, Parts 4 and 5): the mail watcher's alerts and digest, a run waiting, stopped or cancelled, an escalation.
 // Critical first, as the server orders them. They are news and not work, so they are behind a bell at the end of the bar above every page, and not a page to go to
-// (CHANNEL_PATTERNS.md 220). The ids `noticesButton`, `notices`, `noticesSeen` and the class names `notice-item`, `notice-new` and `notices-count` are what the
+// (CHANNEL_PATTERNS.md 221). The ids `noticesButton`, `notices`, `noticesSeen` and the class names `notice-item`, `notice-new` and `notices-count` are what the
 // tests find it by.
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useChat } from "@/features/chat";

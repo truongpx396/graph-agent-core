@@ -930,7 +930,7 @@ describe("the pages", () => {
 });
 
 
-describe("finding the way (CHANNEL_PATTERNS.md 220)", () => {
+describe("finding the way (CHANNEL_PATTERNS.md 221)", () => {
   const listed = [
     { ...session, thread_id: "a", title: "Hợp đồng thuê văn phòng" },
     { ...session, thread_id: "b", title: "Password reset", domain: "support" },

@@ -7,7 +7,7 @@ import { isSystemRun } from "./runTitle";
 
 /**
  * Whether what is open is a run a pipeline started, and the way out of it. A run is read and answered as a conversation is, but it is not the person's: it belongs to
- * System runs, and "Chat" goes back to what they had open before it (CHANNEL_PATTERNS.md 220).
+ * System runs, and "Chat" goes back to what they had open before it (CHANNEL_PATTERNS.md 221).
  */
 export function useOwnConversation(enabled: boolean): { runOpen: boolean; resume: () => void } {
   const threadId = useChat((state) => state.threadId);

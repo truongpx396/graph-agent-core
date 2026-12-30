@@ -4,6 +4,7 @@ choice as an `AccountRef`, its calls with the result framed as untrusted data (a
 Being a submodule of `app.connections_integration`, importing this runs the package's wiring first.
 """
 from collections.abc import Sequence
+from functools import partial
 
 from pydantic import BaseModel
 
@@ -12,7 +13,7 @@ from app.core.security import SecurityCtx
 from app.core.untrusted import frame_untrusted
 from app.ports.outbound.connected_apps import AccountRef, Refusal, ToolSpec
 from connected_apps import host, runner, store
-from connected_apps.catalog import registry
+from connected_apps.catalog import registry, steps
 from connected_apps.refusals import Refused
 
 
@@ -35,10 +36,11 @@ class PackageConnectedApps:
         return [
             ToolSpec(tool_id=tool.tool_id, name=tool.tool_id.lower(), app=entry.id, app_name=entry.name, title=tool.title,
                      description=tool.description, tier=tool.tier, args_model=tool.args, describe=tool.describe,
-                     rows=tool.rows)
+                     rows=tool.rows, subject=partial(steps.about, entry, tool), summarize=partial(steps.found, tool),
+                     timeout_seconds=tool.timeout_seconds)
             for entry in registry.all_apps()
-            if entry.id in wanted and (self._every_app or registry.is_configured(entry, settings))
-            for tool in entry.tools
+            if entry.id in wanted
+            for tool in (entry.tools if self._every_app else registry.offered_tools(entry, settings))
         ]
 
     async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef | Refusal:

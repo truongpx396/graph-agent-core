@@ -45,3 +45,12 @@ def is_configured(entry: AppDefinition, settings: ConnectedAppsSettings) -> bool
     if isinstance(entry.method, OAuth2Method):
         return settings.client_for(entry.method.provider) is not None and bool(settings.redirect_uri)
     return True
+
+
+def offered_tools(entry: AppDefinition, settings: ConnectedAppsSettings) -> tuple[ToolDefinition, ...]:
+    """What the agent gets of a configured app: a tool that reads from an app nobody can connect here could only ever refuse."""
+    def reachable(definition: ToolDefinition) -> bool:
+        source = app(definition.source.app) if definition.source else None
+        return definition.source is None or (source is not None and is_configured(source, settings))
+
+    return tuple(definition for definition in entry.tools if is_configured(entry, settings) and reachable(definition))

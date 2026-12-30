@@ -35,6 +35,12 @@ async def test_a_search_escapes_the_words_and_leaves_the_files_own_words_out(ser
     assert "- id f1 | Bao's plan | Google Doc | changed 2026-12-01 | owner lan@example.com" in text and "More files match" in text
 
 
+@pytest.mark.parametrize(("kind", "family"), [("picture", "image/"), ("video", "video/")])
+async def test_pictures_and_videos_are_searched_by_family(server, kind, family):
+    await run(server, "GDRIVE_SEARCH_FILES", query=None, kind=kind, folder_id=None, max_results=None)
+    assert f"mimeType contains '{family}'" in server.called("search_files")[0]["query"]
+
+
 async def test_with_no_words_the_files_changed_last_come_first(server):
     assert await run(server, "GDRIVE_SEARCH_FILES", query=None, kind=None, folder_id=None, max_results=3) == "No file matches."
     assert server.called("search_files")[0]["orderBy"] == "modifiedTime desc"

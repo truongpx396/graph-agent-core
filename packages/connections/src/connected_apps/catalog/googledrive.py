@@ -18,7 +18,7 @@ from connected_apps.catalog.googlefiles import (
 )
 from connected_apps.catalog.types import AppDefinition, OAuth2Method, ToolDefinition
 
-Kind = Literal["document", "spreadsheet", "presentation", "pdf", "folder"]
+Kind = Literal["document", "spreadsheet", "presentation", "pdf", "folder", "picture", "video"]
 _CAN = {"reader": "read it", "commenter": "read it and comment", "writer": "change it"}
 
 

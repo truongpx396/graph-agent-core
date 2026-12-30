@@ -22,6 +22,10 @@ _TOO_MANY = frozenset({4, 17, 32, 341, 613, 80001})
 _NOT_ALLOWED = ("Facebook did not allow it. Whoever connected the Page needs a role on it that may do this, and while the Facebook app is in development "
                 "mode also a role on that app")
 _WHY = {
+    324: "Facebook could not read one of the pictures",
+    352: "Facebook does not take this kind of video file",
+    382: "Facebook says the video file is too small",
+    6000: "Facebook could not use the video file",
     368: "Facebook has blocked this kind of action for the Page for now. Its Page settings say why",
     506: "it is the same text as the post before it, which Facebook does not take twice in a row",
     1609005: "Facebook could not read the page behind that link",

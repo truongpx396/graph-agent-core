@@ -36,6 +36,14 @@ class SecretMethod:
 
 
 @dataclass(frozen=True)
+class Source:
+    """Another app a tool reads files from, on its way to its own: through the account a read of that app would use now."""
+
+    app: str
+    needs_scopes: frozenset[str]
+
+
+@dataclass(frozen=True)
 class ToolDefinition:
     tool_id: str  # GMAIL_SEND_EMAIL: ^[A-Z][A-Z0-9_]{2,63}$, starting with its app's tool_prefix
     title: str  # "Send an email"
@@ -50,6 +58,8 @@ class ToolDefinition:
     # raw args -> what the call carries, as (label, value) rows a card lays out (To, Subject, Message). A client with a card shows these INSTEAD of
     # the sentence, so they must say everything the person is approving.
     rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None = None
+    source: Source | None = None
+    timeout_seconds: float | None = None  # how long the host waits for the whole call, when its usual limit is too short (files to carry)
 
 
 @dataclass(frozen=True)

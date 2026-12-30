@@ -4,19 +4,24 @@ A real graph with a scripted model, so the events are the ones the tools node an
 `AnnouncingToolNode` overrides a private method of `langgraph.prebuilt.ToolNode`: if an upgrade stops calling it, these find no events.
 """
 from pathlib import Path
+from typing import Literal
 
+import psycopg
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 from app.agent.graph.build import GraphDeps
-from app.agent.graph.tool_display import SUBJECT_CHARS
+from app.agent.graph.tool_display import SUBJECT_CHARS, failure_of
+from app.agent.graph.utils import friendly_tool_error
 from app.agent.runtime import stream as stream_module
 from app.agent.tools import run_subagent as subagent_module
 from app.agent.tools import run_subagent_domain as domain_module
 from app.agent.tools.run_subagent import run_subagent_impl
 from app.agent.tools.subagent_catalog import SubagentRecord
+from app.core.tool_idempotency import MutatingToolTimedOutError
 from app.core.tool_runtime import NO_CTX_REFUSAL
 from app.ports.outbound.domains import AgentManifest, ToolDisplay
 from tests.agent.fakes import Domain, call, cfg, queue_llm, scripted_llm
@@ -82,8 +87,65 @@ async def test_a_call_that_raises_still_ends_and_a_refused_one_says_it_is_blocke
 
     ends = _by_call(events, "tool_end")
     assert (ends["call-broken"]["outcome"], ends["call-forbidden"]["outcome"], ends["call-forbidden"]["kind"]) == ("error", "refused", "blocked")
-    assert not any("summary" in end for end in ends.values()), "nothing to sum up when it did not do the thing"
+    assert not any("summary" in end for end in ends.values()), "nothing to sum up when it did not do the thing, and the error's own text is not for a person"
     assert events[-1]["type"] == "done", "a turn that recovers from either still ends normally"
+
+
+async def test_a_call_whose_arguments_are_rejected_says_which_and_not_what_was_given():
+    """A step that failed in under 0.1 s said only "Didn't work" (seen live): nobody could tell a slip of the model's from a service that is down."""
+    class Topic(BaseModel):
+        topic_kind: Literal["tea", "coffee"]
+
+    @tool(args_schema=Topic)
+    async def look_up(topic_kind: str) -> str:
+        """Look a topic up."""
+        return "found"
+
+    asked = AIMessage(content="", tool_calls=[{"name": "look_up", "args": {"topic_kind": "hunter2"}, "id": "c1"}])
+    events = await _events(_graph(asked, AIMessage(content=ANSWER), tools=(look_up,)))
+
+    (end,) = _by_call(events, "tool_end").values()
+    assert (end["outcome"], end["summary"]) == ("error", "Not a valid request: topic kind should be 'tea' or 'coffee'")
+
+
+class _Asked(BaseModel):
+    query: str
+    kind: str | None = None
+
+    @field_validator("kind")
+    @classmethod
+    def _known(cls, value: str | None) -> str | None:
+        if value:
+            raise ValueError("must be a kind of file")
+        return value
+
+    @model_validator(mode="after")
+    def _some(self):
+        if not self.query:
+            raise ValueError("say what to look for")
+        return self
+
+
+def _rejected(**given) -> Exception:
+    with pytest.raises(ValidationError) as raised:
+        _Asked(**given)
+    return raised.value
+
+
+@pytest.mark.parametrize(("error", "said"), [
+    (_rejected(), "Not a valid request: query is missing"),
+    (_rejected(query="x", kind="image"), "Not a valid request: kind must be a kind of file"),
+    (_rejected(query=""), "Not a valid request: say what to look for"),
+    (TimeoutError("Tool call exceeded the 15s timeout."), "It took too long to answer"),
+    (MutatingToolTimedOutError("create_ticket"), "It took too long to answer, so it may or may not have gone through"),
+    (psycopg.errors.UndefinedColumn('column "x" of support_tickets does not exist'), "The service could not read its data"),
+    (RuntimeError("connection to db-7.internal refused"), None),
+], ids=["missing", "a rule of ours", "a rule about the whole call", "too slow", "a write too slow", "the store", "anything else"])
+def test_why_a_call_failed_is_told_without_the_errors_own_text(error, said):
+    """Held to what `friendly_tool_error` really writes for the model: reword it there and this fails."""
+    message = ToolMessage(content=friendly_tool_error(error), tool_call_id="c1", status="error")
+
+    assert failure_of(message) == said
 
 
 async def test_a_summary_that_raises_costs_the_summary_and_nothing_else():

@@ -110,7 +110,7 @@ The first layer is the same everywhere: `idempotent()` keyed by the provider-ass
 | Slack, Slack bot | post | none (`chat.postMessage` has no key) | first layer only; **disclosed** |
 | Telegram | send | none | first layer only; **disclosed** |
 | X | post, reply | none **(verify)** | first layer only; **disclosed** |
-| Facebook | publish, reply | none | first layer only; **disclosed** |
+| Facebook | publish (with or without pictures or a video), reply | none | first layer only; **disclosed** |
 
 **Why not a derived `Message-ID` for Gmail** (the first design; changed in PR 7). Google does not document what it does with a `Message-ID` a client sets, and the reports there are say it is replaced and the client's kept as `X-Google-Original-Message-ID` ([comp.mail.sendmail](https://groups.google.com/g/comp.mail.sendmail/c/gkRdBwka4iw), [ConnectOnion](https://docs.connectonion.com/blog/gmail-kept-the-body-and-changed-the-id)). `rfc822msgid:` would then never find the first send, and the guard would look right and do nothing. The same reports say other headers survive. **Not yet seen on a real mailbox** (T077): if the header is dropped too, a second delivery sends twice.
 
@@ -189,6 +189,8 @@ The assistant domain that opts into all eleven apps would bind about 45 tools. A
   - *Revoke*: `DELETE /{user}/permissions`, which takes the app's own token, so nothing of the person's is kept for it. It ends every Page of that person's at once: the id stored is `<user>/<page>`, and it is not called while another one is used.
   - *Refusals* are a `code` in the body: 190 the token, 4, 17, 32, 341, 613 and 80001 too many calls, 10 and 200 to 299 a permission, 506 the same post twice, 368 blocked.
   - *Not documented, and seen to work*: the token endpoint takes a POST (its examples are GETs, which would put the secret in a URL), and a Page's token is taken in an `Authorization` header.
+  - *Pictures* (read 2026-12-29, Page Photos): each goes to `/me/photos` with `published=false`, then one `/me/feed` names them in `attached_media[n]`. An unpublished one is deleted after about 24 hours. JPEG, BMP, PNG, GIF, TIFF, up to 4 MB; a PNG over 1 MB may look worse. Same permissions as a post. How many one post takes is not stated: 10 is our limit. 
+  - *A video* (read 2026-12-30, Page Videos): `/me/videos` on `graph-video.facebook.com` in three phases: `start` with `file_size` gives a session, the video's id and the first range wanted; `transfer` sends that range as `video_file_chunk` and is told the next; `finish` publishes, with `description`. The reference lists the fields and not the sequence. The guide's other way (`/{app}/uploads`) wants the person's own token, which is not kept. *Seen live* (2026-12-30): the Page's token works for all three phases, each range asked for was about 1 MB, and the Page shows a short upright video as a reel.
   - *Facebook Login for Business* is what a new app gets. Meta advises it a configuration (`config_id`) in place of `scope`; `scope` is still accepted, and gives a person's token as before.
 
 ## R14. The front door

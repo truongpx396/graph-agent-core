@@ -40,8 +40,13 @@ def test_every_description_copes_with_arguments_that_are_missing(domain):
 @pytest.mark.parametrize("domain", sorted(PLUGINS))
 def test_every_subject_says_nothing_when_arguments_are_missing(domain):
     for name, entry in PLUGINS[domain].tool_display().items():
-        if entry.subject is not None:
-            assert entry.subject({}) is None, name
+        if entry.subject is None:
+            continue
+        said = entry.subject({})
+        if entry.connect is None:
+            assert said is None, name
+        else:  # a connected app's tool still says which app it acts in
+            assert said and not {"None", "?"} & set(said.split()), name
 
 
 @pytest.mark.parametrize(

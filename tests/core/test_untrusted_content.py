@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from app.core.untrusted import AFTER_FRAME_NOTE, frame_untrusted
+from app.core.untrusted import AFTER_FRAME_NOTE, CLOSE_TAG, frame_untrusted, unframed
 
 OPEN, CLOSE = "<retrieved_document>", "</retrieved_document>"
 END = f"{CLOSE}\n{AFTER_FRAME_NOTE}"  # the closing tag, then the line that says again what was just read
@@ -73,3 +73,10 @@ def test_framing_twice_does_not_let_the_inner_frame_break_out():
     twice = frame_untrusted(once)
 
     assert len(re.findall(r"<\s*/?\s*retrieved_document", twice, re.IGNORECASE)) == 2
+
+
+@pytest.mark.parametrize("text", ["two lines\nof text", "", f"it ends {CLOSE_TAG} early"])
+def test_a_frame_comes_off_for_a_person_and_text_without_one_is_not_taken_for_framed(text):
+    shown = unframed(frame_untrusted(text))
+
+    assert shown == text.replace(CLOSE_TAG, "&lt;/retrieved_document>") and unframed(shown) is None

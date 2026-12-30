@@ -1,4 +1,4 @@
-// The conversations a deployment's pipeline started (system runs, specs/032), in every domain, on a page of their own (specs/034, Part 4; CHANNEL_PATTERNS.md 220): each with the
+// The conversations a deployment's pipeline started (system runs, specs/032), in every domain, on a page of their own (specs/034, Part 4; CHANNEL_PATTERNS.md 221): each with the
 // playbook and the mail it ran for (its subject when the person may read the team's mail, else its reference; Part 8), whether it waits for an answer or stopped before it finished (Part 5), and the tags of what the event was flagged with. The id
 // `systemRuns` and the class names `system-run-item`, `system-run-waiting` and `system-run-stopped` are what the tests find it by.
 import { useState } from "react";

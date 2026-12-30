@@ -1,4 +1,4 @@
-// The pages, on every page, in groups by what a person comes for (CHANNEL_PATTERNS.md 220). It folds to its icons, and on a phone it is the top of the drawer.
+// The pages, on every page, in groups by what a person comes for (CHANNEL_PATTERNS.md 221). It folds to its icons, and on a phone it is the top of the drawer.
 // The ids `nav-<view>` and the class names of the counts are what the tests find it by.
 import { cx, iconButton, navRow, navWords } from "@/shared/lib/classes";
 import { Icon, type IconName } from "@/shared/ui/icons";

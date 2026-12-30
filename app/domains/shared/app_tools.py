@@ -19,6 +19,7 @@ from pydantic import create_model
 from app.core.security import Policy, valid_ctx
 from app.core.tool_idempotency import idempotent
 from app.core.tool_runtime import NO_CTX_REFUSAL, arun_with_timeout, ctx_from_config
+from app.core.untrusted import unframed
 from app.ports.outbound.connected_apps import (
     ACCOUNT_ARG,
     APP_ACCOUNTS_KEY,
@@ -70,7 +71,7 @@ def _tool(spec: ToolSpec, policy: Policy) -> BaseTool:
             account = await port.account_for(ctx, spec.app)
             if isinstance(account, Refusal):
                 return _text(account)
-            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id))
+            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id, _timeout_seconds=spec.timeout_seconds))
         recorded = ((config.get("configurable") or {}).get(APP_ACCOUNTS_KEY) or {}).get(tool_call_id)
         if recorded is None:
             now = await port.account_for(ctx, spec.app)
@@ -80,7 +81,7 @@ def _tool(spec: ToolSpec, policy: Policy) -> BaseTool:
         account = AccountRef.from_record(recorded)
 
         async def call() -> str:
-            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id))
+            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id, _timeout_seconds=spec.timeout_seconds))
 
         return await idempotent(tool_call_id=tool_call_id, ctx=ctx, config=config, tool_name=spec.name, fn=call)
 
@@ -98,18 +99,30 @@ def _display(spec: ToolSpec) -> ToolDisplay:
         rows = spec.rows(plain) if spec.rows else (("Action", text),)
         return Effect(text, target=f"{spec.app_name} ({account})", fields=(("Account", account), *rows))
 
-    return ToolDisplay(spec.title, describe=describe if spec.tier != "read_only" else None, connect=connect_prompt)
+    def summarize(result: str) -> str | None:
+        """A call that did not run (no permission, the provider did not answer) says so: its step is not an error, so it looked like one that worked."""
+        if refusal := _refusal(result):
+            return str(refusal.get("message") or "") or None
+        answer = unframed(result)  # what the app answered is always framed; anything else is not the catalog's to read
+        return spec.summarize(answer) if spec.summarize and answer else None
+
+    return ToolDisplay(spec.title, describe=describe if spec.tier != "read_only" else None, summarize=summarize, subject=spec.subject, connect=connect_prompt)
 
 
-def connect_prompt(result: str) -> ConnectPrompt | None:
-    """The refusal object of a call that needs the person to connect (or reconnect) the app, else None (any other result or refusal)."""
+def _refusal(result: str) -> dict[str, Any] | None:
     if not result.startswith('{"connected_apps_refusal"'):
         return None
     try:
         refusal = json.loads(result)["connected_apps_refusal"]
     except (ValueError, KeyError, TypeError):
         return None
-    if not isinstance(refusal, dict) or refusal.get("kind") not in ("not_connected", "needs_reconnect"):
+    return refusal if isinstance(refusal, dict) else None
+
+
+def connect_prompt(result: str) -> ConnectPrompt | None:
+    """The refusal object of a call that needs the person to connect (or reconnect) the app, else None (any other result or refusal)."""
+    refusal = _refusal(result)
+    if refusal is None or refusal.get("kind") not in ("not_connected", "needs_reconnect"):
         return None
     return ConnectPrompt(kind=refusal["kind"], app=str(refusal["app"]), app_name=str(refusal["app_name"]), message=str(refusal["message"]))
 

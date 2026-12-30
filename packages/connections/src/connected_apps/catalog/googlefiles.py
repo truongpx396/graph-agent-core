@@ -15,10 +15,15 @@ DOCUMENTS = "https://www.googleapis.com/auth/documents"
 _IN_LINK = re.compile(r"/(?:d|folders)/([A-Za-z0-9_-]{10,})|[?&]id=([A-Za-z0-9_-]{10,})")
 
 
+def in_link(value: str) -> str:
+    """The id inside a link, or what was given."""
+    found = _IN_LINK.search(value)
+    return str(found[1] or found[2]) if found else value
+
+
 def _file_id(value: str) -> str:
     """A person pastes the link from their browser, so the id is taken out of one here and not left to the model."""
-    found = _IN_LINK.search(value)
-    file_id = (found[1] or found[2]) if found else value
+    file_id = in_link(value)
     if not re.fullmatch(r"[A-Za-z0-9_-]+", file_id):
         raise ValueError("must be a file's id, or its link from Google Drive, Docs or Sheets")
     return file_id
