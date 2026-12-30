@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -784,6 +785,39 @@ class Notice(BaseModel):
     text: str = Field(..., description="What was posted, as plain text.")
     thread_id: str | None = Field(default=None, description="The conversation it is about, when it is about one: open it with the session routes.")
     created_at: datetime
+
+
+class UnansweredQuestion(BaseModel):
+    """A question the documents did not answer, with every wording of it. Never who asked it, nor in which conversation."""
+
+    domain: str
+    question: str = Field(..., description="Its latest words, cut to 300 characters, with credentials, email addresses and long numbers taken out.")
+    also_asked: list[str] = Field(default_factory=list, description="Other wordings counted with it, the most asked first; at most 4.")
+    searched_for: str | None = Field(default=None, description="What the agent searched the documents for, when that differs from the question.")
+    reason: Literal["nothing_found", "incomplete", "not_helpful"] = Field(
+        ...,
+        description="`nothing_found`: no document reached the answer. `incomplete`: documents were found, without the point asked for. `not_helpful`: a person marked the answer down.",
+    )
+    times: int = Field(..., description="How often it was asked, in every wording.")
+    people: int = Field(..., description="By how many different people.")
+    last_asked: datetime
+    keys: list[str] = Field(..., description="What to send to settle it.")
+
+
+class UnansweredQuestionList(BaseModel):
+    can_read: bool = Field(..., description="Whether there is a list for this caller at all: a knowledge editor, where the operator keeps these questions.")
+    questions: list[UnansweredQuestion] = Field(default_factory=list, description="The most asked first, then the latest.")
+
+
+class UnansweredQuestionSettle(BaseModel):
+    domain: str = Field(..., max_length=100)
+    keys: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(..., min_length=1, max_length=300, description="The question's `keys`.")
+    until: AwareDatetime = Field(..., description="The question's `last_asked`: one asked after the list was read stays on it.")
+    settled: bool = Field(default=True, description="False takes back a settling of the last hour.")
+
+
+class UnansweredQuestionSettled(BaseModel):
+    changed: int = Field(..., description="How many times it had been asked, now off the list (or back on it).")
 
 
 class NoticeList(BaseModel):

@@ -1,0 +1,21 @@
+meta {
+  name: List unanswered questions
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/unanswered-questions
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.questions: isArray
+}
+
+docs {
+  What people asked and the documents did not answer, merged by wording, the most asked first. Only a knowledge editor (`KNOWLEDGE_EDITOR_ROLES`) reads any, and only from the
+  domains the operator named (`UNANSWERED_QUESTION_DOMAINS`); everyone else gets `can_read` false and an empty list. A question carries no name and no conversation.
+}

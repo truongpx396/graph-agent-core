@@ -68,6 +68,7 @@ def scope(tenant: str, mailbox: str, threads: Sequence[str]) -> Scope:
         *ledger,
         *((table, by_thread, (tenant, list(threads))) for table in THREAD_TABLES),
         ("team_notices", "tenant = %s AND (domain = 'finance' OR channel = 'team-mailbox' OR thread_id = ANY(%s))", (tenant, list(threads))),
+        ("unanswered_questions", by_thread, (tenant, list(threads))),
         ("chat_sessions", by_thread, (tenant, list(threads))),
         ("mail_items", "tenant = %s AND mailbox = %s AND (route_domain = 'finance' OR route_domain IS NULL)", (tenant, mailbox)),
         ("mail_cursors", "tenant = %s AND mailbox = %s", (tenant, mailbox)),

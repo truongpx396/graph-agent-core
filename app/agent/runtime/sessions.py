@@ -26,6 +26,7 @@ from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.jobs import turn_queue
 from app.ports.outbound.sessions import session_store
 from app.ports.outbound.trails import answer_trails
+from app.ports.outbound.unanswered import unanswered_store
 
 logger = logging.getLogger(__name__)
 
@@ -271,7 +272,7 @@ class SessionBusyError(Exception):
 
 
 async def delete_session(ctx: SecurityCtx | None, thread_id: str, domain: str = "ecorp") -> bool:
-    """Deletes one of the caller's own conversations: its checkpoints, its ratings, its answers' trails and its row in the session directory (PRODUCTION_REVIEW.md R11, the owner's side of
+    """Deletes one of the caller's own conversations: its checkpoints, its ratings, its answers' trails, its unanswered questions and its row in the session directory (PRODUCTION_REVIEW.md R11, the owner's side of
     `retention.py`). `False` when there is no such conversation for this tenant, person and domain, which reads the same as an unknown id: another person's
     thread is never confirmed to exist. Raises `SessionBusyError` while a turn holds the conversation's lock.
 
@@ -287,5 +288,6 @@ async def delete_session(ctx: SecurityCtx | None, thread_id: str, domain: str = 
     await checkpointing.get().delete_thread(thread_id)
     await feedback_store.get().delete_thread(ctx["tenant"], ctx["principal"], thread_id)  # their ratings and comments go with the conversation
     await answer_trails.get().delete_thread(ctx["tenant"], thread_id)
+    await unanswered_store.get().delete_thread(ctx["tenant"], thread_id)
     await session_store.get().delete(ctx["tenant"], ctx["principal"], thread_id, domain)
     return True

@@ -4,6 +4,7 @@ import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, Outline, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
 import { PaymentControlsPage } from "@/features/finance";
+import { UnansweredPage, useUnanswered } from "@/features/knowledge";
 import { ConversationTitle, Conversations, NeedsYou, NoRunOpen, NoticesBell, StoppedNote, SystemRuns, useConversationLink, useHasRuns, useHistory, useInbox, useOwnConversation } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
@@ -65,6 +66,8 @@ export function App() {
   // The server says when one starts or ends, so the page does not have to keep asking (the poll stays behind it, slower).
   useTurnHints(signedIn);
   const hasRuns = useHasRuns(signedIn);
+  // Only for a person who maintains the documents, where the operator keeps these questions: the server says which.
+  const readsUnanswered = useUnanswered(signedIn).data?.can_read ?? false;
   // System runs is laid out as the chat is: the list in the column, what is open beside it. An open run belongs there however it was opened (a notice, Needs you).
   const { runOpen, resume } = useOwnConversation(signedIn);
   const wide = useWideWindow();
@@ -83,7 +86,7 @@ export function App() {
     showView(page);
     useLayout.getState().closeDrawer();
   };
-  const shown = (page: View) => page === "chat" || (signedIn && (page !== "controls" || hasFinance) && (page !== "runs" || hasRuns || view === "runs"));
+  const shown = (page: View) => page === "chat" || (signedIn && (page !== "controls" || hasFinance) && (page !== "runs" || hasRuns || view === "runs") && (page !== "unanswered" || readsUnanswered));
   // What a page's name carries: how many pauses wait for the person.
   const counts: Partial<Record<View, Count>> = {
     "needs-you": { n: inbox.waiting.length, className: "needs-you-count bg-accent text-accent-contrast", title: "waiting for your answer" },
@@ -211,6 +214,7 @@ export function App() {
           </div>
           {signedIn && view === "needs-you" && <NeedsYou inbox={inbox} names={names} onOpen={toChat} />}
           {signedIn && inRuns && !runOpen && (wide ? <NoRunOpen /> : <SystemRuns names={names} onOpen={toRuns} />)}
+          {signedIn && view === "unanswered" && <UnansweredPage enabled names={names} />}
           {view === "controls" && hasFinance && <PaymentControlsPage ready={ready} signedOut={signedOut} />}
           {view === "apps" && <AppsPages ready={ready} signedOut={signedOut} />}
           {view === "connectors" && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}

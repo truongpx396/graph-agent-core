@@ -210,6 +210,14 @@ else is in the collection?"; the open test tasks below are the most valuable wor
 
 ---
 
+## Phase 8b: User Story 7 — What the documents did not answer (Priority: P2, added 2026-12-31)
+
+- [x] T057 [US7] Keep the question of a turn left unanswered, and of an answer rated down *(FR-028, FR-030)*
+- [x] T058 [US7] The list and its settling over HTTP, for a knowledge editor *(FR-029)*
+- [x] T059 [US7] Rows go with the conversation, by its owner or the sweep, and with age *(FR-031)*
+- [x] T060 [US7] The web client's Unanswered page
+- [ ] T061 [US7] Measure the "does not know" match on real answers, and add phrases for the languages people write in
+
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 - [ ] T054 [P] **Disclose every open gap in the project docs now (docs-only)** — Principle VIII: add one entry each for **B9**–**B12** and **A1**–**A7** to `GRAPH_PATTERNS.md` *Extending Further* and a short list to the README *Roadmap*, each stating how it was established (reproduced vs. read) and, for B12, the data-loss warning. Land this with T049, before any fix

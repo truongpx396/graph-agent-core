@@ -28,6 +28,8 @@ const PATHS = {
   info: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18ZM12 11v5M12 8v.01",
   back: "M14 6l-6 6l6 6",
   questions: "M4 6h2M10 6h10M4 12h2M10 12h10M4 18h2M10 18h6",
+  // A question mark in a speech bubble.
+  unanswered: "M5 4h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7l-5 4v-4H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM10 8.5a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6 1M12 14v.01",
   clip: "M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.4 3.4 0 0 1 4.8 4.8L9.3 17.3a1.7 1.7 0 0 1-2.4-2.4L14.5 7",
   idea: "M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0c-.6.5-.9 1.2-.9 2H9.4c0-.8-.3-1.5-.9-2Z",
 } as const;

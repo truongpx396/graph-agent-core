@@ -535,6 +535,11 @@ class Settings(BillingSettings, ConnectedAppsSettings):
     # names, compared character for character with the `roles` claim the front door verified. Empty (the default) means nobody, so a person of the tenant who holds no
     # role cannot add or delete a document. Not applied in header mode, which has no verified identity at all.
     knowledge_editor_roles: str = ""
+    # The domains whose unanswered questions are kept for the knowledge editors to read (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 222; constitution Principle II). Comma-separated.
+    # Empty (the default) keeps none: the list shows a person's own words to somebody else, so the operator says where. Nothing is kept either while no editor role is named.
+    unanswered_question_domains: str = ""
+    # How long one is kept. It also goes when its conversation does.
+    unanswered_question_days: int = Field(default=90, ge=1, le=365)
     # Who is staff (docs/ACCESS_PATTERNS.md 172): a person whose verified `roles` claim holds one of these may open a domain built for the team (`audience="staff"`: Ecorp, ops,
     # sales, support). A domain built for customers (`audience="public"`, `support-public`) is open to any signed-in person of the tenant. Empty (the default) names no
     # staff and turns the check off, so a deployment with no customers behaves as before; set it before a customer can sign in. Not applied in header mode, nor to a

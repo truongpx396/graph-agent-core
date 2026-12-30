@@ -48,6 +48,7 @@ from app.agent.runtime.transcript import (
     text_content,
     visible_messages,
 )
+from app.agent.runtime.unanswered import note_turn
 from app.agent.runtime.usage import usage_event
 from app.core import gateway, llm_tracing, log_context, metrics, spans
 from app.core.config import (
@@ -843,6 +844,7 @@ async def _run_turn(
                     # Before the yield: a consumer may stop at the last event, and a client re-reads the transcript as soon as it sees it.
                     waiting = await _settle_turn_end(graph, cfg, ctx, thread_id, event)
                     await keep_trail(ctx, thread_id, event, trail, continuing=continuing, waiting=waiting)
+                    await note_turn(graph, cfg, ctx, thread_id, runtime_module.current_domain(), event)
                 yield event
 
 

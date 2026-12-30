@@ -64,6 +64,7 @@ from app.adapters.inbound.api.routers import (
     notices,
     system,
     system_runs,
+    unanswered,
     usage,
 )
 from app.agent.runtime.core import close_checkpointer_pool, init_graph_async
@@ -172,6 +173,7 @@ app.include_router(connectors.router)
 app.include_router(apps.router)
 app.include_router(system_runs.router)
 app.include_router(notices.router)
+app.include_router(unanswered.router)
 app.include_router(finance.router)
 app.include_router(billing_http.router)
 app.include_router(ingest.router)

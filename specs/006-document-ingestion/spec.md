@@ -195,6 +195,31 @@ address resolving to a private range is refused before any fetch.
 
 ---
 
+### User Story 7 - The people who maintain the documents see what they do not answer (Priority: P2)
+
+*(Added 2026-12-31. Unlike the stories above it was written with the code, not after it. RETRIEVAL_AND_MODEL_PATTERNS.md 222; constitution 6.0.0, Principle II.)*
+
+A question an assistant could not answer from the documents is kept, and the people who maintain them read these questions merged by wording and
+sorted by how often each was asked. Each line is a gap in the knowledge base. They add a document, mark the line done, and see it again only if
+somebody asks again.
+
+**Why this priority**: The corpus grows by guesswork without it. The answers already said what was missing, to nobody who could add it.
+
+**Independent Test**: In a domain the operator named, ask something the documents do not hold, twice in different words; as a knowledge editor see
+one line counted twice; mark it done, ask once more and see it return with a count of one.
+
+**Acceptance Scenarios**:
+
+1. **Given** a named domain, **When** a turn ends saying it does not have the answer, or after searches that all came back empty, **Then** its
+   question is kept with why: no document found, or documents that lack the point.
+2. **Given** two wordings that share most of their words, **When** the list is read, **Then** they are one line with the count of both; **Given**
+   wordings that differ in a number or in what they are about, **Then** they are two.
+3. **Given** a person without the editor role, or a domain the operator did not name, **Then** no question is shown, and none is kept for the latter.
+4. **Given** a line marked done, **When** the question is asked again, **Then** it returns, counted from then.
+5. **Given** a conversation that is deleted or swept, **Then** its questions go with it.
+
+---
+
 ### Edge Cases
 
 - Text from a PDF is best-effort and layout-approximate; a DOCX contributes paragraphs only (no tables, headers,
@@ -212,6 +237,16 @@ address resolving to a private range is refused before any fetch.
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
+
+**The questions the documents did not answer** (User Story 7)
+
+- **FR-028**: A finished turn that left its question unanswered MUST be kept only in a domain the operator named and only while an editor role is
+  named; a system run, a refused message and a turn that asked no document MUST NOT be. Failing to keep one MUST NOT affect the turn, and MUST be counted.
+- **FR-029**: The list MUST be read and settled only by a knowledge editor, for domains they may open. It MUST NOT carry who asked, the conversation
+  or the answer.
+- **FR-030**: Credentials, email addresses and numbers of seven digits or more MUST be masked before a question is stored; no log line or metric
+  carries one.
+- **FR-031**: A question MUST be removed with its conversation and after `UNANSWERED_QUESTION_DAYS`.
 
 **Upload and acceptance**
 

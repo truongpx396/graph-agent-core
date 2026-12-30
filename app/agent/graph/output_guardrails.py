@@ -108,6 +108,31 @@ def admits_context_gap(sentence: str) -> bool:
     return bool(_CONTEXT_GAP_RE.search(sentence.replace("\u2019", "'")))
 
 
+# What an answer says when it does not have the answer. Wider than `_CONTEXT_GAP_RE`, which must name the documents because it sends an answer back: this one only puts a
+# question on a list a person reads (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 222), so "I don't have information about that" counts. English only, like the lists above.
+_KNOWN_THING = r"(?:information|info|details?|documents?|documentation|records?|notes?|data|mention|guidance|answer)"
+_DOES_NOT_KNOW_RE = re.compile(
+    rf"\b(?:i|we)\s+(?:currently\s+)?(?:do(?:n't| not)|did(?:n't| not)|can(?:'t|not| not)|could(?:n't| not)|was(?:n't| not) able to|(?:am|was) unable to)\s+(?:currently\s+)?"
+    rf"(?:have|find|see|locate)\s+(?:[\w'-]+\s+){{0,4}}?{_KNOWN_THING}\b"
+    rf"|\bno\s+(?:[\w'-]+\s+){{0,3}}?{_KNOWN_THING}\b[^.!?\n]{{0,80}}?\b(?:was|were|is|are)\s+(?:found|available)\b"
+    # Not "no documents" or "not covered" alone: "there are no documents to sign" and "overtime is not covered" are answers.
+    r"|\b(?:there\s+(?:is|are|was|were)|i\s+found)\s+no\s+(?:[\w'-]+\s+){0,3}?(?:information|info|details?|mention|guidance)\b"
+    rf"|\b(?:is|are|was|were)(?:n't|\s+not)\s+(?:\w+\s+)?(?:covered|mentioned|specified|documented|included|addressed)\s+(?:in|by)\s+{_SOURCE_PHRASE}\b"
+    r"|\bi\s+do(?:n't| not)\s+know\b",
+    re.IGNORECASE,
+)
+
+
+def says_it_does_not_know(answer: str) -> bool:
+    """True when one of the answer's first three sentences says it does not have what was asked for. The first alone would miss an answer that opens with what the documents
+    do say; the whole answer would count a caveat at the end of a full one."""
+    return any(
+        admits_context_gap(sentence) or _DOES_NOT_KNOW_RE.search(sentence.replace("\u2019", "'"))
+        for sentence in split_sentences(answer)[:3]
+        if not sentence.rstrip().endswith("?")
+    )
+
+
 # A sentence that continues an offer ("If so, we can use a tool designed for that."), so it goes with
 # the offer when that is cut. Short on purpose: a long one ("If you want the list, it is: ...") can
 # carry the real answer.

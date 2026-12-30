@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.36.0"
+    "version": "4.37.0"
   },
   "servers": [
     {
@@ -4125,6 +4125,195 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/unanswered-questions": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "List Unanswered Questions",
+        "description": "The tenant's questions its documents did not answer and nobody settled, merged by wording, the most asked first. Only for a knowledge editor\n(`KNOWLEDGE_EDITOR_ROLES`) and only from the domains the operator named (`UNANSWERED_QUESTION_DOMAINS`); anyone else gets `can_read` false and no question.",
+        "operationId": "list_unanswered_questions_v1_unanswered_questions_get",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnansweredQuestionList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/unanswered-questions/settle": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Settle Unanswered Question",
+        "description": "Take a question off the list, or put back one taken off by mistake. It changes the list only, no document and no conversation. Asked again later, the question comes\nback by itself.",
+        "operationId": "settle_unanswered_question_v1_unanswered_questions_settle_post",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnansweredQuestionSettle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnansweredQuestionSettled"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a knowledge editor, or not a domain whose questions they read."
           },
           "422": {
             "description": "Validation Error",
@@ -8648,6 +8837,160 @@
         "title": "TrailStep",
         "description": "One tool call an answer made, as its `tool_start` and `tool_end` events said it. A specialist's call says whose it is."
       },
+      "UnansweredQuestion": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "Its latest words, cut to 300 characters, with credentials, email addresses and long numbers taken out."
+          },
+          "also_asked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Also Asked",
+            "description": "Other wordings counted with it, the most asked first; at most 4."
+          },
+          "searched_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searched For",
+            "description": "What the agent searched the documents for, when that differs from the question."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "nothing_found",
+              "incomplete",
+              "not_helpful"
+            ],
+            "title": "Reason",
+            "description": "`nothing_found`: no document reached the answer. `incomplete`: documents were found, without the point asked for. `not_helpful`: a person marked the answer down."
+          },
+          "times": {
+            "type": "integer",
+            "title": "Times",
+            "description": "How often it was asked, in every wording."
+          },
+          "people": {
+            "type": "integer",
+            "title": "People",
+            "description": "By how many different people."
+          },
+          "last_asked": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Asked"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keys",
+            "description": "What to send to settle it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "question",
+          "reason",
+          "times",
+          "people",
+          "last_asked",
+          "keys"
+        ],
+        "title": "UnansweredQuestion",
+        "description": "A question the documents did not answer, with every wording of it. Never who asked it, nor in which conversation."
+      },
+      "UnansweredQuestionList": {
+        "properties": {
+          "can_read": {
+            "type": "boolean",
+            "title": "Can Read",
+            "description": "Whether there is a list for this caller at all: a knowledge editor, where the operator keeps these questions."
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/UnansweredQuestion"
+            },
+            "type": "array",
+            "title": "Questions",
+            "description": "The most asked first, then the latest."
+          }
+        },
+        "type": "object",
+        "required": [
+          "can_read"
+        ],
+        "title": "UnansweredQuestionList"
+      },
+      "UnansweredQuestionSettle": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Domain"
+          },
+          "keys": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Keys",
+            "description": "The question's `keys`."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until",
+            "description": "The question's `last_asked`: one asked after the list was read stays on it."
+          },
+          "settled": {
+            "type": "boolean",
+            "title": "Settled",
+            "description": "False takes back a settling of the last hour.",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain",
+          "keys",
+          "until"
+        ],
+        "title": "UnansweredQuestionSettle"
+      },
+      "UnansweredQuestionSettled": {
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "description": "How many times it had been asked, now off the list (or back on it)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed"
+        ],
+        "title": "UnansweredQuestionSettled"
+      },
       "UsageEvent": {
         "properties": {
           "type": {
@@ -8970,6 +9313,10 @@
     {
       "name": "connectors",
       "description": "Where the tenant's critical notices go: Slack channels the agents post escalations, handoffs and incidents to. A credential is write-only."
+    },
+    {
+      "name": "knowledge",
+      "description": "What the knowledge base is missing: the questions the assistants could not answer, for the people who keep its documents."
     },
     {
       "name": "ingest",

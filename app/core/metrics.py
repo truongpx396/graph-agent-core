@@ -755,6 +755,18 @@ agent_answer_trail_failed_total = Counter(
     ["op"],
 )  # op: keep | read
 
+agent_unanswered_questions_total = Counter(
+    "agent_unanswered_questions_total",
+    "Questions kept because the assistant could not answer them (RETRIEVAL_AND_MODEL_PATTERNS.md 222), in the domains UNANSWERED_QUESTION_DOMAINS names",
+    ["domain", "reason"],
+)  # reason: nothing_found | incomplete | not_helpful
+
+agent_unanswered_questions_failed_total = Counter(
+    "agent_unanswered_questions_failed_total",
+    "An unanswered question could not be kept, so the list the knowledge editors read is short. The turn and the rating are unaffected",
+    ["op"],
+)  # op: turn | rating
+
 agent_answer_sample_total = Counter(
     "agent_answer_sample_total",
     "Conversations the daily sampling job read, by what became of each (scripts/jobs/answer_sample.py): judged (the answer had citations and was checked), "

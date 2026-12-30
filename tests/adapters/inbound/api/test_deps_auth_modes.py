@@ -234,6 +234,8 @@ CALLER_ROUTES = [
     ("POST", "/v1/connectors/c1/test", None),
     ("POST", "/v1/system-runs", {"playbook": "support-tier1-triage", "ref": "abc123"}),
     ("GET", "/v1/notices", None),
+    ("GET", "/v1/unanswered-questions", None),
+    ("POST", "/v1/unanswered-questions/settle", {"domain": "support", "keys": ["refund"], "until": "2026-12-30T09:00:00Z"}),
     ("GET", "/v1/finance/holds/ERP-9/evidence", None),
     ("GET", "/v1/finance/overview", None),
 ]
