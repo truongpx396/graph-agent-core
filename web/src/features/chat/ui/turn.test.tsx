@@ -61,6 +61,24 @@ describe("the activity rail", () => {
     ]);
   });
 
+  it("says under a step why it did not work, and gives a long result a line of its own, where neither is cut", () => {
+    const why = "Not a valid request: kind should be 'document' or 'pdf'";
+    const long = "Nothing was posted: Facebook could not read the page behind that link";
+    const steps = [
+      step({ label: "Search files", subject: 'Google Drive · "cat photos"', outcome: "error", summary: why }),
+      step({ callId: "c2", label: "Post", subject: "Facebook Page", summary: long }),
+      step({ callId: "c3", label: "Search files", subject: 'Google Drive · "cats"', summary: "6 files" }),
+    ];
+    const { container } = render(<ActivityRail steps={steps} done={false} workedMs={0} />);
+    expect([...container.querySelectorAll(".tool-activity-line")].map((row) => row.textContent)).toEqual([
+      'Reads: Search files · Google Drive · "cat photos"Didn\'t work1 s',
+      "Reads: Post · Facebook Page1 s",
+      'Reads: Search files · Google Drive · "cats"6 files1 s',
+    ]);
+    expect([...container.querySelectorAll(".step-result")].map((line) => line.textContent)).toEqual([why, long]);
+    expect(container.querySelector(".step-result.truncate")).toBeNull();
+  });
+
   it("gives handing work to a specialist a shape of its own, named for a screen reader", () => {
     const steps = [step({ tool: "run_subagent", label: "Ask a specialist" }), step({ callId: "c2" }), step({ callId: "c3", tool: "run_subagent", outcome: "refused" })];
     const { container } = render(<ActivityRail steps={steps} done={false} workedMs={0} />);

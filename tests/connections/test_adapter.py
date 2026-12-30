@@ -31,6 +31,14 @@ def test_tool_specs_are_the_configured_apps_tools_in_catalog_order(memory, monke
     assert specs[1].describe({"to": "bo@example.com", "subject": "Hi"}, "ana@example.com") == "Send 'Hi' to bo@example.com from ana@example.com"
 
 
+def test_every_tool_of_the_real_catalog_has_words_for_its_row():
+    specs = PackageConnectedApps(every_app=True).tool_specs(["googledrive", "facebook"])
+    search = next(spec for spec in specs if spec.name == "gdrive_search_files")
+
+    assert all(spec.subject and spec.summarize for spec in specs)
+    assert search.subject({"query": "cat photos", "kind": None}) == 'Google Drive · "cat photos"' and search.summarize("No file matches.") == "No file matches"
+
+
 def test_an_app_not_configured_offers_no_tools(monkeypatch):
     configure(monkeypatch, google_oauth_client_id="")
 

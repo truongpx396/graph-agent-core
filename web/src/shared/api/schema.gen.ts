@@ -2975,7 +2975,7 @@ export interface components {
             duration_ms?: number | null;
             /**
              * Summary
-             * @description One line about the result ("6 results"), when the tool has one to give.
+             * @description One line about the result ("6 results"), when the tool has one to give. On `error`: why it failed, when that is known.
              */
             summary?: string | null;
             /** @description On a `refused` connected-app call: the app the person must connect (or reconnect) first. Show a connect card (specs/038). */

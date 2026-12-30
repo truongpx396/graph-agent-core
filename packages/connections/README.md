@@ -18,7 +18,7 @@ The foundation (delivery PR 1), the reading half of the HTTP contract (PR 2), co
 |---|---|
 | `settings.py` | `ConnectedAppsSettings`: which apps a deployment offers, the sealing keys, the public URL, each provider's OAuth client |
 | `host.py` | What a host hands the package once at start-up (`configure`), and `Identity` |
-| `catalog/` | The types an app and its tools are described with, the registry and the rules every catalog entry must follow; one file per app, `fields.py`, the argument types and card lines they share, and `googlefiles.py`, a Google file named by its id or its link |
+| `catalog/` | The types an app and its tools are described with, the registry and the rules every catalog entry must follow; one file per app, `fields.py`, the argument types and card lines they share, and `googlefiles.py`, a Google file named by its id or its link. `steps.py` is what a call's row says while the agent works: the app, what the call is about and what came back. A new tool gets a line there |
 | `vault.py` | Seals and opens a credential with the newest of the deployment's keys; an older key still opens what it sealed |
 | `store.py` | The only SQL the package runs: tenant in every statement, the owner in every read of a personal connection |
 | `http.py` | What a host's routes answer, as plain functions over an `Identity`: the catalog with tab and category counts, an app's page (accounts and tools), its logo |
