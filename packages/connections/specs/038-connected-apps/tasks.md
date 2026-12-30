@@ -328,6 +328,9 @@ description: "Task list for connected apps (038)"
 
 *As built (PR 15)*: T108's live check was run on 2026-12-29 (quickstart.md section 4). T106's route is `/v1/apps/{app_id}/choices/{choice}` (a GET that lists, a POST that picks), for any app whose sign-in gives several accounts, and it is skipped when there is only one. T105's `DELETE /me/permissions` is `/{user}/permissions` with the app's token, so the person's token is not kept. docs/TOOL_PATTERNS.md 219.
 
+- [x] T124 [US3] Pictures, or a video, from Google Drive in a Page's post: `Source` and `timeout_seconds` on `ToolDefinition`, `CARRYING_RUNNERS`, `providers/facebook_media.py`, `FB_PUBLISH_PAGE_PHOTOS`, `FB_PUBLISH_PAGE_VIDEO` (docs/TOOL_PATTERNS.md 220)
+- [x] T125 [US3] Run T124 against the real Drive and Facebook, and fill its row in quickstart.md section 4
+
 ---
 
 ## Phase 17: Polish & cross-cutting concerns (PR 16)

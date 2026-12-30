@@ -36,6 +36,9 @@ CARDS = {
     "SLACKBOT_POST_MESSAGE": (POST, ["#general", "Hello", "Sun 27 Dec 2026 03:00:00"]),
     "TELEGRAM_SEND_MESSAGE": ({"chat_id": "42", "chat_name": "Bao Tran (@bao)", "text": "Hello", "silent": True}, ["Bao Tran (@bao)", "Hello", "none"]),
     "FB_PUBLISH_PAGE_POST": ({"message": "Open on Sunday", "link": "https://example.com/hours"}, ["Open on Sunday", "https://example.com/hours"]),
+    "FB_PUBLISH_PAGE_PHOTOS": ({"message": "Open on Sunday", "pictures": [{"file_id": "d1abc", "name": "dn1.jpeg"}, {"file_id": "https://drive.google.com/file/d/d2abcdefghij/view?usp=drive_link", "name": "dn2.jpeg"}]},
+                               ["Open on Sunday", "dn1.jpeg", "https://drive.google.com/open?id=d1abc", "dn2.jpeg", "https://drive.google.com/open?id=d2abcdefghij"]),
+    "FB_PUBLISH_PAGE_VIDEO": ({"message": "Open on Sunday", "video": {"file_id": "v1abc", "name": "intro.mp4"}}, ["Open on Sunday", "intro.mp4", "https://drive.google.com/open?id=v1abc"]),
     "FB_REPLY_TO_COMMENT": ({"comment_id": "10_20", "comment": "Are you open on Sunday?", "message": "Yes"}, ["Are you open on Sunday?", "10_20", "Yes"]),
     "GDOCS_APPEND_TEXT": ({"document_id": "d1", "title": "Plan", "text": "Hello"}, ["Plan", "Hello"]),
 }
@@ -65,10 +68,19 @@ def test_the_sentence_names_the_account_for_a_channel_with_no_card(tool_id):
 
 
 @pytest.mark.parametrize("tool_id", sorted(CARDS))
-@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None, "rows": ["x", 5], "thread_ts": "9" * 400}])
+@pytest.mark.parametrize("args", [{}, {"to": "bao@example.com", "start": 5, "end": None, "attendees": "x", "title": None, "rows": ["x", 5], "pictures": ["x", 5, {"name": 5}], "video": 5, "thread_ts": "9" * 400}])
 def test_a_card_is_drawn_for_arguments_that_make_no_sense(tool_id, args):
     WRITES[tool_id].rows(args)
     WRITES[tool_id].describe(args, "ana@example.com")
+
+
+def test_none_of_ten_pictures_is_cut_off_the_card():
+    """The host keeps 800 characters of a row (app/agent/graph/tool_display.py), and one row of ten pictures is longer."""
+    ten = [{"file_id": f"1{at}" + "a" * 42, "name": f"{at} " + "n" * 298} for at in range(10)]
+    rows = WRITES["FB_PUBLISH_PAGE_PHOTOS"].rows({"message": "Ten", "pictures": ten})
+
+    assert max(len(value) for _, value in rows) <= 800 and len(rows) <= 5
+    assert [one["file_id"] for one in ten if one["file_id"] not in "".join(value for _, value in rows)] == []
 
 
 def test_taking_every_guest_off_is_on_the_card():

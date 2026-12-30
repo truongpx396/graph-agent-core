@@ -5,9 +5,10 @@ second is `OutcomeUnknownError`, or the httpx error the runner turns into it. No
 """
 import json as jsonlib
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, TypeVar
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
+from dataclasses import dataclass, replace
+from typing import Any, ClassVar, Literal, Self, TypeVar
 
 import httpx
 from pydantic import BaseModel
@@ -27,6 +28,7 @@ class Api:
     credential: str
     transport: httpx.AsyncBaseTransport | None
     timeout: float
+    shared: httpx.AsyncClient | None = None  # one connection for many calls (`connected`); None: each call opens its own
     provider: ClassVar[Provider | Literal["telegram"]]  # Telegram has no OAuth, so it is no `Provider`
     headers: ClassVar[dict[str, str]] = {}
 
@@ -60,6 +62,36 @@ class Api:
             raise oauth.ProviderError(self.provider, "unavailable") from None
         return bytes(kept), False
 
+    @asynccontextmanager
+    async def connected(self) -> AsyncIterator[Self]:
+        """The same API over one connection: a new one for each of many small calls takes longer than the calls."""
+        async with self._new_client() as client:
+            yield replace(self, shared=client)
+
+    @asynccontextmanager
+    async def stream(self, path: str, *, params: Any = None) -> AsyncIterator[AsyncIterator[bytes]]:
+        """The body as it comes, for a file that is passed on and never held whole. Only its own failures become a `ProviderError`: what the caller does
+        with the bytes in between can fail too, and that is not this provider's."""
+        async with self._client() as client:
+            try:
+                response = await client.send(client.build_request("GET", self.base + path, params=params), stream=True)
+            except httpx.HTTPError:
+                raise oauth.ProviderError(self.provider, "unavailable") from None
+            try:
+                if response.status_code >= 400:
+                    await response.aread()
+                self._check(response, write=False)
+                yield self._pieces(response)
+            finally:
+                await response.aclose()
+
+    async def _pieces(self, response: httpx.Response) -> AsyncIterator[bytes]:
+        try:
+            async for piece in response.aiter_bytes():
+                yield piece
+        except httpx.HTTPError:
+            raise oauth.ProviderError(self.provider, "unavailable") from None
+
     async def read_large(self, path: str, *, params: Any = None, at_most: int) -> dict[str, Any] | None:
         """As `read`, for an answer as long as someone's document: None when it is longer than `at_most` bytes."""
         content, cut = await self.download(path, params=params, at_most=at_most)
@@ -78,7 +110,10 @@ class Api:
         except NEVER_SENT:
             raise oauth.ProviderError(self.provider, "unavailable") from None
 
-    def _client(self) -> httpx.AsyncClient:
+    def _client(self) -> AbstractAsyncContextManager[httpx.AsyncClient]:
+        return nullcontext(self.shared) if self.shared else self._new_client()
+
+    def _new_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=self.transport, timeout=self.timeout, headers={"Authorization": f"Bearer {self.credential}", **self.headers})
 
     def _check(self, response: httpx.Response, *, write: bool) -> None:

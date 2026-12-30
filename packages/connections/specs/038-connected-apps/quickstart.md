@@ -144,6 +144,7 @@ What the run found and what was changed: docs/TOOL_PATTERNS.md 211 to 215. "Not 
 | Telegram | yes | the bot, a chat | message, silent post | yes, not withdrawn | 2026-12-28, dev stack | the token still works until it is replaced in @BotFather |
 | X | | | | | | |
 | Facebook Page | yes | posts, comments | post, answer a comment | yes | 2026-12-29, dev stack | through Facebook Login for Business; a cancelled consent too. One Page was shared, so picking one of several was not run, nor a post with a link |
+| Facebook Page, pictures and a video from Drive | as above | the Drive files, over MCP; their bytes, over REST | a post with five pictures, a video (twice) | not run | 2026-12-30, dev stack | shown on the Page, the video as a reel; five pictures took 10 s, a video of about 12 MB 33 s, then 15 s with one download from Drive |
 
 ## 5. Lifting the package into another project
 

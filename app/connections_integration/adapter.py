@@ -35,10 +35,10 @@ class PackageConnectedApps:
         return [
             ToolSpec(tool_id=tool.tool_id, name=tool.tool_id.lower(), app=entry.id, app_name=entry.name, title=tool.title,
                      description=tool.description, tier=tool.tier, args_model=tool.args, describe=tool.describe,
-                     rows=tool.rows)
+                     rows=tool.rows, timeout_seconds=tool.timeout_seconds)
             for entry in registry.all_apps()
-            if entry.id in wanted and (self._every_app or registry.is_configured(entry, settings))
-            for tool in entry.tools
+            if entry.id in wanted
+            for tool in (entry.tools if self._every_app else registry.offered_tools(entry, settings))
         ]
 
     async def account_for(self, ctx: SecurityCtx, app: str) -> AccountRef | Refusal:

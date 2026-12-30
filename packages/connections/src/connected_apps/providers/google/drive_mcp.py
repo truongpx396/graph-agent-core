@@ -15,7 +15,7 @@ from connected_apps.catalog.googledrive import (
 )
 from connected_apps.providers import oauth
 from connected_apps.providers.api import another, same_words
-from connected_apps.providers.google.drive import KINDS, quoted, text_type, type_of
+from connected_apps.providers.google.drive import of_kind, quoted, text_type, type_of
 from connected_apps.providers.google.files import FOLDER, KEY, made
 from connected_apps.providers.google.mcp import Mcp, runner
 from connected_apps.providers.types import ToolRunner
@@ -37,7 +37,7 @@ async def _search(drive: Mcp, args: SearchFiles, key: uuid.UUID) -> str:
     if args.query:
         terms.append(f"(title contains {quoted(args.query)} or fullText contains {quoted(args.query)})")
     if args.kind:
-        terms.append(f"mimeType = '{KINDS[args.kind]}'")
+        terms.append(of_kind(args.kind))
     if args.folder_id:
         terms.append(f"parentId = {quoted(args.folder_id)}")
     found = await _files(drive, " and ".join(terms), args.max_results or 10, None if args.query else "modifiedTime desc")

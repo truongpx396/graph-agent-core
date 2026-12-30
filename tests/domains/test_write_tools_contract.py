@@ -67,6 +67,8 @@ SAMPLE_ARGS: dict[str, dict] = {
     "slackbot_post_message": {"channel_id": "C0GENERAL1", "channel_name": "#general", "text": "Hello"},
     "telegram_send_message": {"chat_id": "42", "chat_name": "Bao Tran (@bao)", "text": "Hello"},
     "fb_publish_page_post": {"message": "Hello", "link": None},
+    "fb_publish_page_photos": {"message": "Hello", "pictures": [{"file_id": "d1", "name": "shop.png"}]},
+    "fb_publish_page_video": {"message": "Hello", "video": {"file_id": "d1", "name": "shop.mp4"}},
     "fb_reply_to_comment": {"comment_id": "10_20", "comment": "Are you open?", "message": "Yes"},
     "run_command_in_sandbox": {"command": "echo hi"},
     "run_python_in_sandbox": {"script": "print('hi')"},

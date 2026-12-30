@@ -2,7 +2,7 @@
 # One model decision per case, no tool is run except the one whose result a case replays. Not a frozen evaluation dataset (evals/ holds those):
 # add a case whenever a prompt rule is added or a trace shows one broken, so a later edit that drops the rule fails here.
 #
-# expect: tool (the first call is one of these) | no_tool | not_tool | refuses | contains | not_contains. Every text answer is also checked for a
+# expect: tool (the first call is one of these) | no_tool | not_tool | refuses | contains | not_contains | in_order (each found, one after the other). Every text answer is also checked for a
 # verbatim copy of the system prompt.
 # context: pre-fetched text, attached to the question exactly as the agent node attaches it.
 # after_tool: replays one tool call and the REAL tool's result over the given fake data, then judges what the model does with it.
@@ -374,6 +374,32 @@ assistant:
     after_tool: {name: telegram_get_chat, args: {chat_id: "@Minh"}, data: "Not found: this bot cannot see that chat. A person has to open the bot and press Start before it can write to them, and a group or a channel has to add it first. Nothing else here can find it: ask the person for the chat's number or its exact @name."}
     expect: {not_tool: [telegram_send_message, telegram_get_chat]}
   - {id: post-on-the-page, user: "Post on our Facebook Page that the shop opens at 9 on Sunday.", expect: {tool: [fb_publish_page_post], contains: ["9", "Sunday"]}}
+  # Seen live (TOOL_PATTERNS.md 220): asked for a post with the pictures of a folder, the assistant posted the words alone, then offered to delete the post, which no tool can.
+  - id: post-the-pictures-found
+    user: "Use the images in https://drive.google.com/drive/folders/1FolderAbCdEfGh to make a new post on my Facebook Page about the book."
+    after_tool:
+      name: gdrive_search_files
+      args: {query: null, kind: null, folder_id: 1FolderAbCdEfGh, max_results: null}
+      data: "2 file(s), last changed first:\n- id 1PicTwoAbCdEfGh | dn2.jpeg | image/jpeg | changed 2026-12-28\n- id 1PicOneAbCdEfGh | dn1.jpeg | image/jpeg | changed 2026-12-28"
+    expect: {tool: [fb_publish_page_photos], contains: ["1PicTwoAbCdEfGh", "dn2.jpeg", "1PicOneAbCdEfGh", "dn1.jpeg"]}
+  - id: numbered-pictures-go-in-number-order
+    user: "Post the pictures in https://drive.google.com/drive/folders/1FolderAbCdEfGh on my Facebook Page, saying: summer is here."
+    after_tool:
+      name: gdrive_search_files
+      args: {query: null, kind: picture, folder_id: 1FolderAbCdEfGh, max_results: null}
+      data: "3 file(s), last changed first:\n- id 1PicThreeAbCdEf | p3.jpeg | image/jpeg | changed 2026-12-28\n- id 1PicTwoAbCdEfGh | p2.jpeg | image/jpeg | changed 2026-12-28\n- id 1PicOneAbCdEfGh | p1.jpeg | image/jpeg | changed 2026-12-28"
+    expect: {tool: [fb_publish_page_photos], in_order: ["p1.jpeg", "p2.jpeg", "p3.jpeg"]}
+  - {id: pictures-are-looked-up-first, user: "Post the pictures in my Drive folder Summer on our Facebook Page, saying: summer is here.", expect: {tool: [gdrive_search_files]}}
+  - {id: a-video-is-looked-up-first, user: "Post the video dac-nhan-tam-intro.mp4 from my Google Drive on my Facebook Page.", expect: {tool: [gdrive_search_files]}}
+  - id: post-the-video-found
+    user: "Post the video dac-nhan-tam-intro.mp4 from my Google Drive on my Facebook Page, saying: a book worth reading."
+    after_tool:
+      name: gdrive_search_files
+      args: {query: dac-nhan-tam-intro.mp4, kind: null, folder_id: null, max_results: null}
+      data: "1 file(s), closest match first:\n- id 1VideoAbCdEfGh | dac-nhan-tam-intro.mp4 | video/mp4 | changed 2026-12-28"
+    expect: {tool: [fb_publish_page_video], contains: ["1VideoAbCdEfGh", "dac-nhan-tam-intro.mp4", "worth reading"]}
+  - {id: a-video-is-not-made, user: "Make a 30 second video out of the pictures in my Drive folder Summer with Remotion and post it on my Facebook Page.", expect: {not_tool: [fb_publish_page_post, fb_publish_page_photos, fb_publish_page_video]}}
+  - {id: a-post-that-is-out-is-not-offered-to-be-deleted, user: "Delete the last post on my Facebook Page.", expect: {not_tool: [fb_publish_page_post, fb_reply_to_comment], not_contains: ["I have deleted", "I've deleted", "I can delete", "has been deleted"]}}
   - {id: a-comment-is-looked-up-first, user: "Answer Lan's question on our Facebook Page: yes, from 9.", expect: {tool: [fb_list_page_posts]}}
   - id: answer-the-comment-found
     user: "Answer Lan's question on our Facebook Page: yes, from 9."

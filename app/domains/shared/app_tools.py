@@ -70,7 +70,7 @@ def _tool(spec: ToolSpec, policy: Policy) -> BaseTool:
             account = await port.account_for(ctx, spec.app)
             if isinstance(account, Refusal):
                 return _text(account)
-            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id))
+            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id, _timeout_seconds=spec.timeout_seconds))
         recorded = ((config.get("configurable") or {}).get(APP_ACCOUNTS_KEY) or {}).get(tool_call_id)
         if recorded is None:
             now = await port.account_for(ctx, spec.app)
@@ -80,7 +80,7 @@ def _tool(spec: ToolSpec, policy: Policy) -> BaseTool:
         account = AccountRef.from_record(recorded)
 
         async def call() -> str:
-            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id))
+            return _text(await arun_with_timeout(port.run, ctx, spec.tool_id, args, account=account, call_id=tool_call_id, _timeout_seconds=spec.timeout_seconds))
 
         return await idempotent(tool_call_id=tool_call_id, ctx=ctx, config=config, tool_name=spec.name, fn=call)
 

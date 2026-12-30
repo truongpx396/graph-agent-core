@@ -28,7 +28,7 @@ It is built as a self-contained package, `packages/connections/` (import name `c
 
 **Constraints**: offline core unchanged: with no app enabled nothing is called and no tool is bound. Credentials sealed at rest and never in any output. Tool results bounded (`CONNECTED_APPS_RESULT_MAX_CHARS`) and framed as untrusted.
 
-**Scale/Scope**: 11 apps, 43 tools (data-model.md), two connect methods, personal and team scope.
+**Scale/Scope**: 11 apps, 45 tools (data-model.md), two connect methods, personal and team scope.
 
 ## Constitution Check
 

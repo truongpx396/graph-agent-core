@@ -1,6 +1,7 @@
 """Connected-app tools as the agent calls them (specs/038 US3, T049): one per catalog tool, the account chosen by code, a write only on the
 account recorded at its pause, exactly-once, and a timeout surfaced as a write that may have run."""
 import asyncio
+import dataclasses
 import json
 
 import pytest
@@ -149,6 +150,22 @@ async def test_a_write_that_times_out_is_surfaced_as_one_that_may_have_run(fake,
 
     with pytest.raises(MutatingToolTimedOutError):
         await send.coroutine(config(accounts={"call-1": ANA.as_record()}), "call-1", to="bo@example.com", subject="Hi")
+
+
+async def test_a_tool_that_carries_files_is_waited_for_longer_than_the_rest(fake, monkeypatch):
+    monkeypatch.setattr("app.core.tool_runtime.TOOL_TIMEOUT_SECONDS", 0.01)
+    real, accounts = fake.run, {"call-1": ANA.as_record(), "call-2": ANA.as_record()}
+
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(0.05)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(fake, "run", slow)
+
+    with pytest.raises(MutatingToolTimedOutError):
+        await call(tools(fake)["mail_send"], {"to": "a", "subject": "b"}, accounts=accounts)
+    fake.specs[1] = dataclasses.replace(SEND, timeout_seconds=5)
+    assert "ran MAIL_SEND" in await call(tools(fake)["mail_send"], {"to": "a", "subject": "c"}, accounts=accounts, call_id="call-2")
 
 
 async def test_a_tool_the_domains_policy_does_not_list_is_refused(fake):

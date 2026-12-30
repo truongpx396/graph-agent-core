@@ -43,6 +43,7 @@ class ToolSpec:
     args_model: type[BaseModel]
     describe: Callable[[Mapping[str, object], str], str] | None  # (args, account display name) -> the card's sentence; every write has one
     rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None = None  # args -> what the call carries, as the card's labelled rows
+    timeout_seconds: float | None = None  # how long to wait for the whole call; None: the usual limit of a tool
 
 
 @dataclass(frozen=True)

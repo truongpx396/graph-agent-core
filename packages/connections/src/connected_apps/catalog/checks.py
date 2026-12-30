@@ -98,6 +98,7 @@ def _app_problems(entry: AppDefinition) -> list[str]:
 
 def catalog_problems(apps: Sequence[AppDefinition]) -> list[str]:
     problems: list[str] = []
+    asks = {entry.id: set(entry.method.scopes) if isinstance(entry.method, OAuth2Method) else set() for entry in apps}
     seen_apps: set[str] = set()
     seen_tools: set[str] = set()
     for entry in apps:
@@ -108,5 +109,7 @@ def catalog_problems(apps: Sequence[AppDefinition]) -> list[str]:
             if definition.tool_id in seen_tools:
                 problems.append(f"Tool ID {definition.tool_id} is used twice")
             seen_tools.add(definition.tool_id)
+            if (source := definition.source) and (source.app not in asks or source.needs_scopes - asks[source.app]):
+                problems.append(f"{definition.tool_id}: reads from {source.app!r}, which is not an app here that asks for what it needs")
         problems.extend(_app_problems(entry))
     return problems
