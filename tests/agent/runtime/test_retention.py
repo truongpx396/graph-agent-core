@@ -219,3 +219,15 @@ async def test_a_swept_conversation_takes_its_answers_trails_with_it(world, answ
     await _sweep()
 
     assert {key[1] for key in answer_trail_sink.rows} == {"fresh"}
+
+
+async def test_a_swept_conversation_takes_its_suggested_facts_with_it(world, suggestion_sink):
+    sessions, _, _ = world
+    sessions.add("old", last_active_at=_ago(40))
+    sessions.add("fresh", last_active_at=_ago(2))
+    for thread in ("old", "fresh"):
+        await suggestion_sink.claim_look(sessions.rows["old"]["tenant"], thread, 10)
+
+    await _sweep()
+
+    assert {thread for _, thread in suggestion_sink.looks} == {"fresh"}

@@ -121,8 +121,8 @@ other's transcript or pending-approval state yields "not found" (404), not "forb
 ### User Story 4 - The assistant remembers across conversations — only when approved, never on its own (Priority: P2)
 
 A person can ask the assistant to remember something ("remember that I prefer short answers").
-That is the only way a memory is ever created: an explicit tool call that, like any write, pauses
-for human approval before it takes effect. Nothing extracts facts from what a person typed.
+That is the only way the assistant itself creates a memory: an explicit tool call that, like any write,
+pauses for human approval before it takes effect. (User Story 7 adds a second way, the person's own yes.)
 Once saved, a memory is recalled automatically in later conversations — the assistant never has to
 decide to "go look" — and is presented alongside retrieved documents as numbered, citable material
 that is treated as data, not instructions.
@@ -143,7 +143,7 @@ source. Repeat as another principal — it does not. Never approve — nothing i
    is called, **Then** it is rejected before any storage.
 3. **Given** the model decides, unprompted, that a fact from the conversation is worth keeping,
    **When** the turn ends, **Then** nothing is stored — no code path creates a memory except the
-   approved tool call.
+   approved tool call and the owner accepting a suggestion (User Story 7).
 4. **Given** a saved memory, **When** a later conversation by the same principal asks something
    related, **Then** it is recalled automatically, numbered with the document sources, and framed
    as untrusted data.
@@ -212,6 +212,33 @@ and confirm a tenant-B search cannot find it; add a note and confirm it carries 
    the caller's tenant (and is visible tenant-wide — see *Known gaps* on per-person authorization).
 
 ---
+
+### User Story 7 - The assistant suggests what to remember, and the person decides (Priority: P3)
+
+After a conversation, the assistant may point out facts the person stated about themselves or their
+work and ask, for each, whether to remember it. Added 2026-12-31 (constitution 6.0.0).
+
+**Why this priority**: Few people think to say "remember that", so they repeat themselves. But what
+writes memory decides what replays into every later turn, so the assistant asks and never saves.
+
+**Independent Test**: With the domain named, state a lasting fact, wait 20 seconds and see it
+suggested with the words it came from. Accept it, start a new conversation and see it used. Decline
+another and see that it is not stored and not suggested again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a domain the operator named, **When** a person states a lasting fact and pauses, **Then**
+   it is shown with their own words, and nothing is stored.
+2. **Given** a suggestion, **When** its owner accepts it, **Then** exactly the text shown becomes their
+   memory, once however often they accept; **When** they take it back, **Then** it is removed.
+3. **Given** a document, a tool result, an answer or a teammate's message that states a "fact",
+   **When** the conversation is read, **Then** the model is not given it.
+4. **Given** the model proposes something the person did not write, or only quoted from someone else,
+   **When** the proposal is checked, **Then** it is dropped.
+5. **Given** a fact already remembered, or declined before, **When** it comes up again, **Then** it is
+   not suggested.
+6. **Given** another person of the tenant, **When** they ask for or answer the suggestions of a
+   conversation that is not theirs, **Then** it reads as not found.
 
 ### Edge Cases
 
@@ -290,8 +317,9 @@ and confirm a tenant-B search cannot find it; add a note and confirm it carries 
 **Memory**
 
 - **FR-018**: A memory MUST be created only by the explicit memory-write tool, which MUST be
-  declared as a mutating capability and therefore pass the mandatory approval gate (feature 003).
-  No code path may extract or write a memory from turn text on its own.
+  declared as a mutating capability and therefore pass the mandatory approval gate (feature 003), or
+  by its owner accepting a suggested fact (FR-026 to FR-030). No code path may write a memory from
+  turn text on its own.
 - **FR-019**: A memory's content MUST be non-blank and at most 2,000 characters; its tenant, owner
   and creation timestamp MUST be stamped by the system and never supplied by the caller.
 - **FR-020**: Memory recall MUST be automatic (folded into the pre-fetch every turn), MUST apply
@@ -314,6 +342,20 @@ and confirm a tenant-B search cannot find it; add a note and confirm it carries 
   not*: whatever writes memory decides what is replayed into every future prompt, so autonomous
   writes would be a privileged side channel.
 
+**Suggested facts** (User Story 7)
+
+- **FR-026**: Suggestions MUST be off unless the operator names the domain, and MUST never be made in a
+  domain built for customers.
+- **FR-027**: The reading model MUST have no tools and MUST be given only the conversation owner's own
+  messages. Its call MUST be metered and subject to the spending limits, at most once every ten
+  minutes per conversation, and MUST NOT delay an answer.
+- **FR-028**: Code MUST drop a proposal whose quote is not in the owner's own words, that adds a number,
+  that holds a credential or a number of seven digits or more, or that is already known.
+- **FR-029**: Only the owner's explicit yes MUST turn a suggestion into a memory, with exactly the text
+  shown and at most once. They MUST be able to take it back.
+- **FR-030**: Suggestions MUST be deleted with their conversation and MUST never reach a prompt, a
+  search, a log or a metric.
+
 ### Key Entities *(include if feature involves data)*
 
 - **Tenant**: An organization sharing the deployment. Invisible to every other tenant. A string
@@ -327,6 +369,8 @@ and confirm a tenant-B search cannot find it; add a note and confirm it carries 
 - **Document**: Shared knowledge-base content, tenant-scoped, tenant-wide within the tenant.
 - **Memory**: A fact a person asked the assistant to keep: owner-scoped, timestamped, expiring,
   deletable.
+- **Suggested fact**: A question to one person: the text that would be saved, their words it came
+  from, and their answer. Not a memory until they say yes.
 - **Conversation (Session)**: A person's thread; listed per tenant+principal+domain; its stored
   state is not itself keyed by owner — the owner check on every thread-addressed endpoint (#67) is what protects it, and the worker does not repeat it.
 - **Cached Answer**: A stored answer keyed by meaning, tenant and principal.
@@ -346,8 +390,8 @@ and confirm a tenant-B search cannot find it; add a note and confirm it carries 
 - **SC-004**: A memory past the retention period is never recalled, even when still stored.
 - **SC-005**: 100% of memory-deletion attempts — including refused ones — are visible as a counted
   event, and no deletion ever removes a memory outside the caller's tenant.
-- **SC-006**: Zero memories are created without an approved explicit write: in a conversation where
-  the person never asks to remember anything, the number of stored memories stays zero.
+- **SC-006**: Zero memories are created without an approved explicit write or a suggestion its owner
+  accepted: in a conversation where the person does neither, the number of stored memories stays zero.
 - **SC-007**: Two tenants ingesting byte-identical content end with two independent sets of
   records; neither ingestion changes what the other tenant sees.
 - **SC-008**: A request for another person's conversation — its transcript, its pending-approval state, or a

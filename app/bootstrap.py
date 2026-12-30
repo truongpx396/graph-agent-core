@@ -37,11 +37,15 @@ from app.adapters.outbound.postgres.checkpointing import PgCheckpointing
 from app.adapters.outbound.postgres.connectors import PgConnectorStore
 from app.adapters.outbound.postgres.feedback import PgFeedbackStore
 from app.adapters.outbound.postgres.mailbox import PgMailStore
+from app.adapters.outbound.postgres.memory_suggestions import (
+    PgMemorySuggestionStore,
+)
 from app.adapters.outbound.postgres.notices import PgNoticeStore
 from app.adapters.outbound.postgres.sessions import PgSessionStore
 from app.adapters.outbound.postgres.tool_idempotency import PgToolCallLedger
 from app.adapters.outbound.postgres.trails import PgAnswerTrailStore
 from app.adapters.outbound.postgres.usage_events import PgUsageEventStore
+from app.adapters.outbound.qdrant.memory import QdrantPersonMemories
 from app.adapters.outbound.qdrant.qdrant_store import (
     QdrantDocumentIndex,
     QdrantDocumentWriter,
@@ -85,6 +89,8 @@ from app.ports.outbound import (
     jobs,
     llm,
     mail,
+    memories,
+    memory_suggestions,
     models,
     notices,
     notify,
@@ -123,6 +129,8 @@ def adapters() -> dict[Slot[Any], object]:
         sessions.session_store: PgSessionStore(),
         feedback.feedback_store: PgFeedbackStore(),
         trails.answer_trails: PgAnswerTrailStore(),
+        memories.person_memories: QdrantPersonMemories(),
+        memory_suggestions.memory_suggestion_store: PgMemorySuggestionStore(),
         idempotency.tool_call_ledger: PgToolCallLedger(),
         checkpointing.checkpointing: PgCheckpointing(),
         domains.domain_catalog: RegistryDomainCatalog(),

@@ -112,6 +112,14 @@ print(asyncio.run(delete_memories(ctx, older_than_days=0)))   # selector: ONE of
 neither raises `ValueError`; the `agent_memory_deletion_total{outcome=…}` counter and a
 `memory_deleted` log line record each call. Afterwards, recall (step 9) returns nothing.
 
+## Suggested facts (User Story 7)
+
+Set `MEMORY_SUGGESTION_DOMAINS=ecorp`, restart the API and rebuild the web client. In a new Ecorp chat
+send "I work in the Hanoi office. When is payday?" and wait 20 seconds after the answer.
+
+**Expected**: a *Worth remembering?* card with the fact and your words. *Remember* saves it, a new chat
+that asks "which office am I in?" uses it, and *Forget* removes it. `make memory-probe` checks the prompt.
+
 ## Verifying deployment-level isolation (A5)
 
 Inspect the deployed edge: send a request **directly** to the public address with arbitrary

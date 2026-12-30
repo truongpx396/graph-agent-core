@@ -190,7 +190,7 @@ usage-event store, the model catalog, the classifier and the injection scorer is
 
 - **The readiness probes for Postgres and the ML service are inline in `app/adapters/inbound/api/health.py`** (`psycopg`, `httpx`). An inbound adapter may use an infrastructure client, so the rule allows it; a probe port for each would have one caller.
   The operator scripts likewise import adapter modules (`scripts/jobs/followup_sweep.py` calls the sales store).
-- **`app/adapters/outbound/qdrant/memory.py` (scoped memory deletion) builds its selector in the adapter ring.** Nothing in the application calls it: it is for a data-subject request or a retention sweep, run by an operator.
+- **`app/adapters/outbound/qdrant/memory.py` (scoped memory deletion) builds its selector in the adapter ring.** The application reaches it only through the `PersonMemories` port, one memory at a time (pattern 223); the rest is for a data-subject request or a retention sweep, run by an operator.
 - **A domain's `store.py` is an adapter living in its domain**, by the `store.py` + `tools.py` + `domain.py` convention (see Decisions).
 - **Only the business domains are modules.** The agent engine, `app/ingestion/` and `app/billing_integration/` keep their own shape; they are not cut the same way and are not under the module rules.
 - **`app/billing_integration/` sits beside the adapters, not in them.** It is the earlier seam to the billing package, with its own two boundary tests; moving it would touch the constitution's "Self-contained packages".

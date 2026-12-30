@@ -880,6 +880,17 @@ groups:
             critical notice to the team channel failed. Its row still says "Stopped" in the web client's System runs list; nothing more happens to the run on its
             own. Check appdata (team_notices) and the worker's `system_run_stop_notice_failed` log lines, then open the stopped runs as an approver.
 
+      - alert: MemoryLooksFailing
+        expr: sum(increase(agent_memory_looks_total{outcome=~"failed|unparsed"}[1h])) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Conversations are not being read for facts to remember"
+          description: >-
+            agent_memory_looks_total grew with outcome failed or unparsed: a look at what a person wrote failed (the gateway, appdata or the vector store) or the model did not
+            answer with the list it was asked for (RETRIEVAL_AND_MODEL_PATTERNS.md 223). Conversations are unaffected, and a failed look reads the same messages again; people
+            are only not asked. Check the API's `memory_look_failed` log lines, which never carry the messages; for unparsed run `make memory-probe`.
+
       - alert: MailHeldBackAsHostile
         expr: sum(increase(agent_mail_items_total{outcome="alerted"}[1h])) > 0
         labels:

@@ -484,7 +484,7 @@ The system-wide list; a fix PR deletes its entry.
 - **Team-channel posts have a residual duplicate window:** the three tools that post to a channel rely on the conversation lock and on reclaim waiting longer than a turn.
 - **Nothing schedules the sweeps** (`tool-call-dedup-sweep`, `usage-events-sweep`, `checkpoint-sweep`). `checkpoint-sweep` deletes a conversation `CHECKPOINT_RETENTION_DAYS` after its last message; **0, the default, is off**.
 - **A person can delete their own conversation** (`DELETE /chat/sessions/{thread_id}`, R11): ownership first, `409 thread_busy` while a worker holds the lock. Langfuse and gateway copies remain, and the web page has no button.
-- **Memory deletion has no entry point** (RETRIEVAL_AND_MODEL_PATTERNS.md 33).
+- **Memory deletion has no operator entry point, and a person can take back a memory only from the suggestion that made it** (RETRIEVAL_AND_MODEL_PATTERNS.md 33, 223).
 - **Tenant isolation is only partly proven against real backends:** documents and the cache's tenant axis hit real Qdrant and Redis; memories, relational stores, sessions and the cache's principal axis rely on hermetic tests.
 - **`reclaim_stale_entries` is mostly tested against a fake** that is not paginated like real `XAUTOCLAIM`.
 

@@ -29,6 +29,7 @@ from app.ports.outbound import connected_apps as connected_apps_port
 from app.ports.outbound import (
     idempotency,
     mail,
+    memories,
     notify,
     retrieval,
     sandbox,
@@ -136,9 +137,17 @@ class _KnowledgeBase:
         self.world.documents.append({"title": title, "text": content, "topic": topic})
         self.world.effects.append(f"note added: {title}")
 
-    async def add_memory(self, point_id: str, content: str, tenant: str, owner: str, created_at: datetime) -> None:
-        self.world.memories.append({"content": content, "tenant": tenant, "owner": owner})
+
+class _Memories:
+    def __init__(self, world: "World") -> None:
+        self.world = world
+
+    async def add(self, ctx: SecurityCtx, memory_id: str, content: str, created_at: datetime) -> None:
+        self.world.memories.append({"content": content, "tenant": ctx["tenant"], "owner": ctx["principal"]})
         self.world.effects.append(f"memory saved: {content}")
+
+    async def forget(self, ctx: SecurityCtx, memory_id: str) -> int:
+        return 0
 
 
 class _Directory:
@@ -431,6 +440,7 @@ class World:
         return {
             retrieval.document_index: _Documents(self),
             ecorp_ports.knowledge_base: _KnowledgeBase(self),
+            memories.person_memories: _Memories(self),
             ecorp_ports.employee_directory: _Directory(self),
             support_ports.ticket_store: _Tickets(self),
             ops_ports.incident_store: _Incidents(self),

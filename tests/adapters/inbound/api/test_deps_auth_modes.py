@@ -208,6 +208,9 @@ CALLER_ROUTES = [
     ("GET", "/chat/sessions/t1/context", None),
     ("GET", "/chat/sessions/t1/live", None),
     ("GET", "/chat/sessions/t1/steps", None),
+    ("GET", "/chat/sessions/t1/memory-suggestions", None),
+    ("POST", "/chat/sessions/t1/memory-suggestions", None),
+    ("POST", "/chat/sessions/t1/memory-suggestions/s1", {"remember": True}),
     ("GET", "/chat/events", None),
     ("GET", "/chat/approvals", None),
     ("GET", "/v1/runtime", None),
@@ -274,7 +277,7 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
             (uses_get_ctx if "x-internal-identity" in names else without).add((method.upper(), path))
 
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
-    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("kkkkkkkkkkkkkkkkkkkkkkkk", "{choice}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}")) for m, p, _ in CALLER_ROUTES}
+    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("kkkkkkkkkkkkkkkkkkkkkkkk", "{choice}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}").replace("suggestions/s1", "suggestions/{suggestion_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"
 
 

@@ -30,7 +30,7 @@ and fails closed if `ctx` is missing or malformed, rather than running an unscop
 
 Recall is automatic: `gather_context` folds this principal's memories into the pre-fetch, re-filtered against
 *current* ctx every call (`Policy.lower(ctx, "memories")`, scoped to `tenant` AND `owner`), never trusted from
-a prior snapshot. The only writer is Ecorp's `remember` (`app/domains/ecorp/`).
+a prior snapshot. The only writers are Ecorp's `remember` (`app/domains/ecorp/`) and a suggested fact its owner accepted (pattern 223).
 """
 import ast
 import asyncio
@@ -368,7 +368,7 @@ async def gather_context(
     app/agent/graph/core.py's `default_search` (the automatic pre-fetch every
     turn), not the same call `_search_docs_impl` makes when the model asks,
     though both share the same retrieval/Policy machinery. This is the only
-    reader of this principal's memories; `remember` is the only writer.
+    reader of this principal's memories for a turn; `remember` and an accepted suggestion (pattern 223) write them.
 
     Degrades to `("", [])` on missing ctx or a retrieval failure —
     enrichment, never fails the turn (see retrieve_context's try/except in

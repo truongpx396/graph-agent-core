@@ -61,6 +61,7 @@ from app.adapters.inbound.api.routers import (
     finance,
     hints,
     ingest,
+    memory,
     notices,
     system,
     system_runs,
@@ -165,6 +166,7 @@ app.add_middleware(RequestLogMiddleware)
 
 app.include_router(system.router)
 app.include_router(chat.router)
+app.include_router(memory.router)
 app.include_router(hints.router)
 app.include_router(discovery.router)
 app.include_router(usage.router)

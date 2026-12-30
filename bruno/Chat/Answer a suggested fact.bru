@@ -1,0 +1,26 @@
+meta {
+  name: Answer a suggested fact
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/chat/sessions/{{threadId}}/memory-suggestions/{{suggestionId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "remember": true
+  }
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  `remember: true` saves exactly the fact shown as the caller's own memory, which later conversations recall; `false` declines it, or takes it back when it was saved.
+  Run `Suggested facts` first: it saves the first one's id as `suggestionId`.
+}

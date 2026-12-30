@@ -159,3 +159,6 @@ State that is keyed by `thread_id` alone (and therefore not isolated by caller):
 | Deletion audit: outcome counter without tenant/principal labels + structured log | FR-024 |
 | Ingestion without valid ctx ⇒ `IngestRefused`, counted by reason | FR-015 |
 | Ingest point id includes tenant | FR-016 |
+| Suggested fact: at most 200 characters, quote at most 300 and found in the owner's words, no new number, no credential | FR-028 |
+| `memory_suggestions(tenant, id)` with `state ∈ {open, saved, dismissed}`; `id` is also the memory's point id | FR-029 |
+| `memory_looks(tenant, thread_id)`: when a conversation was last read and up to which message; one claim per ten minutes | FR-027 |

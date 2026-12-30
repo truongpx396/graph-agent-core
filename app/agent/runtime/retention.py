@@ -2,7 +2,7 @@
 
 Every step of every turn writes a checkpoint, and each change to `messages` stores the whole list again, so a long conversation costs far more than its
 text, and nothing ever removed any of it. This deletes a conversation `CHECKPOINT_RETENTION_DAYS` after its last message: its checkpoints, its ratings
-and comments, its answers' trails, and its row in the session directory.
+and comments, its answers' trails, its suggested facts, and its row in the session directory.
 
 ## Order
 
@@ -34,6 +34,7 @@ from datetime import UTC, datetime, timedelta
 from app.core import metrics
 from app.ports.outbound.checkpointing import checkpointing
 from app.ports.outbound.feedback import feedback_store
+from app.ports.outbound.memory_suggestions import memory_suggestion_store
 from app.ports.outbound.sessions import session_store
 from app.ports.outbound.trails import answer_trails
 
@@ -80,6 +81,7 @@ async def sweep_inactive_conversations(
             await checkpointing.get().delete_thread(row["thread_id"])
             await feedback_store.get().delete_thread(row["tenant"], row["principal"], row["thread_id"])
             await answer_trails.get().delete_thread(row["tenant"], row["thread_id"])
+            await memory_suggestion_store.get().delete_thread(row["tenant"], row["thread_id"])
             if await session_store.get().delete(
                 row["tenant"], row["principal"], row["thread_id"], row["domain"], inactive_before=cutoff
             ):

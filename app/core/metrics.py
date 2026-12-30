@@ -891,6 +891,18 @@ agent_moderation_ml_degraded_total = Counter(
     "'nothing flagged it' allow.",
 )
 
+agent_memory_looks_total = Counter(
+    "agent_memory_looks_total",
+    "Times a conversation was read for facts worth remembering (RETRIEVAL_AND_MODEL_PATTERNS.md 223), in the domains MEMORY_SUGGESTION_DOMAINS names, by what came of it",
+    ["outcome"],
+)  # outcome: found | nothing | unparsed (the model did not answer with the list it was asked for) | failed
+
+agent_memory_suggestions_total = Counter(
+    "agent_memory_suggestions_total",
+    "Facts suggested to a person, and their answers (RETRIEVAL_AND_MODEL_PATTERNS.md 223). Few `remembered` for many `suggested` means the suggestions are not worth reading",
+    ["answer"],
+)  # answer: suggested | remembered | declined (also a memory taken back)
+
 agent_memory_deletion_total = Counter(
     "agent_memory_deletion_total",
     "Memory deletion calls by outcome (app/adapters/outbound/qdrant/memory.py)",

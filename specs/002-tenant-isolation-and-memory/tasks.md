@@ -229,6 +229,20 @@ re-filtered every time.
 
 ---
 
+## Phase 8b: User Story 7 — The assistant suggests what to remember, and the person decides (Priority: P3)
+
+**Goal**: Facts from what a person wrote are suggested after a pause and saved only by their yes.
+
+- [x] T068 [US7] Amend constitution Principle VI (6.0.0): suggested facts, and a second writer that is the owner's own yes
+- [x] T069 [US7] One port for memory writes (`app/ports/outbound/memories.py`), used by `remember` and by an accepted suggestion
+- [x] T070 [US7] The checks (`app/core/memory_suggestions.py`), the look and the answer (`app/agent/runtime/memory_suggestions.py`), the store and `postgres-init/52-memory-suggestions.sql`, with hermetic and real-Postgres tests
+- [x] T071 [US7] The three routes, the front door's table, the runtime card's `suggests_memories`, the web client's card
+- [x] T072 [US7] `make memory-probe`, run on the hosted and the local model
+- [ ] T073 [US7] Run the quickstart's steps on the dev stack with a real sign-in: suggest, accept, recall in a new conversation, forget
+- [ ] T074 [US7] A page that lists a person's memories and lets them remove any (not built: a saved fact can be taken back only from its suggestion)
+
+---
+
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 - [x] T064 [P] Pattern entries with their motivating bugs — patterns 15, 17, 18, 19, 21, 22, 33, 49 — in `GRAPH_PATTERNS.md`; isolation and memory described in `README.md`

@@ -50,7 +50,7 @@ LEDGER_TABLES = (
     "fin_vendor_accounts",
     "fin_vendor_contacts",
 )
-THREAD_TABLES = ("tool_call_dedup", "answer_trails")  # found by their thread; the session rows go after the notices that name them
+THREAD_TABLES = ("tool_call_dedup", "answer_trails", "memory_looks", "memory_suggestions")  # found by their thread; the session rows go after the notices that name them
 Scope = list[tuple[str, str, tuple[Any, ...]]]
 
 

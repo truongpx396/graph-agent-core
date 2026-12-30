@@ -22,7 +22,7 @@ Three operations, with deliberately different trust levels.
 | Approval event | `approval_required` with `tool_calls: [{name: "remember", args: {content}}]` (see feature 001 turn-event-stream) |
 | Unattended callers | auto-declined: no memory is ever written by a fire-and-forget path |
 
-**Not allowed anywhere**: extracting or writing a memory from turn text without this tool.
+**Not allowed anywhere**: writing a memory from turn text without this tool or its owner's yes to a suggestion (section 4).
 
 ## 2. Recall — automatic, never model-invoked
 
@@ -75,3 +75,13 @@ background sweep removes expired points. A memory with no `created_at` is exclud
 | recall with bad ctx | empty |
 | `delete_memories` with both/neither selector | `ValueError`, counted `refused` |
 | `delete_memories` with bad ctx | `ValueError`, counted `refused` |
+
+## 4. Suggest — the person decides (User Story 7)
+
+| Aspect | Contract |
+|--------|----------|
+| `GET /chat/sessions/{thread_id}/memory-suggestions` | the owner's unanswered suggestions `{id, fact, said}`; asks no model |
+| `POST` the same path | reads what the owner wrote since the last look, then answers as the GET; at most one model call per ten minutes; never an error for finding nothing |
+| `POST .../{suggestion_id}` `{remember}` | `true` stores `fact` under the suggestion's id; `false` removes it; `204`, repeatable |
+| Anyone else | `404`, also for a teammate who may read a shared conversation |
+| Off | `MEMORY_SUGGESTION_DOMAINS` empty (the default) or a customer-facing domain: nothing is read or listed |

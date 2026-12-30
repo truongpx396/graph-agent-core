@@ -460,6 +460,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/sessions/{thread_id}/memory-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Memory Suggestions
+         * @description The facts suggested in one of the caller's own conversations that they have not answered. Reads only: no model is asked.
+         */
+        get: operations["list_memory_suggestions_chat_sessions__thread_id__memory_suggestions_get"];
+        put?: never;
+        /**
+         * Look For Memory Suggestions
+         * @description Read what the caller wrote in this conversation since the last time and suggest what is worth remembering, then answer as the GET does. Send it once the person has paused.
+         *     It asks a model at most once every ten minutes per conversation, only in a domain the operator named (`suggests_memories` in the runtime card), and never fails for having
+         *     found nothing. Nothing is remembered by it.
+         */
+        post: operations["look_for_memory_suggestions_chat_sessions__thread_id__memory_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/sessions/{thread_id}/memory-suggestions/{suggestion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Memory Suggestion
+         * @description The caller's answer to one suggestion. `remember: true` saves exactly the fact shown as their own memory, which later conversations recall; `false` declines it, or takes it back
+         *     when it was saved. Repeating an answer changes nothing.
+         */
+        post: operations["answer_memory_suggestion_chat_sessions__thread_id__memory_suggestions__suggestion_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/events": {
         parameters: {
             query?: never;
@@ -2237,6 +2284,37 @@ export interface components {
              */
             request_id: string;
         };
+        /** MemorySuggestion */
+        MemorySuggestion: {
+            /** Id */
+            id: string;
+            /**
+             * Fact
+             * @description What would be remembered, exactly as it would be saved.
+             */
+            fact: string;
+            /**
+             * Said
+             * @description The person's own words it was taken from.
+             */
+            said: string;
+        };
+        /** MemorySuggestionAnswer */
+        MemorySuggestionAnswer: {
+            /**
+             * Remember
+             * @description True saves the fact as the caller's own memory. False does not, and removes it when it was saved.
+             */
+            remember: boolean;
+        };
+        /** MemorySuggestionList */
+        MemorySuggestionList: {
+            /**
+             * Suggestions
+             * @description The ones this person has not answered in this conversation. None of them is saved.
+             */
+            suggestions: components["schemas"]["MemorySuggestion"][];
+        };
         /** Notice */
         Notice: {
             /**
@@ -2600,6 +2678,12 @@ export interface components {
              * @enum {string}
              */
             audience: "staff" | "public";
+            /**
+             * Suggests Memories
+             * @description It suggests facts to remember after a conversation: a client asks for them once the person has paused.
+             * @default false
+             */
+            suggests_memories: boolean;
             /** Tools */
             tools: components["schemas"]["RuntimeTool"][];
         };
@@ -3881,6 +3965,150 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlaybookProgress"] | null;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_memory_suggestions_chat_sessions__thread_id__memory_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemorySuggestionList"];
+                };
+            };
+            /** @description No such session for the caller (another person's session reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_for_memory_suggestions_chat_sessions__thread_id__memory_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemorySuggestionList"];
+                };
+            };
+            /** @description No such session for the caller (another person's session reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_memory_suggestion_chat_sessions__thread_id__memory_suggestions__suggestion_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path: {
+                thread_id: string;
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemorySuggestionAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such session for the caller (another person's session reads the same as an unknown one). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

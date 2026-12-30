@@ -23,8 +23,8 @@ export const entryId = (id: string) => `entry-${id}`;
 /** How close to the end still counts as reading the newest line. */
 const NEAR_END_PX = 80;
 
-/** `welcome`: what an empty conversation shows, composed by the app (it knows which agent this is). */
-export function Transcript({ history, welcome }: { history: History; welcome?: ReactNode }) {
+/** `welcome`: what an empty conversation shows, composed by the app (it knows which agent this is). `after`: what stands under the last message. */
+export function Transcript({ history, welcome, after }: { history: History; welcome?: ReactNode; after?: ReactNode }) {
   const live = useChat((state) => state.entries);
   const threadId = useChat((state) => state.threadId);
   const send = useChat((state) => state.send);
@@ -67,7 +67,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
     last.current = { first, height: box.scrollHeight };
     // The effect reads the DOM those two produce: it has to rerun because they changed.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [history.entries, history.loading, live, place, look]);
+  }, [history.entries, history.loading, live, place, look, after]);
 
   const ask = (text: string) => void send(text);
   const empty = !history.loading && !history.failed && history.entries.length === 0 && live.length === 0;
@@ -114,6 +114,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
           </div>
         );
       })}
+      {!history.loading && after}
     </div>
   );
 }

@@ -91,6 +91,8 @@ The pages are Chat, Needs you, System runs (offered to who has any; `runSearch`)
 
 A turn this page did not start in the open conversation (a system run, a teammate's message, a pause answered from Slack) is followed as it happens: `useLiveTurn` asks `GET /chat/sessions/{id}/live` when a conversation is opened and, while a team conversation is open and quiet, again after 5 s and then less often (10, 20, 40, then once a minute) for as long as nothing has started, and the store's `watch` reads the turn's events from the first (RUNTIME_PATTERNS.md 165). The playbook's steps are a button beside the context ring (`Steps`, CHANNEL_PATTERNS.md 166), there for a reader too.
 
+The facts worth remembering from a conversation are `features/memory/` (RETRIEVAL_AND_MODEL_PATTERNS.md 223): `useMemorySuggestions` asks 20 s after a turn when the person has not written again, only for an agent whose card says `suggests_memories`, and the card is composed under the last message (`Transcript`'s `after`). Classes `memory-suggestions` and `memory-suggestion`. It uses `chat` and `workspace` (edges in `architecture.test.ts`).
+
 ## Adding a feature
 
 A folder under `features/` with an `index.ts` as its public face; its API calls in its own `api.ts`, using `shared/api`; compose it in
