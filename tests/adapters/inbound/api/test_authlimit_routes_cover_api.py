@@ -52,6 +52,8 @@ EXPECTED_CLASS = {
     ("DELETE", "/v1/apps/connections/{connection_id}"): "upload",  # it calls the provider to withdraw the access
     ("POST", "/v1/apps/connections/{connection_id}/reconnect"): "upload",
     ("GET", "/v1/notices"): "read",  # polled by the page beside the approvals
+    ("GET", "/v1/unanswered-questions"): "read",  # one indexed read
+    ("POST", "/v1/unanswered-questions/settle"): "read",  # one small update; an editor clears many in a row, which the upload allowance would stop
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"): "read",  # two indexed reads and a page; a person opens it, nothing polls it
     ("GET", "/v1/finance/overview"): "read",  # the Payment controls page, read when opened and again at a slow interval
     ("POST", "/chat/cancel"): "cancel",

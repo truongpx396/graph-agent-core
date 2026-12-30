@@ -62,8 +62,8 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
   registration MAY switch approval off, and every answer MUST be logged with the tenant and person.
 - **Shared conversations** (specs/031). A conversation is its owner's. Another person of the SAME
   tenant MAY read it, continue it or answer its pauses only when ALL of the following hold.
-  Anything unknown or missing MUST mean they may not. This is the only exception to a
-  conversation being its owner's, and it never crosses a tenant (Principle I).
+  Anything unknown or missing MUST mean they may not. This and "Unanswered questions" below are the
+  only exceptions to a conversation being its owner's, and neither crosses a tenant (Principle I).
   - The operator named the conversation's domain (`SHARED_SESSION_DOMAINS`) and the role
     (`SHARED_SESSION_READER_ROLES`, `SHARED_SESSION_APPROVER_ROLES`), for every shared domain or
     for that one alone. Both are empty by default, which shares nothing, and a domain not named
@@ -87,6 +87,18 @@ Every tool MUST declare `read_only`, `mutating`, or `outward` in its `TOOL_CAPAB
     (`agent_session_access_total`).
   - The Slack and Telegram channels stay the owner's own: they carry an approval to its owner and
     to nobody else.
+- **Unanswered questions** (specs/006, User Story 7). The words of a question an assistant could not
+  answer MAY be shown to a person of the SAME tenant who maintains its documents, only when ALL of
+  the following hold. Anything unknown or missing MUST mean the question is neither kept nor shown.
+  - The operator named the conversation's domain (`UNANSWERED_QUESTION_DOMAINS`) and the role that
+    maintains the documents (`KNOWLEDGE_EDITOR_ROLES`). Both are empty by default, which keeps
+    nothing. The role comes only from the verified sign-in token, as for shared conversations.
+  - What is shown is the question and how often it was asked. It MUST NOT say who asked it or in
+    which conversation, show the answer, or offer a way to open the conversation. Reading it
+    grants nothing else on the conversation.
+  - Credentials, email addresses and long numbers MUST be masked before the question is stored, and
+    the question MUST NOT reach a log or a metric.
+  - The row MUST be removed with its conversation, and after a time the operator bounds.
 - **System runs** (specs/032). A deployment's own pipeline (a mail watcher) MAY start an agent turn
   with no person asking, only as follows. Anything unknown or missing MUST mean it does not start.
   - It goes through the API and the front door like any caller, so the API stays the only queue
@@ -422,4 +434,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 5.1.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-10
+**Version**: 6.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-31

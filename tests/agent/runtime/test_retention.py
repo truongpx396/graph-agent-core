@@ -219,3 +219,17 @@ async def test_a_swept_conversation_takes_its_answers_trails_with_it(world, answ
     await _sweep()
 
     assert {key[1] for key in answer_trail_sink.rows} == {"fresh"}
+
+
+async def test_a_swept_conversation_takes_its_unanswered_questions_with_it(world, unanswered_sink):
+    sessions, _, _ = world
+    sessions.add("old", last_active_at=_ago(40))
+    sessions.add("fresh", last_active_at=_ago(2))
+    for thread in ("old", "fresh"):
+        await unanswered_sink.record(
+            tenant=sessions.rows["old"]["tenant"], principal="p", domain="ecorp", thread_id=thread, message_id="a1", question="q?", key="q", searched_for=None, reason="nothing_found", keep_days=90
+        )
+
+    await _sweep()
+
+    assert {key[1] for key in unanswered_sink.rows} == {"fresh"}

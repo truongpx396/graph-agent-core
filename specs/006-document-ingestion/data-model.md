@@ -92,7 +92,13 @@ Blank or whitespace-only text → `[]`. Embedding batch `EMBED_BATCH_SIZE = 200`
 | `ingestor.ingest_url` | `url:<url>` | SSRF-guarded; no production caller |
 | `scripts/seed.py` | `sample_docs` | principal `make-ingest`; **recreates the collection first (B12)** |
 
-## 9. Settings
+## 9. Unanswered questions (`unanswered_questions`, appdata Postgres)
+
+One row per answer that left its question open: `tenant`, `thread_id`, `message_id` (the key), `principal` (to count people, never shown), `domain`,
+`question` (masked, at most 300 characters), `question_key` (its words, normalised and sorted), `searched_for`, `reason` (`nothing_found`, `incomplete`,
+`not_helpful`), `asked_at`, `settled_at`. Settings: `UNANSWERED_QUESTION_DOMAINS` (empty: none kept), `UNANSWERED_QUESTION_DAYS` (90).
+
+## 10. Settings
 
 | Setting | Default | Bounds | Example env |
 |---------|---------|--------|-------------|

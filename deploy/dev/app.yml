@@ -70,6 +70,9 @@ x-app-env: &app-env
   SHARED_SESSION_READERS_CAN_CONTINUE: ${SHARED_SESSION_READERS_CAN_CONTINUE:-false}
   # Who may upload or delete a document (docs/ACCESS_PATTERNS.md 169). Empty = nobody, so the web client's upload is refused behind the front door until a role is named.
   KNOWLEDGE_EDITOR_ROLES: ${KNOWLEDGE_EDITOR_ROLES:-}
+  # Whose unanswered questions the knowledge editors may read (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 222). Empty = none are kept.
+  UNANSWERED_QUESTION_DOMAINS: ${UNANSWERED_QUESTION_DOMAINS:-}
+  UNANSWERED_QUESTION_DAYS: ${UNANSWERED_QUESTION_DAYS:-90}
   # Who is staff, for the team's assistants (docs/ACCESS_PATTERNS.md 172). Empty = no check, as before customers existed: name it before a customer can sign in.
   STAFF_ROLES: ${STAFF_ROLES:-}
   # The domains the deployment shows (docs/ACCESS_PATTERNS.md 194). Empty shows every registered domain; the finance demo sets `finance`, so nobody lands in an example assistant.

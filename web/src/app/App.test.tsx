@@ -33,6 +33,7 @@ function start(routes: Parameters<typeof fakeApi>[0] = {}) {
     "GET /chat/sessions": () => json([session]),
     "GET /chat/approvals": () => json([]),
     "GET /v1/notices": () => json({ notices: [] }),
+    "GET /v1/unanswered-questions": () => json({ can_read: false, questions: [] }),
     "GET /v1/runtime": () => json(card),
     ...routes,
   });
@@ -917,6 +918,21 @@ describe("the pages", () => {
     expect(window.location.hash).toBe("#/controls");
     expect(api.sent("GET /v1/finance/overview")).toHaveLength(1);
     expect(putAway(element("#domainSidebar"))).toBe(true);
+  });
+
+  it("shows the unanswered questions to the person who maintains the documents", async () => {
+    const { user } = start({ "GET /v1/unanswered-questions": () => json({ can_read: true, questions: [] }) });
+    await user.click(await screen.findByRole("button", { name: "Unanswered" }));
+
+    expect(await screen.findByRole("heading", { name: "Unanswered questions" })).toBeTruthy();
+    expect(window.location.hash).toBe("#/unanswered");
+  });
+
+  it("has no page of unanswered questions for a person who does not maintain the documents", async () => {
+    const { api } = start();
+    await waitFor(() => expect(api.sent("GET /v1/unanswered-questions")).not.toHaveLength(0));
+    expect(await screen.findByRole("button", { name: "Apps" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unanswered" })).toBeNull();
   });
 
   it("opens on Slack notices when the address says so, and reads nothing of it for a signed-out person", async () => {

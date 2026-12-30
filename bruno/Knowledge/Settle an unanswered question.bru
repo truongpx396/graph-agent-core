@@ -1,0 +1,30 @@
+meta {
+  name: Settle an unanswered question
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/v1/unanswered-questions/settle
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "domain": "support",
+    "keys": ["policy refund"],
+    "until": "2026-12-30T09:00:00Z",
+    "settled": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.changed: isNumber
+}
+
+docs {
+  Takes a question off the list: `domain`, `keys` and `until` (its `last_asked`) are the ones the list gave. `settled` false takes back a settling of the last hour. It changes the
+  list only. Asked again after `until`, the question comes back by itself. 403 for anyone who is not a knowledge editor of that domain.
+}

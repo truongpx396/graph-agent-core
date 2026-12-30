@@ -118,6 +118,13 @@ up() { curl -s -X POST localhost:8000/ingest/upload -H 'X-Tenant-Id: scratch' -H
 
 The MinIO console is at `http://localhost:9001` (`minioadmin` / `minioadmin` locally): bucket `ingest-uploads`, key `scratch/<job_id>-some.pdf`. It is still there after the job finishes (A3).
 
+## User Story 7 — The questions the documents did not answer
+
+Set `UNANSWERED_QUESTION_DOMAINS=support` and `KNOWLEDGE_EDITOR_ROLES` to a role you hold, then `make up`. Ask the support assistant something its
+documents do not hold, twice in slightly different words, and open **Unanswered** in the web client: one line, asked twice. Press **Done**, ask again: it
+is back, asked once. Hermetic: `pytest tests/core/test_unanswered.py tests/agent/runtime/test_unanswered.py tests/adapters/inbound/api/test_unanswered_questions.py`;
+the statements against a real Postgres: `pytest -m integration tests/integration/test_unanswered_real_postgres.py`.
+
 ## Checking the alerts
 
 `IngestUploadFailing` is a rule-file entry (`observability/prometheus/alerts.yml`): stop MinIO and upload — `agent_upload_failed_total{reason="storage_error"}` increments and, held for 15 minutes, the alert fires.

@@ -147,3 +147,14 @@ async def test_the_answers_trails_go_with_the_conversation_and_no_other_conversa
     assert await sessions.delete_session(ALICE, "mine") is True
 
     assert set(answer_trail_sink.rows) == {("acme", "kept", "a1"), ("other-tenant", "mine", "a1")}, "the open turn's trail went too"
+
+
+async def test_its_unanswered_questions_go_with_the_conversation_and_no_other_conversations(world, unanswered_sink):
+    for tenant, thread in (("acme", "mine"), ("acme", "kept"), ("other-tenant", "mine")):
+        await unanswered_sink.record(
+            tenant=tenant, principal="p", domain="ecorp", thread_id=thread, message_id="a1", question="q?", key="q", searched_for=None, reason="nothing_found", keep_days=90
+        )
+
+    assert await sessions.delete_session(ALICE, "mine") is True
+
+    assert set(unanswered_sink.rows) == {("acme", "kept", "a1"), ("other-tenant", "mine", "a1")}

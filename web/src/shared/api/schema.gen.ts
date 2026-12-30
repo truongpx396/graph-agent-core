@@ -813,6 +813,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/unanswered-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Unanswered Questions
+         * @description The tenant's questions its documents did not answer and nobody settled, merged by wording, the most asked first. Only for a knowledge editor
+         *     (`KNOWLEDGE_EDITOR_ROLES`) and only from the domains the operator named (`UNANSWERED_QUESTION_DOMAINS`); anyone else gets `can_read` false and no question.
+         */
+        get: operations["list_unanswered_questions_v1_unanswered_questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/unanswered-questions/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Settle Unanswered Question
+         * @description Take a question off the list, or put back one taken off by mistake. It changes the list only, no document and no conversation. Asked again later, the question comes
+         *     back by itself.
+         */
+        post: operations["settle_unanswered_question_v1_unanswered_questions_settle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/finance/holds/{invoice_id}/evidence": {
         parameters: {
             query?: never;
@@ -3073,6 +3115,98 @@ export interface components {
             summary?: string | null;
         };
         /**
+         * UnansweredQuestion
+         * @description A question the documents did not answer, with every wording of it. Never who asked it, nor in which conversation.
+         */
+        UnansweredQuestion: {
+            /** Domain */
+            domain: string;
+            /**
+             * Question
+             * @description Its latest words, cut to 300 characters, with credentials, email addresses and long numbers taken out.
+             */
+            question: string;
+            /**
+             * Also Asked
+             * @description Other wordings counted with it, the most asked first; at most 4.
+             */
+            also_asked?: string[];
+            /**
+             * Searched For
+             * @description What the agent searched the documents for, when that differs from the question.
+             */
+            searched_for?: string | null;
+            /**
+             * Reason
+             * @description `nothing_found`: no document reached the answer. `incomplete`: documents were found, without the point asked for. `not_helpful`: a person marked the answer down.
+             * @enum {string}
+             */
+            reason: "nothing_found" | "incomplete" | "not_helpful";
+            /**
+             * Times
+             * @description How often it was asked, in every wording.
+             */
+            times: number;
+            /**
+             * People
+             * @description By how many different people.
+             */
+            people: number;
+            /**
+             * Last Asked
+             * Format: date-time
+             */
+            last_asked: string;
+            /**
+             * Keys
+             * @description What to send to settle it.
+             */
+            keys: string[];
+        };
+        /** UnansweredQuestionList */
+        UnansweredQuestionList: {
+            /**
+             * Can Read
+             * @description Whether there is a list for this caller at all: a knowledge editor, where the operator keeps these questions.
+             */
+            can_read: boolean;
+            /**
+             * Questions
+             * @description The most asked first, then the latest.
+             */
+            questions?: components["schemas"]["UnansweredQuestion"][];
+        };
+        /** UnansweredQuestionSettle */
+        UnansweredQuestionSettle: {
+            /** Domain */
+            domain: string;
+            /**
+             * Keys
+             * @description The question's `keys`.
+             */
+            keys: string[];
+            /**
+             * Until
+             * Format: date-time
+             * @description The question's `last_asked`: one asked after the list was read stays on it.
+             */
+            until: string;
+            /**
+             * Settled
+             * @description False takes back a settling of the last hour.
+             * @default true
+             */
+            settled: boolean;
+        };
+        /** UnansweredQuestionSettled */
+        UnansweredQuestionSettled: {
+            /**
+             * Changed
+             * @description How many times it had been asked, now off the list (or back on it).
+             */
+            changed: number;
+        };
+        /**
          * UsageEvent
          * @description Just before `done`: what this turn's model calls used, over any approval pause, subagents' included. Null means unknown, never zero.
          */
@@ -4875,6 +5009,89 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NoticeList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_unanswered_questions_v1_unanswered_questions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnansweredQuestionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settle_unanswered_question_v1_unanswered_questions_settle_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnansweredQuestionSettle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnansweredQuestionSettled"];
+                };
+            };
+            /** @description Not a knowledge editor, or not a domain whose questions they read. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

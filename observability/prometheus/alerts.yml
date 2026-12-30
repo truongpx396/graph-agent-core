@@ -880,6 +880,17 @@ groups:
             critical notice to the team channel failed. Its row still says "Stopped" in the web client's System runs list; nothing more happens to the run on its
             own. Check appdata (team_notices) and the worker's `system_run_stop_notice_failed` log lines, then open the stopped runs as an approver.
 
+      - alert: UnansweredQuestionsNotKept
+        expr: sum(increase(agent_unanswered_questions_failed_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Questions the assistants could not answer are not being kept"
+          description: >-
+            agent_unanswered_questions_failed_total grew: a turn or a rating left a question the documents did not answer, and keeping it failed or took over 2 s
+            (RETRIEVAL_AND_MODEL_PATTERNS.md 222). The answers are unaffected; the list the knowledge editors read is short. Check appdata (`unanswered_questions`, which
+            51-unanswered-questions.sql makes) and the worker's `unanswered_question_not_kept` log lines, which never carry the question.
+
       - alert: MailHeldBackAsHostile
         expr: sum(increase(agent_mail_items_total{outcome="alerted"}[1h])) > 0
         labels:

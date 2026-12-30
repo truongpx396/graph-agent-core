@@ -46,6 +46,8 @@
     { "method": "GET", "pattern": "/v1/apps/{app_id}", "class": "read" },
     { "method": "GET", "pattern": "/v1/apps/{app_id}/choices/{choice}", "class": "read" },
     { "method": "GET", "pattern": "/v1/notices", "class": "read" },
+    { "method": "GET", "pattern": "/v1/unanswered-questions", "class": "read" },
+    { "method": "POST", "pattern": "/v1/unanswered-questions/settle", "class": "read" },
     { "method": "GET", "pattern": "/v1/finance/holds/{invoice_id}/evidence", "class": "read" },
     { "method": "GET", "pattern": "/v1/finance/overview", "class": "read" },
     { "method": "DELETE", "pattern": "/chat/sessions/{thread_id}", "class": "read" },

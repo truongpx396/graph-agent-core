@@ -13,9 +13,11 @@ import hashlib
 import logging
 from typing import Literal
 
+from langchain_core.messages import BaseMessage
+
 from app.agent.graph.messages import ANSWER_TRACE_KEY
 from app.agent.runtime import core as runtime_module
-from app.agent.runtime import sessions
+from app.agent.runtime import sessions, unanswered
 from app.agent.runtime.transcript import answer_id, visible_messages
 from app.core import llm_tracing, metrics
 from app.core.scrubbing import scrub
@@ -41,8 +43,8 @@ def answer_ref(*, message_id: str | None = None, message_index: int | None, requ
     raise ValueError("an answer is identified by its message_id, its message_index or its request_id")
 
 
-async def _find_answer(thread_id: str, message_id: str | None, message_index: int | None) -> tuple[str, str | None] | None:
-    """`(message id, trace id)` of the answer named, from the conversation itself. None when there is no such answer, or the conversation cannot be read: the rating
+async def _find_answer(thread_id: str, message_id: str | None, message_index: int | None) -> tuple[str, str | None, list[BaseMessage]] | None:
+    """`(message id, trace id, the conversation up to and with it)` of the answer named, from the conversation itself. None when there is no such answer, or the conversation cannot be read: the rating
     is still kept, it only reaches no trace. The caller's ownership of `thread_id` is checked before this: a checkpoint carries no owner."""
     if message_id is None and message_index is None:
         return None
@@ -53,10 +55,11 @@ async def _find_answer(thread_id: str, message_id: str | None, message_index: in
         metrics.agent_feedback_trace_total.labels(outcome="lookup_failed").inc()
         logger.warning("feedback_answer_lookup_failed", extra={"error_class": type(exc).__name__})
         return None
-    for position, (_, _, message) in enumerate(visible_messages(state.values.get("messages", []))):
+    stored = state.values.get("messages", [])
+    for position, (_, _, message) in enumerate(visible_messages(stored)):
         if message.id == message_id if message_id is not None else position == message_index:
             found = answer_id(message)
-            return (found, message.additional_kwargs.get(ANSWER_TRACE_KEY)) if found else None
+            return (found, message.additional_kwargs.get(ANSWER_TRACE_KEY), stored[: stored.index(message) + 1]) if found else None
     return None
 
 
@@ -115,6 +118,8 @@ async def record_answer_feedback(
     if is_new:
         metrics.agent_feedback_total.labels(rating=rating).inc()
     _score_the_trace(ctx, thread_id, ref, found[1] if found else None, rating, text)
+    if found is not None:
+        await unanswered.note_rating(ctx, thread_id, domain, found[0], rating, found[2])
     return True
 
 
