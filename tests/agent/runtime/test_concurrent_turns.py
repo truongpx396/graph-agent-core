@@ -51,6 +51,7 @@ from app.adapters.inbound.workers import agent_worker, streams
 from app.adapters.outbound.embeddings import embeddings as embeddings_module
 from app.adapters.outbound.embeddings.embedding_identity import EmbeddingIdentity
 from app.adapters.outbound.postgres import checkpointing as pg_checkpointing
+from app.adapters.outbound.qdrant import memory as memory_adapter
 from app.adapters.outbound.qdrant import qdrant_store
 from app.adapters.outbound.redis import queue, semantic_cache
 from app.agent.graph.build import GraphDeps
@@ -59,7 +60,6 @@ from app.agent.runtime import stream as stream_module
 from app.agent.tools import builtin as tools_module
 from app.agent.tools import run_subagent as subagent_tools
 from app.core import metrics
-from app.domains.ecorp import store as ecorp_store
 from app.platform import redis_client
 from app.ports.outbound import checkpointing as checkpointing_port
 from app.ports.outbound import jobs
@@ -277,7 +277,7 @@ async def real_qdrant(monkeypatch):
     qdrant = ensure_qdrant()
     monkeypatch.setattr(qdrant_store, "QDRANT_URL", qdrant["qdrant_url"])
     monkeypatch.setattr(qdrant_store, "COLLECTION", f"test-concurrent-turns-{uuid.uuid4().hex}")
-    monkeypatch.setattr(ecorp_store, "embed_document", _fake_embed_text)
+    monkeypatch.setattr(memory_adapter, "embed_document", _fake_embed_text)  # `remember` writes through the `PersonMemories` port
     monkeypatch.setattr(embeddings_module, "embed_query", _fake_embed_text)
     await qdrant_store.ensure_collection(dim=_FAKE_EMBED_DIM)
     yield
