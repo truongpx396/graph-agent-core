@@ -35,6 +35,14 @@ def parts(request: httpx.Request) -> tuple[dict, str, str]:
     return json.loads(first.partition("\r\n\r\n")[2]), head, content
 
 
+@pytest.mark.parametrize(("kind", "family"), [("picture", "image/"), ("video", "video/")])
+async def test_pictures_and_videos_are_searched_by_family(google, kind, family):
+    """Seen live: asked for a folder's images with no such kind to pick, the model made kinds up and was refused twice."""
+    google.on("GET", FILES, {"files": []})
+    await run(google, "GDRIVE_SEARCH_FILES", query=None, kind=kind, folder_id="folder1", max_results=None)
+    assert query(google.requests[0])["q"] == [f"trashed = false and mimeType contains '{family}' and 'folder1' in parents"]
+
+
 async def test_a_search_escapes_the_words_and_looks_in_the_name_and_the_text(google):
     google.on("GET", FILES, {"nextPageToken": "more", "files": [
         {"id": "f1", "name": "Budget 2027", "mimeType": SPREADSHEET, "modifiedTime": "2026-12-20T08:00:00.000Z", "owners": [{"emailAddress": "lan@example.com"}]}]})

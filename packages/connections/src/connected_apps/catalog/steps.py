@@ -152,6 +152,16 @@ def _share(args: Raw) -> str:
     return _several(_quoted(text(args, "name")), f"with {text(args, 'email')}" if args.get("email") else "")
 
 
+def _pictures(args: Raw) -> str:
+    given = args.get("pictures")
+    return _number(len(given), "picture") if isinstance(given, list) and given else ""
+
+
+def _video(args: Raw) -> str:
+    given = args.get("video")
+    return _quoted(text(given, "name")) if isinstance(given, Mapping) else ""
+
+
 _FILES = _counted(r"\A(\d+) file\(s\)", "file")
 _CONVERSATIONS = _counted(r"\A(\d+) found:", "conversation")
 _EMAILS = re.compile(r"\A(\d+) (email|conversation)\(s\)")
@@ -201,6 +211,8 @@ STEPS: dict[str, Step] = {
     "TELEGRAM_GET_CHAT": Step(_t("chat_id"), _named(r"\Aid -?\d+ \| (.+) \| a ")),
     "TELEGRAM_SEND_MESSAGE": Step(_t("chat_name")),
     "FB_LIST_PAGE_POSTS": Step(found=_listed(r"Posts on the Page", "post")),
+    "FB_PUBLISH_PAGE_PHOTOS": Step(_pictures),
+    "FB_PUBLISH_PAGE_VIDEO": Step(_video),
     "FB_REPLY_TO_COMMENT": Step(_q("comment")),
 }
 _NOTHING = Step()

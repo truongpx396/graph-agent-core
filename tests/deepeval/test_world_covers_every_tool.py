@@ -108,6 +108,8 @@ _ARGS: dict[str, dict] = {
     "telegram_get_chat": {"chat_id": "42"},
     "telegram_get_bot": {},
     "fb_publish_page_post": {"message": "Hello", "link": None},
+    "fb_publish_page_photos": {"message": "Hello", "pictures": [{"file_id": "d1", "name": "shop.png"}]},
+    "fb_publish_page_video": {"message": "Hello", "video": {"file_id": "d1", "name": "shop.mp4"}},
     "fb_reply_to_comment": {"comment_id": "10_20", "comment": "Are you open?", "message": "Yes"},
     "fb_list_page_posts": {},
     "notion_search": {"query": "plan"},

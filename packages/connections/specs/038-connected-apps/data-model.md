@@ -231,7 +231,7 @@ Google Drive, Sheets and Docs are **as built** (PR 10). A file is named by its i
 acts on, checked against the real one.
 
 **Google Drive** (`googledrive`, `GDRIVE_`)
-- `GDRIVE_SEARCH_FILES` (read_only): `query?` (words in the name or the text; null: changed last), `kind?` (enum: document, spreadsheet, presentation, pdf, folder), `folder_id?`, `max_results?` (1 to 50).
+- `GDRIVE_SEARCH_FILES` (read_only): `query?` (words in the name or the text; null: changed last), `kind?` (enum: document, spreadsheet, presentation, pdf, folder, picture, video), `folder_id?`, `max_results?` (1 to 50).
 - `GDRIVE_GET_FILE_TEXT` (read_only): `file_id`. Google Docs, Sheets (the first sheet) and Slides exported to text, and plain text files; at most 1,000,000 bytes are read. No PDF, picture or Office file.
 - `GDRIVE_CREATE_FOLDER` (mutating): `name`, `parent_id?` with `parent_name?` (checked).
 - `GDRIVE_CREATE_TEXT_FILE` (mutating): `name`, `content` (≤ 100,000), `parent_id?` with `parent_name?` (checked).
@@ -292,6 +292,8 @@ acts on, checked against the real one.
 - As built (PR 15). The Page's comments come with its posts, so no tool is needed to find one.
 - `FB_LIST_PAGE_POSTS` (read_only): `max_results?` (1 to 50; null: 10). Each post with up to 5 of its newest comments and their ids.
 - `FB_PUBLISH_PAGE_POST` (outward): `message` (≤ 10,000), `link?` (https only, no user name in it).
+- `FB_PUBLISH_PAGE_PHOTOS` (outward): `message` (≤ 10,000), `pictures` (1 to 10, each a Google Drive `file_id` and its `name`, checked). JPEG, PNG, GIF, BMP or TIFF, each up to 4 MB. Reads through the Google Drive account in use (`ToolDefinition.source`), so it is offered only where Drive is. The host waits 45 s for it (`timeout_seconds`).
+- `FB_PUBLISH_PAGE_VIDEO` (outward): `message` (≤ 10,000), `video` (a Google Drive `file_id` and its `name`, checked). MP4 or MOV, up to 30 MB (ours: what fits in the time). As above, 45 s included.
 - `FB_REPLY_TO_COMMENT` (outward): `comment_id`, `comment` (how it begins, checked), `message` (≤ 8,000).
 
-43 tools in all: 19 read, 11 mutating, 13 outward.
+45 tools in all: 19 read, 11 mutating, 15 outward.

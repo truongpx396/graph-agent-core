@@ -8,18 +8,21 @@ it as a write that may have run: `MutatingToolTimedOutError`). The text is scrub
 import time
 import uuid
 from dataclasses import dataclass, field
+from functools import partial
 
 import httpx
 from pydantic import BaseModel
 
 from connected_apps import accounts, host, store, tokens
-from connected_apps.catalog import AppDefinition, ToolDefinition, registry
+from connected_apps.catalog import AppDefinition, Source, ToolDefinition, registry
 from connected_apps.host import Identity
 from connected_apps.metrics import TOOL_CALLS, TOOL_SECONDS
 from connected_apps.providers import (
+    CARRYING_RUNNERS,
     MCP_RUNNERS,
     TOOL_RUNNERS,
     OutcomeUnknownError,
+    SourceError,
     ToolRunner,
     oauth,
 )
@@ -71,12 +74,61 @@ async def _run(identity: Identity, entry: AppDefinition, definition: ToolDefinit
         return chosen
     if definition.needs_scopes - set(chosen.granted_scopes):
         return refused("missing_scope", entry.id, entry.name)
+    if definition.source and (carrying := CARRYING_RUNNERS.get(definition.tool_id)):
+        source = await _source(identity, definition.source)
+        if isinstance(source, Refused):
+            return source
+        try:
+            result = await _call(identity, entry, definition, args, chosen, partial(carrying, source.credential), call_id)
+        except SourceError as failed:
+            return await _source_refused(identity, source, failed.cause)
+        await _touch(identity, source.account)
+        return result
     over_mcp = MCP_RUNNERS.get(entry.id, {}) if entry.id in host.settings().google_mcp_app_ids else {}
     runner = over_mcp.get(definition.tool_id) or TOOL_RUNNERS.get(definition.tool_id)
     if runner is None:
         return refused("provider_unavailable", entry.id, entry.name)
+    return await _call(identity, entry, definition, args, chosen, runner, call_id)
+
+
+@dataclass(frozen=True)
+class _Source:
+    entry: AppDefinition
+    account: store.Connection
+    credential: str = field(repr=False)
+
+
+async def _source(identity: Identity, wanted: Source) -> _Source | Refused:
+    """The account a read of that app would use now. It is not on the approval card. The files are, each by its id, which is one file whichever account
+    opens it."""
+    entry = registry.app(wanted.app)
+    if entry is None:
+        return refused("not_connected", wanted.app, wanted.app)
+    account = await accounts.choose(identity, entry)
+    if isinstance(account, Refused):
+        return account
+    if wanted.needs_scopes - set(account.granted_scopes):
+        return refused("missing_scope", entry.id, entry.name)
+    try:
+        return _Source(entry, account, await tokens.credential(identity.tenant, account, entry))
+    except tokens.NeedsReconnectError:
+        return refused("needs_reconnect", entry.id, entry.name)
+    except oauth.ProviderError:
+        return refused("provider_unavailable", entry.id, entry.name)
+
+
+async def _source_refused(identity: Identity, source: _Source, cause: oauth.ProviderError) -> Refused:
+    if cause.status == 401:
+        await tokens.needs_reconnect(identity.tenant, source.account, "HTTP 401")
+        return refused("needs_reconnect", source.entry.id, source.entry.name)
+    return refused("provider_refused" if cause.failure == "refused" else "provider_unavailable", source.entry.id, source.entry.name)
+
+
+async def _call(identity: Identity, entry: AppDefinition, definition: ToolDefinition, args: BaseModel, chosen: store.Connection, runner: ToolRunner,
+                call_id: str) -> str | Refused:
     result = await _attempt(identity, entry, definition, args, chosen, runner, call_id)
-    # A token nobody gave an end to was refused: it may only have run out. A 401 did nothing, and a tool's one write is its last call, so it is safe to repeat.
+    # A token nobody gave an end to was refused: it may only have run out. A 401 did nothing, and a tool's one write is its last call, so it is safe to repeat
+    # (what a carrying tool uploaded before it is unpublished, and Facebook deletes it).
     if isinstance(result, _TokenRefused) and tokens.can_renew(entry, chosen):
         result = await _attempt(identity, entry, definition, args, chosen, runner, call_id, refused_token=result.token)
     if isinstance(result, _TokenRefused):  # still fresh by its clock, or just renewed: the person took the access back at the provider
@@ -115,9 +167,13 @@ async def _attempt(identity: Identity, entry: AppDefinition, definition: ToolDef
         raise OutcomeUnknownError(f"{entry.name} did not confirm the request ({type(exc).__name__})") from None
     finally:
         TOOL_SECONDS.record(time.monotonic() - started, {"app": entry.id})
-    async with host.connection() as conn:
-        await store.touch(conn, tenant=identity.tenant, connection_id=chosen.id)
+    await _touch(identity, chosen)
     return _bound(scrub(text), settings.connected_apps_result_max_chars)
+
+
+async def _touch(identity: Identity, used: store.Connection) -> None:
+    async with host.connection() as conn:
+        await store.touch(conn, tenant=identity.tenant, connection_id=used.id)
 
 
 def _bound(text: str, limit: int) -> str:

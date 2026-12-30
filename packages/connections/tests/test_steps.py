@@ -41,6 +41,8 @@ def found(tool_id, result):
     ("SLACK_SEND_MESSAGE", {"channel_id": "C1", "channel_name": "#general", "text": BODY}, "Slack · #general"),
     ("TELEGRAM_SEND_MESSAGE", {"chat_id": "42", "chat_name": "Bao Tran", "text": BODY}, "Telegram · Bao Tran"),
     ("FB_PUBLISH_PAGE_POST", {"message": BODY, "link": None}, "Facebook Page"),
+    ("FB_PUBLISH_PAGE_PHOTOS", {"message": BODY, "pictures": [{"file_id": "1AbCdEfGhIj", "name": "a.jpg"}, {"file_id": "1AbCdEfGhIk", "name": "b.jpg"}]}, "Facebook Page · 2 pictures"),
+    ("FB_PUBLISH_PAGE_VIDEO", {"message": BODY, "video": {"file_id": "1AbCdEfGhIj", "name": "intro.mp4"}}, 'Facebook Page · "intro.mp4"'),
 ])
 def test_a_row_names_the_app_and_what_the_call_is_about_and_never_a_body_or_an_id(tool_id, args, said):
     assert about(tool_id, args) == said

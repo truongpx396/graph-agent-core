@@ -36,7 +36,7 @@ ASSISTANT_POLICY = ActionAllowlistPolicy(
             "slack_search_messages", "slack_list_channels", "slack_send_message",
             "slackbot_list_channels", "slackbot_read_channel", "slackbot_post_message",
             "telegram_get_bot", "telegram_get_chat", "telegram_send_message",
-            "fb_list_page_posts", "fb_publish_page_post", "fb_reply_to_comment",
+            "fb_list_page_posts", "fb_publish_page_post", "fb_publish_page_photos", "fb_publish_page_video", "fb_reply_to_comment",
         }
     )
 )

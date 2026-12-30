@@ -138,6 +138,8 @@
     { "text": "What are people asking under our latest Facebook posts?", "tools": ["fb_list_page_posts"] },
     { "text": "Answer the newest question on our Facebook Page: yes, we are open on Sunday.", "tools": ["fb_list_page_posts", "fb_reply_to_comment"] },
     { "text": "Post on our Facebook Page that the shop opens at 9 on Sunday.", "tools": ["fb_publish_page_post"] },
+    { "text": "Post the pictures in my Summer folder in Google Drive on our Facebook Page, saying: summer is here.", "tools": ["gdrive_search_files", "fb_publish_page_photos"] },
+    { "text": "Post the video opening-day.mp4 from my Google Drive on our Facebook Page, saying: thank you for coming.", "tools": ["gdrive_search_files", "fb_publish_page_video"] },
     { "text": "Go through this week's unread emails: what needs an answer today? What can wait? What can I ignore?", "route": "medium", "tools": ["gmail_search_messages", "gmail_get_message"] },
     {
       "text": "Work through this week's meetings step by step, with the pros and cons of dropping each, and tell me how to free up a whole day.",
