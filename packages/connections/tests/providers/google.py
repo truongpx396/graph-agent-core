@@ -12,6 +12,8 @@ import httpx
 from connected_apps.catalog import registry
 from connected_apps.providers import TOOL_RUNNERS
 
+from .rows import with_a_row
+
 KEY = uuid.UUID("11111111-2222-5333-8444-555555555555")
 Answer = dict | int | Exception | Callable[[httpx.Request], Any]
 
@@ -47,7 +49,8 @@ async def run(google: FakeGoogle, tool_id: str, key: uuid.UUID = KEY, **args: An
     """The tool as the runner calls it: the arguments through the catalog's model."""
     definition = registry.tool(tool_id)
     assert definition is not None
-    return await TOOL_RUNNERS[tool_id]("access-token", definition.args.model_validate(args), httpx.MockTransport(google.handle), 5.0, key)
+    text = await TOOL_RUNNERS[tool_id]("access-token", definition.args.model_validate(args), httpx.MockTransport(google.handle), 5.0, key)
+    return with_a_row(tool_id, text)
 
 
 def body(request: httpx.Request) -> dict:

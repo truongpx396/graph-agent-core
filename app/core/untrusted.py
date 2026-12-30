@@ -41,3 +41,9 @@ def frame_untrusted(text: str) -> str:
     angle brackets — is left exactly as it was."""
     safe = _TAG_LIKE.sub(lambda match: match.group(0).replace("<", "&lt;", 1), text)
     return f"{OPEN_TAG}\n{safe}\n{CLOSE_TAG}\n{AFTER_FRAME_NOTE}"
+
+
+def unframed(text: str) -> str | None:
+    """What `frame_untrusted` was given (a tag-shaped sequence in it stays defused), for words shown to a person. None for text that has no frame."""
+    start, end = f"{OPEN_TAG}\n", f"\n{CLOSE_TAG}\n{AFTER_FRAME_NOTE}"
+    return text[len(start):-len(end)] if text.startswith(start) and text.endswith(end) else None
