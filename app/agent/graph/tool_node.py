@@ -22,6 +22,7 @@ from app.agent.graph.state import State
 from app.agent.graph.stream_events import STREAM_EVENT
 from app.agent.graph.tool_display import (
     connect_of,
+    failure_of,
     label_of,
     outcome_of,
     result_message,
@@ -99,6 +100,9 @@ class AnnouncingToolNode(ToolNode):
             end["connect"] = connect
         if outcome == "ok" and (summary := summary_of(name, message, self._display)):
             end["summary"] = summary
+        # Said on the step, or a person sees "didn't work" and cannot tell a slip of the model's from a service that is down.
+        if outcome == "error" and (reason := failure_of(message)):
+            end["summary"] = reason
         await adispatch_custom_event(STREAM_EVENT, end, config=config)
         if lost and message is not None and not isinstance(output, Command):
             return Command(update={"messages": [message], "turn_usage": [metering.UNKNOWN_USAGE]})

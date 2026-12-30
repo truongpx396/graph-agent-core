@@ -10,11 +10,17 @@ function seconds(ms: number): string {
   return ms < 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`;
 }
 
-function resultOf(step: Step): string | null {
-  if (step.outcome === "refused") return "Not allowed";
+// Longer than this and the result has a line of its own under the step, where it wraps: beside the label it was cut to a few words, and a tooltip is no
+// help on a phone.
+const SHORT = 32;
+
+/** What came of a step: a few words beside its label, and what does not fit there on the line below. */
+function resultOf(step: Step): { beside: string | null; below: string | null } {
+  const { outcome, summary } = step;
+  if (outcome === "refused") return { beside: "Not allowed", below: summary };
   // Neutral: a step the agent recovers from is not the turn failing.
-  if (step.outcome === "error") return "Didn't work";
-  return step.summary;
+  if (outcome === "error") return { beside: "Didn't work", below: summary };
+  return summary && summary.length > SHORT ? { beside: null, below: summary } : { beside: summary, below: null };
 }
 
 function iconOf(step: Step): { name: IconName; label: string } {
@@ -31,19 +37,20 @@ const NONE: Step[] = [];
 
 /** `own`: what a specialist did for this call. */
 function Row({ step, own = NONE }: { step: Step; own?: Step[] }) {
-  const result = resultOf(step);
+  const { beside, below } = resultOf(step);
   return (
     <li>
       <div className={cx("tool-activity-line flex items-center gap-1.5 py-0.5", step.outcome !== "running" && "done")}>
         <Icon {...iconOf(step)} />
-        <span className={cx("min-w-0 flex-1 truncate", step.outcome === "running" && "shimmer")} title={step.subject ?? undefined}>
+        <span className={cx("min-w-0 flex-1 truncate", step.outcome === "running" && "shimmer")} title={step.subject ? `${step.label} · ${step.subject}` : undefined}>
           {step.label}
           {step.subject && <span className="step-subject text-ink-2"> · {step.subject}</span>}
         </span>
         {step.autoApproved && <span className="step-unasked shrink-0 font-medium text-accent">without asking</span>}
-        {result && <span className="max-w-[50%] truncate text-ink-2">{result}</span>}
+        {beside && <span className="max-w-[50%] shrink-0 truncate text-ink-2">{beside}</span>}
         {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
       </div>
+      {below && <div className="step-result break-words pb-1 pl-5 text-ink-2">{below}</div>}
       {own.length > 0 && (
         <ul className="step-children ml-1.5 border-l border-line pl-3">
           {own.map((child) => (

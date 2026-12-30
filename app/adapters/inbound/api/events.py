@@ -129,7 +129,7 @@ class ToolEndEvent(BaseModel):
     )
     kind: str | None = Field(default=None, description="On `refused`: `blocked`, as an error's `details.kind`.")
     duration_ms: int | None = None
-    summary: str | None = Field(default=None, description='One line about the result ("6 results"), when the tool has one to give.')
+    summary: str | None = Field(default=None, description='One line about the result ("6 results"), when the tool has one to give. On `error`: why it failed, when that is known.')
     connect: ConnectPromptEvent | None = Field(
         default=None, description="On a `refused` connected-app call: the app the person must connect (or reconnect) first. Show a connect card (specs/038)."
     )

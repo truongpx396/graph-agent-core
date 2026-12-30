@@ -7,6 +7,7 @@ words, never the turn or the pause.
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -171,3 +172,27 @@ def summary_of(name: str, message: ToolMessage | None, display: Mapping[str, Too
         logger.warning("tool_summary_failed", extra={"tool": name, "error_class": type(exc).__name__})
         return None
     return bounded(summary, FIELD_CHARS) if summary else None
+
+
+# What `friendly_tool_error` wrote for the model, read back for a person. A raised error's own text can name a table, a host or a path, so only the kinds
+# listed here are put in words, and only a rejected argument is quoted: its message is a rule of ours or pydantic's, and the value given is left out.
+_REJECTED = re.compile(r"^Tool failed \(ValidationError: \d+ validation errors? for \S+\n(?:(?P<where>\S+)\n)?  (?P<rule>.+?) \[type=")
+_TIMED_OUT = "Tool failed (TimeoutError"
+_MAY_HAVE_RUN = " timed out, but its effect may already have been applied"
+_STORE_FAULT = "the data store rejected a valid request"
+
+
+def failure_of(message: ToolMessage | None) -> str | None:
+    """Why a call failed, in a few words for a person, or None when all there is to say is that it did."""
+    if message is None or not isinstance(message.content, str):
+        return None
+    said = message.content
+    if found := _REJECTED.match(said):
+        rule = found["rule"].removeprefix("Value error, ")
+        rule = "is missing" if rule == "Field required" else rule.removeprefix("Input ")
+        return bounded(f"Not a valid request: {(found['where'] or '').replace('_', ' ')} {rule}", FIELD_CHARS)
+    if said.startswith(_TIMED_OUT):
+        return "It took too long to answer"
+    if _MAY_HAVE_RUN in said:
+        return "It took too long to answer, so it may or may not have gone through"
+    return "The service could not read its data" if _STORE_FAULT in said else None

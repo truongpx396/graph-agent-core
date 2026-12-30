@@ -9,6 +9,7 @@ from connected_apps.catalog import registry
 from connected_apps.providers import MCP_RUNNERS, TOOL_RUNNERS
 
 from .google import KEY, FakeGoogle
+from .rows import with_a_row
 
 ASKS = {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "input_required", "requestState": "opaque", "inputRequests": {"approval_choice": {
     "method": "elicitation/create", "params": {"mode": "form", "message": "**Lunch** to bao@example.com", "requestedSchema": {}}}}}}
@@ -54,4 +55,4 @@ async def run(server: Server, tool_id: str, **args) -> str:
     """Over MCP, or over REST where the app has no such tool there: what `runner.py` does with the setting on."""
     definition = registry.tool(tool_id)
     runners = TOOL_RUNNERS | {name: runner for tools in MCP_RUNNERS.values() for name, runner in tools.items()}
-    return await runners[tool_id]("access-token", definition.args.model_validate(args), httpx.MockTransport(server), 5.0, KEY)
+    return with_a_row(tool_id, await runners[tool_id]("access-token", definition.args.model_validate(args), httpx.MockTransport(server), 5.0, KEY))

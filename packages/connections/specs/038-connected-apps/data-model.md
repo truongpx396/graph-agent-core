@@ -181,6 +181,8 @@ class ToolSpec:
     args_model: type[BaseModel]
     describe: Callable[[Mapping[str, object], str], str]
     rows: Callable[[Mapping[str, object]], tuple[tuple[str, str], ...]] | None   # the approval card's lines; None: the sentence `describe` makes
+    subject: Callable[[Mapping[str, object]], str] | None      # the app and what the call is about, for its row (`catalog/steps.py`)
+    summarize: Callable[[str], str | None] | None              # the call's text -> what came back, in one line
 
 @dataclass(frozen=True)
 class AccountRef:

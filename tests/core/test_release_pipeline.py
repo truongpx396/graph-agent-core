@@ -3,6 +3,7 @@
 What a single workflow file says on its own (a dangerous trigger, an unpinned action, a missing permission) is zizmor's and actionlint's, in
 `make lint-workflows`.
 """
+import json
 import re
 from pathlib import Path
 
@@ -27,6 +28,17 @@ def test_the_one_required_check_covers_every_job_and_runs_even_when_they_fail():
     missing = set(jobs) - NOT_BEHIND_THE_GATE - set(jobs["ci-ok"]["needs"])
     assert not missing, f"jobs whose failure would stop neither a merge nor a release: {sorted(missing)}"
     assert jobs["ci-ok"]["if"] == "${{ always() }}", "a required check that is skipped counts as passed"
+
+
+def test_the_branch_rule_asks_for_a_check_that_exists_and_for_no_other():
+    """The live rule asked for jobs that had been renamed or removed: they never report, so every green pull request stayed blocked and each merge
+    bypassed the whole rule. Whether GitHub has this rule is `make ruleset-check`'s to say; no test here can."""
+    rule = json.loads((REPO / ".github" / "rulesets" / "main.json").read_text(encoding="utf-8"))
+    rules = {part["type"]: part.get("parameters", {}) for part in rule["rules"]}
+
+    asked = [check["context"] for check in rules["required_status_checks"]["required_status_checks"]]
+    assert asked == ["ci-ok"] and "name" not in _jobs("ci.yml")["ci-ok"], "a job reports under its `name` when it has one"
+    assert rule["enforcement"] == "active" and {"deletion", "non_fast_forward", "pull_request"} <= set(rules)
 
 
 def test_the_images_published_are_the_ones_promoted_checked_before_a_deploy_and_rescanned():

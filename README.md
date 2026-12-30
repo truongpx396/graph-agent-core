@@ -862,7 +862,7 @@ model-alias or retrieval change; `make probe-tools` for any chat alias's model o
 | [`deploy.yml`](.github/workflows/deploy.yml) | called by CI; by hand | release or roll back one commit ([deploy/README.md](deploy/README.md)); off until `DEPLOY_ENABLED` |
 | [`zap.yml`](.github/workflows/zap.yml), [`strix.yml`](.github/workflows/strix.yml) | by hand only | test a running target you own: ZAP (passive or active) and Strix |
 
-Documentation-only PRs skip the slow jobs. Why it is shaped this way: [ENGINEERING_PATTERNS.md](docs/ENGINEERING_PATTERNS.md) patterns 106 and 107.
+What `main` requires is `.github/rulesets/main.json`; GitHub does not read the file, so after a change to it an admin runs `make ruleset-apply` (`make ruleset-check` compares). Documentation-only PRs skip the slow jobs. Why it is shaped this way: [ENGINEERING_PATTERNS.md](docs/ENGINEERING_PATTERNS.md) patterns 106 and 107.
 
 * * *
 

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.core.tool_idempotency import MutatingToolTimedOutError
 from app.core.tool_runtime import NO_CTX_REFUSAL
+from app.core.untrusted import frame_untrusted
 from app.domains.shared import app_tools
 from app.domains.shared.policy import ActionAllowlistPolicy
 from app.ports.outbound import idempotency
@@ -193,3 +194,23 @@ def test_a_card_with_no_account_found_says_so(fake):
     effect = app_tools.app_tools(["mail"], POLICY).display["mail_send"].describe({"to": "bo@example.com", "subject": "Hi"})
 
     assert ("Account", NO_ACCOUNT) in effect.fields
+
+
+def _step(name, **words):
+    return app_tools._display(ToolSpec("MAIL_SEARCH", name, "mail", "Mail", "Search", "Search the mailbox.", "read_only", Search, None, **words))
+
+
+def test_a_steps_row_says_what_the_catalog_says_of_the_call_and_of_its_unframed_result():
+    """"Search files" five times over, with nothing else, told a person nothing about what the agent was doing."""
+    display = _step("mail_search", subject=lambda args: f"Mail · {args['query']}", summarize=lambda result: result.upper())
+
+    assert display.subject({"query": "rent"}) == "Mail · rent"
+    assert display.summarize(frame_untrusted("two emails")) == "TWO EMAILS"
+
+
+@pytest.mark.parametrize("words", [{}, {"summarize": lambda result: "3 emails"}], ids=["no words of its own", "with words"])
+def test_a_call_that_did_not_run_says_why_on_its_row(words):
+    """It is no error to the graph, so its step looked like one that had worked."""
+    refused = Refusal("provider_unavailable", "mail", "Mail", "Mail did not answer, so nothing was done.")
+
+    assert _step("mail_search", **words).summarize(app_tools._text(refused)) == "Mail did not answer, so nothing was done."
