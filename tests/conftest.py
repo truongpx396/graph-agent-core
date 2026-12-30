@@ -263,6 +263,7 @@ def mock_appdata_postgres(monkeypatch):
     from app.adapters.outbound.postgres import (
         budget_holds,
         feedback,
+        memory_suggestions,
         notices,
         sessions,
         tool_idempotency,
@@ -285,6 +286,7 @@ def mock_appdata_postgres(monkeypatch):
     monkeypatch.setattr(feedback, "get_connection", _no_postgres_in_tests)
     monkeypatch.setattr(notices, "get_connection", _no_postgres_in_tests)
     monkeypatch.setattr(trails, "get_connection", _no_postgres_in_tests)
+    monkeypatch.setattr(memory_suggestions, "get_connection", _no_postgres_in_tests)
     # tool_idempotency.idempotent() degrades the SAME way (see its own
     # module docstring) — every mutating/outward tool test in this suite
     # exercises that real fail-open path by default, same guarantee as the
@@ -343,6 +345,18 @@ def answer_trail_sink():
 
     store = InMemoryAnswerTrailStore()
     with answer_trails.overriding(store):
+        yield store
+
+
+@pytest.fixture(autouse=True)
+def suggestion_sink():
+    """Facts suggested to remember (RETRIEVAL_AND_MODEL_PATTERNS.md 223). Bound to memory, because deleting a conversation deletes its rows; none is written unless a test names a
+    domain."""
+    from app.ports.outbound.memory_suggestions import memory_suggestion_store
+    from tests.fakes.memories import InMemoryMemorySuggestionStore
+
+    store = InMemoryMemorySuggestionStore()
+    with memory_suggestion_store.overriding(store):
         yield store
 
 

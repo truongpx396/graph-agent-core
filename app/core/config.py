@@ -535,6 +535,9 @@ class Settings(BillingSettings, ConnectedAppsSettings):
     # names, compared character for character with the `roles` claim the front door verified. Empty (the default) means nobody, so a person of the tenant who holds no
     # role cannot add or delete a document. Not applied in header mode, which has no verified identity at all.
     knowledge_editor_roles: str = ""
+    # The domains that suggest facts to remember after a conversation (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 223; constitution Principle VI). Comma-separated. Empty (the default)
+    # suggests nowhere: it reads what a person wrote with one more model call, at most every ten minutes of a conversation. A fact is saved only when that person says yes to it.
+    memory_suggestion_domains: str = ""
     # Who is staff (docs/ACCESS_PATTERNS.md 172): a person whose verified `roles` claim holds one of these may open a domain built for the team (`audience="staff"`: Ecorp, ops,
     # sales, support). A domain built for customers (`audience="public"`, `support-public`) is open to any signed-in person of the tenant. Empty (the default) names no
     # staff and turns the check off, so a deployment with no customers behaves as before; set it before a customer can sign in. Not applied in header mode, nor to a

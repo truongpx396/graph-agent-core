@@ -35,6 +35,7 @@ EXPECTED_CLASS = {
     ("POST", "/v1/system-runs"): "turn",  # it starts a turn: a pipeline's event worked by the agent (specs/032), so it is charged like one
     ("POST", "/ingest/upload"): "upload",
     ("DELETE", "/ingest/documents"): "upload",  # it lists a tenant's stored files: charged like the upload it undoes
+    ("POST", "/chat/sessions/{thread_id}/memory-suggestions"): "upload",  # it asks a model: never unlimited
     ("POST", "/chat/feedback"): "upload",  # a small write per rating: charged in the upload bucket, so it cannot be hammered
     ("POST", "/v1/connectors"): "upload",  # a small write, charged in the upload bucket like a rating
     ("PUT", "/v1/connectors/{connector_id}"): "upload",
@@ -67,6 +68,8 @@ EXPECTED_CLASS = {
     ("GET", "/chat/sessions/{thread_id}/live"): "read",
     ("GET", "/chat/events"): "read",
     ("GET", "/chat/sessions/{thread_id}/steps"): "read",
+    ("GET", "/chat/sessions/{thread_id}/memory-suggestions"): "read",
+    ("POST", "/chat/sessions/{thread_id}/memory-suggestions/{suggestion_id}"): "read",
     ("GET", "/usage"): "read",
     ("GET", "/chat/stream/{request_id}"): "read",  # re-reading a turn that was already charged when it started
     ("GET", "/ingest/stream/{job_id}"): "read",
@@ -151,6 +154,7 @@ def test_only_the_routes_that_start_work_are_limited():
         ("POST", "/ingest/upload"),
         ("DELETE", "/ingest/documents"),
         ("POST", "/chat/feedback"),
+        ("POST", "/chat/sessions/{thread_id}/memory-suggestions"),
         ("POST", "/v1/connectors"),
         ("PUT", "/v1/connectors/{connector_id}"),
         ("DELETE", "/v1/connectors/{connector_id}"),

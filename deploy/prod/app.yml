@@ -117,6 +117,8 @@ x-app-env: &app-env
   SHARED_SESSION_READERS_CAN_CONTINUE: ${SHARED_SESSION_READERS_CAN_CONTINUE:-false}
   # Who may upload or delete a document (docs/ACCESS_PATTERNS.md 169). Empty = nobody, so uploads are refused until a role is named.
   KNOWLEDGE_EDITOR_ROLES: ${KNOWLEDGE_EDITOR_ROLES:-}
+  # Where facts to remember are suggested after a conversation (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 223).
+  MEMORY_SUGGESTION_DOMAINS: ${MEMORY_SUGGESTION_DOMAINS:-}
   # Who is staff, for the team's assistants (docs/ACCESS_PATTERNS.md 172). Empty = no check, as before customers existed: name it before a customer can sign in.
   STAFF_ROLES: ${STAFF_ROLES:-}
   # The domains the deployment shows (docs/ACCESS_PATTERNS.md 194). Empty shows every registered domain.

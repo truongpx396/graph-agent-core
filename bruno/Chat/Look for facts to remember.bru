@@ -1,0 +1,25 @@
+meta {
+  name: Look for facts to remember
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/chat/sessions/{{threadId}}/memory-suggestions
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  const first = res.body.suggestions?.[0];
+  if (first) bru.setVar("suggestionId", first.id);
+}
+
+docs {
+  Reads what the caller wrote since the last time and suggests what is worth remembering; answers as `Suggested facts` does. It asks a model at most once every ten
+  minutes per conversation, and only in a domain `MEMORY_SUGGESTION_DOMAINS` names (`suggests_memories` in the runtime card). Nothing is remembered by it.
+}

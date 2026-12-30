@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.36.0"
+API_VERSION = "4.38.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -76,6 +76,8 @@ API_VERSION = "4.36.0"
 #         `pending_approval`, optional), and `POST /chat/resume` answers 403 `approval_owner_only` to anyone else (specs/038 PR 6).
 # 4.32.0: managing a connected account (specs/038 PR 8): `PATCH` and `DELETE /v1/apps/connections/{connection_id}` and `POST .../reconnect`. New routes.
 # 4.36.0: `tool_end` can carry a `summary` on `error` too: why the call failed, when that is known (4.35.0 is another branch's). No new field.
+# 4.38.0: facts suggested to remember (RETRIEVAL_AND_MODEL_PATTERNS.md 223): `GET` and `POST /chat/sessions/{thread_id}/memory-suggestions`, `POST .../{suggestion_id}`, and an
+#         agent's `suggests_memories` in the runtime card. New routes and an optional field (4.37.0 is another branch's).
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

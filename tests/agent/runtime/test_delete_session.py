@@ -8,6 +8,7 @@ from app.agent.runtime import sessions
 from app.ports.outbound.checkpointing import checkpointing
 from app.ports.outbound.feedback import feedback_store
 from app.ports.outbound.jobs import turn_queue
+from app.ports.outbound.memory_suggestions import Suggestion
 from app.ports.outbound.sessions import session_store
 from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.sessions import InMemoryCheckpointing, InMemorySessionStore
@@ -147,3 +148,15 @@ async def test_the_answers_trails_go_with_the_conversation_and_no_other_conversa
     assert await sessions.delete_session(ALICE, "mine") is True
 
     assert set(answer_trail_sink.rows) == {("acme", "kept", "a1"), ("other-tenant", "mine", "a1")}, "the open turn's trail went too"
+
+
+async def test_the_suggested_facts_go_with_the_conversation_and_no_other_conversations(world, suggestion_sink):
+    for tenant, thread in (("acme", "mine"), ("acme", "kept"), ("other-tenant", "mine")):
+        await suggestion_sink.claim_look(tenant, thread, 10)
+        found = [Suggestion(id=f"{tenant}-{thread}", fact="Prefers EUR", said="in EUR please")]
+        await suggestion_sink.finish_look(tenant=tenant, principal="alice", domain="ecorp", thread_id=thread, read_up_to="m1", found=found)
+
+    assert await sessions.delete_session(ALICE, "mine") is True
+
+    assert set(suggestion_sink.rows) == {("acme", "acme-kept"), ("other-tenant", "other-tenant-mine")}
+    assert set(suggestion_sink.looks) == {("acme", "kept"), ("other-tenant", "mine")}

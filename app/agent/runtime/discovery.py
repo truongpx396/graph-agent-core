@@ -9,7 +9,8 @@ from typing import Any
 from app.agent.graph.autonomy import auto_approvable_tools
 from app.agent.graph.loop_guards import tool_capability
 from app.agent.graph.tool_display import label_of
-from app.core.config import AUTO_APPROVE_TOOLS
+from app.core.config import AUTO_APPROVE_TOOLS, settings
+from app.core.memory_suggestions import suggested_in
 from app.ports.outbound.domains import domain_catalog
 
 RUNTIME_NAME = "graph-agent-core"
@@ -43,6 +44,7 @@ def _agent(name: str) -> dict[str, Any]:
         "description": manifest.description,
         "icon": manifest.icon or None,
         "audience": manifest.audience,
+        "suggests_memories": suggested_in(name, manifest.audience, settings),
         "tools": [
             {"name": tool, "label": label_of(tool, display), "tier": tool_capability(tool, capabilities), "auto_approve": tool in automatic} for tool in names
         ],

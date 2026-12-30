@@ -620,7 +620,22 @@ class RuntimeAgent(BaseModel):
     description: str
     icon: str | None = None
     audience: Literal["staff", "public"] = Field(..., description="Who the agent is built for: the team (`staff`) or a customer (`public`).")
+    suggests_memories: bool = Field(default=False, description="It suggests facts to remember after a conversation: a client asks for them once the person has paused.")
     tools: list[RuntimeTool]
+
+
+class MemorySuggestion(BaseModel):
+    id: str
+    fact: str = Field(..., description="What would be remembered, exactly as it would be saved.")
+    said: str = Field(..., description="The person's own words it was taken from.")
+
+
+class MemorySuggestionList(BaseModel):
+    suggestions: list[MemorySuggestion] = Field(..., description="The ones this person has not answered in this conversation. None of them is saved.")
+
+
+class MemorySuggestionAnswer(BaseModel):
+    remember: bool = Field(..., description="True saves the fact as the caller's own memory. False does not, and removes it when it was saved.")
 
 
 class RuntimeApprovals(BaseModel):

@@ -125,6 +125,7 @@ they delete volumes or kill running processes.
   The containers reach the app's two databases through PgBouncer in transaction mode (specs/022, `docs/WORKER_CONCURRENCY.md`): every pool passes
   `POOLER_SAFE_CONNECTION_KWARGS` (no prepared statements), and no SQL may keep state on a session (`tests/core/test_pooler_safe_sql.py`).
   `profiling.py` pushes CPU profiles to Pyroscope when `PYROSCOPE_SERVER_ADDRESS` is set (off otherwise, never raises).
+- **Memory** is written two ways, both by a person's yes and both through `app/ports/outbound/memories.py`: the approved `remember` tool, and a fact suggested after a conversation (`app/agent/runtime/memory_suggestions.py`, the pure checks in `app/core/memory_suggestions.py`, `/chat/sessions/{id}/memory-suggestions`, `web/src/features/memory/`; `MEMORY_SUGGESTION_DOMAINS`, off by default; constitution Principle VI, RETRIEVAL_AND_MODEL_PATTERNS.md 223). Run `make memory-probe` before and after a change to its prompt.
 - `packages/billing/` — the credit wallet, payment webhooks, the billing half of a usage meter (rate, record,
   debit, export), the credit gate and operator CLIs as an independent package (`credit_billing`, src layout,
   own pyproject/tests/schema/alerts/docs/specs). It imports nothing from `app`; the app reaches it only through

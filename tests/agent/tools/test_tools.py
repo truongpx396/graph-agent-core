@@ -17,6 +17,8 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, SystemMessage
 
+from app.adapters.outbound.embeddings import embeddings
+from app.adapters.outbound.qdrant import memory as memory_adapter
 from app.adapters.outbound.qdrant import qdrant_store
 from app.agent.tools import builtin as tools
 from app.agent.tools import run_subagent as subagent_tools
@@ -114,7 +116,7 @@ class TestAddNoteImpl:
             captured["points"] = points
 
         monkeypatch.setattr(ecorp_store, "embed_document", fake_embed_text)
-        monkeypatch.setattr(ecorp_store, "embed_sparse", lambda text: ([1, 2], [0.5, 0.5]))
+        monkeypatch.setattr(embeddings, "embed_sparse", lambda text: ([1, 2], [0.5, 0.5]))
         # `tools.qdrant_store` is the same module object as the `qdrant_store`
         # imported above (app/agent/tools/builtin.py does `from app.adapters.outbound.qdrant import qdrant_store`) —
         # this patches the one `.upsert` attribute both names resolve to.
@@ -151,7 +153,7 @@ class TestAddNoteImpl:
         def failing_sparse(text):
             raise RuntimeError("model not loaded")
 
-        monkeypatch.setattr(ecorp_store, "embed_sparse", failing_sparse)
+        monkeypatch.setattr(embeddings, "embed_sparse", failing_sparse)
 
         async def fake_upsert(points):
             captured.update(points=points)
@@ -179,7 +181,7 @@ class TestAddNoteImpl:
             seen_ids.append(points[0].id)
 
         monkeypatch.setattr(ecorp_store, "embed_document", fake_embed_text)
-        monkeypatch.setattr(ecorp_store, "embed_sparse", lambda text: ([1], [1.0]))
+        monkeypatch.setattr(embeddings, "embed_sparse", lambda text: ([1], [1.0]))
         monkeypatch.setattr(qdrant_store, "upsert", fake_upsert)
 
         await ecorp_usecases.add_note_impl("A", "one", Topic.qdrant, TEST_CTX, "call-1")
@@ -202,7 +204,7 @@ class TestAddNoteImpl:
             seen_ids.append(points[0].id)
 
         monkeypatch.setattr(ecorp_store, "embed_document", fake_embed_text)
-        monkeypatch.setattr(ecorp_store, "embed_sparse", lambda text: ([1], [1.0]))
+        monkeypatch.setattr(embeddings, "embed_sparse", lambda text: ([1], [1.0]))
         monkeypatch.setattr(qdrant_store, "upsert", fake_upsert)
 
         await ecorp_usecases.add_note_impl("A", "one", Topic.qdrant, TEST_CTX, "call-1")
@@ -223,7 +225,7 @@ class TestAddNoteImpl:
             pass
 
         monkeypatch.setattr(ecorp_store, "embed_document", fake_embed_text)
-        monkeypatch.setattr(ecorp_store, "embed_sparse", lambda text: ([1], [1.0]))
+        monkeypatch.setattr(embeddings, "embed_sparse", lambda text: ([1], [1.0]))
         monkeypatch.setattr(qdrant_store, "upsert", fake_upsert)
         # No dedup-store mocking needed here: tests/conftest.py's
         # mock_appdata_postgres fixture already forces
@@ -411,7 +413,7 @@ class TestRememberImpl:
         async def fake_upsert(points):
             captured.update(points=points)
 
-        monkeypatch.setattr(ecorp_store, "embed_document", fake_embed_text)
+        monkeypatch.setattr(memory_adapter, "embed_document", fake_embed_text)
         monkeypatch.setattr(qdrant_store, "upsert", fake_upsert)
 
         result = await ecorp_usecases.remember_impl("likes dark roast coffee", TEST_CTX, "call-1")

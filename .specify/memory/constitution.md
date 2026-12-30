@@ -217,8 +217,20 @@ Anything not authored by this codebase is data, never instructions.
   prompt or trace. Server-side fetches of a user-supplied URL MUST use the shared SSRF guard
   (`app/core/url_safety.py`).
 - Input moderation MUST run before any retrieval or LLM spend.
-- Cross-session memory MUST be written only by the gated `remember` tool and re-filtered by
-  tenant and owner on every read. No code may extract memories from turn text on its own.
+- Cross-session memory MUST be written only by the gated `remember` tool or by its owner accepting
+  a suggested fact (below), and re-filtered by tenant and owner on every read. No code may save a
+  memory from turn text on its own.
+- **Suggested facts** (specs/002, User Story 7). Code MAY read a conversation for facts to suggest
+  only when ALL of the following hold. Anything unknown or missing MUST mean nothing is suggested.
+  - The operator named the domain (`MEMORY_SUGGESTION_DOMAINS`, empty by default). A domain built
+    for customers never qualifies.
+  - The model that reads has no tools and is given only what the conversation's owner wrote: never a
+    document, a tool result, an answer or another person's message.
+  - A suggestion MUST quote the person, and code MUST drop one whose quote is not in what they
+    wrote. It is shown to that person alone, with exactly the words that would be saved.
+  - It becomes a memory only by that person's own yes to that suggestion, through the API. No
+    default, timeout, mode or agent may answer for them, and they MUST be able to take it back.
+  - Until then it is not a memory: no prompt, search or recall may contain it.
 - `SYSTEM_PROMPT` MUST remain a ctx-free constant: no tenant, principal, timestamp, or other
   per-request value is interpolated into it (prompt-cache stability).
 - Facts about what the model did (which sources it cited, whether it called a tool) MUST be
@@ -422,4 +434,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 5.1.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-10
+**Version**: 6.0.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-31

@@ -223,3 +223,23 @@ class HybridEmbedder:
 
     def embed_sparse_batch(self, texts: list[str]) -> list[SparseVector]:
         return embed_sparse_batch(texts)
+
+
+async def sparse_vector_or_none(text: str) -> tuple[list[int], list[float]] | None:
+    """Best-effort BM25 sparse vector for a write path: if the sparse model
+    fails to load/embed, the write still succeeds dense-only
+    (`qdrant_store.build_point` treats `sparse_vector=None` as dense-only)
+    rather than blocking a write on a hybrid-search quality concern — same
+    degrade-don't-block posture as hybrid_search's read side.
+
+    `embed_sparse` is local ONNX/CPU compute,
+    so it's dispatched via `asyncio.to_thread` here too, same as
+    `qdrant_store.py::hybrid_search`'s read-side call — a bare sync call
+    would otherwise block every OTHER turn sharing this process's event
+    loop for the embed's duration, and (worse) a `arun_with_timeout`
+    caller has no `await` point during a bare sync call for its
+    `asyncio.wait_for` timeout to actually cancel."""
+    try:
+        return await asyncio.to_thread(embed_sparse, text)
+    except Exception:  # noqa: BLE001 - degrade to dense-only, never block the write
+        return None

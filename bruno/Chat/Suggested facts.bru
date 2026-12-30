@@ -1,0 +1,25 @@
+meta {
+  name: Suggested facts
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/chat/sessions/{{threadId}}/memory-suggestions
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:post-response {
+  const first = res.body.suggestions?.[0];
+  if (first) bru.setVar("suggestionId", first.id);
+}
+
+docs {
+  The facts suggested from one of the caller's own conversations that they have not answered: `fact` is exactly what would be saved, `said` the words of theirs it came
+  from. No model is asked. Someone else's conversation is a 404, a shared one too.
+}

@@ -4,6 +4,7 @@ import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, Outline, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
 import { PaymentControlsPage } from "@/features/finance";
+import { MemorySuggestions, useMemorySuggestions } from "@/features/memory";
 import { ConversationTitle, Conversations, NeedsYou, NoRunOpen, NoticesBell, StoppedNote, SystemRuns, useConversationLink, useHasRuns, useHistory, useInbox, useOwnConversation } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
@@ -64,6 +65,8 @@ export function App() {
   useLiveTurn(signedIn);
   // The server says when one starts or ends, so the page does not have to keep asking (the poll stays behind it, slower).
   useTurnHints(signedIn);
+  // Facts from this conversation worth remembering, where the operator turned it on: the person says which.
+  const memories = useMemorySuggestions(signedIn && (agent?.suggests_memories ?? false));
   const hasRuns = useHasRuns(signedIn);
   // System runs is laid out as the chat is: the list in the column, what is open beside it. An open run belongs there however it was opened (a notice, Needs you).
   const { runOpen, resume } = useOwnConversation(signedIn);
@@ -198,7 +201,7 @@ export function App() {
         </header>
         <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !talking && "pt-4 phone:pt-3", WIDE.has(view) ? "max-w-5xl" : "max-w-[760px]")}>
           <div hidden={!talking} className="flex min-h-0 flex-1 flex-col">
-            <Transcript history={history} welcome={<Welcome agent={agent} signedOut={signedOut} onAsk={ask} />} />
+            <Transcript history={history} welcome={<Welcome agent={agent} signedOut={signedOut} onAsk={ask} />} after={memories.length > 0 && !readingRun && <MemorySuggestions suggestions={memories} />} />
             {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}
             {!history.loading && <StoppedNote enabled={signedIn} />}
             {approval && !history.loading && <ApprovalCard approval={approval} canDecide={canDecide} mail={mail} onDecide={(approved) => void decide(approved)} />}

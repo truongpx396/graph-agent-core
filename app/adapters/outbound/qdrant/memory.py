@@ -1,5 +1,5 @@
-"""Scoped, audited memory deletion — the removal half of cross-session
-memory (pattern 33, extending pattern 18's "a memory must be removable").
+"""Cross-session memory in Qdrant: writing one person's memory, and its scoped, audited deletion (pattern 33, extending pattern 18's "a memory must be removable").
+`QdrantPersonMemories` is the `PersonMemories` port (`app/ports/outbound/memories.py`): what a person's own yes writes, and their taking it back.
 `qdrant_store.py::delete_by_filter` is the low-level mechanism;
 `delete_memories` builds the correctly-scoped, correctly-audited selector
 on top of it.
@@ -7,8 +7,8 @@ on top of it.
 Deliberately NOT an agent-facing tool — an LLM deciding to delete a
 principal's memories is a harder trust question than the retrieval/write
 gating this app already does. Called directly by a trusted OPERATIONAL
-caller (a data-subject-request handler, a retention sweep), never the
-graph.
+caller (a data-subject-request handler, a retention sweep), or for the
+person who takes back their own memory (pattern 223), never the graph.
 """
 import logging
 from datetime import UTC, datetime, timedelta
@@ -22,6 +22,10 @@ from qdrant_client.models import (
     MatchValue,
 )
 
+from app.adapters.outbound.embeddings.embeddings import (
+    embed_document,
+    sparse_vector_or_none,
+)
 from app.adapters.outbound.qdrant import qdrant_store
 from app.core import metrics
 from app.core.security import SecurityCtx, valid_ctx
@@ -96,3 +100,17 @@ async def delete_memories(
     )
     metrics.agent_memory_deletion_total.labels(outcome="deleted").inc()
     return count
+
+
+class QdrantPersonMemories:
+    async def add(self, ctx: SecurityCtx, memory_id: str, content: str, created_at: datetime) -> None:
+        point = qdrant_store.build_point(
+            point_id=memory_id,
+            dense_vector=await embed_document(content),
+            sparse_vector=await sparse_vector_or_none(content),
+            payload={"text": content, "kind": "memory", "tenant": ctx["tenant"], "owner": ctx["principal"], "created_at": created_at.isoformat()},
+        )
+        await qdrant_store.upsert([point])
+
+    async def forget(self, ctx: SecurityCtx, memory_id: str) -> int:
+        return await delete_memories(ctx, memory_id=memory_id)

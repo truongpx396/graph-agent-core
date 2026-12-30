@@ -297,7 +297,7 @@ Every example needs `make agent-worker` running. The web UI offers these and mor
 | `What's 15% of 2,450?` | 🧮 The `calculator` tool |
 | `Who works on Ecorp's engineering team?` | 🗄️ `query_employees`, a fixed typed Postgres query, not text-to-SQL (pattern 21) |
 | `Add to the company knowledge base: our refund window is 30 days.` | ✋ `add_note`, a mutating tool: pauses for approval (pattern 15). Approve, then ask `what is our refund window?` |
-| `Remember that I prefer short, bulleted answers.` | 🧠 `remember`, cross-session memory, also approval-gated (pattern 18). A new conversation answers that way |
+| `Remember that I prefer short, bulleted answers.` | 🧠 `remember`, cross-session memory, also approval-gated (pattern 18). A new conversation answers that way. With `MEMORY_SUGGESTION_DOMAINS=ecorp` it also asks, after a pause, whether to remember a fact you mentioned (pattern 223) |
 | `Prepare an onboarding brief for Priya Nair.` | 🎓 `skill_search` → `use_skill` (`onboarding-brief`, pattern 45), then the directory and the documents |
 | `Turn these into an expense report: taxi $23.50, hotel $180, team lunch $64.20` | 🧾 The `expense-summary` skill (this domain only) |
 | `Have a researcher pull together what our docs say about LangGraph and Qdrant, in three bullets.` | 🕵️ The `researcher` subagent: isolated, read-only, no approval (pattern 46) |
@@ -333,6 +333,7 @@ Every example needs `make agent-worker` running. The web UI offers these and mor
 | `GET /usage` after a few turns | 💵 Your tenant's spend, every limit that applies, remaining budget and reset time |
 | A trace in Langfuse (:3000), the Grafana dashboards (`make obs-up`, :3300) | 🔭 One trace per turn, grouped by `thread_id`; metrics and alerts |
 | `make probe-tools` | 🩻 Does the chat model emit tool calls the app can use, none silently dropped |
+| `make memory-probe` | 🧠 Does the chat model suggest the right facts to remember, and none when there are none |
 
 * * *
 
@@ -793,6 +794,8 @@ hand, in order (`psql -U langfuse -d appdata -f postgres-init/NN-….sql`).
 | `36-team-notices` | `team_notices`: what the team channel told a tenant, kept 30 days for the web client's Notices (spec 034) | `GET /v1/notices` answers 5xx and the web client's notices stay empty; keeping a notice fails (counted, alerted) and every other sink still posts. Applied by `up` and a release (`make appdata-migrate`) |
 | `37-chat-sessions-stopped` | `chat_sessions.stopped`: why a conversation's last turn ended before it finished, so a team run that timed out says so (spec 034 Part 5) | Every turn's start and end mark fails (counted, alerted: "Needs you" may miss a pause) and `GET /chat/sessions` answers 5xx (the readiness check names the column). Applied by `up` and a release (`make appdata-migrate`) |
 | `50-connected-apps` | `ca_connections` and `ca_connection_events`: a person's or the team's connected accounts, their sealed credentials, and what happened to them (spec 038; the connected apps package's own script, copied) | Nothing reads them yet (delivery PR 1 of spec 038). Applied by `up` and a release (`make appdata-migrate`) |
+| `52-memory-suggestions` | `memory_suggestions` and `memory_looks`: the facts suggested to a person after a conversation, their answers, and when each conversation was last read for them | Suggesting facts to remember (`MEMORY_SUGGESTION_DOMAINS`, off by default). Applied by `up` and a release (`make appdata-migrate`) |
+| `53-usage-event-kinds` | The kinds of model call `usage_events` accepts, with `mail_classify` and `memory_suggestions` | Metering the mail classifier and the suggestions. Applied by `up` and a release |
 | `20`, `22`, `24`, `25` | The billing package's wallet, webhook inbox, usage record and export outbox | Billing writes fail (counted, paged); the agent's own meter is unaffected |
 
 </details>
@@ -834,6 +837,7 @@ The quickstart's `requirements.txt` is the app alone. `make test`, `make lint` a
 | 🐳 Integration | `make test-integration` | Docker (testcontainers; **not** `make up`) | gate | Real Postgres, Redis, Qdrant, ml-service, crawl4ai |
 | 🌐 Live | `make test-live` | Docker + a small real Ollama model | gate, except advisory tests | Full app + worker stack and a Playwright browser run |
 | 🩻 Tool-call probe | `make probe-tools` | `make up` (dev's `chat` is hosted and spends its quota); `ARGS="--alias chat-backup"` needs only native Ollama | manual, ~2 min | The chat model emits usable tool calls (none silently dropped) and doesn't loop |
+| 🧠 Memory probe | `make memory-probe` | `make up` (one request of `chat`'s quota per case); `ARGS="--alias chat-local"` asks the local model | manual, ~1 min | The facts suggested after a conversation are the person's own, and most conversations suggest none |
 | 🚪 Front door | `make authlimit-test` | Go | own job | The authlimit service, with the race detector |
 | 💳 Billing package | `make test-billing-package` | nothing | own job | The package alone, with the app off the path |
 | 📝 Prompt checks | `make promptfoo` | Ollama | fast subset | Domain prompts still refuse to fabricate refunds, changes or sent messages |

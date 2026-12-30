@@ -47,6 +47,9 @@ prompt-check:  ## Does each domain's prompt still make the chat model do the rig
 probe-tools:  ## Does the chat model emit usable tool calls? 25 prompts plus 4 that must not loop (~2 min); rerun after any chat alias change
 	python -m scripts.checks.toolcall_probe $(ARGS)
 
+memory-probe:  ## Does the chat model suggest the right facts to remember, and none when there are none? 18 invented conversations (~1 min; spends a hosted alias's quota)
+	python -m scripts.checks.memory_probe $(ARGS)
+
 ##@ Prompt checks and LLM-judged quality
 
 # `npm install`, not `npm ci`: the lock's optional native bindings (libsql, one per OS and arch) are a snapshot of the machine that wrote it,

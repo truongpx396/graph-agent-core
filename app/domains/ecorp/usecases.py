@@ -6,8 +6,8 @@ checklist both follow. WHERE the data goes is two ports, `KnowledgeBase` and `Em
 
 ## Cross-session memory
 
-Memory is written only by `remember_impl`; nothing extracts facts from turn text automatically, since whatever writes memory decides what replays into
-every future prompt. Recall is automatic (`gather_context` in `app/agent/tools/builtin.py`, alongside document retrieval) and re-filtered against *current*
+The model writes memory only through `remember_impl`, which a person approves; the one other writer is a person accepting a suggested fact
+(`app/agent/runtime/memory_suggestions.py`). Nothing saves a fact from turn text by itself, since whatever writes memory decides what replays into every future prompt. Recall is automatic (`gather_context` in `app/agent/tools/builtin.py`, alongside document retrieval) and re-filtered against *current*
 ctx every call (`Policy.lower(ctx, "memories")`, scoped to `tenant` AND `owner`), never trusted from a prior snapshot. A recalled memory is framed like a
 retrieved document (untrusted, delimited) because a poisoned memory recurs every turn until removed (`qdrant_store.delete_by_filter`; deliberately not
 agent-facing).
@@ -19,6 +19,7 @@ from enum import Enum
 from app.agent.tools.builtin import Topic
 from app.core.security import SecurityCtx
 from app.domains.ecorp.ports import employee_directory, knowledge_base
+from app.ports.outbound.memories import person_memories
 
 # Length budget for add_note/remember: bounds the BM25 sparse-embedding cost
 # per write (embed_sparse has no internal truncation, unlike the ml-service
@@ -71,7 +72,7 @@ async def add_note_impl(
 
 
 async def remember_impl(content: str, ctx: SecurityCtx, tool_call_id: str) -> str:
-    """Store one memory, owned by ctx["principal"] within ctx["tenant"]: the only place a memory gets written (see the module docstring's
+    """Store one memory, owned by ctx["principal"] within ctx["tenant"] (see the module docstring's
     "Cross-session memory" section).
 
     `created_at` (UTC) is what `Policy.lower`'s retention filter (app/core/security.py, GRAPH_PATTERNS.md pattern 33) and
@@ -79,13 +80,7 @@ async def remember_impl(content: str, ctx: SecurityCtx, tool_call_id: str) -> st
     (`tool_call_point_id`, same reasoning as `add_note_impl`), so a genuine re-run under the same tool_call_id upserts onto the same memory instead of
     duplicating it.
     """
-    await knowledge_base.get().add_memory(
-        point_id=tool_call_point_id(tool_call_id),
-        content=content,
-        tenant=ctx["tenant"],
-        owner=ctx["principal"],
-        created_at=datetime.now(UTC),
-    )
+    await person_memories.get().add(ctx, tool_call_point_id(tool_call_id), content, datetime.now(UTC))
     return "Remembered."
 
 
