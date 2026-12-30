@@ -26,6 +26,21 @@ checkov:  ## IaC scan of deploy/terraform, same config and gate as CI (pip, not 
 	pip install -q checkov==3.3.17
 	checkov --config-file .checkov.yaml
 
+##@ Branch rule
+
+# What `main` requires is a GitHub setting: merging a change to this file does nothing until an admin applies it (ENGINEERING_PATTERNS.md 107).
+# The file is kept in the form the check prints (keys sorted), so the two can be compared line by line.
+RULESET := repos/{owner}/{repo}/rulesets/24496297
+RULESET_FILE := .github/rulesets/main.json
+
+ruleset-check:  ## Compare the live rule on `main` with .github/rulesets/main.json; changes nothing (needs gh, signed in as an admin)
+	@gh api "$(RULESET)" --jq '{name,target,enforcement,conditions,bypass_actors,rules}' | python3 -m json.tool --sort-keys \
+		| diff -u --label live --label $(RULESET_FILE) - $(RULESET_FILE) && echo "The live rule matches $(RULESET_FILE)."
+
+ruleset-apply:  ## Make the live rule on `main` what .github/rulesets/main.json says (needs gh, signed in as an admin)
+	gh api --method PUT "$(RULESET)" --input $(RULESET_FILE) --silent
+	@$(MAKE) --no-print-directory ruleset-check
+
 ##@ SonarQube
 
 # Its volumes are the observability project's, so a SonarQube from before deploy/dev/ starts empty. Change the admin password before a real scan.
