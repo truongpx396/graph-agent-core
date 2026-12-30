@@ -3,12 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { ApiError, type ContextUsage } from "@/shared/api";
-import { chip, cx } from "@/shared/lib/classes";
+import { chip, cx, popover } from "@/shared/lib/classes";
+import { useDismiss } from "@/shared/lib/useDismiss";
 import { useNow } from "@/shared/lib/useNow";
 import { CONTEXT_KEY, readContext } from "../api";
 import { useChat } from "../model/store";
 import { cacheText, costText, type LastCall, tokensText } from "../model/usage";
-import { useDismiss } from "./useDismiss";
 
 const RADIUS = 8;
 const AROUND = 2 * Math.PI * RADIUS;
@@ -60,7 +60,7 @@ function CacheHint({ call }: { call: LastCall }) {
   return (
     <span
       id="contextCache"
-      className="font-mono text-[0.7rem] whitespace-nowrap text-muted"
+      className="font-mono text-xs whitespace-nowrap text-muted"
       title="How much of the latest model call's input the provider served from its prompt cache, and when that call finished. A cache usually expires after a few minutes without a call; the provider promises no time."
     >
       {text}
@@ -72,7 +72,7 @@ function Breakdown({ usage }: { usage: ContextUsage }) {
   const history = usage.message_tokens + usage.tool_result_tokens + usage.skill_tokens;
   return (
     // `left-auto m-0`: a dialog centres itself by default.
-    <dialog open id="contextBreakdown" aria-label="Context" className="absolute right-0 bottom-full left-auto z-10 m-0 mb-2 w-76 rounded-xl border border-line bg-elevated p-3 text-xs text-ink-2 shadow-card">
+    <dialog open id="contextBreakdown" aria-label="Context" className={cx(popover, "desk:right-0 desk:left-auto desk:w-76")}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-bold text-ink">Context</span>
         <span className="font-mono text-muted">
@@ -128,7 +128,7 @@ export function ContextMeter() {
       <button
         type="button"
         id="contextMeter"
-        className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-[0.7rem] text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-xs text-muted phone:min-h-9 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
         title="Context used"
         aria-label={`Context used: ${used}`}
         aria-expanded={open}

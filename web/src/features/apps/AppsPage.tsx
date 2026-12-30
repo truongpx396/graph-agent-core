@@ -41,10 +41,7 @@ export function AppsPage({ route, enabled }: { route: Extract<AppsRoute, { page:
   const { data, isPending, isError, refetch } = useApps({ q: route.q, category: route.category, tab: route.tab }, enabled);
   const to = (change: Partial<{ category: string | null; tab: Tab }>) => go(listHash({ ...route, ...change }));
   return (
-    <section id="appsPage" aria-labelledby="appsTitle" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <h2 id="appsTitle" className="text-base font-semibold">
-        Apps
-      </h2>
+    <section id="appsPage" aria-label="Apps" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
       <div className="flex flex-wrap items-center gap-2">
         <div role="tablist" aria-label="Which apps" className="flex items-center gap-1 rounded-lg bg-surface p-1">
           {TABS.map(({ tab, name }) => (
@@ -67,7 +64,7 @@ export function AppsPage({ route, enabled }: { route: Extract<AppsRoute, { page:
           aria-label="Search apps"
           placeholder="Search apps…"
           maxLength={100}
-          className={cx(control, "ml-auto w-56 max-[700px]:w-full")}
+          className={cx(control, "ml-auto w-56 phone:w-full")}
           value={typed}
           onChange={(event) => type(event.target.value)}
         />
@@ -108,7 +105,7 @@ export function AppsPage({ route, enabled }: { route: Extract<AppsRoute, { page:
         </p>
       )}
       {data && data.apps.length > 0 && (
-        <ul className="grid grid-cols-2 gap-2 max-[700px]:grid-cols-1">
+        <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3 phone:grid-cols-1">
           {data.apps.map((app) => (
             <AppCard key={app.id} app={app} />
           ))}

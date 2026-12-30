@@ -10,6 +10,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 - Only the tokens in `app/styles.css` (`bg-elevated`, `text-muted`, `border-line`, `text-danger`, ...). No hex, no `rgb()`, no Tailwind palette name.
 - Colour never carries meaning alone: a state also has words or an icon.
+- Every text colour reads at 4.5 to 1 or better on every surface it is put on, in both themes (WCAG AA). `design.test.ts` works it out from the tokens.
 - `danger` is for something that failed. A refusal is not a failure.
 
 ## Status words
@@ -56,10 +57,30 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
   totals of its own: a sum over what one tab has seen starts again on reload and reads like the size.
 - The figures are estimates and say so.
 
+## Text
+
+- An answer is the size of a book's text (16px) and stands in a quiet box with its sources: a faint fill, a thin line, its square corner on the agent's side. The person's own message has the accent's tint and its square corner on theirs. The steps stay above the box, the thumbs and the usage line below it.
+- Nothing is smaller than 12px (`design.test.ts`). Small text is for facts beside a title, never for what has to be read.
+- A page's name is in the bar above it, not in the page. A part's name is a `label`, in sentence case: no capitals, no letter spacing.
+- A row leads with what a person knows it by: a run by the subject of its mail, not by its playbook. A playbook is named in words
+  ("Incident report"); its name on disk and its reference stay in the tooltip.
+- A border or a filled shape is for what can be pressed, or for a state. A fact (which agent, which domain, how long ago) is plain text.
+- The words of the code stay out of the page: the picker says **Agent**, not domain; the page for Slack channels is **Slack notices**.
+
 ## Layout
 
-- The middle column is the conversation: its transcript, its pause and the composer. What belongs to no conversation (uploading documents) opens from
-  the sidebar, in a dialog.
+- Three parts, always in the same places: where to go (the navigation, on every page), which conversation (its column, on the chat), and the work, under one bar that names it.
+- Work to do is a page with its count in the navigation. News is behind the bell at the end of the bar. What a pipeline started is not among a person's conversations: System runs is a page laid out as the chat is, its list in the same column.
+- The navigation groups the pages by what a person comes for, and each page has an icon. A new page joins a group; it does not get a place of its own.
+  What belongs to the person or to no conversation (uploading documents, the theme, the account) is at its foot.
+- Folded to icons, everything keeps its name (`title`, `sr-only`) and its count, which stands under the icon and not over it (beside it, on the bell), and no button goes away. The two choices, folded and conversations put away, are remembered.
+- The middle column is the conversation: its title, its transcript, its pause and the composer. What most messages do not need (an image, the questions
+  to try) is behind one button beside the message box, not a row of its own.
+- A page says its name once.
+- One breakpoint, `phone:` and `desk:` (`app/styles.css`). On a phone the navigation and the conversations are one drawer, a pop-up is a sheet along
+  the bottom, what is pressed often is 44px high, a field's text is 16px (iOS zooms into a smaller one), and nothing depends on hover.
+- The focus follows what covers the page: into the drawer, and back to its button. A touch screen's composer does not take the focus by itself, since
+  that opens the keyboard over the answer.
 - A box that scrolls is `relative`. A screen-reader label (`sr-only`) is `position: absolute`: with no positioned box around it, it stretches the
   whole page.
 

@@ -1,11 +1,11 @@
-// What is waiting for the person, in any domain: a page of its own in the header (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
-// class name `needs-you-item` are what the tests find it by; the count is the header's (`needs-you-count`).
+// What is waiting for the person, in any domain: a page of its own in the navigation (specs/034, Part 5), one click from each pause's card. The id `needsYou` and the
+// class name `needs-you-item` are what the tests find it by; the count is the navigation's (`needs-you-count`).
 import { RunTags, useChat } from "@/features/chat";
-import { label, retryLine } from "@/shared/lib/classes";
+import { retryLine } from "@/shared/lib/classes";
 import type { Inbox } from "./inbox";
 import { accessOf, openIn } from "./openSession";
 import { useSessions } from "./queries";
-import { isSystemRun, titleParts } from "./runTitle";
+import { isSystemRun, playbookWords, titleParts } from "./runTitle";
 
 const item =
   "needs-you-item block w-full cursor-pointer rounded-xl border border-line px-3.5 py-2.5 text-left text-sm text-ink-2 focus-visible:outline-2 focus-visible:outline-accent enabled:hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 aria-[current=page]:bg-surface-hover aria-[current=page]:text-ink";
@@ -20,14 +20,11 @@ export function NeedsYou({ inbox, names, onOpen }: { inbox: Inbox; names: Record
   const { waiting, waitingFailed, permission } = inbox;
   return (
     <section id="needsYou" aria-label="Needs you" className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mb-3 flex shrink-0 items-center gap-2">
-        <h2 className={label}>Needs you</h2>
-        {permission === "default" && (
-          <button type="button" className="ml-auto cursor-pointer text-[0.75rem] font-semibold text-accent" onClick={() => void inbox.ask()}>
-            Notify me
-          </button>
-        )}
-      </div>
+      {permission === "default" && (
+        <button type="button" className="mb-2 shrink-0 cursor-pointer self-end text-xs font-semibold text-accent" onClick={() => void inbox.ask()}>
+          Notify me
+        </button>
+      )}
       {waitingFailed && waiting.length === 0 && (
         <p className={retryLine}>
           Couldn't check what needs you ·{" "}
@@ -62,7 +59,13 @@ export function NeedsYou({ inbox, names, onOpen }: { inbox: Inbox; names: Record
                 {names[approval.domain] ?? approval.domain} ·{" "}
                 {isSystemRun(approval.thread_id) && run.reference ? (
                   <>
-                    {run.name} · <code className="needs-you-ref font-mono">{run.reference}</code>
+                    <span title={approval.session_title}>{playbookWords(run.name)}</span>
+                    {!approval.mail_subject && (
+                      <>
+                        {" · "}
+                        <code className="needs-you-ref font-mono">{run.reference}</code>
+                      </>
+                    )}
                   </>
                 ) : (
                   approval.session_title

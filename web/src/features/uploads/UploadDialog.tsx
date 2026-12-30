@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useRef, useState } from "react";
-import { button, control, cx } from "@/shared/lib/classes";
+import { control, cx, navRow, navWords } from "@/shared/lib/classes";
+import { Icon } from "@/shared/ui/icons";
 import { uploadDocuments } from "./api";
 import { useUploads } from "./store";
 
@@ -54,10 +55,15 @@ export function UploadDialog() {
   return (
     <>
       {/* Closing the dialog stops nothing, so the button says what is still going on, or what went wrong since. */}
-      <button type="button" id="documentsButton" className={cx(button, "w-full")} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-        Upload documents
-        {running > 0 && <span className="text-muted"> · {running} processing</span>}
-        {running === 0 && failed > seen && <span className="text-danger"> · {failed - seen} failed</span>}
+      <button type="button" id="documentsButton" className={navRow} title="Upload documents to the knowledge base" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        <Icon name="upload" label="" className="size-4" />
+        <span className={navWords}>
+          Upload documents
+          {running > 0 && <span className="text-muted"> · {running} processing</span>}
+          {running === 0 && failed > seen && <span className="text-danger"> · {failed - seen} failed</span>}
+        </span>
+        {/* Folded to its icon the words are not on screen: a dot says there is something to look at. */}
+        {(running > 0 || failed > seen) && <span aria-hidden="true" className={cx("absolute top-1 right-2 hidden size-2 rounded-full desk:group-data-folded/nav:block", running > 0 ? "bg-accent" : "bg-danger")} />}
       </button>
       {/* No display class here: it would show a closed dialog. */}
       <dialog

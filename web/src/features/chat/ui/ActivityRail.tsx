@@ -2,8 +2,8 @@
 // call that handed it the work. While the turn runs the rows are open and only the running ones move; afterwards they fold to one line.
 import { useState } from "react";
 import { cx } from "@/shared/lib/classes";
+import { Icon, type IconName, TIER_NAMES } from "@/shared/ui/icons";
 import type { Step } from "../model/entry";
-import { Icon, type IconName, TIER_NAMES } from "./icons";
 
 function seconds(ms: number): string {
   if (ms < 50) return "<0.1 s";
@@ -48,7 +48,7 @@ function Row({ step, own = NONE }: { step: Step; own?: Step[] }) {
         </span>
         {step.autoApproved && <span className="step-unasked shrink-0 font-medium text-accent">without asking</span>}
         {beside && <span className="max-w-[50%] shrink-0 truncate text-ink-2">{beside}</span>}
-        {step.durationMs !== null && <span className="shrink-0 font-mono text-[0.7rem]">{seconds(step.durationMs)}</span>}
+        {step.durationMs !== null && <span className="shrink-0 font-mono text-xs">{seconds(step.durationMs)}</span>}
       </div>
       {below && <div className="step-result break-words pb-1 pl-5 text-ink-2">{below}</div>}
       {own.length > 0 && (

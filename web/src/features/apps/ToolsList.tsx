@@ -18,7 +18,7 @@ function ToolRow({ tool }: { tool: AppTool }) {
         onClick={() => setOpen(!open)}
       >
         <span className="flex-1 font-medium">{tool.title}</span>
-        <span className="tool-kind rounded-full bg-surface-hover px-2 text-[0.7rem] font-semibold text-ink-2">{KIND[tool.tier]}</span>
+        <span className="tool-kind rounded-full bg-surface-hover px-2 text-xs font-semibold text-ink-2">{KIND[tool.tier]}</span>
         <span aria-hidden className={cx("text-muted transition-transform motion-reduce:transition-none", open && "rotate-90")}>
           ›
         </span>

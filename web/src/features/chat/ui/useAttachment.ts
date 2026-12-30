@@ -27,12 +27,11 @@ export function useAttachment() {
     url,
     attachment: file ?? (url.trim() ? { uri: url.trim(), label: url.trim() } : null),
     pickFile,
-    removeFile: () => setFile(null),
     typeUrl(next: string): void {
       setUrl(next);
       if (next.trim()) setFile(null);
     },
-    clear(): void {
+    clear: () => {
       setFile(null);
       setUrl("");
     },

@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* The one breakpoint: below it the page is one column and the navigation is a drawer (web/DESIGN.md, "Layout"). */
+@custom-variant phone (@media (width < 700px));
+@custom-variant desk (@media (width >= 700px));
+
 /* The palette. Light on :root; the system's dark preference applies unless the person picked light; an explicit dark always wins.
    Components use the Tailwind names below (bg-elevated, text-muted, ...), never a raw colour, so both themes have one source. */
 :root {
@@ -13,7 +17,7 @@
   --danger-soft: rgba(220, 38, 38, 0.1);
   --warning: #b45309;
   --warning-soft: rgba(217, 119, 6, 0.12);
-  --success: #16a34a;
+  --success: #15803d;
   --scrim: rgba(20, 22, 26, 0.4);
   --bg: #ffffff;
   --bg-elevated: #ffffff;
@@ -23,8 +27,8 @@
   --border: #e3e5ea;
   --border-strong: #cdd0d7;
   --text: #14161a;
-  --text-secondary: #565a63;
-  --text-muted: #8a8e97;
+  --text-secondary: #464a52;
+  --text-muted: #626670;
   --card-shadow: 0 1px 2px rgba(20, 22, 26, 0.05), 0 1px 1px rgba(20, 22, 26, 0.04);
   --code-keyword: #b4232d; --code-string: #0a5c36; --code-number: #0550ae; --code-name: #6f42c1;
   /* One dot per domain, by its place in the list. The name is always beside it. */
@@ -36,7 +40,7 @@
     --accent: #3b82f6; --accent-hover: #60a5fa; --accent-2: #a78bfa; --accent-soft: rgba(59, 130, 246, 0.2);
     --danger: #f16565; --danger-soft: rgba(241, 101, 101, 0.14); --warning: #fbbf24; --warning-soft: rgba(251, 191, 36, 0.14); --success: #3ecf7e; --scrim: rgba(0, 0, 0, 0.6);
     --bg: #121317; --bg-elevated: #1a1c21; --sidebar-bg: #17181c; --surface: #23252b; --surface-hover: #2b2e35;
-    --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #aeb2bb; --text-muted: #767a84;
+    --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #bfc3cb; --text-muted: #9a9fa9;
     --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     --code-keyword: #ff7b72; --code-string: #7ee2a8; --code-number: #79c0ff; --code-name: #d2a8ff;
     --workspace-1: #60a5fa; --workspace-2: #c4b5fd; --workspace-3: #3ecf7e; --workspace-4: #fbbf24;
@@ -47,7 +51,7 @@
   --accent: #3b82f6; --accent-hover: #60a5fa; --accent-2: #a78bfa; --accent-soft: rgba(59, 130, 246, 0.2);
   --danger: #f16565; --danger-soft: rgba(241, 101, 101, 0.14); --warning: #fbbf24; --warning-soft: rgba(251, 191, 36, 0.14); --success: #3ecf7e; --scrim: rgba(0, 0, 0, 0.6);
   --bg: #121317; --bg-elevated: #1a1c21; --sidebar-bg: #17181c; --surface: #23252b; --surface-hover: #2b2e35;
-  --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #aeb2bb; --text-muted: #767a84;
+  --border: #2b2d34; --border-strong: #3c3f48; --text: #f1f2f4; --text-secondary: #bfc3cb; --text-muted: #9a9fa9;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   --code-keyword: #ff7b72; --code-string: #7ee2a8; --code-number: #79c0ff; --code-name: #d2a8ff;
   --workspace-1: #60a5fa; --workspace-2: #c4b5fd; --workspace-3: #3ecf7e; --workspace-4: #fbbf24;
@@ -86,6 +90,11 @@ body {
   @apply m-0 bg-page text-ink antialiased;
 }
 
+/* iOS zooms the page into any field whose text is smaller than this, and does not zoom back out. */
+@media (width < 700px) {
+  input, select, textarea { font-size: 16px; }
+}
+
 /* Something is in progress: a light passes over the words. Only on what is running (web/DESIGN.md, "Motion"). */
 .shimmer {
   background: linear-gradient(90deg, currentColor 40%, var(--accent) 50%, currentColor 60%) 0 0 / 300% 100%;
@@ -101,7 +110,7 @@ body {
 
 /* Rendered markdown: elements this app did not write class names onto. Tailwind's reset leaves headings, quotes and rules looking like
    plain text, so each gets its shape back here. */
-.markdown { font-size: 0.92rem; line-height: 1.6; }
+.markdown { font-size: 1rem; line-height: 1.65; }
 .markdown > * + * { margin-top: 0.75em; }
 .markdown :is(h1, h2, h3, h4, h5, h6) { font-weight: 650; line-height: 1.3; }
 .markdown h1 { font-size: 1.35em; }

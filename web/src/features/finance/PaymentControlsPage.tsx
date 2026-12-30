@@ -156,10 +156,8 @@ export function PaymentControlsPage({ ready, signedOut }: { ready: boolean; sign
   const check = data?.bank_check ?? null;
   const outside = check ? seriousCount(check) : null;
   return (
-    <section id="paymentControls" aria-labelledby="paymentControlsTitle" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
-      <h2 id="paymentControlsTitle" className="text-base font-semibold" title="What the control recorded and what its rules counted: the agent writes none of these figures.">
-        Payment controls
-      </h2>
+    <section id="paymentControls" aria-label="Payment controls" className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6">
+      <p className="text-sm text-ink-2">What the control recorded and what its rules counted: the agent writes none of these figures.</p>
       {signedOut && <p className={retryLine}>Sign in to see the payment controls.</p>}
       {!signedOut && isPending && ready && <div className={cx(skeleton, "h-40")} aria-hidden />}
       {!signedOut && forbidden && <p className={retryLine}>This page is for the team: ask someone who works the payment control to open it.</p>}

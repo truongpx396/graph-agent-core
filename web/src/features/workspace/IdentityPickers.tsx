@@ -13,11 +13,11 @@ function Picker({ field, title, caption }: { field: IdentityField; title: string
     if (next) setIdentity(field, next);
   };
   return (
-    <div className="flex shrink-0 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <label htmlFor={field} className={label}>
         {caption}
       </label>
-      <select id={field} title={title} className={cx(control, "max-w-36")} value={value} onChange={(event) => pick(event.target.value)}>
+      <select id={field} title={title} className={cx(control, "w-full")} value={value} onChange={(event) => pick(event.target.value)}>
         {values.map((option) => (
           <option key={option} value={option}>
             {option}
@@ -31,9 +31,9 @@ function Picker({ field, title, caption }: { field: IdentityField; title: string
 
 export function IdentityPickers() {
   return (
-    <>
+    <div className="flex gap-2 px-2.5 phone:col-span-2 desk:flex-col desk:group-data-folded/nav:hidden">
       <Picker field="tenant" caption="Tenant" title="Trusted-layer tenant id (X-Tenant-Id). A real deployment sets this from its sign-in, never from a field." />
       <Picker field="principal" caption="Principal" title="Your principal id (X-Principal-Id): which sessions and memories are yours within the tenant." />
-    </>
+    </div>
   );
 }

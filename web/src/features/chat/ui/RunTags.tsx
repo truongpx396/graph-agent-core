@@ -47,7 +47,7 @@ export function RunTags({ labels, className, size = "sm" }: { labels: readonly s
   return (
     <span className={cx("run-tags flex flex-wrap gap-1", className)}>
       {tags.map((tag) => (
-        <span key={tag.text} className={cx("run-tag rounded-full border", size === "md" ? "px-2 text-xs leading-5" : "px-1.5 text-[0.62rem] leading-4", TONE[tag.tone])} data-tone={tag.tone} title={tag.hint}>
+        <span key={tag.text} className={cx("run-tag rounded-full border", size === "md" ? "px-2 text-xs leading-5" : "px-1.5 text-xs leading-4", TONE[tag.tone])} data-tone={tag.tone} title={tag.hint}>
           {tag.text}
         </span>
       ))}

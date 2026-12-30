@@ -1,9 +1,10 @@
 import { type FormEvent, useState } from "react";
-import { button, control, cx } from "@/shared/lib/classes";
+import { button, control, cx, iconButton, navWords } from "@/shared/lib/classes";
+import { Icon } from "@/shared/ui/icons";
 import { lastOrganization } from "./pkce";
 import { useAuth } from "./store";
 
-/** Identity mode only: who is signed in, or where to sign in. It replaces the tenant and principal pickers. */
+/** Identity mode only: who is signed in (at the foot of the navigation), or where to sign in (above the page). It replaces the tenant and principal pickers. */
 export function AuthBox() {
   const { who, note, signIn, signOut } = useAuth();
   const [organization, setOrganization] = useState(lastOrganization);
@@ -12,14 +13,17 @@ export function AuthBox() {
     void signIn(organization);
   };
   return (
-    <form id="authBox" className="flex min-w-0 items-center gap-1.5" onSubmit={submit}>
+    <form id="authBox" className={cx("relative flex min-w-0 items-center gap-1.5", who && "px-2 py-1 phone:col-span-2 desk:group-data-folded/nav:flex-col")} onSubmit={submit}>
       {who ? (
         <>
-          <span id="authWho" className="truncate text-sm font-semibold">
+          <span aria-hidden="true" title={`Signed in as ${who}`} className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs font-semibold text-ink-2 uppercase">
+            {who.charAt(0)}
+          </span>
+          <span id="authWho" title={who} className={cx(navWords, "text-sm font-semibold")}>
             {who}
           </span>
-          <button type="button" id="authSignOut" className={button} onClick={signOut}>
-            Sign out
+          <button type="button" id="authSignOut" className={iconButton} title="Sign out" aria-label="Sign out" onClick={signOut}>
+            <Icon name="exit" label="" className="size-4" />
           </button>
         </>
       ) : (
@@ -39,7 +43,7 @@ export function AuthBox() {
           </button>
         </>
       )}
-      <output id="authNote" className="text-xs text-muted">
+      <output id="authNote" className="text-xs text-muted empty:hidden">
         {note ?? (who ? "" : "Sign in to chat.")}
       </output>
     </form>

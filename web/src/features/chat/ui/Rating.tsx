@@ -1,8 +1,8 @@
 // A person's thumbs on one answer (RUNTIME_PATTERNS.md 129). It shows what the server accepted: a rating that could not be saved goes back.
 import { type FormEvent, useState } from "react";
 import { chip, control, cx } from "@/shared/lib/classes";
+import { Icon } from "@/shared/ui/icons";
 import { sendFeedback } from "../api";
-import { Icon } from "./icons";
 
 export type RatingValue = "up" | "down";
 

@@ -4,15 +4,17 @@ import { useState } from "react";
 import { ConnectCard } from "@/features/apps";
 import type { Citation, ConnectPrompt } from "@/shared/api";
 import { button, chip, cx } from "@/shared/lib/classes";
+import { Icon } from "@/shared/ui/icons";
 import type { AssistantEntry, Notice } from "../model/entry";
 import { usageText } from "../model/usage";
 import { ActivityRail } from "./ActivityRail";
-import { Icon } from "./icons";
 import { Markdown } from "./Markdown";
 import { Rating } from "./Rating";
 import { StatusLine } from "./StatusLine";
 
 const box = "my-2 rounded-lg border border-line bg-surface px-3 py-2";
+/** What the agent says, and what it says it from. How it got there (the steps) stands above, and what to do with it below. */
+const answerBox = "answer-box my-1.5 rounded-2xl rounded-tl-sm border border-line bg-sidebar px-4 py-3";
 
 function Choices({ options, onPick, className }: { options: string[]; onPick: (option: string) => void; className?: string }) {
   return (
@@ -64,7 +66,7 @@ export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantE
   const [streamed, setStreamed] = useState(false);
   if (draft && !streamed) setStreamed(true);
   return (
-    <div className="msg assistant my-2 max-w-[85%] rounded-xl border border-line bg-elevated px-3.5 py-2.5 shadow-card wrap-anywhere">
+    <div className="msg assistant my-5 wrap-anywhere">
       <ActivityRail steps={steps} done={done} workedMs={workedMs} />
       {connectPrompts(steps).map((prompt) => (
         <ConnectCard key={prompt.app} prompt={prompt} onContinue={onAsk} />
@@ -77,30 +79,34 @@ export function AssistantMessage({ entry, onAsk, threadId }: { entry: AssistantE
         </div>
       )}
       {declined.length > 0 && <div className="declined mb-1 text-sm text-muted">Declined: {declined.join(", ")}. Nothing was changed by it.</div>}
-      {text && (
-        <div className={cx("answer-text markdown", draft && "draft-text", streamed && "streamed", muted && "mt-2 text-xs opacity-65")}>
-          <Markdown text={text} streaming={Boolean(draft)} animate={streamed} />
+      {(text || citations.length > 0) && (
+        <div className={muted ? undefined : answerBox}>
+          {text && (
+            <div className={cx("answer-text markdown", draft && "draft-text", streamed && "streamed", muted && "mt-2 text-xs opacity-65")}>
+              <Markdown text={text} streaming={Boolean(draft)} animate={streamed} />
+            </div>
+          )}
+          {citations.length > 0 && (
+            <div className="citations mt-2.5 flex flex-col gap-0.5 border-t border-line pt-2 text-xs text-muted">
+              <div className="font-semibold">Sources</div>
+              {citations.map((citation) => (
+                <div key={`${citation.marker}${citation.doc_id}`} className="citation-item flex gap-1.5">
+                  <span className="shrink-0 opacity-70">{citation.marker}</span>
+                  <SourceName citation={citation} />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {/* The card itself is above the composer; this says why the answer stopped here. */}
       {approval && <div className="mt-1 text-sm text-muted">Waiting for your approval</div>}
       {notice && <NoticeLine notice={notice} />}
-      {citations.length > 0 && (
-        <div className="citations mt-2.5 flex flex-col gap-0.5 border-t border-line pt-2 text-xs text-muted">
-          <div className="font-semibold">Sources</div>
-          {citations.map((citation) => (
-            <div key={`${citation.marker}${citation.doc_id}`} className="citation-item flex gap-1.5">
-              <span className="shrink-0 opacity-70">{citation.marker}</span>
-              <SourceName citation={citation} />
-            </div>
-          ))}
-        </div>
-      )}
       {followups.length > 0 && <Choices className="followups mt-2.5" options={followups} onPick={onAsk} />}
       {/* Keyed by the answer: another conversation's must never inherit a pressed thumb or a half-written comment. */}
       {messageId && <Rating key={`${threadId}:${messageId}`} threadId={threadId} messageId={messageId} initial={rating} />}
       {usage && (
-        <div className="usage mt-2 font-mono text-[0.68rem] text-muted" title={usage.model ?? undefined}>
+        <div className="usage mt-2 font-mono text-xs text-muted" title={usage.model ?? undefined}>
           {usageText(usage)}
         </div>
       )}

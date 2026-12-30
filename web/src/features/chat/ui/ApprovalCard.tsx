@@ -13,9 +13,9 @@
 import type { KeyboardEvent } from "react";
 import type { RunMail } from "@/shared/api";
 import { button, cx } from "@/shared/lib/classes";
+import { Icon, TIER_NAMES } from "@/shared/ui/icons";
 import type { Approval } from "../model/entry";
 import { someoneElses } from "../model/store";
-import { Icon, TIER_NAMES } from "./icons";
 
 interface ItemView {
   key: string;
@@ -45,7 +45,7 @@ function rows(approval: Approval): ItemView[] {
   });
 }
 
-const caption = "text-[0.68rem] font-semibold tracking-wide text-muted uppercase";
+const caption = "text-xs font-semibold tracking-wide text-muted uppercase";
 
 function Item({ item }: { item: ItemView }) {
   return (
@@ -53,7 +53,7 @@ function Item({ item }: { item: ItemView }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{item.title}</span>
         {item.tier && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[0.68rem] text-ink-2">
+          <span className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-ink-2">
             <Icon name={item.tier} label="" className="size-3" />
             {TIER_NAMES[item.tier]}
           </span>
@@ -75,7 +75,7 @@ function Item({ item }: { item: ItemView }) {
       <p className="approval-where mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
         {item.target && <span>{item.target}</span>}
         {item.visibleTo && <span>· Seen by {item.visibleTo}</span>}
-        <span className={cx("rounded-full border px-1.5 text-[0.65rem] leading-4", item.reversible ? "border-line" : "border-warning bg-warning-soft font-semibold text-warning")}>
+        <span className={cx("rounded-full border px-1.5 text-xs leading-4", item.reversible ? "border-line" : "border-warning bg-warning-soft font-semibold text-warning")}>
           {item.reversible ? "Can be undone" : "Can't be undone"}
         </span>
       </p>
@@ -159,7 +159,7 @@ export function ApprovalCard({
           <button type="button" className={cx(button, "px-3.5")} onClick={() => onDecide(false)}>
             Decline
           </button>
-          <span className="ml-auto hidden text-[0.7rem] text-muted group-focus:inline">⏎ approve · esc decline</span>
+          <span className="ml-auto hidden text-xs text-muted group-focus:inline">⏎ approve · esc decline</span>
         </div>
       ) : (
         <p className="approval-read-only text-xs text-muted">

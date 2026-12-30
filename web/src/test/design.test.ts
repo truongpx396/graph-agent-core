@@ -17,6 +17,15 @@ const PALETTE = /\b(?:bg|text|border|ring|from|to|via|fill|stroke|accent|outline
 /** The blocks of app/styles.css that define the tokens. */
 const TOKEN_BLOCKS = /(?::root(?:\[[^\]]*\]|:not\([^)]*\))?|@theme inline)\s*\{[^{}]*\}/g;
 
+/** The colours a block of tokens sets, by name. */
+const tokens = (block: string) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/g)].map((match) => [match[1], match[2] ?? ""]));
+/** WCAG 2.2, relative luminance and contrast ratio. */
+const luminance = (hex: string) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255).map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+
 const outsideTheTokens = (path: string, text: string) => (path === "app/styles.css" ? text.replace(TOKEN_BLOCKS, "") : text);
 
 describe("web/DESIGN.md", () => {
@@ -29,6 +38,35 @@ describe("web/DESIGN.md", () => {
       [...(outsideTheTokens(path, text).match(RAW_COLOUR) ?? []), ...(text.match(PALETTE) ?? [])].map((found) => `${path}: ${found}`),
     );
     expect(raw).toEqual([]);
+  });
+
+  it("keeps every button of the folded navigation: signing out was one of the things folding hid", () => {
+    expect(sources.filter(({ text }) => /<button[^>]*group-data-folded\/nav:hidden/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
+  it("keeps every kind of text readable on every surface it is put on, in both themes (WCAG AA: 4.5 to 1)", () => {
+    const css = sources.find((file) => file.path === "app/styles.css")?.text ?? "";
+    const block = (start: string) => tokens(css.slice(css.indexOf(start), css.indexOf("}", css.indexOf(start))));
+    const light = block(":root {");
+    const themes = { light, dark: { ...light, ...block(':root[data-theme="dark"]') }, "the system's dark": { ...light, ...block(':root:not([data-theme="light"])') } };
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
+    const unreadable = Object.entries(themes).flatMap(([theme, token]) =>
+      [
+        ...["text", "text-secondary", "text-muted"].flatMap((text) => ["bg", "bg-elevated", "sidebar-bg", "surface", "surface-hover"].map((on) => [text, on])),
+        ...["accent", "danger", "warning", "success"].flatMap((text) => ["bg", "bg-elevated"].map((on) => [text, on])),
+      ]
+        .map(([text = "", on = ""]) => ({ what: `${theme}: ${text} on ${on}`, ratio: contrast(token[text] ?? "", token[on] ?? "") }))
+        .filter(({ ratio }) => !(ratio >= 4.5))
+        .map(({ what, ratio }) => `${what} is ${ratio.toFixed(2)}`),
+    );
+    expect(unreadable).toEqual([]);
+  });
+
+  it("sets no text smaller than 12 pixels", () => {
+    const small = sources.flatMap(({ path, text }) =>
+      [...text.matchAll(/text-\[(0?\.\d+)rem\]/g)].filter((match) => Number(match[1]) < 0.75).map((match) => `${path}: ${match[0]}`),
+    );
+    expect(small).toEqual([]);
   });
 
   it("the rule itself rejects what it should", () => {

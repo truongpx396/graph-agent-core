@@ -16,6 +16,10 @@ export interface History {
   retry: () => void;
 }
 
+export const MESSAGES_ID = "messages";
+/** Where an entry is on the page, for the outline to go to it. */
+export const entryId = (id: string) => `entry-${id}`;
+
 /** How close to the end still counts as reading the newest line. */
 const NEAR_END_PX = 80;
 
@@ -68,7 +72,7 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
   const ask = (text: string) => void send(text);
   const empty = !history.loading && !history.failed && history.entries.length === 0 && live.length === 0;
   return (
-    <div id="messages" ref={element} onScroll={(event) => look(event.currentTarget)} className="relative min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
+    <div id={MESSAGES_ID} ref={element} onScroll={(event) => look(event.currentTarget)} className="relative min-h-0 flex-1 overflow-y-auto px-0.5 py-2">
       {history.hasEarlier && (
         <button type="button" className={loadEarlierClass} disabled={history.loadingEarlier} onClick={history.loadEarlier}>
           Load earlier messages
@@ -97,15 +101,16 @@ export function Transcript({ history, welcome }: { history: History; welcome?: R
         return (
           <div
             key={entry.id}
+            id={entryId(entry.id)}
             className={
               entry.kind === "user"
-                ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl bg-linear-135 from-accent to-accent-2 px-3.5 py-2.5 text-accent-contrast shadow-card wrap-anywhere"
+                ? "msg user my-2 ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 text-ink wrap-anywhere"
                 : "msg system my-2 text-center text-sm italic text-muted wrap-anywhere"
             }
           >
-            {entry.kind === "user" && entry.author && <span className="msg-author mb-0.5 block text-right text-[0.7rem] opacity-80">{entry.author}</span>}
+            {entry.kind === "user" && entry.author && <span className="msg-author mb-0.5 block text-right text-xs text-muted">{entry.author}</span>}
             {entry.text}
-            {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-[0.7rem] opacity-80">Autonomous</span>}
+            {entry.kind === "user" && entry.autonomous && <span className="msg-mode block text-right text-xs text-muted">Autonomous</span>}
           </div>
         );
       })}
