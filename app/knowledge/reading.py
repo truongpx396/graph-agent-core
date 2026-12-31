@@ -96,7 +96,7 @@ async def _ask(ctx: SecurityCtx, document_id: str, instructions: str, text: str)
     return content if isinstance(content, str) else ""
 
 
-async def read_facts(ctx: SecurityCtx, doc: KnowledgeDocument, titles: Sequence[str], known_quotes: frozenset[str]) -> tuple[list[NewFact], int]:
+async def read_facts(ctx: SecurityCtx, doc: KnowledgeDocument, titles: Sequence[str], known_quotes: frozenset[str], *, instructions: str = _READ) -> tuple[list[NewFact], int]:
     """The facts of a document that pass every check, and how many proposals did not. A part the model answered with something else is asked once more, then the document fails: a
     document half read looks the same as one that says nothing more."""
     choices = nearest_titles(f"{doc.title} {' '.join(doc.sentences)}", titles, MAX_TITLES)
@@ -108,7 +108,7 @@ async def read_facts(ctx: SecurityCtx, doc: KnowledgeDocument, titles: Sequence[
         numbered = "\n".join(f"{n}. {s}" for n, s in enumerate(part, start=1))
         prompt = f"PAGES:\n{chr(10).join(f'- {t}' for t in named) or '(none yet)'}\n\nDOCUMENT: {doc.title}\n{frame_untrusted(numbered)}\nReturn the JSON only."
         for attempt in (1, 2):
-            read = facts_in(await _ask(ctx, doc.id, _READ, prompt), tenant=doc.tenant, document_id=doc.id, title=doc.title, sentences=doc.sentences, first=first, known_quotes=known_quotes, pages=named)
+            read = facts_in(await _ask(ctx, doc.id, instructions, prompt), tenant=doc.tenant, document_id=doc.id, title=doc.title, sentences=doc.sentences, first=first, known_quotes=known_quotes, pages=named)
             if read is not None:
                 break
             metrics.agent_knowledge_reading_total.labels(outcome="unparsed").inc()
@@ -146,13 +146,14 @@ async def compare(ctx: SecurityCtx, doc: KnowledgeDocument, facts: Sequence[NewF
     return out
 
 
-async def _read(ctx: SecurityCtx, doc: KnowledgeDocument) -> tuple[list[NewFact], int]:
+async def facts_of(ctx: SecurityCtx, doc: KnowledgeDocument, *, instructions: str = _READ) -> tuple[list[NewFact], int]:
+    """The facts of a document (or of what `drafts.py` makes look like one), each with what it does to a known one, and how many proposals were dropped. Stores nothing."""
     store = knowledge_store.get()
     if (refusal := await runtime_module.allowance_refusal(ctx)) is not None:
         raise ReadingStoppedError(f"the spending limit was reached ({refusal.code})")
     titles = [p.title for p in await store.pages(doc.tenant) if p.domains == doc.domains]
     decided = await store.facts(doc.tenant, source=doc.source)
-    facts, dropped = await read_facts(ctx, doc, titles, frozenset(plain(f.quote) for f in decided if f.quote))
+    facts, dropped = await read_facts(ctx, doc, titles, frozenset(plain(f.quote) for f in decided if f.quote), instructions=instructions)
     slots = asyncio.Semaphore(CALLS_AT_ONCE)
 
     async def nearest(fact: NewFact) -> list[Fact]:
@@ -172,7 +173,7 @@ async def read_next() -> bool:
         return False
     ctx: SecurityCtx = {"tenant": doc.tenant, "principal": doc.uploaded_by, "claims": {}}
     try:
-        facts, dropped = await _read(ctx, doc)
+        facts, dropped = await facts_of(ctx, doc)
         stored = await store.finish_document(doc, facts, dropped=dropped)
         await facts_index.put(doc.tenant, stored)
     except Exception as exc:  # noqa: BLE001 - one document must not end the loop; counted and alerted, and the document says why

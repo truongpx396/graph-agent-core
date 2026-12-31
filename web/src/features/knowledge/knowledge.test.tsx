@@ -1,0 +1,243 @@
+// The knowledge pages as an editor and a reader use them, against a fake API.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeApi, json } from "@/test/fakeApi";
+import { KnowledgePages } from "./KnowledgePages";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
+
+const page = (id: string, title: string, more: object = {}) => ({
+  id, title, domains: null, question: null, published_version: 1, accepted: 1, waiting: 0, conflicts: 0, gone: 0, unsourced: 0, unpublished_changes: false, updated_at: "2026-12-30T09:00:00Z", ...more,
+});
+const fact = (id: string, statement: string, more: object = {}) => ({
+  id, page_id: "p1", page_title: "Business travel", statement, state: "waiting", relation: "new", other: null, document_id: "d1", document_title: "march.pdf", quote: `${statement} (as written)`,
+  effective_on: null, said_by: null, gone: false, created_at: null, ...more,
+});
+const line = (fact_id: string, statement: string, more: object = {}) => ({
+  fact_id, statement, effective_on: null, before: [], said_by: null, sources: [{ document_id: "d0", title: "travel.pdf", quote: `${statement} (as written)` }], ...more,
+});
+const old = fact("f0", "Hotels: 220 dollars.", { state: "accepted", document_title: "travel.pdf" });
+const change = fact("f1", "Hotels: 260 dollars.", { relation: "replaces", other: old, effective_on: "2027-03-01" });
+const travel = page("p1", "Business travel", { waiting: 1, conflicts: 1 });
+const DECIDE = "POST /v1/knowledge/facts/f1/decide";
+
+function show(hash: string, routes: Parameters<typeof fakeApi>[0] = {}, { editor = true, pages = [travel, page("p2", "Flights")] } = {}) {
+  window.location.hash = hash;
+  const api = fakeApi({ "GET /v1/knowledge/pages": () => json({ can_edit: editor, reads_documents: true, pages }), ...routes });
+  const view = render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <KnowledgePages names={{ support: "Support Copilot" }} />
+    </QueryClientProvider>,
+  );
+  const all = (selector: string) => [...view.container.querySelectorAll(selector)].map((item) => item.textContent ?? "");
+  return { api, user: userEvent.setup(), all, container: view.container };
+}
+
+const detail = (more: object = {}) => ({ can_edit: false, page: page("p1", "Business travel"), lines: [line("f0", "Hotels: 220 dollars.")], published_at: "2026-12-30T09:00:00Z", published_by: "Kim", draft: null, facts: [], versions: [], ...more });
+const review = (...facts: object[]) => ({ "GET /v1/knowledge/review": () => json({ can_edit: true, facts, more: false }) });
+const draft = (statement: string, more: object = {}) => ({ statement, quote: `We agreed: ${statement}`, said_by: "Bo", page_title: "Business travel", relation: "new", other: null, ...more });
+const doc = (id: string, title: string, more: object) => ({ id, title, domains: null, status: "read", queued_at: "2026-12-30T09:00:00Z", read_at: null, facts: 0, dropped: 0, unread: 0, changed: false, error: null, ...more });
+
+describe("the list of pages", () => {
+  it("puts what needs an editor first, says what it needs, and offers to start one", async () => {
+    const { all } = show("#/knowledge", {}, { pages: [page("p2", "Flights", { domains: ["support"] }), travel] });
+    await waitFor(() => expect(all(".knowledge-item")).toHaveLength(2));
+    const [first, second] = all(".knowledge-item");
+    expect(first).toContain("Business travel");
+    expect(first).toContain("1 contradiction to settle");
+    expect(second).toContain("Support Copilot");
+    expect(all(".knowledge-needs")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Start a page" }).getAttribute("href")).toBe("#/knowledge/new");
+  });
+
+  it("shows a reader the pages and the map, and nothing of the review", async () => {
+    show("#/knowledge", {}, { editor: false, pages: [page("p2", "Flights")] });
+    expect((await screen.findByRole("link", { name: "Flights" })).getAttribute("href")).toBe("#/knowledge/pages/p2");
+    expect(within(screen.getByRole("navigation", { name: "Knowledge" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Pages", "Map"]);
+    expect(screen.queryByRole("link", { name: "Start a page" })).toBeNull();
+  });
+});
+
+describe("one page", () => {
+  it("shows a reader each line with the document's own words, and what it replaced", async () => {
+    const lines = [line("f1", "Hotels: 260 dollars.", { effective_on: "2027-03-01", before: [{ statement: "Hotels: 220 dollars." }] }), line("f3", "Ask Bo first.", { said_by: "Kim", sources: [] })];
+    const { all } = show("#/knowledge/pages/p1", { "GET /v1/knowledge/pages/p1": () => json(detail({ lines })) }, { editor: false });
+    await waitFor(() => expect(all(".knowledge-line")).toHaveLength(2));
+    const [first, second] = all(".knowledge-line");
+    for (const words of ["Hotels: 260 dollars.", "Before", "Hotels: 220 dollars.", "travel.pdf", "“Hotels: 260 dollars. (as written)”"]) expect(first).toContain(words);
+    expect(second).toContain("Stated by Kim. No document says this.");
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  });
+
+  it("shows an editor what publishing changes, and publishes the version they were looking at", async () => {
+    const next = [line("f1", "Hotels: 260 dollars."), line("f4", "Trains: second class.")];
+    const lines = [line("f1", "Hotels: 220 dollars."), line("f5", "Taxis are paid back.")];
+    const { api, user, container, all } = show("#/knowledge/pages/p1", {
+      "GET /v1/knowledge/pages/p1": () => json(detail({ can_edit: true, page: page("p1", "Business travel", { published_version: 3, unpublished_changes: true }), lines, draft: next })),
+      "POST /v1/knowledge/pages/p1/publish": () => json({ detail: "Somebody published meanwhile." }, 409),
+    });
+    const publish = await screen.findByRole("button", { name: "Publish" });
+    expect(all(".knowledge-draft .knowledge-line").map((text) => text.slice(0, 9))).toEqual(["ChangedHo", "NewTrains"]);
+    expect(container.textContent).toContain("Taken off: Taxis are paid back.");
+    await user.click(publish);
+    expect((await screen.findByRole("alert")).textContent).toContain("Somebody published meanwhile.");
+    expect(api.sent("POST /v1/knowledge/pages/p1/publish")[0]?.body).toEqual({ expected_version: 3 });
+  });
+
+  it("does not say whether a page it may not show exists", async () => {
+    show("#/knowledge/pages/p9", {}, { editor: false });
+    expect(await screen.findByText(/does not exist, is not published, or is not yours/)).toBeTruthy();
+  });
+});
+
+describe("the review", () => {
+  it("shows a change beside what it would replace, uses it, and takes that back", async () => {
+    let waiting = [fact("f2", "Meals: 60 dollars."), change];
+    const { api, user, all } = show("#/knowledge/review", {
+      "GET /v1/knowledge/review": () => json({ can_edit: true, facts: waiting, more: false }),
+      [DECIDE]: () => {
+        waiting = waiting.length === 2 ? waiting.slice(0, 1) : [...waiting, change];
+        return json(change);
+      },
+    });
+    await waitFor(() => expect(all(".fact-card")).toHaveLength(2));
+    const [first] = all(".fact-card");
+    for (const words of ["This would replace", "NowHotels: 220 dollars.", "NewHotels: 260 dollars.", "travel.pdf", "march.pdf"]) expect(first).toContain(words);
+
+    await user.click(screen.getByRole("button", { name: "Use the new one" }));
+    await waitFor(() => expect(all(".fact-card")).toHaveLength(1));
+    expect(api.sent(DECIDE)[0]?.body).toEqual({ decision: "accept", replaces: true, statement: null, page_id: null });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(all(".fact-card")).toHaveLength(2));
+    expect(api.sent(DECIDE).at(-1)?.body).toEqual({ decision: "reopen", replaces: false });
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("does not call a statement that waits too what the page says", async () => {
+    show("#/knowledge/review", review({ ...change, other: { ...old, state: "waiting" } }));
+    expect(await screen.findByText("This would replace a statement that waits for you too.")).toBeTruthy();
+    expect(screen.getByText("Also waiting")).toBeTruthy();
+  });
+
+  it("sends the editor's wording and the page they chose, among pages the same people read", async () => {
+    const pages = [travel, page("p2", "Flights"), page("p3", "For customers", { domains: ["support-public"] })];
+    const { api, user } = show("#/knowledge/review", { ...review(fact("f1", "Hotels: 260 dollars.")), [DECIDE]: () => json(change) }, { pages });
+    await user.click(await screen.findByRole("button", { name: "Reword" }));
+    const words = screen.getByLabelText(/Your wording/);
+    await user.clear(words);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Accept" }).disabled).toBe(true);
+    await user.type(words, "Hotels cost at most 260 dollars.");
+    const choice = screen.getByLabelText("Page");
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent)).toEqual(["Business travel", "Flights"]);
+    await user.selectOptions(choice, "Flights");
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(api.sent(DECIDE)[0]?.body).toEqual({ decision: "accept", replaces: false, statement: "Hotels cost at most 260 dollars.", page_id: "p2" }));
+  });
+
+  it("says a line is out of date, and that keeping it makes it the editor's word", async () => {
+    const { api, user } = show("#/knowledge/review", { ...review({ ...change, state: "accepted", gone: true }), [DECIDE]: () => json({ detail: "Somebody decided first." }, 409) });
+    expect(await screen.findByText(/no longer says this, so it is off the page/)).toBeTruthy();
+    expect(screen.queryByText(/This would replace/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Keep it as my own statement" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Somebody decided first.");
+    expect(api.sent(DECIDE)[0]?.body).toMatchObject({ decision: "accept", replaces: false });
+  });
+});
+
+describe("the documents", () => {
+  it("says how each reading went and links to what it changes", async () => {
+    const documents = [doc("d1", "march.pdf", { facts: 3, dropped: 1, changed: true }), doc("d2", "scan.pdf", { status: "failed", error: "the model did not answer" })];
+    const { all } = show("#/knowledge/documents", { "GET /v1/knowledge/documents": () => json({ can_edit: true, documents }) });
+    await waitFor(() => expect(all(".knowledge-document")).toHaveLength(2));
+    const [march, scan] = all(".knowledge-document");
+    for (const words of ["A newer version", "3 statements", "1 left out"]) expect(march).toContain(words);
+    expect(scan).toContain("Could not be read: the model did not answer");
+    expect(screen.getAllByRole("link", { name: "What it changes" }).map((link) => link.getAttribute("href"))).toEqual(["#/knowledge/documents/d1"]);
+  });
+
+  it("shows one document's effect on every page, counting a contradiction between two pages once", async () => {
+    const across = { ...change, page_id: "p1" };
+    const pages = [{ page: travel, facts: [across, fact("f6", "Meals: 60 dollars.", { state: "accepted" })] }, { page: page("p2", "Flights"), facts: [across, fact("f7", "Seats: economy.")] }];
+    const { all } = show("#/knowledge/documents/d1", { "GET /v1/knowledge/documents/d1/changes": () => json({ document: { id: "d1", title: "march.pdf", status: "read" }, pages }) });
+    await waitFor(() => expect(all(".changed-page")).toHaveLength(2));
+    expect(all(".document-summary")).toEqual(["Touches 2 pages · 1 line changes or contradicts what is known · 1 new to review"]);
+    expect(all(".changed-page")[0]).toContain("On the page: Meals: 60 dollars.");
+  });
+});
+
+describe("the map", () => {
+  const map = {
+    can_edit: true,
+    pages: [travel, page("p2", "Flights"), page("p3", "Parking", { gone: 1 })],
+    links: [{ a: "p1", b: "p2", documents: ["travel.pdf"], conflicts: 0 }, { a: "p1", b: "p3", documents: [], conflicts: 2 }],
+  };
+  const routes = { "GET /v1/knowledge/map": () => json(map) };
+
+  it("draws every page with its state in words, and opens around the one that is chosen", async () => {
+    const { container } = show("#/knowledge/map", routes);
+    await waitFor(() => expect(container.querySelectorAll(".map-page")).toHaveLength(3));
+    expect(container.querySelectorAll("#knowledgeMap line")).toHaveLength(2);
+    expect([...container.querySelectorAll(".map-page")].map((node) => [node.getAttribute("aria-label"), node.getAttribute("href")])).toEqual([
+      ["Business travel: has a contradiction to settle", "#/knowledge/map?around=p1"],
+      ["Flights: every line has its document", "#/knowledge/map?around=p2"],
+      ["Parking: has a line its document no longer says", "#/knowledge/map?around=p3"],
+    ]);
+  });
+
+  it("says in words what connects the page in the middle to the others", async () => {
+    const { all, container } = show("#/knowledge/map?around=p1", routes);
+    await waitFor(() => expect(all(".map-link")).toEqual(["Flights · both in travel.pdf", "Parking · 2 contradictions"]));
+    expect(container.querySelector('.map-page[href="#/knowledge/pages/p1"]')).not.toBeNull();
+  });
+});
+
+describe("a conversation's drafts", () => {
+  const FIND = "POST /v1/knowledge/drafts";
+  const KEEP = "POST /v1/knowledge/drafts/keep";
+
+  it("reads nothing until asked, then keeps only what was picked, beside what it changes", async () => {
+    const drafts = [draft("Hotels: 260 dollars.", { relation: "conflicts", other: old }), draft("Trains: second class."), draft("Meals: 60 dollars.", { relation: "same", other: fact("f2", "Meals: 60 dollars.") })];
+    const { api, user, all } = show("#/knowledge/drafts/t1", { [FIND]: () => json({ drafts }), [KEEP]: () => json({ kept: 1 }) });
+    const read = await screen.findByRole("button", { name: "Read the conversation" });
+    expect(api.sent(FIND)).toEqual([]);
+    await user.click(read);
+    await waitFor(() => expect(all(".knowledge-found")).toHaveLength(3));
+    expect(all(".knowledge-found")[0]).toContain("Contradicts: Hotels: 220 dollars.");
+    expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((box) => box.checked)).toEqual([true, true, false]);
+
+    await user.click(screen.getByRole("checkbox", { name: "Trains: second class." }));
+    await user.click(screen.getByRole("button", { name: "Send 1 to the review" }));
+    expect(await screen.findByText(/1 statement waits for review/)).toBeTruthy();
+    expect(api.sent(KEEP)[0]?.body).toEqual({ thread_id: "t1", drafts: [{ statement: "Hotels: 260 dollars.", quote: "We agreed: Hotels: 260 dollars.", page_title: "Business travel", relation: "conflicts", other_id: "f0" }] });
+  });
+
+  it("says why a conversation could not be read, and when it settled nothing", async () => {
+    const { user } = show("#/knowledge/drafts/t1", { [FIND]: () => json({ detail: "The conversation is not settled yet." }, 409) });
+    await user.click(await screen.findByRole("button", { name: "Read the conversation" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("not settled yet");
+  });
+
+  it("says so when it settled nothing", async () => {
+    const { user } = show("#/knowledge/drafts/t2", { [FIND]: () => json({ drafts: [] }) });
+    await user.click(await screen.findByRole("button", { name: "Read the conversation" }));
+    expect(await screen.findByText(/settled nothing/)).toBeTruthy();
+  });
+});
+
+describe("starting a page", () => {
+  it("starts from the question the address carries and opens the page", async () => {
+    const { api, user } = show("#/knowledge/new?question=Where%20can%20I%20park%3F", { "POST /v1/knowledge/pages": () => json(page("p8", "Parking")) });
+    const topic = await screen.findByLabelText("Topic");
+    await user.clear(topic);
+    await user.type(topic, "Parking");
+    await user.selectOptions(screen.getByLabelText(/Who reads it/), "Support Copilot");
+    await user.click(screen.getByRole("button", { name: "Start the page" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/knowledge/pages/p8"));
+    expect(api.sent("POST /v1/knowledge/pages")[0]?.body).toEqual({ title: "Parking", question: "Where can I park?", domains: ["support"] });
+  });
+});

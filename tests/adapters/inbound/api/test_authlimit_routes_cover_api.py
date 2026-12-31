@@ -63,6 +63,10 @@ EXPECTED_CLASS = {
     ("POST", "/v1/knowledge/facts/{fact_id}/decide"): "read",  # one small update; an editor clears many in a row, which the upload allowance would stop
     ("GET", "/v1/knowledge/documents"): "read",
     ("GET", "/v1/knowledge/export"): "upload",  # every page at once
+    ("POST", "/v1/knowledge/drafts"): "turn",  # it spends a model call
+    ("POST", "/v1/knowledge/drafts/keep"): "upload",  # embeds what was picked
+    ("GET", "/v1/knowledge/documents/{document_id}/changes"): "read",
+    ("GET", "/v1/knowledge/map"): "read",
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"): "read",  # two indexed reads and a page; a person opens it, nothing polls it
     ("GET", "/v1/finance/overview"): "read",  # the Payment controls page, read when opened and again at a slow interval
     ("POST", "/chat/cancel"): "cancel",
@@ -158,6 +162,8 @@ def test_only_the_routes_that_start_work_are_limited():
         ("POST", "/chat/stream/queued"),
         ("POST", "/chat/resume"),
         ("POST", "/chat/compact"),
+        ("POST", "/v1/knowledge/drafts"),
+        ("POST", "/v1/knowledge/drafts/keep"),
         ("POST", "/v1/system-runs"),
         ("POST", "/ingest/upload"),
         ("DELETE", "/ingest/documents"),

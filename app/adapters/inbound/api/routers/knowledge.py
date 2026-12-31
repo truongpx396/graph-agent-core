@@ -4,6 +4,7 @@ Two kinds of caller. Anyone may read a PUBLISHED page of an assistant they may o
 sees its drafts, decides on facts and publishes. A page a person may not see is answered as one that does not exist, and a request that names a fact or a page is checked against the page's
 own audience here, before anything is changed.
 """
+import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import asdict
@@ -11,14 +12,23 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from app.adapters.inbound.api.deps import get_ctx, openable_domains
+from app.adapters.inbound.api.deps import get_ctx, get_domain, openable_domains
 from app.adapters.inbound.api.schemas import (
     KnowledgeDecision,
+    KnowledgeDocumentChanges,
     KnowledgeDocumentList,
     KnowledgeDocumentStatus,
+    KnowledgeDraft,
+    KnowledgeDraftKeep,
+    KnowledgeDraftList,
+    KnowledgeDraftRequest,
+    KnowledgeDraftsKept,
     KnowledgeFact,
     KnowledgeLine,
+    KnowledgeLink,
+    KnowledgeMap,
     KnowledgePage,
+    KnowledgePageChanges,
     KnowledgePageDetail,
     KnowledgePageList,
     KnowledgePagePublish,
@@ -28,19 +38,32 @@ from app.adapters.inbound.api.schemas import (
     KnowledgeStatement,
     KnowledgeVersion,
 )
+from app.agent.runtime import sessions
+from app.agent.runtime.stream import get_pending_approval
 from app.core.config import settings
 from app.core.knowledge_access import KNOWLEDGE_EDITOR_ONLY, may_edit_knowledge
 from app.core.knowledge_pages import (
     clean_statement,
     clean_title,
+    is_read,
     may_see,
     page_lines,
 )
 from app.core.security import SecurityCtx
-from app.core.session_access import split_names
+from app.core.session_access import Action, split_names
 from app.domains.registry import DOMAINS
+from app.knowledge import drafts as knowledge_drafts
 from app.knowledge import pages as knowledge
-from app.ports.outbound.knowledge_pages import Fact, Page, knowledge_store
+from app.knowledge.reading import ReadingStoppedError
+from app.ports.outbound.jobs import turn_queue
+from app.ports.outbound.knowledge_pages import (
+    Fact,
+    KnowledgeDocument,
+    Page,
+    knowledge_store,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/knowledge", tags=["knowledge"])
 
@@ -225,8 +248,83 @@ async def list_read_documents(ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeD
         return KnowledgeDocumentList(can_edit=False)
     documents = [d for d in await knowledge_store.get().documents(ctx["tenant"], DOCUMENT_LIMIT) if _sees(ctx, d.domains)]
     return KnowledgeDocumentList(
-        can_edit=True, documents=[KnowledgeDocumentStatus.model_validate({**asdict(d), "domains": list(d.domains) if d.domains else None, "changed": d.replaces is not None}) for d in documents]
+        can_edit=True, documents=[_status_out(d) for d in documents]
     )
+
+
+def _status_out(doc: KnowledgeDocument) -> KnowledgeDocumentStatus:
+    return KnowledgeDocumentStatus.model_validate({**asdict(doc), "domains": list(doc.domains) if doc.domains else None, "changed": doc.replaces is not None})
+
+
+@router.get("/documents/{document_id}/changes", response_model=KnowledgeDocumentChanges, responses={404: {"description": "No such document for this caller."}})
+async def read_document_changes(document_id: str, ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeDocumentChanges:
+    """What this document changes: every page it says something on, what it adds there, what it contradicts or replaces, and which lines it no longer supports. A knowledge editor only."""
+    _editor(ctx)
+    store, tenant = knowledge_store.get(), ctx["tenant"]
+    doc = next(iter(await store.documents(tenant, 1, document_id=document_id)), None)
+    if doc is None or not _sees(ctx, doc.domains):
+        raise HTTPException(404, "no such document")
+    said = await _with_others(ctx, [f for f in await store.facts(tenant, source=doc.source) if f.state != "rejected"])
+    by_page: dict[str, list[KnowledgeFact]] = {}
+    for fact in said:
+        for page_id in dict.fromkeys((fact.page_id, *([fact.other.page_id] if fact.other else []))):  # the page it contradicts too, when other people read that one
+            by_page.setdefault(page_id, []).append(fact)
+    pages = [KnowledgePageChanges(page=_page_out(p), facts=by_page[p.id]) for p in await store.pages(tenant) if p.id in by_page]
+    pages.sort(key=lambda p: not any(f.gone or f.relation in ("replaces", "conflicts") for f in p.facts))
+    return KnowledgeDocumentChanges(document=_status_out(doc), pages=pages)
+
+
+@router.get("/map", response_model=KnowledgeMap)
+async def read_knowledge_map(ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeMap:
+    """The pages this caller may read and what connects them: a document that says something on both, or a contradiction between them."""
+    can_edit = may_edit_knowledge(ctx, settings)
+    store, tenant = knowledge_store.get(), ctx["tenant"]
+    pages = [p for p in await store.pages(tenant) if _sees(ctx, p.domains) and (can_edit or p.published_version)]
+    shown = {p.id for p in pages}
+    links = [KnowledgeLink(a=x.a, b=x.b, documents=list(x.documents), conflicts=x.conflicts if can_edit else 0) for x in await store.links(tenant) if {x.a, x.b} <= shown and (can_edit or x.documents)]
+    return KnowledgeMap(can_edit=can_edit, pages=[_page_out(p) if can_edit else _published_out(p) for p in pages], links=links)
+
+
+async def _settled(ctx: SecurityCtx, thread_id: str, domain: str) -> bool:
+    """Checks that an editor may draft from this conversation; returns whether it is their own."""
+    _editor(ctx)
+    may_read = await sessions.authorize(ctx, thread_id, domain, Action.READ)
+    if not may_read.allowed:
+        raise HTTPException(404, "session not found")
+    if not is_read([domain], [], settings):
+        raise HTTPException(409, "Knowledge pages are not turned on for this assistant.")
+    if await turn_queue.get().turn_in_flight(thread_id) is not None or await get_pending_approval(thread_id) is not None:
+        raise HTTPException(409, "The conversation is not settled yet: something in it is still running or waiting for an answer.")
+    return may_read.basis == "owner"
+
+
+_THREAD: dict[int | str, dict[str, Any]] = {404: {"description": "No such conversation for this caller."}, 409: {"description": "Not settled yet, or knowledge pages are not turned on for its assistant."}}
+
+
+@router.post("/drafts", response_model=KnowledgeDraftList, responses={**_EDITOR, **_THREAD, 503: {"description": "The model, or the spending limit, said no."}})
+async def draft_from_conversation(body: KnowledgeDraftRequest, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> KnowledgeDraftList:
+    """Reads what the PEOPLE in a settled conversation stated as a rule or a decision, never what the assistant answered, and stores nothing. It spends a model call or two."""
+    own = await _settled(ctx, body.thread_id, domain)
+    try:
+        drafts = await knowledge_drafts.propose(ctx, body.thread_id, domain, own=own)
+    except Exception as exc:
+        logger.warning("knowledge_drafts_failed", extra={"error_class": type(exc).__name__})
+        raise HTTPException(503, str(exc) if isinstance(exc, ReadingStoppedError) else "The conversation could not be read now. Try again.") from exc
+    return KnowledgeDraftList(drafts=[
+        KnowledgeDraft(
+            statement=d.fact.statement, quote=d.fact.quote, said_by=d.said_by, page_title=d.fact.page_title, relation=d.fact.relation if d.other and _sees(ctx, d.other.domains) else "new",
+            other=_fact_out(d.other, {}) if d.other and _sees(ctx, d.other.domains) else None,
+        )
+        for d in drafts
+    ])
+
+
+@router.post("/drafts/keep", response_model=KnowledgeDraftsKept, responses={**_EDITOR, **_THREAD})
+async def keep_drafts(body: KnowledgeDraftKeep, ctx: SecurityCtx = Depends(get_ctx), domain: str = Depends(get_domain)) -> KnowledgeDraftsKept:
+    """Puts the drafts the editor picked on the review list, each checked against the conversation again. Nothing is published."""
+    own = await _settled(ctx, body.thread_id, domain)
+    chosen = [knowledge_drafts.Chosen(statement=d.statement, quote=d.quote, page_title=d.page_title, relation=d.relation, other_id=d.other_id) for d in body.drafts]
+    return KnowledgeDraftsKept(kept=await knowledge_drafts.keep(ctx, body.thread_id, domain, chosen, own=own))
 
 
 @router.get("/export", response_class=Response, responses={200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}, "description": "A zip of Markdown files."}})

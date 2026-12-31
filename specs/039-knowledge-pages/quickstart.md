@@ -17,6 +17,9 @@ pytest -q tests/core/test_knowledge_pages.py tests/knowledge tests/adapters/inbo
 | FR-005, FR-006, FR-008 | `tests/knowledge/store_cases.py`, `test_pages.py`, `test_ingest_delete.py` |
 | FR-010, FR-011 | `tests/knowledge/test_reading.py` |
 | FR-012 | `tests/knowledge/test_pages.py` |
+| FR-013 | `tests/adapters/inbound/api/test_knowledge_pages.py` |
+| FR-014 | `tests/knowledge/test_drafts.py`, `tests/adapters/inbound/api/test_knowledge_pages.py` |
+| The web pages | `cd web && npx vitest run src/features/knowledge src/app` |
 
 ## Tier 2: real services (Docker)
 
@@ -31,7 +34,9 @@ pytest -q -m integration tests/integration/test_knowledge_pages_real_postgres.py
 3. `GET /v1/knowledge/review`: each statement with its sentence. Accept one, publish its page.
 4. Ask the assistant about it: the citation opens the page.
 5. Upload the file again without that sentence: the line is gone from the page at once, and the review list has it.
+6. In the web client, **Knowledge pages**: the same review with both sides, then Documents, "What it changes", and the Map.
+7. In a conversation where you stated a rule, the book button above it: read it, pick, and find it on the review list under your name.
 
 ## Not verified
 
-No run on the dev stack: the reading was measured with the real models and stores in memory (RETRIEVAL_AND_MODEL_PATTERNS.md 224). No real PDF. No person has reviewed the facts it made.
+No run on the dev stack. The web pages were opened in a real browser, in both themes and at a phone's width, over the real API code with stores in memory: not signed in, not through the front door, and the two draft requests were not sent from there. Drafting ran once with the real model on four made-up conversations. The reading was measured with the real models and stores in memory (RETRIEVAL_AND_MODEL_PATTERNS.md 224). No real PDF. No person has reviewed the facts it made.

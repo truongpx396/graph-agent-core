@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: #426 builds US1 to US4 over HTTP; #427 builds the rest. Off until an operator names a domain
+**Status**: Built: US1 to US4 over HTTP in #426, the rest in #427. SC-003 is half met. Off until an operator names a domain
 
 **Constitution**: 5.2.0 (Principle VI, "Knowledge pages").
 
@@ -12,7 +12,7 @@
 
 An assistant answers from passages. When the answer needs two documents, or a rule changed, or two documents disagree, the passages are all it has: on 48 such questions the search put every passage needed among the five shown for 36, and ranked the replaced rule above the new one in 4 of 7 (`evals/baselines/search/`). Nobody in the company sees that two documents disagree until a customer does.
 
-The research behind the choice, what a similar product does and what outside evidence says about graphs, is `docs/KNOWLEDGE_PAGES_RESEARCH.md` (#427).
+The research behind the choice, what a similar product does and what outside evidence says about graphs, is `docs/KNOWLEDGE_PAGES_RESEARCH.md`.
 
 ## User stories
 
@@ -20,10 +20,10 @@ The research behind the choice, what a similar product does and what outside evi
 - **US2 (P1), changes and conflicts.** As an editor I see a changed or contradicting rule beside the one it is about, and choose. *Test: upload a document that raises a limit; both quotes are shown; accepted in its place, the page says the new rule and what it was before.*
 - **US3 (P1), a document that changes.** A page stops saying what its document no longer says without waiting for me. *Test: upload the file again without a rule; the line is gone from the page and waits for a decision.*
 - **US4 (P2), answers.** As anyone who asks, I am answered from the page and can open it to see each line's original. *Test: the citation carries the page's id; the page quotes the document.*
-- **US5 (P2), what does this change?** For a document I see every page and line it affects. *(#427)*
-- **US6 (P2), a gap becomes a page.** A question nobody could answer starts a page; I state the answer, and the page names me. *(the API is #426, the button #427)*
-- **US7 (P3), a map.** Around one page I see what it shares documents or conflicts with, and what is out of date or has no source. *(#427)*
-- **US8 (P3), from a conversation.** From a team conversation I ask for drafts of what people settled there. *(#427)*
+- **US5 (P2), what does this change?** For a document I see every page and line it affects.
+- **US6 (P2), a gap becomes a page.** A question nobody could answer starts a page; I state the answer, and the page names me.
+- **US7 (P3), a map.** Around one page I see what it shares documents or conflicts with, and what is out of date or has no source.
+- **US8 (P3), from a conversation.** From a team conversation I ask for drafts of what people settled there.
 
 ## Requirements
 
@@ -39,14 +39,14 @@ The research behind the choice, what a similar product does and what outside evi
 - **FR-010** A refused sentence is not offered again by a later version of its document.
 - **FR-011** Reading is metered on the uploader's tenant and stops at its spending limits. A document is given up after three attempts and says why.
 - **FR-012** Published pages can be exported as Markdown with their sources quoted.
-- **FR-013** For a document, every affected page and line is listed. *(#427)*
-- **FR-014** Drafts from a conversation are made only when an editor who may read it asks, only from what people wrote in it, and nothing is kept that they did not choose. *(#427)*
+- **FR-013** For a document, every affected page and line is listed.
+- **FR-014** Drafts from a conversation are made only when an editor who may read it asks, only from what people wrote in it, and nothing is kept that they did not choose.
 
 ## Success criteria
 
 - **SC-001** On the 40 test documents, no stored fact says what its quote does not.
 - **SC-002** The changes and contradictions planted in them are shown to the editor. Measured: 12 and 14 of 14 in two runs.
-- **SC-003** With pages published, the search finds more of what the 48 questions need than the recorded 36, and is no worse on single-fact questions. *(#427)*
+- **SC-003** With pages published, the search finds more of what the 48 questions need than the recorded 36, and is no worse on single-fact questions. **Half met:** 36 of 48, the same as without pages, and 46 of 46 single-fact questions (RETRIEVAL_AND_MODEL_PATTERNS.md 225).
 - **SC-004** No page, fact or quote reaches another tenant or a person who may not open its documents' domains.
 
 ## Out of scope

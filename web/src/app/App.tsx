@@ -4,6 +4,7 @@ import { AuthBox, useAuth } from "@/features/auth";
 import { ApprovalCard, Composer, Outline, pendingApproval, Transcript, useChat, useLiveTurn } from "@/features/chat";
 import { ConnectorsPage } from "@/features/connectors";
 import { PaymentControlsPage } from "@/features/finance";
+import { knowledgeAddress, KnowledgePages, useKnowledge } from "@/features/knowledge";
 import { ConversationTitle, Conversations, NeedsYou, NoRunOpen, NoticesBell, StoppedNote, SystemRuns, useConversationLink, useHasRuns, useHistory, useInbox, useOwnConversation } from "@/features/sessions";
 import { ThemeToggle } from "@/features/theme";
 import { UploadDialog } from "@/features/uploads";
@@ -16,7 +17,7 @@ import { type Count, SideNav } from "./SideNav";
 import { PAGE_TITLE, showView, useView, type View } from "./view";
 
 /** A page of cards or tables has room for more than a line of text has. */
-const WIDE: ReadonlySet<View> = new Set(["apps", "controls"]);
+const WIDE: ReadonlySet<View> = new Set(["apps", "controls", "knowledge"]);
 /** A conversation was chosen on another page: the chat shows it. */
 const toChat = () => {
   showView("chat");
@@ -65,6 +66,8 @@ export function App() {
   // The server says when one starts or ends, so the page does not have to keep asking (the poll stays behind it, slower).
   useTurnHints(signedIn);
   const hasRuns = useHasRuns(signedIn);
+  const knowledge = useKnowledge(signedIn);
+  const hasTurns = useChat((state) => state.entries.some((entry) => entry.kind === "user"));
   // System runs is laid out as the chat is: the list in the column, what is open beside it. An open run belongs there however it was opened (a notice, Needs you).
   const { runOpen, resume } = useOwnConversation(signedIn);
   const wide = useWideWindow();
@@ -83,10 +86,11 @@ export function App() {
     showView(page);
     useLayout.getState().closeDrawer();
   };
-  const shown = (page: View) => page === "chat" || (signedIn && (page !== "controls" || hasFinance) && (page !== "runs" || hasRuns || view === "runs"));
+  const shown = (page: View) => page === "chat" || (signedIn && (page !== "controls" || hasFinance) && (page !== "runs" || hasRuns || view === "runs") && (page !== "knowledge" || knowledge.shown || view === "knowledge"));
   // What a page's name carries: how many pauses wait for the person.
   const counts: Partial<Record<View, Count>> = {
     "needs-you": { n: inbox.waiting.length, className: "needs-you-count bg-accent text-accent-contrast", title: "waiting for your answer" },
+    knowledge: { n: knowledge.waiting, className: "knowledge-count bg-accent-soft text-accent", title: "to review" },
   };
   const { folded, conversationsHidden, drawer, toggleConversations, openDrawer, closeDrawer } = useLayout();
   useDrawerDismiss();
@@ -186,6 +190,12 @@ export function App() {
               {PAGE_TITLE[view]}
             </h1>
           )}
+          {/* What people settled here can become a page: an editor's own action, on an open conversation that is not running (docs/RETRIEVAL_AND_MODEL_PATTERNS.md 225). */}
+          {talking && knowledge.edits && hasTurns && !busy && !approval && (
+            <a id="draftKnowledge" href={knowledgeAddress.drafts(threadId)} className={iconButton} title="Find what people settled here, for the knowledge pages" aria-label="Draft knowledge from this conversation">
+              <Icon name="book" label="" className="size-4" />
+            </a>
+          )}
           {talking && <Outline key={threadId} history={history} />}
           {/* Where the list, and its own button, are out of sight. */}
           {chatting && (
@@ -213,6 +223,7 @@ export function App() {
           {signedIn && inRuns && !runOpen && (wide ? <NoRunOpen /> : <SystemRuns names={names} onOpen={toRuns} />)}
           {view === "controls" && hasFinance && <PaymentControlsPage ready={ready} signedOut={signedOut} />}
           {view === "apps" && <AppsPages ready={ready} signedOut={signedOut} />}
+          {signedIn && view === "knowledge" && <KnowledgePages names={names} />}
           {view === "connectors" && <ConnectorsPage ready={ready} signedOut={signedOut} agents={agents.map((candidate) => ({ id: candidate.id, name: candidate.display_name }))} />}
         </div>
       </main>

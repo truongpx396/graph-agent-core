@@ -1,16 +1,24 @@
 """`/v1/knowledge/...` over HTTP: what a knowledge editor may do, what a reader sees, and what neither can reach (specs/039, RETRIEVAL_AND_MODEL_PATTERNS.md 224)."""
 import io
 import zipfile
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.inbound.api.deps import get_ctx
 from app.adapters.inbound.api.main import app
+from app.adapters.inbound.api.routers import knowledge as routes
 from app.adapters.outbound.embeddings import embeddings
 from app.core.config import settings
+from app.knowledge.drafts import Draft
+from app.knowledge.reading import ReadingStoppedError
+from app.ports.outbound.jobs import TurnInFlight, turn_queue
+from app.ports.outbound.knowledge_pages import Fact, NewFact
 from app.ports.outbound.retrieval import document_writer
+from app.ports.outbound.sessions import session_store
 from tests.fakes.documents import InMemoryDocumentWriter
+from tests.fakes.sessions import InMemorySessionStore
 from tests.knowledge.store_cases import _travel_page, fact, published, read, upload
 
 URL = "/v1/knowledge"
@@ -173,3 +181,115 @@ async def test_the_documents_say_how_their_reading_went(client, knowledge):
     [shown] = client.get(f"{URL}/documents").json()["documents"]
     assert (shown["status"], shown["error"], shown["changed"]) == ("failed", "the model did not answer with a list of facts", False)
     assert client.get(f"{URL}/pages").json()["reads_documents"] is True
+
+
+async def test_a_document_shows_every_page_it_changes_and_the_ones_to_look_at_come_first(client, knowledge):
+    _, hotel, flight, _ = await _travel_page(knowledge, "acme")
+    await upload(knowledge, "acme", "Parking is free for staff. From 1 March 2027 hotels are capped at 260 dollars a night.", source="upload:march.pdf", at=1)
+    march, [parking, new] = await read(knowledge, "acme", lambda d: [fact(d, 0, page="Aaa parking"), fact(d, 1, relation="replaces", other_id=hotel.id, page_id=hotel.page_id)])
+    url = f"{URL}/documents/{march.id}/changes"
+
+    _editor()
+    shown = client.get(url).json()
+    assert shown["document"]["title"] == "march" and [(p["page"]["title"], [f["id"] for f in p["facts"]]) for p in shown["pages"]] == [("Business travel", [new.id]), ("Aaa parking", [parking.id])]
+    assert shown["pages"][0]["facts"][0]["other"]["statement"] == hotel.statement, "what it would replace is beside it"
+
+    _as("staff")
+    assert client.get(url).status_code == 403
+    _editor(tenant="globex")
+    assert client.get(url).status_code == 404
+    _as("kb-editor")
+    assert client.get(url).status_code == 404, "an editor who may not open what the document answers"
+
+
+async def test_the_map_links_what_a_document_says_on_two_pages_and_a_reader_sees_only_published_ones(client, knowledge):
+    await upload(knowledge, "acme")
+    _, [hotel, flight, meal] = await read(knowledge, "acme", lambda d: [fact(d, 0), fact(d, 1, page="Flights"), fact(d, 2, page="Meals")])
+    for f in (hotel, flight):
+        await knowledge.decide("acme", f.id, "accept", by="kim", statement=None, page_id=None, replaces=False)
+        await published(knowledge, "acme", f.page_id)
+    _editor()
+    whole = client.get(f"{URL}/map").json()
+    assert {p["title"] for p in whole["pages"]} == {"Business travel", "Flights", "Meals"} and len(whole["links"]) == 3 and whole["can_edit"]
+
+    _as("staff")
+    seen = client.get(f"{URL}/map").json()
+    assert {p["title"] for p in seen["pages"]} == {"Business travel", "Flights"} and meal.page_id not in str(seen)
+    [link] = seen["links"]
+    assert {link["a"], link["b"]} == {hotel.page_id, flight.page_id} and (link["documents"], link["conflicts"]) == (["travel"], 0)
+    _as("staff", tenant="globex")
+    assert client.get(f"{URL}/map").json() == {"can_edit": False, "pages": [], "links": []}
+
+
+class _Turns:
+    running: TurnInFlight | None = None
+
+    async def turn_in_flight(self, thread_id):
+        return self.running
+
+
+@pytest.fixture
+def talk(client, monkeypatch):
+    """Kim's own conversation `mine`, somebody else's `theirs`, and what the reading of either would find."""
+    sessions, turns = InMemorySessionStore(), _Turns()
+    sessions.add("mine", tenant="acme", principal="kim", domain="support")
+    sessions.add("theirs", tenant="acme", principal="bo", domain="support")
+    said = NewFact(id="f1", statement="Hotels are capped at 260 dollars a night.", quote="Hotels are now capped at 260 dollars a night.", sentence=1, page_title="Business travel")
+    turns.asked, turns.paused, turns.finds = [], None, [Draft(said, "Bo")]
+
+    async def propose(ctx, thread_id, domain, *, own):
+        turns.asked.append((thread_id, domain, own))
+        if isinstance(turns.finds, Exception):
+            raise turns.finds
+        return turns.finds
+
+    async def pending(thread_id):
+        return turns.paused
+
+    monkeypatch.setattr(routes.knowledge_drafts, "propose", propose)
+    monkeypatch.setattr(routes, "get_pending_approval", pending)
+    with turn_queue.overriding(turns), session_store.overriding(sessions):
+        yield turns
+
+
+def _draft(client, thread_id="mine", domain="support", path="drafts", **body):
+    return client.post(f"{URL}/{path}", json={"thread_id": thread_id, **body}, headers={"X-Domain": domain})
+
+
+async def test_an_editor_drafts_from_a_conversation_they_may_read_and_nothing_is_stored(client, knowledge, talk):
+    _editor()
+    [draft] = _draft(client).json()["drafts"]
+    assert (draft["statement"], draft["said_by"], draft["relation"], draft["other"]) == ("Hotels are capped at 260 dollars a night.", "Bo", "new", None)
+    assert talk.asked == [("mine", "support", True)] and await knowledge.facts("acme") == []
+
+    assert _draft(client, "theirs").status_code == _draft(client, "nobodys").status_code == 404, "not theirs to read, and not said to exist"
+    assert _draft(client, domain="ops").status_code in (404, 409), "an assistant with no knowledge pages"
+    _as("staff")
+    assert _draft(client).status_code == 403 and len(talk.asked) == 1
+
+
+@pytest.mark.parametrize(("running", "paused"), [(TurnInFlight(request_id="r1", running=True), None), (None, {"tool_calls": []})])
+def test_a_conversation_that_is_not_settled_is_not_read(client, talk, running, paused):
+    talk.running, talk.paused = running, paused
+    _editor()
+    pick = {"drafts": [{"statement": "A.", "quote": "A.", "page_title": "A"}]}
+    assert _draft(client).status_code == _draft(client, path="drafts/keep", **pick).status_code == 409 and talk.asked == []
+
+
+@pytest.mark.parametrize(("error", "shown"), [(ReadingStoppedError("The spending limit is reached."), "The spending limit is reached."), (RuntimeError("secret://host"), "Try again")])
+def test_a_reading_that_failed_says_why_without_the_errors_own_text(client, talk, error, shown):
+    talk.finds = error
+    _editor()
+    answer = _draft(client)
+    assert answer.status_code == 503 and shown in answer.text and "secret" not in answer.text
+
+
+def test_the_known_fact_beside_a_draft_is_shown_only_to_who_may_open_it(client, knowledge, talk):
+    other = Fact(id="old", page_id="p1", page_title="Customers", statement="Hotels: 220.", state="accepted", domains=("support-public",))
+    talk.finds = [Draft(replace(talk.finds[0].fact, relation="conflicts", other_id="old"), "Bo", other)]
+    _editor()
+    [draft] = _draft(client).json()["drafts"]
+    assert (draft["relation"], draft["other"]["id"]) == ("conflicts", "old"), "staff may open the customers' pages"
+    talk.finds = [Draft(talk.finds[0].fact, "Bo", replace(other, domains=("not-a-domain",)))]
+    [draft] = _draft(client).json()["drafts"]
+    assert (draft["relation"], draft["other"]) == ("new", None)

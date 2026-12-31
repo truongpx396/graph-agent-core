@@ -1,0 +1,25 @@
+meta {
+  name: Draft from a conversation
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/v1/knowledge/drafts
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "thread_id": "{{threadId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  What the people in a settled conversation stated as a rule or a decision, never what the assistant answered. Stores nothing and spends a model call or two. A knowledge editor only.
+}

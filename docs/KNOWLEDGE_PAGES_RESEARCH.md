@@ -1,6 +1,6 @@
 # Knowledge pages: what Javis OS's second brain teaches us, and a better one for this repo
 
-Research and proposal, 2026-12-31. Only step 1 of the plan, the test set, is built. Javis findings come from its source (MIT licence, version of 2026-12-31) and from counts on a running install. Ideas only: no code is copied.
+Research and proposal, 2026-12-31, and what came of it: #426 and #427 built the plan ([specs/039](../specs/039-knowledge-pages/spec.md), patterns [224 and 225](RETRIEVAL_AND_MODEL_PATTERNS.md)). It is off by default. Javis findings come from its source (MIT licence, version of 2026-12-31) and from counts on a running install. Ideas only: no code is copied.
 
 ## The short version
 
@@ -118,7 +118,7 @@ What this decides:
 - **Quote checking works**, so code can reject what the model made up.
 - **Letting the model name topics freely does not build a graph.** It made 113 subjects and only one joined two documents. New facts must be matched against the existing list of pages.
 - **Use the hosted model for reading.** The local one found about a third as many facts and missed two contradictions.
-- **Writing quotes out is costly:** about 12,000 tokens of output for 7,000 tokens of documents (estimated from length). Numbering the sentences and having the model return numbers should cut that, and code then supplies the quote. Not tested yet.
+- **Writing quotes out is costly:** about 12,000 tokens of output for 7,000 tokens of documents (estimated from length). The version that was built numbers the sentences and lets the model return numbers, and code supplies the quote (pattern 224 has its cost).
 
 ## The proposal
 
@@ -151,10 +151,10 @@ What this decides:
 
 | Data | Store | Why |
 |---|---|---|
-| Original files | Object storage: RustFS in dev, Spaces in production | Large, never edited, and uploads are already kept there. Name each by its content hash, so a file cannot silently change. |
+| Original files | Object storage: RustFS in dev, Spaces in production | Large, never edited, and uploads are already kept there. The content's hash is kept with each version, so a changed file is noticed. |
 | Pages, versions, facts, links, reviews | Postgres | One approval changes several of these together, all or nothing. Tenant filters, history and "what depends on this?" are ordinary queries. Already backed up. |
 | Search | Qdrant | Already used. Rebuilt from Postgres at any time. |
-| Export | Markdown files in a zip, in object storage | Opens in Obsidian, so nobody is locked in. |
+| Export | Markdown files in a zip, made when asked for | Opens in Obsidian, so nobody is locked in. |
 
 **Why not object storage for the pages too?** S3 can protect one object from a conflicting write, but cannot change a page, its facts and its links together. Finding every page that depends on a document would mean reading them all or keeping a second index.
 
@@ -168,22 +168,24 @@ What this decides:
 
 ## Order of work
 
-| PR | What | Done when |
+The steps were planned as six pull requests and built in two.
+
+| Step | What | Done when |
 |---|---|---|
 | 1 | Test set: questions needing two documents, changed facts, conflicts, tables and Vietnamese. Today's score, and a trial of splitting questions. | **Done:** the baselines are recorded |
-| 2 | Tables, the reading job and the checks. Drafts only; no answer changes. | No unsupported fact is stored on the test set |
-| 3 | Pages and the review list in the web client | An editor can accept, reject and undo |
-| 4 | Published pages in search and answers | Better than PR 1's baseline, and no worse on single-fact questions |
-| 5 | "What does this change?", conflicts, gaps and the map | A changed document lists every affected page |
-| 6 | Drafts from settled team conversations | Only sourced or person-stated facts get through |
+| 2 | Tables, the reading job and the checks. Drafts only; no answer changes. | **Done** (#426): a model that compared 268 facts with their quotes doubted 3, and all three held |
+| 3 | Pages and the review list in the web client | **Done** (#427): an editor can accept, reject and undo |
+| 4 | Published pages in search and answers | **Built, goal half met:** no worse on single-fact questions (46 of 46), but not better than step 1's baseline: 36 of 48 both ways |
+| 5 | "What does this change?", conflicts, gaps and the map | **Done** (#427) |
+| 6 | Drafts from settled team conversations | **Done** (#427): only what a person wrote, named after them |
 
-Two small search changes are worth a trial of their own, before or beside PR 2: the relevance floor (it needs questions with no answer added to the set first), and an embedding model that handles Vietnamese and English together.
+Two small search changes are worth a trial of their own, before or beside the rest: the relevance floor (it needs questions with no answer added to the set first), and an embedding model that handles Vietnamese and English together.
 
-Using links to answer questions is not in the plan. It gets a trial after PR 4, and stays only if it beats the baseline at the same context size.
+Using links to answer questions is not in the plan. It gets a trial of its own, and stays only if it beats the baseline at the same context size.
 
 ## Risks
 
 - **Review becomes a chore.** Group facts by document, hide exact repeats, and measure how many are accepted unchanged.
 - **A page loses detail.** The original passages stay searchable, and the page links to them.
 - **Small test.** 40 clean documents, only one of them long, and questions no person has reviewed yet. Real PDFs are not covered: the set starts from text, so mistakes made while reading a PDF do not show.
-- **Overlap with open PRs.** #424 and #425 touch the same settings, constitution and docs. Settle those first. Pages drafted by a model probably need a constitution change of their own.
+- **Overlap with open PRs.** #424 and #425 touch the same settings, constitution and docs. Settle those first. The pages have a constitution change of their own (5.2.0).

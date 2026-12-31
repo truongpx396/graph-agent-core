@@ -34,6 +34,7 @@ function start(routes: Parameters<typeof fakeApi>[0] = {}) {
     "GET /chat/approvals": () => json([]),
     "GET /v1/notices": () => json({ notices: [] }),
     "GET /v1/runtime": () => json(card),
+    "GET /v1/knowledge/pages": () => json({ can_edit: false, reads_documents: false, pages: [] }),
     ...routes,
   });
   const queryClient = createQueryClient();
@@ -1140,5 +1141,47 @@ describe("finding the way (CHANNEL_PATTERNS.md 221)", () => {
     expect(container.querySelector("#imagePreview img")).toBeNull();
     await user.type(element("#input"), "what is this{Enter}");
     await waitFor(() => expect(api.sent("POST /chat/stream/queued")[0]?.body).toMatchObject({ images: ["https://pictures.example/a.png"] }));
+  });
+});
+
+const knowledgeOf = (can_edit: boolean, reads_documents: boolean, ...listed: object[]) => ({ "GET /v1/knowledge/pages": () => json({ can_edit, reads_documents, pages: listed }) });
+const answerFromAPage = () => sse({ type: "token", content: "At most 220 dollars." }, { type: "citations", items: [{ marker: "[1]", doc_id: "page:p1", title: "Business travel", text: "", score: 1, page_id: "p1" }], ungrounded_claims_count: 0 }, { type: "done" });
+
+describe("the knowledge pages in the shell", () => {
+  const travel = { id: "p1", title: "Business travel", domains: null, published_version: 1, waiting: 2, gone: 1, conflicts: 0 };
+
+  it("are not offered where nobody turned them on, nor to a reader with nothing to read", async () => {
+    const first = start();
+    await waitFor(() => expect(first.api.sent("GET /v1/knowledge/pages")).toHaveLength(1));
+    expect(first.element("#nav-knowledge")).toBeNull();
+    cleanup();
+    const second = start(knowledgeOf(false, true));
+    await waitFor(() => expect(second.api.sent("GET /v1/knowledge/pages")).toHaveLength(1));
+    expect(second.element("#nav-knowledge")).toBeNull();
+  });
+
+  it("count for an editor what waits, and open on their own address", async () => {
+    const { user, element } = start(knowledgeOf(true, true, travel));
+    await waitFor(() => expect(element("#nav-knowledge .knowledge-count").textContent).toBe("3"));
+    await user.click(element("#nav-knowledge"));
+    expect(element("#pageTitle").textContent).toBe("Knowledge pages");
+    expect(element("#knowledge .knowledge-item").textContent).toContain("Business travel");
+  });
+
+  it("are where an answer's source leads, and an editor may draft from the conversation once it has ended", async () => {
+    const { user, element } = start({ ...knowledgeOf(true, true, travel), "POST /chat/stream/queued": answerFromAPage });
+    await waitFor(() => expect(element("#nav-knowledge")).not.toBeNull());
+    expect(element("#draftKnowledge"), "nothing has been said yet").toBeNull();
+    await user.type(element("#input"), "what may a hotel cost?{Enter}");
+    await waitFor(() => expect(element(".citation-item a").getAttribute("href")).toBe("#/knowledge/pages/p1"));
+    await waitFor(() => expect(element("#draftKnowledge")).not.toBeNull());
+    expect(element("#draftKnowledge").getAttribute("href")).toBe(`#/knowledge/drafts/${useChat.getState().threadId}`);
+  });
+
+  it("offer a reader no draft", async () => {
+    const { user, element } = start({ ...knowledgeOf(false, true, travel), "POST /chat/stream/queued": answerFromAPage });
+    await user.type(element("#input"), "what may a hotel cost?{Enter}");
+    await waitFor(() => expect(element(".citation-item a")).not.toBeNull());
+    expect(element("#draftKnowledge")).toBeNull();
   });
 });

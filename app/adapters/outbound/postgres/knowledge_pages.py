@@ -18,8 +18,10 @@ from app.ports.outbound.knowledge_pages import (
     KnowledgeDocument,
     NewFact,
     Page,
+    PageLink,
     PageVersion,
     Registered,
+    Relation,
 )
 
 Connection = AsyncConnection[TupleRow]
@@ -244,13 +246,13 @@ class PgKnowledgeStore:
             await _drop_empty_pages(conn, tenant)
             return Registered(read_it=False, pages_changed=pages, facts_removed=ids)
 
-    async def documents(self, tenant: str, limit: int) -> list[KnowledgeDocument]:
+    async def documents(self, tenant: str, limit: int, *, document_id: str | None = None) -> list[KnowledgeDocument]:
         async with get_connection() as conn:
             cur = await conn.execute(
                 "SELECT d.id, d.tenant, d.source, d.title, d.domains, d.uploaded_by, d.status, d.attempts, d.queued_at, d.read_at, d.replaces, d.dropped, d.unread, d.error, "
                 "(SELECT count(*) FROM kp_facts f WHERE f.tenant = d.tenant AND f.document_id = d.id) AS facts "
-                "FROM kp_documents d WHERE d.tenant = %s AND d.superseded_by IS NULL ORDER BY d.queued_at DESC LIMIT %s",
-                (tenant, limit),
+                "FROM kp_documents d WHERE d.tenant = %s AND d.superseded_by IS NULL AND (%s::text IS NULL OR d.id = %s) ORDER BY d.queued_at DESC LIMIT %s",
+                (tenant, document_id, document_id, limit),
             )
             return [KnowledgeDocument(**{**row, "domains": _tags(row["domains"]), "sentences": []}) for row in await fetch_dicts(cur)]
 
@@ -258,6 +260,19 @@ class PgKnowledgeStore:
         async with get_connection() as conn:
             cur = await conn.execute(f"{_PAGE} ORDER BY lower(p.title)", (tenant, tenant))
             return [_page(row) for row in await fetch_dicts(cur)]
+
+    async def links(self, tenant: str) -> list[PageLink]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "WITH said AS (SELECT DISTINCT page_id, source FROM kp_facts WHERE tenant = %s AND source IS NOT NULL AND NOT gone AND state IN ('waiting', 'accepted', 'repeat')), "
+                "shared AS (SELECT a.page_id AS a, b.page_id AS b, array_agg(DISTINCT d.title ORDER BY d.title) AS documents FROM said a JOIN said b ON b.source = a.source AND a.page_id < b.page_id "
+                "JOIN kp_documents d ON d.tenant = %s AND d.source = a.source AND d.superseded_by IS NULL GROUP BY 1, 2), "
+                "apart AS (SELECT least(f.page_id, o.page_id) AS a, greatest(f.page_id, o.page_id) AS b, count(*) AS conflicts FROM kp_facts f JOIN kp_facts o ON o.tenant = f.tenant AND o.id = f.other_id "
+                "WHERE f.tenant = %s AND f.state = 'waiting' AND f.relation IN ('replaces', 'conflicts') AND f.page_id <> o.page_id GROUP BY 1, 2) "
+                "SELECT a, b, coalesce(documents, '{}') AS documents, coalesce(conflicts, 0) AS conflicts FROM shared FULL JOIN apart USING (a, b) ORDER BY a, b",
+                (tenant, tenant, tenant),
+            )
+            return [PageLink(row["a"], row["b"], tuple(row["documents"]), row["conflicts"]) for row in await fetch_dicts(cur)]
 
     async def page(self, tenant: str, page_id: str) -> Page | None:
         async with get_connection() as conn:
@@ -301,12 +316,12 @@ class PgKnowledgeStore:
             cur = await conn.execute(f"{_FACT}{where} ORDER BY f.created_at, f.source, f.sentence, f.id LIMIT %s", (*values, limit))
             return [_fact(row) for row in await fetch_dicts(cur)]
 
-    async def add_person_fact(self, tenant: str, fact_id: str, page_id: str, statement: str, said_by: str, *, quote: str | None, state: FactState) -> bool:
+    async def add_person_fact(self, tenant: str, fact_id: str, page_id: str, statement: str, said_by: str, *, quote: str | None, state: FactState, relation: Relation = "new", other_id: str | None = None) -> bool:
         async with get_connection() as conn:
             cur = await conn.execute(
-                "INSERT INTO kp_facts (tenant, id, page_id, statement, said_by, quote, state) SELECT %s, %s, p.id, %s, %s, %s, %s FROM kp_pages p WHERE p.tenant = %s AND p.id = %s "
+                "INSERT INTO kp_facts (tenant, id, page_id, statement, said_by, quote, state, relation, other_id) SELECT %s, %s, p.id, %s, %s, %s, %s, %s, %s FROM kp_pages p WHERE p.tenant = %s AND p.id = %s "
                 "ON CONFLICT (tenant, id) DO NOTHING",
-                (tenant, fact_id, statement, said_by, quote, state, tenant, page_id),
+                (tenant, fact_id, statement, said_by, quote, state, relation, other_id, tenant, page_id),
             )
             if cur.rowcount == 1 and state == "accepted":
                 await conn.execute("INSERT INTO kp_decisions (tenant, fact_id, decision, decided_by) VALUES (%s, %s, 'accept', %s)", (tenant, fact_id, said_by))

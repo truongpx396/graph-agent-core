@@ -1,0 +1,19 @@
+meta {
+  name: What a document changes
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/documents/{{knowledgeDocumentId}}/changes
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Every page one document says something on: what it adds, what it contradicts or replaces, and which lines it no longer supports. A knowledge editor only.
+}

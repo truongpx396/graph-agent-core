@@ -22,6 +22,7 @@ const GROUPS: { name: string | null; pages: Page[] }[] = [
       { view: "runs", name: "System runs", icon: "robot", about: "What the pipeline started, not a person" },
     ],
   },
+  { name: "Knowledge", pages: [{ view: "knowledge", name: "Pages", icon: "book", about: "What your documents say, by topic, with their own words" }] },
   { name: "Finance", pages: [{ view: "controls", name: "Controls", icon: "ledger", about: "Payment holds, the last payment run and the bank lines" }] },
   {
     name: "Connections",

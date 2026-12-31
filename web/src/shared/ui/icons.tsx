@@ -15,6 +15,7 @@ const PATHS = {
   inbox: "M4 13l3-8h10l3 8v6H4v-6ZM4 13h5l1 2h4l1-2h5",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 21h4",
   ledger: "M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6",
+  book: "M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2c2-1.5 5-2 8-2V4c-3 0-6 .5-8 2ZM12 6v14",
   apps: "M4 4h6v6H4V4ZM14 4h6v6h-6V4ZM4 14h6v6H4v-6ZM17 14v6M14 17h6",
   plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4",
   upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4",

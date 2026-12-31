@@ -22,16 +22,17 @@ description: "Knowledge pages, in the two pull requests the maintainer asked for
 
 ## Phase 2: what people see, and the measurement (#427)
 
-- [ ] T012 [US1] The pages, a page and the review list in the web client
-- [ ] T013 [US5] What a document changes
-- [ ] T014 [US7] The map
-- [ ] T015 [US6] Start a page from a question
-- [ ] T016 [US8] Drafts from a conversation
-- [ ] T017 [US4] Search with pages against the recorded baseline, and single-fact questions
+- [X] T012 [US1] The pages, a page and the review list in the web client: `web/src/features/knowledge/`
+- [X] T013 [US5] What a document changes: `GET /v1/knowledge/documents/{id}/changes`
+- [X] T014 [US7] The map: `KnowledgeStore.links`, `MapView.tsx`
+- [X] T015 [US6] Start a page from a question: `StartPage.tsx`, on `#/knowledge/new?question=...`
+- [X] T016 [US8] Drafts from a conversation: `app/knowledge/drafts.py`
+- [X] T017 [US4] Search with pages against the recorded baseline, and single-fact questions: 36 of 48 and 46 of 46, after pages were given their own places
 
 ## Open
 
 - [ ] T018 **HUMAN** One document through the whole flow on the dev stack
 - [ ] T019 Tell editors that something waits
 - [ ] T020 Read what was uploaded before the setting
+- [ ] T022 Whether ANSWERS are better with pages: SC-003 found that search is not
 - [ ] T021 The Unanswered list's button that starts a page, once #424 is merged

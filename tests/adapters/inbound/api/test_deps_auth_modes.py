@@ -245,6 +245,10 @@ CALLER_ROUTES = [
     ("POST", "/v1/knowledge/facts/f1/decide", {"decision": "accept"}),
     ("GET", "/v1/knowledge/documents", None),
     ("GET", "/v1/knowledge/export", None),
+    ("POST", "/v1/knowledge/drafts", {"thread_id": "t1"}),
+    ("POST", "/v1/knowledge/drafts/keep", {"thread_id": "t1", "drafts": [{"statement": "Staff park behind the building.", "quote": "We park behind the building.", "page_title": "Parking"}]}),
+    ("GET", "/v1/knowledge/documents/d1/changes", None),
+    ("GET", "/v1/knowledge/map", None),
     ("GET", "/v1/finance/holds/ERP-9/evidence", None),
     ("GET", "/v1/finance/overview", None),
 ]
@@ -285,7 +289,7 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
             (uses_get_ctx if "x-internal-identity" in names else without).add((method.upper(), path))
 
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
-    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("kkkkkkkkkkkkkkkkkkkkkkkk", "{choice}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}").replace("pages/p1", "pages/{page_id}").replace("facts/f1", "facts/{fact_id}")) for m, p, _ in CALLER_ROUTES}
+    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("kkkkkkkkkkkkkkkkkkkkkkkk", "{choice}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}").replace("pages/p1", "pages/{page_id}").replace("facts/f1", "facts/{fact_id}").replace("documents/d1", "documents/{document_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"
 
 
