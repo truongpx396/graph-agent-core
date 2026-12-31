@@ -28,6 +28,8 @@ MAX_SENTENCES = 1_500
 # A statement must share this much of its words with its quote and what surrounds it.
 SUPPORTED = 0.6
 PAGE_SOURCE = "page:"
+# How many pages a turn is shown, beside its documents and never in their places (RETRIEVAL_AND_MODEL_PATTERNS.md 224).
+PAGES_SHOWN = 2
 
 # Fixed and arbitrary, like the one in app/ingestion/ingestor.py: it must never change once chosen.
 _ID_NAMESPACE = uuid.UUID("7a5e0f5c-3f3b-4a43-9c39-0f6f0b7a2d11")

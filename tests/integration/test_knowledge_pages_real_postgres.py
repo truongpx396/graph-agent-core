@@ -10,7 +10,8 @@ from tests.containers import ensure_postgres
 from tests.integration.schema_reapply import reapply
 from tests.knowledge import store_cases as cases
 
-pytestmark = pytest.mark.integration
+# One worker for all of them: they share a database, and claiming a document takes the oldest of ANY tenant, so on two workers one test took what another had just queued.
+pytestmark = [pytest.mark.integration, pytest.mark.xdist_group("knowledge-store")]
 
 
 @pytest.fixture

@@ -535,6 +535,22 @@ class TestSiblingChunksDoNotCrowdOutOtherPassages:
         assert [h.payload["parent_id"] for h in hits] == ["p0", "p1", "p2", "p3", "p4"]
 
 
+class TestAKnowledgePageDoesNotTakeADocumentsPlace:
+    """Sharing the five places, published pages pushed the second document of a question out: 32 of the 48 test questions had everything they need, 36 without pages."""
+
+    async def test_the_best_documents_all_come_back_with_at_most_two_pages_in_rank_order(self, monkeypatch):
+        ranked = ["page:a", "d0", "page:b", "page:c", "d1", "d2", "d3", "page:d", "d4", "d5"]
+
+        async def fake_hybrid_search(query_text, topic=None, k=None, scope=None, rerank_results=True, doc_ids=None, min_score=None):
+            return [SimpleNamespace(id=name, score=1.0, payload={"text": name, "parent_id": name, "parent_text": name, "source": name}) for name in ranked][: k or RERANK_TOP_K]
+
+        monkeypatch.setattr(qdrant_store, "hybrid_search", fake_hybrid_search)
+
+        hits = await tools._document_hits(TEST_CTX, "q")
+
+        assert [h.payload["parent_id"] for h in hits] == ["page:a", "d0", "page:b", "d1", "d2", "d3", "d4"]
+
+
 class TestQueryEmployees:
     async def test_refuses_without_ctx(self):
         result = await query_employees.ainvoke({})
