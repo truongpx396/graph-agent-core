@@ -117,9 +117,10 @@ services:
 
   # --- S3-compatible object storage for uploads and the finance drop folder (app/adapters/outbound/minio/object_store.py: the adapter's client speaks plain S3, so any S3 server is behind it;
   # production uses Spaces). RustFS (Apache 2.0) replaced MinIO, whose image is no longer published on Docker Hub. Pinned by digest: the store holds what people uploaded, and a floating tag
-  # is how the last image went missing unseen. The root keys are the app's own MINIO_ACCESS_KEY/MINIO_SECRET_KEY, so the two cannot disagree. ---
+  # is how the last image went missing unseen. The root keys are the app's own MINIO_ACCESS_KEY/MINIO_SECRET_KEY, so the two cannot disagree.
+  # 1.1.0 is the first release without the nine advisories of 2026-12-21; before a later bump, read its release notes and try it on a copy of the volume. ---
   rustfs:
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     restart: unless-stopped
     ports:
       - "9000:9000"   # S3 API — app/adapters/outbound/minio/object_store.py talks to this
