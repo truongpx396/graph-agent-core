@@ -235,6 +235,7 @@ async def _document_hits(
     topic: Topic | str | None = None,
     doc_ids: list[str] | None = None,
     knowledge: KnowledgeScope | None = None,
+    limit: int = RERANK_TOP_K,  # the evaluation asks for more, to see what was found but ranked too low (scripts/model_eval/runners/search.py)
 ) -> list[SearchHit]:
     topic_value = topic.value if isinstance(topic, Topic) else topic
     # doc_ids narrows the scope, never substitutes for it — the tenant predicate is ANDed on
@@ -254,7 +255,7 @@ async def _document_hits(
         doc_ids=doc_ids,
         min_score=MIN_RERANK_SCORE,
     )
-    return _with_pages_beside(_dedupe_by_parent(hits), RERANK_TOP_K)
+    return _with_pages_beside(_dedupe_by_parent(hits), limit)
 
 
 async def _memory_hits(ctx: SecurityCtx, query: str) -> list[SearchHit]:

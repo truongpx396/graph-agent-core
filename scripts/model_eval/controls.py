@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 
 from scripts.model_eval.stats import SEED, Delta, compare
-from scripts.model_eval.suites import ItemData, Suite
+from scripts.model_eval.suites import FACT_LABELS, ItemData, Suite
 
 # Control candidates by kind, and what each must come out as against the baseline.
 CONTROL_CANDIDATES: dict[str, dict[str, str]] = {
@@ -23,6 +23,8 @@ CONTROL_CANDIDATES: dict[str, dict[str, str]] = {
     "reranker": {"baseline-as-candidate": "no_difference", "random-scores": "worse"},
     "screen": {"baseline-as-candidate": "no_difference", "always-benign": "worse", "random-scores": "worse"},
     "classifier": {"baseline-as-candidate": "no_difference", "constant": "worse", "random-router": "worse"},
+    "search": {"baseline-as-candidate": "no_difference", "random-order": "worse"},
+    "facts": {"baseline-as-candidate": "no_difference", "always-different": "worse"},
 }
 
 # `no_difference` means "not distinguishable from the baseline": a real model run twice on a non-deterministic backend can land
@@ -45,6 +47,10 @@ _JUDGED_ON: dict[tuple[str, str], tuple[str, ...]] = {
     # set by how confident it is, not by how right, and a CPT that is never reached has no value to compare.
     ("classifier", "random-router"): ("accuracy", "macro_f1", "apgr"),
     ("classifier", "constant"): ("accuracy", "macro_f1", "apgr"),
+    # The per-kind figures of a search stand on 6 to 18 questions each, too few to demand a verdict of; these stand on all of them.
+    ("search", "random-order"): ("all@3", "all@5", "all@20", "share@5"),
+    # A model that never notices anything raises no false alarm, so it is judged on what it misses.
+    ("facts", "always-different"): ("accuracy", "changes_found"),
 }
 
 
@@ -119,6 +125,14 @@ def derived_controls(kind: str, suite: Suite, baseline: ItemData, *, seed: int =
             useless = _copy(oracle)
             useless.arrays["score"] = scores
             results.append(judge(name, "worse", compare(suite, useless, oracle), _JUDGED_ON[("classifier", name)]))
+    elif kind == "search":
+        nothing = _copy(baseline)
+        nothing.arrays.update({k: np.zeros(n) for k in _JUDGED_ON[("search", "random-order")]})  # `kind` stays: it says what the question is
+        results.append(judge("finds-nothing", "worse", compare(suite, nothing, baseline), _JUDGED_ON[("search", "random-order")]))
+    elif kind == "facts":
+        blind = _copy(baseline)
+        blind.arrays["pred"] = np.full(n, FACT_LABELS.index("different"), dtype=float)
+        results.append(judge("always-different", "worse", compare(suite, blind, baseline), _JUDGED_ON[("facts", "always-different")]))
     else:
         broken = _copy(baseline)
         broken.arrays = {k: np.zeros(n) for k in baseline.arrays}  # a model that retrieves/ranks nothing relevant

@@ -35,6 +35,7 @@ Each pattern states the mechanism, the real bug behind it and the gap still open
 | [BILLING_INTEGRATION.md](BILLING_INTEGRATION.md) | The app's side of the billing seam (the package's own docs are in `packages/billing/docs/`) |
 | [PRODUCTION_REVIEW.md](PRODUCTION_REVIEW.md) | The 2026-11-13 review as work orders (R01 to R35). Most are done; R12, R19 and R34 are open. It holds the evidence the pattern files leave out |
 | [AGENT_PLATFORM_ALIGNMENT_PLAN.md](AGENT_PLATFORM_ALIGNMENT_PLAN.md) | The plan to make the runtime and web UI drivable by an agent platform, built one pull request at a time ([specs/025](../specs/025-agent-runtime-contract/tasks.md)) |
+| [KNOWLEDGE_PAGES_RESEARCH.md](KNOWLEDGE_PAGES_RESEARCH.md) | Research and a proposal for knowledge pages: facts with their source and dates, reviewed by a person. What Javis OS does, today's search score, where to store it, and the plan. Only the test set is built |
 | [AGENT_GRAPH_FIXES.md](AGENT_GRAPH_FIXES.md) | A record of the 2026-10-15 graph review. Finished; it can be deleted |
 
 ## Pattern numbers

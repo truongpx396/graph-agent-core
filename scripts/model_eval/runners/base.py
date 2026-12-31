@@ -55,6 +55,24 @@ def latest_version(root: Path, name: str) -> Path:
     return versions[-1]
 
 
+def gateway_ask(alias: str) -> Callable[[str], str]:
+    """Ask one gateway alias a question and return its text. An answer from the alias's FALLBACK model is refused, never counted: `chat` can
+    silently be served by the local model when the hosted one is busy, and its score would be recorded under the hosted one's name."""
+    import httpx
+
+    from scripts.checks import gateway_model
+
+    client = httpx.Client()
+
+    def ask(prompt: str) -> str:
+        try:
+            return str(gateway_model.chat(client, alias, [{"role": "user", "content": prompt}])["message"]["content"])
+        except SystemExit as exc:  # that module is a command's helper and exits; here it means the alias is not available
+            raise PrerequisiteMissingError(str(exc)) from exc
+
+    return ask
+
+
 def public_entry(settings: RunSettings, entry_id: str) -> ds.PublicEntry:
     entry = next((e for e in ds.load_public_lock(settings.public_lock) if e.id == entry_id), None)
     if entry is None:

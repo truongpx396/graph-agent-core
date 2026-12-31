@@ -62,10 +62,11 @@ are manual by design. Run `make eval` + `make promptfoo` after a prompt, model-a
 retrieval change. Run `make prompt-check` (~5 min) before and after any change to a prompt, a tool description or
 `app/core/prompt_rules.py` (`ARGS="--out before.json"`, then `ARGS="--compare before.json"`): it is the only check that sends each
 domain's real prompt and tools. Dev's `chat` is hosted, so it and `make probe-tools` need `make up` and spend that quota
-(`ARGS="--alias chat-local"` runs them on the local model). `make model-eval KIND=embedding|reranker|screen|classifier CANDIDATE=<name>` is the same kind of tier for a
+(`ARGS="--alias chat-local"` runs them on the local model). `make model-eval KIND=embedding|reranker|screen|classifier|search|facts CANDIDATE=<name>` is the same kind of tier for a
 *model swap*: it judges a candidate against the recorded baseline (`evals/README.md`), and `make model-eval-verify`
 needs no model or network. Run it before changing an embedding, reranker or screening model, and read the report's
-`controls` first. The routing classifier has one more manual target, `make router-label JUDGE=<alias>` (score the local and strong
+`controls` first. The last two judge no single model: `search` runs a turn's own document search on questions that need several passages, and `facts` asks a
+model what a new fact does to a known one (the test sets of `docs/KNOWLEDGE_PAGES_RESEARCH.md`); run `KIND=search CANDIDATE=baseline-as-candidate` before and after a retrieval change. The routing classifier has one more manual target, `make router-label JUDGE=<alias>` (score the local and strong
 model's answers, the outcomes any router is judged on); there is no head trainer (`evals/README.md`). A label set (the choices
 `POST /v1/decide` picks between) has `make labelset-calibrate CANDIDATE=labelset-<model>`, which chooses its "none of these" cutoff for one
 model on a dev split, and is judged with `make model-eval KIND=classifier CANDIDATE=labelset-<model> DATASET=route-topics`.

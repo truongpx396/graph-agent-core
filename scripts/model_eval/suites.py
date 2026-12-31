@@ -268,6 +268,59 @@ class IntentSuite(Suite):
         }
 
 
+QUESTION_KINDS = ("two-docs", "changed", "conflict", "table", "vietnamese")  # what a `multi-document` question tests; the position is the code in ItemData
+
+
+class SearchSuite(Suite):
+    """A turn's document search on questions that need several passages. `all@k` is the share of questions for which EVERY passage the answer
+    needs is in the first k: with one of two missing the answer is half right, which an average recall hides (`share@5` is that average).
+    5 is what the model is shown and 20 what the reranker orders, so all@20 minus all@5 is what a better ranking alone could win.
+    `newest_first`: of the questions about a rule that changed, the share where the new rule is shown, above the old one if both are.
+
+    Arrays per item: `kind` (an index into QUESTION_KINDS), the figures above, and `newest_first` = -1 where nothing was replaced."""
+
+    kind = "search"
+    _overall = ("all@3", "all@5", "all@20", "share@5")
+    metrics = tuple(MetricSpec(n) for n in (*_overall, "newest_first", *(f"all@5 {k}" for k in QUESTION_KINDS)))
+
+    def compute(self, data: ItemData, idx: np.ndarray) -> dict[str, float]:
+        a = {k: np.asarray(v)[idx] for k, v in data.arrays.items()}
+
+        def mean(values: np.ndarray, chosen: np.ndarray) -> float:
+            return float(values[chosen].mean()) if chosen.any() else float("nan")  # a resample that drew none of a kind: the percentile skips it
+
+        out = {n: float(a[n].mean()) for n in self._overall}
+        out["newest_first"] = mean(a["newest_first"], a["newest_first"] >= 0)
+        return out | {f"all@5 {k}": mean(a["all@5"], a["kind"] == i) for i, k in enumerate(QUESTION_KINDS)}
+
+
+FACT_LABELS = ("same", "replaces", "conflicts", "different")
+
+
+class FactSuite(Suite):
+    """What a new fact does to a known one. `changes_found`: of the pairs where the page must change or a person must look (`replaces`,
+    `conflicts`), the share the model noticed as either. `false_alarms`: of the others, the share it called one of those. `wrongly_replaced`: of
+    every pair that is not a replacement, the share called one: the mistake that would overwrite a rule with nothing to show that it changed.
+    Arrays per item: `label` and `pred`, indexes into FACT_LABELS (`pred` -1 = no usable answer, always wrong)."""
+
+    kind = "facts"
+    metrics = (MetricSpec("accuracy"), MetricSpec("changes_found"), MetricSpec("false_alarms", higher_is_better=False),
+               MetricSpec("wrongly_replaced", higher_is_better=False))
+
+    def compute(self, data: ItemData, idx: np.ndarray) -> dict[str, float]:
+        label, pred = np.asarray(data.arrays["label"])[idx], np.asarray(data.arrays["pred"])[idx]
+        replaces = FACT_LABELS.index("replaces")
+        change = [replaces, FACT_LABELS.index("conflicts")]
+        real, said = np.isin(label, change), np.isin(pred, change)
+        nan = float("nan")
+        return {
+            "accuracy": float((label == pred).mean()),
+            "changes_found": float(said[real].mean()) if real.any() else nan,
+            "false_alarms": float(said[~real].mean()) if (~real).any() else nan,
+            "wrongly_replaced": float((pred == replaces)[label != replaces].mean()) if (label != replaces).any() else nan,
+        }
+
+
 def suite_for(kind: str, *, screen_threshold: float = 0.5, dataset: str | None = None) -> Suite:
     if kind == "embedding":
         return EMBEDDING_SUITE
@@ -277,4 +330,8 @@ def suite_for(kind: str, *, screen_threshold: float = 0.5, dataset: str | None =
         return ScreenSuite(screen_threshold)
     if kind == "classifier":
         return IntentSuite() if dataset in INTENT_DATASETS else ClassifierSuite()
+    if kind == "search":
+        return SearchSuite()
+    if kind == "facts":
+        return FactSuite()
     raise ValueError(f"unknown kind {kind!r}")

@@ -1,0 +1,12 @@
+{"id": "fp-001", "known": "Storage is extended when less than 25 percent of free space remains.", "label": "same", "new": "We add storage once the free space drops under a quarter.", "reviewed": false}
+{"id": "fp-002", "known": "Finance has to approve net 60 payment terms.", "label": "same", "new": "Payment terms are net 30 days; net 60 requires finance approval.", "reviewed": false}
+{"id": "fp-003", "known": "Flights are booked at least 14 days before departure.", "label": "replaces", "new": "From 1 March, flights are to be booked at least 21 days before departure.", "reviewed": false}
+{"id": "fp-004", "known": "The office opens at 08:00.", "label": "replaces", "new": "The office now opens at 07:30 instead of 08:00.", "reviewed": false}
+{"id": "fp-005", "known": "Support is available in English and French.", "label": "replaces", "new": "Since January support is also available in Spanish, besides English and French.", "reviewed": false}
+{"id": "fp-006", "known": "A quote is valid for 30 days from the day it is issued.", "label": "conflicts", "new": "A quote stays open for 14 days.", "reviewed": false}
+{"id": "fp-007", "known": "A hot lead gets a discovery call within 24 hours.", "label": "conflicts", "new": "Call a hot lead within 4 hours, while the interest is fresh.", "reviewed": false}
+{"id": "fp-008", "known": "The reset link is valid for 30 minutes and works once.", "label": "conflicts", "new": "A password reset link stays usable for a full day.", "reviewed": false}
+{"id": "fp-009", "known": "Pro plans receive a first response within 8 business hours.", "label": "different", "new": "Enterprise plans receive a first response within 1 hour.", "reviewed": false}
+{"id": "fp-010", "known": "Failed payments are retried three times over seven days.", "label": "different", "new": "The aim for next year is to retry failed payments five times.", "reviewed": false}
+{"id": "fp-011", "known": "Trains are preferred over flying for trips under 4 hours.", "label": "different", "new": "Rental cars are allowed only when public transport is not practical.", "reviewed": false}
+{"id": "fp-012", "known": "A canary receives 5 percent of traffic for 15 minutes.", "label": "different", "new": "Deploys are not allowed on Fridays after 15:00.", "reviewed": false}

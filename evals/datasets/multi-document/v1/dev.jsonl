@@ -1,0 +1,12 @@
+{"kind": "two-docs", "needs": [["support/account-deletion#0"], ["support/data-export#0"]], "qid": "md-001", "query": "A customer wants to leave us but keep their data. In what order, and how long does the file take?", "replaced": [], "reviewed": false}
+{"kind": "two-docs", "needs": [["ecorp/onboarding-first-week#0"], ["ops/oncall-rotation#0"]], "qid": "md-002", "query": "When does a new engineer get production access, and when can they carry the pager?", "replaced": [], "reviewed": false}
+{"kind": "two-docs", "needs": [["sales/contract-terms#0"], ["sales/renewal-playbook#0"]], "qid": "md-003", "query": "A customer wants fewer seats: when is that possible and what does the rep record?", "replaced": [], "reviewed": false}
+{"kind": "two-docs", "needs": [["ops/deploy-rollback#0"], ["ops/alert-quality#0"]], "qid": "md-004", "query": "At what point does the error budget stop deploys, and when does it page someone?", "replaced": [], "reviewed": false}
+{"kind": "changed", "needs": [["ecorp/travel-changes-march#0"]], "qid": "md-023", "query": "How far ahead do I need to book a flight now?", "replaced": ["ecorp/travel-booking#0"], "reviewed": false}
+{"kind": "changed", "needs": [["support/refund-changes-april#0"]], "qid": "md-024", "query": "How long does an approved refund take to reach the customer's card?", "replaced": ["support/refund-policy#0"], "reviewed": false}
+{"kind": "conflict", "needs": [["sales/quoting-process#0"], ["sales/field-guide#0"]], "qid": "md-033", "query": "How long is a quote valid?", "replaced": [], "reviewed": false}
+{"kind": "conflict", "needs": [["sales/lead-qualification#0"], ["sales/field-guide#0"]], "qid": "md-034", "query": "How fast does a hot lead have to be called?", "replaced": [], "reviewed": false}
+{"kind": "table", "needs": [["support/plan-limits#0"]], "qid": "md-041", "query": "How much does the sandbox workspace cost each month?", "replaced": [], "reviewed": false}
+{"kind": "table", "needs": [["ops/platform-handbook#1"]], "qid": "md-042", "query": "How much data can we lose if the session store fails?", "replaced": [], "reviewed": false}
+{"kind": "vietnamese", "needs": [["ecorp/nghi-phep-viet-nam#0"]], "qid": "md-051", "query": "Tôi bị ốm 3 ngày thì có cần giấy khám bệnh không?", "replaced": [], "reviewed": false}
+{"kind": "vietnamese", "needs": [["ecorp/nghi-phep-viet-nam#0"]], "qid": "md-052", "query": "How many days off does the Vietnam office get for the Lunar New Year?", "replaced": [], "reviewed": false}

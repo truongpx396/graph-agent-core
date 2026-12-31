@@ -1,0 +1,75 @@
+{
+  "candidate": "chat",
+  "dataset": {
+    "manifest_sha256": "51ed9277a280d7e4a9f93866325e4c32edb4ff1fafa08ddfbe7686b64ea688e8",
+    "name": "fact-pairs",
+    "reviewed_share": 0.0,
+    "version": "v1"
+  },
+  "efficiency": {
+    "hw-13437d4f": {
+      "ms_per_chunk": null,
+      "query_ms": {
+        "p50": 750.9880830039037,
+        "p95": 1489.3030750041362
+      },
+      "rss_mb": null,
+      "run_seconds": 5.302322917006677
+    }
+  },
+  "hardware": {
+    "cores": 12,
+    "cpu": "Apple M4 Pro",
+    "onnxruntime": "1.29.0",
+    "os": "Darwin 25.4.0",
+    "threads": 12
+  },
+  "kind": "facts",
+  "model": {
+    "dim": null,
+    "identity": "gateway alias `chat`",
+    "licence": "hosted model, provider terms",
+    "revision": null,
+    "size_bytes": null
+  },
+  "path": "gateway",
+  "per_query": "chat@fact-pairs-v1.items.json",
+  "per_query_sha256": "afed34c85140223dcced96c2c05a885dd1a2dc2f5bf6efc8a2e36dbd13a86d4e",
+  "provisional": true,
+  "quality": {
+    "accuracy": {
+      "ci": [
+        0.7685897435897436,
+        0.9743589743589743
+      ],
+      "mean": 0.8717948717948718
+    },
+    "changes_found": {
+      "ci": [
+        1.0,
+        1.0
+      ],
+      "mean": 1.0
+    },
+    "false_alarms": {
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "mean": 0.0
+    },
+    "wrongly_replaced": {
+      "ci": [
+        0.04,
+        0.32260436432637557
+      ],
+      "mean": 0.1724137931034483
+    }
+  },
+  "recorded_at": "2026-12-31",
+  "repo_revision": "d5463f12",
+  "schema_version": 1,
+  "warnings": [
+    "the machine was busy when the run began (1-minute load 23.0 on 12 cores): the latency figures are inflated and noisy; the quality figures are unaffected. Re-run on a quiet machine before recording a baseline"
+  ]
+}

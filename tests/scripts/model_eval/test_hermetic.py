@@ -16,7 +16,7 @@ def refuse(*a, **k):
 socket.socket.connect = refuse
 socket.create_connection = refuse
 for name in ["metrics", "stats", "suites", "controls", "baselines", "report", "candidates", "hardware", "datasets", "lexical", "public",
-             "runners.base", "runners.embedding", "runners.rerank", "runners.screen", "__main__"]:
+             "runners.base", "runners.embedding", "runners.rerank", "runners.screen", "runners.search", "runners.facts", "build.knowledge", "__main__"]:
     importlib.import_module(f"scripts.model_eval.{name}")
 heavy = [m for m in ("torch", "transformers", "mteb", "sklearn", "sentence_transformers", "tensorflow") if m in sys.modules]
 assert not heavy, f"importing the harness pulled in {heavy}"

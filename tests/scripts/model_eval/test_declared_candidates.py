@@ -5,7 +5,7 @@ from scripts.model_eval import __main__ as cli
 from scripts.model_eval.candidates import load_candidates
 
 
-@pytest.mark.parametrize("kind", ["embedding", "reranker", "screen", "classifier"])
+@pytest.mark.parametrize("kind", ["embedding", "reranker", "screen", "classifier", "search", "facts"])
 def test_each_kinds_declarations_parse_and_name_exactly_one_baseline(kind):
     declared = cli.declared(kind)
     assert declared, f"evals/candidates/{kind}.toml declares nothing"
@@ -14,7 +14,7 @@ def test_each_kinds_declarations_parse_and_name_exactly_one_baseline(kind):
 
 
 def test_every_inprocess_candidate_pins_a_commit_and_names_its_pad_token():
-    for kind in ("embedding", "reranker", "screen", "classifier"):
+    for kind in ("embedding", "reranker", "screen", "classifier", "search", "facts"):
         for c in cli.declared(kind):
             if c.path == "inprocess":
                 assert c.source.revision and len(c.source.revision) == 40, c.name
@@ -24,7 +24,7 @@ def test_every_inprocess_candidate_pins_a_commit_and_names_its_pad_token():
 def test_every_candidate_states_a_licence_and_no_name_collides_with_a_control():
     from scripts.model_eval.controls import CONTROL_CANDIDATES
 
-    for kind in ("embedding", "reranker", "screen", "classifier"):
+    for kind in ("embedding", "reranker", "screen", "classifier", "search", "facts"):
         controls = set(CONTROL_CANDIDATES[kind])
         for c in cli.declared(kind):
             assert c.licence.strip() and c.name not in controls

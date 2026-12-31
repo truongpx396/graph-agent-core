@@ -1,0 +1,32 @@
+# The document search of a turn, judged as a whole on questions that need more than one passage (docs/KNOWLEDGE_PAGES_RESEARCH.md).
+# `alias` is the embedding alias the app is configured with. `splitter` names a gateway alias that first splits the question into searches.
+
+[[candidate]]
+name = "app-search"
+kind = "search"
+path = "gateway"
+licence = "repository-internal"
+baseline = true
+notes = "What a turn does today: one search with the question as asked."
+[candidate.source]
+alias = "embed"
+
+[[candidate]]
+name = "app-search-split-chat"
+kind = "search"
+path = "gateway"
+licence = "repository-internal"
+notes = "The question is split into at most three searches by the hosted chat model. The model is shown the same number of passages."
+[candidate.source]
+alias = "embed"
+splitter = "chat"
+
+[[candidate]]
+name = "app-search-split-chat-local"
+kind = "search"
+path = "gateway"
+licence = "repository-internal"
+notes = "The same with the local model, so nothing leaves the machine."
+[candidate.source]
+alias = "embed"
+splitter = "chat-local"

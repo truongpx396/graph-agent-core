@@ -29,7 +29,9 @@
         "embedding",
         "reranker",
         "screen",
-        "classifier"
+        "classifier",
+        "search",
+        "facts"
       ]
     },
     "status": {

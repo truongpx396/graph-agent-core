@@ -40,6 +40,8 @@ TEXT_FIELDS: dict[str, tuple[str, ...]] = {
     "classifier": ("text",),
     "route": ("text",),
     "topics": ("text",),
+    "search": ("query",),
+    "facts": ("known", "new"),
 }
 
 

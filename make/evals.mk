@@ -10,7 +10,7 @@ route-suggestions:  ## Where the router sends each "Try asking" question, agains
 	ROUTER_TIMEOUT_SECONDS=5 python -m scripts.checks.route_suggestions
 
 # [VIA=gateway|service|inprocess] [DATASET=<name>] [OUTCOMES=<file>] (specs/014)
-model-eval:  ## Evaluate ONE model against its recorded baseline: KIND=embedding|reranker|screen|classifier CANDIDATE=<name> [VIA=...]
+model-eval:  ## Evaluate ONE model against its recorded baseline: KIND=embedding|reranker|screen|classifier|search|facts CANDIDATE=<name> [VIA=...]
 	@test -n "$(KIND)" -a -n "$(CANDIDATE)" || { echo "usage: make model-eval KIND=embedding CANDIDATE=<name> [VIA=...] [DATASET=...]"; exit 2; }
 	python -m scripts.model_eval run --kind $(KIND) --candidate $(CANDIDATE) $(if $(VIA),--via $(VIA)) $(if $(DATASET),--dataset $(DATASET)) $(if $(OUTCOMES),--outcomes $(OUTCOMES))
 
