@@ -263,6 +263,7 @@ def mock_appdata_postgres(monkeypatch):
     from app.adapters.outbound.postgres import (
         budget_holds,
         feedback,
+        knowledge_pages,
         notices,
         sessions,
         tool_idempotency,
@@ -285,6 +286,7 @@ def mock_appdata_postgres(monkeypatch):
     monkeypatch.setattr(feedback, "get_connection", _no_postgres_in_tests)
     monkeypatch.setattr(notices, "get_connection", _no_postgres_in_tests)
     monkeypatch.setattr(trails, "get_connection", _no_postgres_in_tests)
+    monkeypatch.setattr(knowledge_pages, "get_connection", _no_postgres_in_tests)
     # tool_idempotency.idempotent() degrades the SAME way (see its own
     # module docstring) — every mutating/outward tool test in this suite
     # exercises that real fail-open path by default, same guarantee as the
@@ -343,6 +345,17 @@ def answer_trail_sink():
 
     store = InMemoryAnswerTrailStore()
     with answer_trails.overriding(store):
+        yield store
+
+
+@pytest.fixture(autouse=True)
+def knowledge():
+    """The knowledge pages' store (specs/039). Bound to memory, because every upload and every deleted document goes past it; it stays empty unless a test names a domain."""
+    from app.ports.outbound.knowledge_pages import knowledge_store
+    from tests.fakes.knowledge_pages import InMemoryKnowledgeStore
+
+    store = InMemoryKnowledgeStore()
+    with knowledge_store.overriding(store):
         yield store
 
 

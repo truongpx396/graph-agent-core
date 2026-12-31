@@ -11,6 +11,7 @@ from app.ports.outbound import cost as cost_ports
 from app.ports.outbound import feedback as feedback_ports
 from app.ports.outbound import hints as hint_ports
 from app.ports.outbound import idempotency as idempotency_ports
+from app.ports.outbound import knowledge_pages as knowledge_page_ports
 from app.ports.outbound import mail as mail_ports
 from app.ports.outbound import models as model_ports
 from app.ports.outbound import notices as notice_ports
@@ -35,6 +36,7 @@ from tests.fakes.cost import (
 from tests.fakes.documents import InMemoryDocumentWriter, InMemoryObjectStore
 from tests.fakes.feedback import InMemoryFeedbackStore
 from tests.fakes.hints import InMemoryHintBus
+from tests.fakes.knowledge_pages import InMemoryKnowledgeStore
 from tests.fakes.ledger import InMemoryLedgerStore
 from tests.fakes.mail import InMemoryMailStore, ScriptedMailSource
 from tests.fakes.ml import ConstantScorer, NoAnswerClassifier
@@ -53,6 +55,7 @@ FAKES = [
     (classification_ports.route_classifier, NoAnswerClassifier),
     (screening_ports.injection_scorer, ConstantScorer),
     (retrieval_ports.document_writer, InMemoryDocumentWriter),
+    (knowledge_page_ports.knowledge_store, InMemoryKnowledgeStore),
     (storage_ports.object_store, InMemoryObjectStore),
     (session_ports.session_store, InMemorySessionStore),
     (feedback_ports.feedback_store, InMemoryFeedbackStore),

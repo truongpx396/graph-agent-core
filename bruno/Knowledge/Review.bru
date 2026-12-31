@@ -1,0 +1,20 @@
+meta {
+  name: Review
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/review
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.facts: isArray
+}
+
+docs {
+  Every fact that waits for a decision, beside the known one it repeats, changes or contradicts. An empty list for anyone who is not a knowledge editor.
+}

@@ -1,0 +1,21 @@
+meta {
+  name: List pages
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/pages
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.pages: isArray
+}
+
+docs {
+  The knowledge pages this caller may read, by title. A knowledge editor (`KNOWLEDGE_EDITOR_ROLES`) gets drafts and counts too; `reads_documents` says whether uploads are read into facts here
+  (`KNOWLEDGE_PAGE_DOMAINS`).
+}

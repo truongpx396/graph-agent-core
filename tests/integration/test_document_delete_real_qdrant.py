@@ -15,6 +15,7 @@ import uuid
 import pytest
 
 from app.adapters.outbound.qdrant import qdrant_store
+from app.core.security import AccessScope
 from tests.containers import ensure_qdrant
 
 pytestmark = pytest.mark.integration
@@ -85,6 +86,19 @@ async def test_deleting_a_document_that_is_not_there_removes_nothing_and_reports
     assert await qdrant_store.QdrantDocumentWriter().delete_document(tenant="acme", source="upload:never.pdf") == 0
 
     assert await _names(seeded) == before
+
+
+async def test_deleting_facts_removes_only_this_tenants_facts_and_a_document_search_never_finds_one(seeded):
+    """A knowledge page's facts live beside the documents (specs/039): an id that belongs to another tenant, or to a document, must survive being named."""
+    client = qdrant_store.get_client()
+    facts = [_point("fact", tenant="acme", kind="fact", text="Hotels are capped"), _point("their-fact", tenant="globex", kind="fact", text="Hotels are capped"), _point("mine-1", tenant="acme", source=SOURCE)]
+    await client.upsert(seeded, facts[:2])
+    documents, _ = await client.scroll(seeded, scroll_filter=qdrant_store.scope_filter(AccessScope(tenant="acme", kind="document")), limit=100)
+    assert {p.payload["name"] for p in documents} == {"mine-1", "mine-2", "other-file"}
+
+    await qdrant_store.QdrantDocumentWriter().delete_facts(tenant="acme", ids=[str(p.id).replace("-", "") for p in facts])
+
+    assert await _names(seeded) == {"mine-1", "mine-2", "other-tenant", "memory", "other-file", "their-fact"}
 
 
 async def test_an_older_than_delete_removes_older_and_unstamped_points_and_keeps_equal_and_newer(live):

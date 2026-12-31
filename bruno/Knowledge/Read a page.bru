@@ -1,0 +1,20 @@
+meta {
+  name: Read a page
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/pages/{{pageId}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  One page as it is published, each line with its document's own words. An editor also gets the draft, what waits for a decision and the latest versions. 404 for a page the caller may not read.
+  Set `pageId` in the environment.
+}

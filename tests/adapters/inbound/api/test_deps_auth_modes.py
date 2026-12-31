@@ -234,6 +234,17 @@ CALLER_ROUTES = [
     ("POST", "/v1/connectors/c1/test", None),
     ("POST", "/v1/system-runs", {"playbook": "support-tier1-triage", "ref": "abc123"}),
     ("GET", "/v1/notices", None),
+    ("GET", "/v1/knowledge/pages", None),
+    ("POST", "/v1/knowledge/pages", {"title": "Parking"}),
+    ("GET", "/v1/knowledge/pages/p1", None),
+    ("PATCH", "/v1/knowledge/pages/p1", {"title": "Parking"}),
+    ("POST", "/v1/knowledge/pages/p1/publish", {"expected_version": None}),
+    ("POST", "/v1/knowledge/pages/p1/unpublish", None),
+    ("POST", "/v1/knowledge/pages/p1/facts", {"statement": "Staff park behind the building."}),
+    ("GET", "/v1/knowledge/review", None),
+    ("POST", "/v1/knowledge/facts/f1/decide", {"decision": "accept"}),
+    ("GET", "/v1/knowledge/documents", None),
+    ("GET", "/v1/knowledge/export", None),
     ("GET", "/v1/finance/holds/ERP-9/evidence", None),
     ("GET", "/v1/finance/overview", None),
 ]
@@ -274,7 +285,7 @@ def test_a_route_added_without_get_ctx_fails_here_until_someone_decides_it_needs
             (uses_get_ctx if "x-internal-identity" in names else without).add((method.upper(), path))
 
     assert without == NO_CALLER_NEEDED, f"routes with no caller that are not listed: {sorted(without - NO_CALLER_NEEDED)}; listed but now using get_ctx: {sorted(NO_CALLER_NEEDED - without)}"
-    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("kkkkkkkkkkkkkkkkkkkkkkkk", "{choice}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}")) for m, p, _ in CALLER_ROUTES}
+    covered = {(m, p.replace("t1", "{thread_id}").replace("req1", "{request_id}").replace("connections/c1", "connections/{connection_id}").replace("kkkkkkkkkkkkkkkkkkkkkkkk", "{choice}").replace("c1", "{connector_id}").replace("/apps/gmail", "/apps/{app_id}").replace("ERP-9", "{invoice_id}").replace("pages/p1", "pages/{page_id}").replace("facts/f1", "facts/{fact_id}")) for m, p, _ in CALLER_ROUTES}
     assert covered == uses_get_ctx, f"the routes tested above and the routes that need a caller differ: {sorted(covered ^ uses_get_ctx)}"
 
 

@@ -47,7 +47,7 @@ class AccessScope:
     enforced at read time: a record with no creation time does not satisfy it, so it is invisible rather than visible forever."""
 
     tenant: str
-    kind: Literal["document", "memory"]
+    kind: Literal["document", "memory", "fact"]  # "fact": a knowledge page's fact (specs/039), which no document search returns
     owner: str | None = None
     created_after: datetime | None = None
     # Which domains' documents this scope may see (docs/ACCESS_PATTERNS.md 171): a document point carries a `domains` list, and `None` here means no narrowing by domain (the
@@ -89,7 +89,7 @@ class Policy(Protocol):
 _KNOWN_ACTIONS = frozenset(
     {"search", "write_note", "recall_memory", "write_memory", "query_structured_data"}
 )
-_TARGETS = frozenset({"documents", "memories"})
+_TARGETS = frozenset({"documents", "memories", "facts"})
 
 
 class TenantIsolationPolicy:
@@ -112,6 +112,8 @@ class TenantIsolationPolicy:
             raise ValueError(f"unknown lowering target: {target!r}")
         if target == "documents":
             return AccessScope(tenant=ctx["tenant"], kind="document")
+        if target == "facts":
+            return AccessScope(tenant=ctx["tenant"], kind="fact")
         # Retention enforced AT RECALL TIME, not just by a background sweep (app/adapters/outbound/qdrant/memory.py::delete_memories, pattern 33) — a
         # memory past MEMORY_RETENTION_DAYS is invisible on the next read even if unswept. A memory with no `created_at` (written before
         # the field existed) does not satisfy the cutoff either: invisible until re-written, not just a future-only guarantee.

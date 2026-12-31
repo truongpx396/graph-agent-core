@@ -30,6 +30,7 @@ from app.adapters.outbound.postgres import usage_events as pg_usage_events
 from app.agent.cost import metering, usage_events
 from tests.containers import ensure_postgres
 from tests.integration.postgres_adapters import use_real_postgres
+from tests.integration.schema_reapply import reapply
 
 pytestmark = pytest.mark.integration
 
@@ -168,6 +169,19 @@ async def test_the_delete_permission_does_not_outlive_its_transaction(appdata_ur
 async def test_the_check_constraints_refuse_nonsense_even_from_a_caller_that_bypasses_python(bad):
     with pytest.raises(pg_errors.CheckViolation):
         await _REAL_INSERT(_row(f"t-{uuid.uuid4().hex[:8]}", **bad))
+
+
+async def test_every_kind_the_meter_knows_is_accepted_on_a_database_made_before_it(appdata_url):
+    """The kinds are a CHECK, and re-running the table's own script does not replace one: 53-usage-event-kinds.sql does, however often it is applied."""
+    async with await psycopg.AsyncConnection.connect(appdata_url) as conn:
+        await conn.execute("ALTER TABLE usage_events DROP CONSTRAINT usage_events_kind_check")
+        await conn.execute("ALTER TABLE usage_events ADD CONSTRAINT usage_events_kind_check CHECK (kind IN ('chat', 'followups', 'compaction', 'subagent', 'embedding', 'cron')) NOT VALID")
+    for _ in range(2):
+        await reapply(appdata_url, "53-usage-event-kinds.sql")
+
+    tenant = f"t-{uuid.uuid4().hex[:8]}"
+    for kind in sorted(usage_events.KINDS):
+        assert await _REAL_INSERT(_row(tenant, kind=kind)) is True
 
 
 async def test_the_tenant_time_index_exists(appdata_url):

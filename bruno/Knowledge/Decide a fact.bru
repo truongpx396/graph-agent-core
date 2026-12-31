@@ -1,0 +1,27 @@
+meta {
+  name: Decide a fact
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/v1/knowledge/facts/{{factId}}/decide
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "decision": "accept",
+    "replaces": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  `accept` (with `statement`: in the editor's words; `page_id`: on another page of the same readers; `replaces`: the known fact is no longer valid), `reject`, or `reopen` to take either back.
+  409 when somebody decided it meanwhile. Readers see it once the page is published. Set `factId` in the environment.
+}

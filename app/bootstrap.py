@@ -36,6 +36,7 @@ from app.adapters.outbound.postgres.budget_policies import PgBudgetPolicyStore
 from app.adapters.outbound.postgres.checkpointing import PgCheckpointing
 from app.adapters.outbound.postgres.connectors import PgConnectorStore
 from app.adapters.outbound.postgres.feedback import PgFeedbackStore
+from app.adapters.outbound.postgres.knowledge_pages import PgKnowledgeStore
 from app.adapters.outbound.postgres.mailbox import PgMailStore
 from app.adapters.outbound.postgres.notices import PgNoticeStore
 from app.adapters.outbound.postgres.sessions import PgSessionStore
@@ -83,6 +84,7 @@ from app.ports.outbound import (
     hints,
     idempotency,
     jobs,
+    knowledge_pages,
     llm,
     mail,
     models,
@@ -123,6 +125,7 @@ def adapters() -> dict[Slot[Any], object]:
         sessions.session_store: PgSessionStore(),
         feedback.feedback_store: PgFeedbackStore(),
         trails.answer_trails: PgAnswerTrailStore(),
+        knowledge_pages.knowledge_store: PgKnowledgeStore(),
         idempotency.tool_call_ledger: PgToolCallLedger(),
         checkpointing.checkpointing: PgCheckpointing(),
         domains.domain_catalog: RegistryDomainCatalog(),

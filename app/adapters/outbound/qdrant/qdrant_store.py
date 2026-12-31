@@ -586,6 +586,15 @@ async def delete_document_chunks(tenant: str, source: str, *, older_than: float 
     return count
 
 
+def facts_filter(tenant: str, ids: Sequence[str]) -> Filter:
+    """These knowledge-page facts, only the tenant's and only facts: an id alone would also delete another tenant's point (Principle I)."""
+    return Filter(must=[
+        FieldCondition(key="tenant", match=MatchValue(value=tenant)),
+        FieldCondition(key="kind", match=MatchValue(value="fact")),
+        HasIdCondition(has_id=cast("list[int | str | UUID]", list(ids))),
+    ])
+
+
 def _hit(point: ScoredPoint) -> SearchHit:
     # The client's point id may also be a UUID object; the port carries a str or an int.
     point_id = point.id if isinstance(point.id, str | int) else str(point.id)
@@ -635,3 +644,6 @@ class QdrantDocumentWriter:
 
     async def delete_document(self, *, tenant: str, source: str) -> int:
         return await delete_document_chunks(tenant, source)
+
+    async def delete_facts(self, *, tenant: str, ids: Sequence[str]) -> None:
+        await delete_by_filter(facts_filter(tenant, ids))

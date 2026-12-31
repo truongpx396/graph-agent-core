@@ -54,6 +54,7 @@ from app.core.config import (
     SKILLS_COLLECTION,
     SKILLS_SEARCH_TOP_K,
 )
+from app.core.knowledge_pages import PAGE_SOURCE
 from app.core.knowledge_scope import KnowledgeScope
 from app.core.scrubbing import scrub
 from app.core.security import DEFAULT_POLICY, SecurityCtx, valid_ctx
@@ -206,6 +207,8 @@ def _citation_records(hits: list[SearchHit], offset: int = 0) -> list[dict[str, 
             "text": _display_text(h),
             "score": float(h.score),
         }
+        if str(payload.get("source", "")).startswith(PAGE_SOURCE):
+            record["page_id"] = str(payload["source"])[len(PAGE_SOURCE) :]  # a knowledge page (specs/039): the reader opens it to see each line's original
         link = linkable_url(payload.get("source_url"))
         if link:
             record["source_url"] = link

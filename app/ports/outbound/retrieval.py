@@ -114,6 +114,10 @@ class DocumentWriter(Protocol):
         verified identity, never from a request (Principle I)."""
         ...
 
+    async def delete_facts(self, *, tenant: str, ids: Sequence[str]) -> None:
+        """Removes these points of kind `fact` for `tenant` (`app/knowledge/facts_index.py`). An id of another tenant or another kind is not touched."""
+        ...
+
 
 @dataclass(frozen=True)
 class CacheScope:

@@ -37,6 +37,7 @@ from app.core.session_access import split_names
 from app.domains.registry import DOMAINS
 from app.ingestion.extractors import EXTRACTORS_BY_SUFFIX
 from app.ingestion.ingestor import upload_source
+from app.knowledge import pages
 from app.ports.outbound.jobs import ingest_queue
 from app.ports.outbound.retrieval import document_writer
 from app.ports.outbound.storage import object_store
@@ -286,6 +287,13 @@ async def ingest_delete_document(body: IngestDeleteRequest, ctx: SecurityCtx = D
     if not filename:
         raise HTTPException(status_code=422, detail="filename must name a file")
     tenant = ctx["tenant"]
+    try:
+        await pages.forget_document(tenant, upload_source(filename))
+    except Exception as exc:
+        # First, and before anything is deleted: a page that still quotes a deleted document must not be reported as done, and the same request sent again finishes the job.
+        metrics.agent_knowledge_reading_total.labels(outcome="not_registered").inc()
+        logger.warning("ingest_delete_pages_failed", extra={"error_class": type(exc).__name__})
+        raise HTTPException(status_code=502, detail="the document's facts could not be taken off the knowledge pages; nothing was deleted, send the request again") from exc
     chunks = await document_writer.get().delete_document(tenant=tenant, source=upload_source(filename))
     try:
         keys = await asyncio.to_thread(object_store.get().list_keys, f"{tenant}/")

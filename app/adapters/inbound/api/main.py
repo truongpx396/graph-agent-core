@@ -61,6 +61,7 @@ from app.adapters.inbound.api.routers import (
     finance,
     hints,
     ingest,
+    knowledge,
     notices,
     system,
     system_runs,
@@ -172,6 +173,7 @@ app.include_router(connectors.router)
 app.include_router(apps.router)
 app.include_router(system_runs.router)
 app.include_router(notices.router)
+app.include_router(knowledge.router)
 app.include_router(finance.router)
 app.include_router(billing_http.router)
 app.include_router(ingest.router)

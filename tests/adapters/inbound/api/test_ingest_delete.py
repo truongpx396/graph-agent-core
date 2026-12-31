@@ -16,6 +16,7 @@ from app.ports.outbound.retrieval import document_writer
 from app.ports.outbound.storage import object_store
 from tests.conftest import TEST_CTX
 from tests.fakes.documents import InMemoryDocumentWriter, InMemoryObjectStore
+from tests.knowledge.store_cases import upload
 
 TENANT = TEST_CTX["tenant"]
 JOB_A = "a" * 32
@@ -214,3 +215,21 @@ async def test_a_delete_with_a_json_body_reaches_the_handler_over_http(stores):
     assert ok.status_code == 200 and ok.json() == {"filename": "handbook.pdf", "chunks_removed": 2, "objects_removed": 2}
     assert again.status_code == 404
     assert bad.status_code == 422
+
+
+async def test_its_facts_leave_the_knowledge_pages_first_and_a_page_that_could_not_be_corrected_is_not_reported_as_done(stores, knowledge, monkeypatch):
+    """specs/039: a page that still quotes a deleted document would go on answering from it. The request sent again finishes the job."""
+    writer, _ = stores
+    await upload(knowledge, TENANT, source=SOURCE)
+    before = dict(writer.points)
+
+    with monkeypatch.context() as broken, pytest.raises(HTTPException) as refused:
+        broken.setattr(knowledge, "forget_source", _down)
+        await _delete()
+    assert refused.value.status_code == 502 and "nothing was deleted" in refused.value.detail and writer.points == before
+
+    assert (await _delete()).chunks_removed == 2 and await knowledge.documents(TENANT, 10) == []
+
+
+async def _down(*args):
+    raise ConnectionError("the database is down")

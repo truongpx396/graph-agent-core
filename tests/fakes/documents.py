@@ -6,7 +6,9 @@ adapter would pass here and fail there."""
 from collections.abc import Sequence
 from typing import Any
 
-from app.ports.outbound.retrieval import DocumentPoint
+from app.core.knowledge_pages import plain
+from app.core.security import AccessScope
+from app.ports.outbound.retrieval import DocumentPoint, SearchHit
 
 
 class InMemoryDocumentWriter:
@@ -45,6 +47,17 @@ class InMemoryDocumentWriter:
         for point_id in doomed:
             del self.points[point_id]
         return len(doomed)
+
+    async def delete_facts(self, *, tenant: str, ids: Sequence[str]) -> None:
+        for point_id in ids:
+            if self.points.get(point_id, {}).get("tenant") == tenant and self.points[point_id].get("kind") == "fact":
+                del self.points[point_id]
+
+    async def search(self, query: str, *, scope: AccessScope, k: int | None = None, **_: object) -> list[SearchHit]:
+        """A search over the points, by shared words, for a test that writes and then finds. Only the scope's tenant and kind, as the adapter's filter does."""
+        words = set(plain(query).split())
+        found = [(len(words & set(plain(p.get("text", "")).split())), i, p) for i, p in self.points.items() if (p.get("tenant"), p.get("kind")) == (scope.tenant, scope.kind)]
+        return [SearchHit(id=i, score=float(n), payload=p) for n, i, p in sorted(found, key=lambda f: -f[0])[: k or 8] if n]
 
     def ids_of(self, *, tenant: str, source: str) -> set[str]:
         return {i for i, p in self.points.items() if p.get("tenant") == tenant and p.get("source") == source}

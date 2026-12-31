@@ -14,7 +14,7 @@ The rings, inside out:
               nothing else, so a tool, a job, a script and a test make the same decisions). Security context, errors, scrubbing, the tool wrapper, metrics, settings.
               Imports no infrastructure client and nothing outside the kernel and the ports. A module's ports may import its rules, which are the data
               types they are made of; the rest of the kernel may not.
-- application `app/agent/**`, `app/domains/**`, `app/ingestion/**` and `app/mailbox/**` except the adapter files below (a domain's `store.py`, and the registry that names every domain). The graph, the runtime, the cost policy, the tools, the ingest pipeline.
+- application `app/agent/**`, `app/domains/**`, `app/ingestion/**`, `app/knowledge/**` and `app/mailbox/**` except the adapter files below (a domain's `store.py`, and the registry that names every domain). The graph, the runtime, the cost policy, the tools, the ingest pipeline.
               Imports no infrastructure client, no adapter and no inbound adapter; `app/agent` never imports `app/domains` (a domain plugs
               into the agent, not the other way round).
 - adapters    everything else: `app/adapters/**`, `app/platform/**` (the SQL pool, the Redis client, telemetry, logging, profiling, the job
@@ -78,7 +78,7 @@ def ring_of(rel: str) -> str:
         return "adapter"
     if rel.startswith("app/core/"):
         return "kernel"
-    if rel.startswith(("app/agent/", "app/domains/", "app/ingestion/", "app/mailbox/")):
+    if rel.startswith(("app/agent/", "app/domains/", "app/ingestion/", "app/knowledge/", "app/mailbox/")):
         return "application"
     return "adapter"
 

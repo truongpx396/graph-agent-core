@@ -90,7 +90,7 @@ class IngestRefusedError(Exception):
     (app/core/metrics.py)."""
 
 
-async def _sparse_vectors_or_none(
+async def sparse_vectors_or_none(
     texts: list[str],
 ) -> Sequence[tuple[list[int], list[float]] | None] | None:
     """Best-effort sparse leg for a WHOLE document at once — same
@@ -173,7 +173,7 @@ async def ingest_text(
     # Counts and milliseconds only: the job's own line says which document, and a URL source can carry a query (RUNTIME_PATTERNS.md 112).
     logger.info("ingest_chunked", extra={"parents": len(parents), "chunks": total})
     embedding_started = time.monotonic()
-    sparse_vectors = await _sparse_vectors_or_none(child_texts)
+    sparse_vectors = await sparse_vectors_or_none(child_texts)
 
     dense_vectors: list[list[float]] = []
     for start in range(0, total, EMBED_BATCH_SIZE):

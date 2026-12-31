@@ -813,6 +813,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/knowledge/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Knowledge Pages
+         * @description The pages this caller may read, by title: every one for a knowledge editor, the published ones for anyone else.
+         */
+        get: operations["list_knowledge_pages_v1_knowledge_pages_get"];
+        put?: never;
+        /**
+         * Start Knowledge Page
+         * @description Starts a page, or answers with the one that has this title for the same readers. It is empty until somebody states a fact on it or a document is read that fits its title.
+         */
+        post: operations["start_knowledge_page_v1_knowledge_pages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/pages/{page_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Knowledge Page
+         * @description A page as it is published, each line with its document's own words. A knowledge editor also gets its draft, what waits for a decision on it and its latest versions.
+         */
+        get: operations["read_knowledge_page_v1_knowledge_pages__page_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename Knowledge Page
+         * @description Gives a page another title. Readers see it once the page is published again.
+         */
+        patch: operations["rename_knowledge_page_v1_knowledge_pages__page_id__patch"];
+        trace?: never;
+    };
+    "/v1/knowledge/pages/{page_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Knowledge Page
+         * @description Publishes the page as its accepted facts make it now. The assistants of its domains are answered from it from then on.
+         */
+        post: operations["publish_knowledge_page_v1_knowledge_pages__page_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/pages/{page_id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpublish Knowledge Page
+         * @description Takes a page away from the assistants and the readers. Its facts and its versions stay, so it can be published again.
+         */
+        post: operations["unpublish_knowledge_page_v1_knowledge_pages__page_id__unpublish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/pages/{page_id}/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * State Knowledge Fact
+         * @description Adds a line the editor states themselves. The page names them as its source. Saying the same again changes nothing.
+         */
+        post: operations["state_knowledge_fact_v1_knowledge_pages__page_id__facts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Facts To Review
+         * @description Every fact that waits for a decision, beside the known one it repeats, changes or contradicts. Nothing for anyone who is not a knowledge editor.
+         */
+        get: operations["list_facts_to_review_v1_knowledge_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/facts/{fact_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Knowledge Fact
+         * @description A knowledge editor accepts a fact (as it is, in their own words, or in place of the one it changes), rejects it, or takes a decision back. The page readers see changes only when it
+         *     is published.
+         */
+        post: operations["decide_knowledge_fact_v1_knowledge_facts__fact_id__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Read Documents
+         * @description The documents read for the pages, and how the reading went. Nothing for anyone who is not a knowledge editor.
+         */
+        get: operations["list_read_documents_v1_knowledge_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Knowledge Pages
+         * @description Every published page this caller may read, as Markdown files with their sources quoted, in a zip with an index.
+         */
+        get: operations["export_knowledge_pages_v1_knowledge_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/finance/holds/{invoice_id}/evidence": {
         parameters: {
             query?: never;
@@ -1575,6 +1764,11 @@ export interface components {
             /** Score */
             score: number;
             /**
+             * Page Id
+             * @description Set when the source is a knowledge page: `GET /v1/knowledge/pages/{page_id}` shows each line's original document.
+             */
+            page_id?: string | null;
+            /**
              * Source Url
              * @description Where to read the original document (http or https). Absent when it has none, as an uploaded file does.
              */
@@ -2157,6 +2351,344 @@ export interface components {
              * @description Set instead of job_id if THIS file failed (bad type, upload, or publish failure) — other files in the same request still succeed independently; see ingest_upload's own docstring.
              */
             error?: string | null;
+        };
+        /** KnowledgeDecision */
+        KnowledgeDecision: {
+            /**
+             * Decision
+             * @description `reopen` takes back an accept or a reject, and what the accept replaced.
+             * @enum {string}
+             */
+            decision: "accept" | "reject" | "reopen";
+            /**
+             * Statement
+             * @description With `accept`: the editor's own wording.
+             */
+            statement?: string | null;
+            /**
+             * Page Id
+             * @description With `accept`: another page of the same audience.
+             */
+            page_id?: string | null;
+            /**
+             * Replaces
+             * @description With `accept`: the fact `other` is no longer valid. Without it both stand.
+             * @default false
+             */
+            replaces: boolean;
+        };
+        /** KnowledgeDocumentList */
+        KnowledgeDocumentList: {
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Documents
+             * @description The newest version of each, latest first; at most 200.
+             */
+            documents?: components["schemas"]["KnowledgeDocumentStatus"][];
+        };
+        /** KnowledgeDocumentStatus */
+        KnowledgeDocumentStatus: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Domains */
+            domains?: string[] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "reading" | "read" | "failed";
+            /** Queued At */
+            queued_at?: string | null;
+            /** Read At */
+            read_at?: string | null;
+            /**
+             * Facts
+             * @default 0
+             */
+            facts: number;
+            /**
+             * Dropped
+             * @description Proposals the checks refused.
+             * @default 0
+             */
+            dropped: number;
+            /**
+             * Unread
+             * @description Sentences past the limit for one document: nobody read them, though they are searchable.
+             * @default 0
+             */
+            unread: number;
+            /**
+             * Changed
+             * @description It replaced an earlier version.
+             * @default false
+             */
+            changed: boolean;
+            /** Error */
+            error?: string | null;
+        };
+        /** KnowledgeEarlier */
+        KnowledgeEarlier: {
+            /** Statement */
+            statement: string;
+        };
+        /**
+         * KnowledgeFact
+         * @description A fact as a knowledge editor sees it.
+         */
+        KnowledgeFact: {
+            /** Id */
+            id: string;
+            /** Page Id */
+            page_id: string;
+            /** Page Title */
+            page_title: string;
+            /** Statement */
+            statement: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "accepted" | "rejected" | "replaced" | "repeat";
+            /**
+             * Relation
+             * @description What it does to the fact `other`, as a model read it and code checked it.
+             * @enum {string}
+             */
+            relation: "new" | "same" | "replaces" | "conflicts";
+            /** @description The known fact it is about, to show side by side. */
+            other?: components["schemas"]["KnowledgeFact"] | null;
+            /** Document Id */
+            document_id?: string | null;
+            /** Document Title */
+            document_title?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /** Effective On */
+            effective_on?: string | null;
+            /** Said By */
+            said_by?: string | null;
+            /**
+             * Gone
+             * @description The newest version of its document no longer says it, so it is off the page until somebody decides.
+             * @default false
+             */
+            gone: boolean;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /**
+         * KnowledgeLine
+         * @description One line of a knowledge page.
+         */
+        KnowledgeLine: {
+            /** Fact Id */
+            fact_id: string;
+            /** Statement */
+            statement: string;
+            /**
+             * Effective On
+             * @description The date its source names, when it replaced something.
+             */
+            effective_on?: string | null;
+            /**
+             * Before
+             * @description What it replaced; no longer valid.
+             */
+            before?: components["schemas"]["KnowledgeEarlier"][];
+            /**
+             * Said By
+             * @description Who stated it, for a line no document holds.
+             */
+            said_by?: string | null;
+            /** Sources */
+            sources?: components["schemas"]["KnowledgeSource"][];
+        };
+        /** KnowledgePage */
+        KnowledgePage: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Domains
+             * @description Whose assistants are answered from it; null is every staff assistant.
+             */
+            domains?: string[] | null;
+            /**
+             * Question
+             * @description The question it was started from.
+             */
+            question?: string | null;
+            /** Published Version */
+            published_version?: number | null;
+            /**
+             * Accepted
+             * @default 0
+             */
+            accepted: number;
+            /**
+             * Waiting
+             * @default 0
+             */
+            waiting: number;
+            /**
+             * Conflicts
+             * @description Waiting facts that contradict or replace a known one.
+             * @default 0
+             */
+            conflicts: number;
+            /**
+             * Gone
+             * @description Lines whose document no longer says them.
+             * @default 0
+             */
+            gone: number;
+            /**
+             * Unsourced
+             * @description Lines a person stated and no document holds.
+             * @default 0
+             */
+            unsourced: number;
+            /**
+             * Unpublished Changes
+             * @default false
+             */
+            unpublished_changes: boolean;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** KnowledgePageDetail */
+        KnowledgePageDetail: {
+            /** Can Edit */
+            can_edit: boolean;
+            page: components["schemas"]["KnowledgePage"];
+            /**
+             * Lines
+             * @description What is published. Empty for a page that is not.
+             */
+            lines?: components["schemas"]["KnowledgeLine"][];
+            /** Published At */
+            published_at?: string | null;
+            /** Published By */
+            published_by?: string | null;
+            /**
+             * Draft
+             * @description What publishing now would make of it. Editors only.
+             */
+            draft?: components["schemas"]["KnowledgeLine"][] | null;
+            /**
+             * Facts
+             * @description What waits for a decision here. Editors only.
+             */
+            facts?: components["schemas"]["KnowledgeFact"][];
+            /**
+             * Versions
+             * @description The latest 20. Editors only.
+             */
+            versions?: components["schemas"]["KnowledgeVersion"][];
+        };
+        /** KnowledgePageList */
+        KnowledgePageList: {
+            /**
+             * Can Edit
+             * @description Whether this caller is a knowledge editor.
+             */
+            can_edit: boolean;
+            /**
+             * Reads Documents
+             * @description Whether uploaded documents are read into facts here (`KNOWLEDGE_PAGE_DOMAINS`).
+             */
+            reads_documents: boolean;
+            /**
+             * Pages
+             * @description By title. Only published pages for anyone who is not an editor.
+             */
+            pages?: components["schemas"]["KnowledgePage"][];
+        };
+        /** KnowledgePagePublish */
+        KnowledgePagePublish: {
+            /**
+             * Expected Version
+             * @description The `published_version` the editor saw; null for a page that is not published. Another one answers 409.
+             */
+            expected_version?: number | null;
+        };
+        /** KnowledgePageRename */
+        KnowledgePageRename: {
+            /** Title */
+            title: string;
+        };
+        /** KnowledgePageStart */
+        KnowledgePageStart: {
+            /** Title */
+            title: string;
+            /**
+             * Question
+             * @description The question people ask that no document answers.
+             */
+            question?: string | null;
+            /**
+             * Domains
+             * @description Whose assistants read it; null is every staff assistant.
+             */
+            domains?: string[] | null;
+        };
+        /** KnowledgeReview */
+        KnowledgeReview: {
+            /** Can Edit */
+            can_edit: boolean;
+            /**
+             * Facts
+             * @description What waits for a decision, in the order it was read; at most 300.
+             */
+            facts?: components["schemas"]["KnowledgeFact"][];
+            /**
+             * More
+             * @description There are more than were sent.
+             * @default false
+             */
+            more: boolean;
+        };
+        /** KnowledgeSource */
+        KnowledgeSource: {
+            /** Document Id */
+            document_id?: string | null;
+            /**
+             * Title
+             * @description The document's name.
+             */
+            title?: string | null;
+            /**
+             * Quote
+             * @description The document's own words, copied by code and never by a model.
+             */
+            quote?: string | null;
+        };
+        /** KnowledgeStatement */
+        KnowledgeStatement: {
+            /** Statement */
+            statement: string;
+        };
+        /** KnowledgeVersion */
+        KnowledgeVersion: {
+            /** Version */
+            version: number;
+            /**
+             * Published By
+             * @description `system` when a line was taken off because its document changed or was deleted.
+             */
+            published_by: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * LastModelCall
@@ -4874,6 +5406,535 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_knowledge_pages_v1_knowledge_pages_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePageList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_knowledge_page_v1_knowledge_pages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgePageStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePage"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The title cannot be used, or a domain does not exist for this caller. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_knowledge_page_v1_knowledge_pages__page_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePageDetail"];
+                };
+            };
+            /** @description No such page for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_knowledge_page_v1_knowledge_pages__page_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgePageRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePage"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such page for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another page for the same readers has this title. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_knowledge_page_v1_knowledge_pages__page_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgePagePublish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePage"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such page for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Published by somebody else meanwhile, or nothing on it is accepted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpublish_knowledge_page_v1_knowledge_pages__page_id__unpublish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePage"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such page for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    state_knowledge_fact_v1_knowledge_pages__page_id__facts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeStatement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgePage"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such page for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not something a page may say. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_facts_to_review_v1_knowledge_review_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_knowledge_fact_v1_knowledge_facts__fact_id__decide_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeFact"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such fact for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Somebody decided it meanwhile, or the page named has other readers. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_read_documents_v1_knowledge_documents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_knowledge_pages_v1_knowledge_export_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A zip of Markdown files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */

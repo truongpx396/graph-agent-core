@@ -2,7 +2,7 @@
 
 What each feature was meant to do, how it was planned and what proves it, one folder for each feature or group of closely related ones. The index below finds a number; the rest of the repository cites them as `specs/016`.
 
-`/speckit-specify` numbers a new feature one above the highest `NNN-*` folder here, so the next is **039**.
+`/speckit-specify` numbers a new feature one above the highest `NNN-*` folder here, so the next is **040**.
 
 ## Index
 
@@ -46,6 +46,7 @@ What each feature was meant to do, how it was planned and what proves it, one fo
 | 036 | `support-public`, and who may read which documents | [036-support-public](036-support-public/spec.md) |
 | 037 | The playbook board and the verdict gate | in [033-team-mailbox](033-team-mailbox/spec.md) |
 | 038 | Connected apps | [the connections package's](038-connected-apps/README.md) |
+| 039 | Knowledge pages: documents read into reviewed facts and cited pages | [039-knowledge-pages](039-knowledge-pages/spec.md) |
 
 The finance domain was built in a copy of this repository and has no spec here; its design is [docs/FINANCE_CONTROL.md](../docs/FINANCE_CONTROL.md).
 
