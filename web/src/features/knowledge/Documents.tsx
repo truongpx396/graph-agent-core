@@ -10,7 +10,7 @@ const STATUS: Record<KnowledgeDocumentStatus["status"], string> = { waiting: "Wa
 function outcome(doc: KnowledgeDocumentStatus): string {
   const parts = [STATUS[doc.status]];
   if (doc.status === "read") parts.push(count(doc.facts ?? 0, "statement", "statements"));
-  if (doc.dropped) parts.push(`${doc.dropped} left out, since the document did not bear them out`);
+  if (doc.dropped) parts.push(`${doc.dropped} left out: the check could not match them to the document's words`);
   if (doc.unread) parts.push(`its last ${count(doc.unread, "sentence", "sentences")} not read: it is too long`);
   return parts.join(" · ");
 }

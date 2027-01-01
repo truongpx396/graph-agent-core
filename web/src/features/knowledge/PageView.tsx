@@ -103,12 +103,13 @@ function Editing({ detail }: { detail: KnowledgePageDetail }) {
                 {publish.isPending ? "Publishing…" : "Publish"}
               </button>
             )}
+            {!differs && <span className="text-xs text-muted">Published as it stands.</span>}
+            {/* At the far end: it asks nothing, and in Publish's place a second click on Publish landed on it. */}
             {isPublished && (
-              <button type="button" className={button} disabled={unpublish.isPending} title="The assistants and the readers no longer have it. Its lines stay here" onClick={() => unpublish.mutate(page.id)}>
+              <button type="button" className={cx(button, "ml-auto")} disabled={unpublish.isPending} title="The assistants and the readers no longer have it. Its lines stay here" onClick={() => unpublish.mutate(page.id)}>
                 Take it away from readers
               </button>
             )}
-            {!differs && <span className="text-xs text-muted">Published as it stands.</span>}
           </div>
           <Failed error={publish.error ?? unpublish.error} doing={publish.error ? "publish it" : "take it away"} />
         </section>

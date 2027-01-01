@@ -31,7 +31,7 @@ description: "Knowledge pages, in the two pull requests the maintainer asked for
 
 ## Open
 
-- [ ] T018 **HUMAN** One document through the whole flow on the dev stack
+- [x] T018 One document through the whole flow on the dev stack (2027-01-01, in a browser; what it found is in `quickstart.md`)
 - [ ] T019 Tell editors that something waits
 - [ ] T020 Read what was uploaded before the setting
 - [ ] T022 Whether ANSWERS are better with pages: SC-003 found that search is not

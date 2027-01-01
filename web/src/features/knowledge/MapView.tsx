@@ -26,7 +26,7 @@ function Drawing({ pages, links, at, centre }: { pages: KnowledgePage[]; links: 
   const names = useMemo(() => named(pages, links, at), [pages, links, at]);
   return (
     <figure key={centre} ref={toTheMiddle} id="knowledgeMap" aria-label="Map of the pages" className="relative m-0 shrink-0 overflow-x-auto rounded-xl border border-line bg-surface">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block w-full phone:w-[860px] phone:max-w-none">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block max-h-[70dvh] w-full phone:max-h-none phone:w-[860px] phone:max-w-none">
       {links.map((edge) => {
         const [from, to] = [at.get(edge.a), at.get(edge.b)];
         if (!from || !to) return null;
