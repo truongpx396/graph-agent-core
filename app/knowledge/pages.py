@@ -29,7 +29,7 @@ from app.ports.outbound.knowledge_pages import (
     PageVersion,
     knowledge_store,
 )
-from app.ports.outbound.retrieval import document_writer
+from app.ports.outbound.retrieval import answer_cache, document_writer
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +97,7 @@ async def _index(tenant: str, page_id: str, domains: Sequence[str] | None, versi
     try:
         if version is None:
             await document_writer.get().delete_document(tenant=tenant, source=source)
+            await answer_cache.get().knowledge_changed(tenant)  # `ingest_text` says so itself
         else:
             ctx: SecurityCtx = {"tenant": tenant, "principal": SYSTEM, "claims": {}}
             await ingestor.ingest_text(

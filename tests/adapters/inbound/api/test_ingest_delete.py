@@ -233,3 +233,13 @@ async def test_its_facts_leave_the_knowledge_pages_first_and_a_page_that_could_n
 
 async def _down(*args):
     raise ConnectionError("the database is down")
+
+
+async def test_answers_cached_from_the_document_are_dropped_after_its_chunks_are(stores, told_of_changes):
+    writer, _ = stores
+    at_the_time = []
+    told_of_changes.seen = lambda: at_the_time.append(set(writer.points))
+
+    await _delete()
+
+    assert told_of_changes.changed == [TENANT] and "mine-1" not in at_the_time[0]

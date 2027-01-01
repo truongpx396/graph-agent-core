@@ -30,6 +30,7 @@ from app.ingestion.chunking import CHUNKING_VERSION, chunk_text
 from app.ports.outbound.retrieval import (
     EMBED_BATCH_SIZE,
     DocumentPoint,
+    answer_cache,
     document_writer,
     embedder,
 )
@@ -229,6 +230,7 @@ async def ingest_text(
     logger.info("ingest_stored", extra={"points": len(points), "duration_ms": int((time.monotonic() - store_started) * 1000)})
     if version is not None:
         await _remove_older_versions(ctx["tenant"], source, version)
+    await answer_cache.get().knowledge_changed(ctx["tenant"])
     metrics.agent_ingest_total.labels(source=source.split(":")[0]).inc()
     return len(points)
 

@@ -1,14 +1,14 @@
-"""Fakes for `DocumentWriter` (`app/ports/outbound/retrieval.py`) and `ObjectStore` (`app/ports/outbound/storage.py`).
+"""Fakes for `DocumentWriter` and `AnswerCache` (`app/ports/outbound/retrieval.py`) and `ObjectStore` (`app/ports/outbound/storage.py`).
 
 The writer's deletes mean what `qdrant_store.document_filter` means (tenant, `kind == "document"`, source, and for an older-than delete `ingested_at` below the
 version or absent), and `tests/integration/test_document_delete_real_qdrant.py` runs the same cases against a real Qdrant: a fake that drifted from the
 adapter would pass here and fail there."""
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from app.core.knowledge_pages import plain
-from app.core.security import AccessScope
-from app.ports.outbound.retrieval import DocumentPoint, SearchHit
+from app.core.security import AccessScope, SecurityCtx
+from app.ports.outbound.retrieval import CacheScope, DocumentPoint, SearchHit
 
 
 class InMemoryDocumentWriter:
@@ -61,6 +61,28 @@ class InMemoryDocumentWriter:
 
     def ids_of(self, *, tenant: str, source: str) -> set[str]:
         return {i for i, p in self.points.items() if p.get("tenant") == tenant and p.get("source") == source}
+
+
+class ForgetfulAnswerCache:
+    """An `AnswerCache` that holds nothing and keeps which tenants it was told had changed. `seen`, when set, is called at that moment, for a test of what was true by then."""
+
+    def __init__(self) -> None:
+        self.changed: list[str] = []
+        self.seen: Callable[[], None] | None = None
+
+    async def get(self, ctx: SecurityCtx | None, query: str, *, domain: str, scope: CacheScope | None = None) -> tuple[str, list[dict[str, Any]]] | None:
+        return None
+
+    async def set(self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None) -> None:
+        return None
+
+    async def knowledge_changed(self, tenant: str) -> None:
+        self.changed.append(tenant)
+        if self.seen is not None:
+            self.seen()
+
+    async def forget_domain(self, tenant: str, domain: str, *, dry_run: bool = False) -> int:
+        return 0
 
 
 class InMemoryObjectStore:

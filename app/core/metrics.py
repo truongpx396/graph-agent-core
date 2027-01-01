@@ -666,7 +666,7 @@ agent_semantic_cache_total = Counter(
     "Semantic cache lookups by outcome and scope (app/adapters/outbound/redis/semantic_cache.py)",
     ["outcome", "scope"],
 )  # outcome: hit | miss | error (degraded — treated as a miss, recorded separately); scope: first (a conversation's first question, across threads) |
-# thread (a later question, inside its thread): each scope has its own hit rate, so whether a later turn's extra embedding and search pay for
+# thread (a later question, inside its thread) | changed (errors only: the cache could not be told that a tenant's documents changed): each scope has its own hit rate, so whether a later turn's extra embedding and search pay for
 # themselves is read per scope
 
 agent_semantic_cache_skipped_total = Counter(

@@ -263,3 +263,15 @@ async def test_an_ingest_that_writes_nothing_removes_nothing(writer):
     assert await _ingest("   ", ingest_id="job-2", queued_at=200.0) == 0
 
     assert set(writer.points) == kept
+
+
+async def test_cached_answers_are_dropped_once_the_old_text_is_out_of_search_and_not_before(writer, told_of_changes):
+    """Told earlier, an answer made from the old chunks in between would count as new and be served for an hour."""
+    await _ingest("The office opens at nine.", ingest_id="v1", queued_at=1.0)
+    at_the_time = []
+    told_of_changes.seen = lambda: at_the_time.append({p["text"] for p in writer.points.values()})
+
+    await _ingest("The office opens at ten.", ingest_id="v2", queued_at=2.0)
+
+    assert at_the_time == [{"The office opens at ten."}]
+    assert told_of_changes.changed == [TEST_CTX["tenant"]] * 2

@@ -22,13 +22,19 @@ every thread; and a grounded answer to a later question, written and read only i
 import json
 import logging
 import re
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
 import redis.asyncio as redis
-from redis.commands.search.field import TagField, TextField, VectorField
+from redis.commands.search.field import (
+    NumericField,
+    TagField,
+    TextField,
+    VectorField,
+)
 from redis.commands.search.index_definition import IndexDefinition, IndexType
 from redis.commands.search.query import Query
 
@@ -39,6 +45,7 @@ from app.core.config import (
     SEMANTIC_CACHE_REDIS_URL,
     SEMANTIC_CACHE_SIMILARITY_THRESHOLD,
     SEMANTIC_CACHE_TTL_SECONDS,
+    settings,
 )
 from app.core.security import SecurityCtx
 from app.ports.outbound.retrieval import CacheScope
@@ -55,15 +62,20 @@ logger = logging.getLogger(__name__)
 # keys. That is harmless (it just indexes them too, or fails to for a different dimension) and `FT.DROPINDEX idx:semantic_cache`
 # removes it; it is not dropped automatically because an older process still running during a rolling deploy searches it.
 #
-# The same applies to the schema's own version (`v2`: entries carry the domain they were written for). A new index name is how a schema changes without a
-# flush or a failing `FT.CREATE` against the old one: entries written under `v1` are never read again and expire on their own.
-INDEX_PREFIX = "idx:semantic_cache:v2:"
-KEY_PREFIX = "cache:v2:"
+# The same applies to the schema's own version (`v2`: entries carry the domain they were written for; `v3`: and when they were written). A new index
+# name is how a schema changes without a flush or a failing `FT.CREATE` against the old one: entries of an older version are never read again and expire.
+INDEX_PREFIX = "idx:semantic_cache:v3:"
+KEY_PREFIX = "cache:v3:"
 # A question AFTER the first lives in an index of its own, never among the first questions: those are looked up across every thread of a person, and an
 # entry written for one thread (a "yes", a "more detail please") must not be found by another (R33). Its own index also leaves the first-question
 # entries and their lookups exactly as they were. The key prefix does not start with `cache:`, so the legacy index above does not pick these up.
-THREAD_INDEX_PREFIX = "idx:semantic_cache_thread:v1:"
-THREAD_KEY_PREFIX = "semcache_thread:v1:"
+THREAD_INDEX_PREFIX = "idx:semantic_cache_thread:v2:"
+THREAD_KEY_PREFIX = "semcache_thread:v2:"
+# When a tenant's documents or knowledge pages last changed. An answer written before that may repeat what was just replaced or taken down. The turn that
+# wrote it may have searched before the change and finished after it, so an answer counts only once a whole turn's time has passed since the change
+# (which covers the small difference between two machines' clocks too).
+CHANGED_KEY_PREFIX = "semcache_changed:"
+_TURN_SECONDS = float(settings.request_timeout_seconds)
 # COSINE distance (RediSearch) is 1 - cosine_similarity: 0 for identical
 # vectors, up to 2 for opposite ones. A cached entry only counts as a hit
 # within this much distance of the incoming query.
@@ -112,6 +124,7 @@ def _schema(dim: int, *extra_tags: str) -> list[Any]:
         TagField("$.principal", as_name="principal"),
         TagField("$.domain", as_name="domain"),
         *(TagField(f"$.{tag}", as_name=tag) for tag in extra_tags),
+        NumericField("$.written_at", as_name="written_at"),
         TextField("$.query", as_name="query"),
         # Declared (not just stored) so return_fields can project them back
         # on a hit — RediSearch's JSON index only returns schema fields; an
@@ -173,6 +186,23 @@ def _owner(ctx: SecurityCtx, domain: str) -> str:
     return f"@tenant:{{{_escape_tag(ctx['tenant'])}}} @principal:{{{_escape_tag(ctx['principal'])}}} @domain:{{{_escape_tag(domain)}}}"
 
 
+async def _still_true(client: redis.Redis, tenant: str) -> str:
+    """The filter that leaves out answers written before the tenant's knowledge last changed, or "" when nothing changed within an entry's lifetime."""
+    changed = await client.get(f"{CHANGED_KEY_PREFIX}{tenant}")
+    return f" @written_at:[({float(changed) + _TURN_SECONDS:.3f} +inf]" if changed else ""
+
+
+async def knowledge_changed(tenant: str) -> None:
+    """Stops every answer cached for `tenant` so far from being served. Call it AFTER the search index has the new text: an answer made from the old one in
+    between would otherwise count as new. One small key rather than a scan that deletes: it is written once per upload. It outlives every entry it rules
+    out. Swallows a failure, like `set`: the document is changed either way, and an unreachable cache serves nothing meanwhile."""
+    try:
+        await _get_client().set(f"{CHANGED_KEY_PREFIX}{tenant}", f"{time.time():.3f}", ex=SEMANTIC_CACHE_TTL_SECONDS + int(_TURN_SECONDS) + 1)
+    except Exception:  # see get()'s matching note
+        logger.warning("the answer cache was not told that documents changed; old answers may be served until they expire", exc_info=True)
+        metrics.agent_semantic_cache_total.labels(outcome="error", scope="changed").inc()
+
+
 async def get(
     ctx: SecurityCtx | None, query: str, *, domain: str, scope: CacheScope | None = None
 ) -> tuple[str, list[dict[str, Any]]] | None:
@@ -197,7 +227,7 @@ async def get(
         client = _get_client()
         ns = await (_ensure_thread_index(client) if later else _ensure_index(client))
         vector = np.array(await embed_query(query), dtype=np.float32).tobytes()
-        where = _owner(ctx, domain)
+        where = _owner(ctx, domain) + await _still_true(client, ctx["tenant"])
         if scope is not None and later:
             where += f" @thread:{{{_escape_tag(cast(str, scope.thread))}}}"
         q = (
@@ -254,6 +284,7 @@ async def set(
             "answer": answer,
             "citations": json.dumps(citations),
             "embedding": vector,
+            "written_at": time.time(),
         }
         # One MULTI: a failure between a separate JSON.SET and EXPIRE left an entry that never expired (and, being a cached answer, never stopped being served).
         async with client.pipeline(transaction=True) as pipe:
@@ -311,6 +342,9 @@ class RedisAnswerCache:
         self, ctx: SecurityCtx | None, query: str, answer: str, citations: list[dict[str, Any]], *, domain: str, scope: CacheScope | None = None
     ) -> None:
         await set(ctx, query, answer, citations, domain=domain, scope=scope)
+
+    async def knowledge_changed(self, tenant: str) -> None:
+        await knowledge_changed(tenant)
 
     async def forget_domain(self, tenant: str, domain: str, *, dry_run: bool = False) -> int:
         return await forget_domain(tenant, domain, dry_run=dry_run)

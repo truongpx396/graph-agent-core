@@ -52,6 +52,18 @@ async def test_publishing_again_replaces_the_copy_and_unpublishing_removes_it(kn
     assert _page_points(search) == [] and len(search.points) == 3, "the facts stay for the next document to be compared with"
 
 
+async def test_an_answer_cached_from_a_page_is_dropped_when_the_page_changes_or_is_taken_down(knowledge, search, told_of_changes):
+    """Seen live: a question asked again after a page was republished was answered from before it."""
+    hotel, _, _ = await _page(knowledge)
+    copies = []
+    told_of_changes.seen = lambda: copies.append(len(_page_points(search)))
+
+    await pages.publish(KIM, await knowledge.page("acme", hotel.page_id))
+    await pages.unpublish(KIM, hotel.page_id)
+
+    assert told_of_changes.changed == ["acme", "acme"] and copies[0] > 0 and copies[1] == 0, "each time after search has changed"
+
+
 async def test_a_page_with_nothing_accepted_is_not_published(knowledge, search):
     page = await knowledge.create_page("acme", "p1", "Parking", None, "Where can I park?")
     assert await pages.publish(KIM, page) is None and search.points == {}

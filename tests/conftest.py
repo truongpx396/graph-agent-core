@@ -227,6 +227,17 @@ def mock_classification():
 
 
 @pytest.fixture(autouse=True)
+def told_of_changes():
+    """Every ingest and deletion ends by telling the answer cache (`AnswerCache.knowledge_changed`): in this suite, never a real Redis, which on a developer's machine is the dev stack's."""
+    from app.ports.outbound.retrieval import answer_cache
+    from tests.fakes.documents import ForgetfulAnswerCache
+
+    fake = ForgetfulAnswerCache()
+    with answer_cache.overriding(fake):
+        yield fake
+
+
+@pytest.fixture(autouse=True)
 def fresh_embed_query_cache():
     """`embed_query` remembers what it embedded for a few minutes (PRODUCTION_REVIEW.md R10): a vector one test cached must never answer another's call."""
     from app.adapters.outbound.embeddings import embeddings as embeddings_module

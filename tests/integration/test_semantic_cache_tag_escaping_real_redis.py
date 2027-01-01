@@ -96,7 +96,7 @@ async def test_an_entry_is_written_with_its_expiry_in_one_step_against_a_real_se
     await semantic_cache.set(_ctx(tenant, "p"), QUESTION, "an answer", [], domain="ecorp")
 
     client = semantic_cache._get_client()
-    keys = [key async for key in client.scan_iter(match="cache:v2:*")]
+    keys = [key async for key in client.scan_iter(match="cache:v3:*")]
     mine = [key for key in keys if (await client.json().get(key)).get("tenant") == tenant]
 
     assert len(mine) == 1

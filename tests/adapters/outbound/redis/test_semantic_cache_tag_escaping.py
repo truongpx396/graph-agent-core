@@ -55,6 +55,9 @@ class _RecordingClient:
         self.queries.append(query.query_string())
         return type("Result", (), {"docs": []})()
 
+    async def get(self, _key):
+        return None  # no document changed
+
 
 @pytest.fixture
 def client(monkeypatch):

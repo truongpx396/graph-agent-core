@@ -76,6 +76,9 @@ class _Client:
     def pipeline(self, transaction=True):
         return _Pipeline(self, transaction)
 
+    async def get(self, _key):
+        return None  # no document changed
+
 
 @pytest.fixture
 def cache(monkeypatch):
@@ -105,10 +108,10 @@ async def test_the_index_and_key_prefix_carry_the_identity_and_the_dimension_com
 
     h = TEST_EMBEDDING_IDENTITY.hash8()
     (created,) = cache.created
-    assert created["index"] == f"idx:semantic_cache:v2:{h}"
-    assert f"cache:v2:{h}:" in created["definition"]
+    assert created["index"] == f"idx:semantic_cache:v3:{h}"
+    assert f"cache:v3:{h}:" in created["definition"]
     assert "DIM" in created["args"] and created["args"][created["args"].index("DIM") + 1] == "3"  # TEST identity's dimension
-    assert cache.keys[0].startswith(f"cache:v2:{h}:")
+    assert cache.keys[0].startswith(f"cache:v3:{h}:")
 
 
 async def test_the_index_is_created_once_per_identity(cache):
@@ -126,11 +129,11 @@ async def test_a_new_identity_gets_a_new_index_and_prefix_and_never_reads_the_ol
     await semantic_cache.set(CTX, "q", "a", [], domain="ecorp")
     await semantic_cache.get(CTX, "q", domain="ecorp")
 
-    old_index, new_index = f"idx:semantic_cache:v2:{TEST_EMBEDDING_IDENTITY.hash8()}", f"idx:semantic_cache:v2:{new.hash8()}"
+    old_index, new_index = f"idx:semantic_cache:v3:{TEST_EMBEDDING_IDENTITY.hash8()}", f"idx:semantic_cache:v3:{new.hash8()}"
     assert [c["index"] for c in cache.created] == [old_index, new_index]
     assert cache.created[1]["args"][cache.created[1]["args"].index("DIM") + 1] == "5"  # a different dimension is a different index, not a broken one
     assert cache.searched == [old_index, new_index]  # the lookup under the new identity searched only the new index
-    assert cache.keys[0].startswith(f"cache:v2:{new.hash8()}:")
+    assert cache.keys[0].startswith(f"cache:v3:{new.hash8()}:")
 
 
 async def test_a_prefix_change_alone_is_a_new_namespace(cache, monkeypatch):
@@ -162,4 +165,4 @@ async def test_the_schema_indexes_the_domain_as_a_tag_and_carries_a_version_so_a
 
     (created,) = cache.created
     assert "$.domain" in created["args"] and "domain" in created["args"]
-    assert created["index"].startswith("idx:semantic_cache:v2:")
+    assert created["index"].startswith("idx:semantic_cache:v3:")
