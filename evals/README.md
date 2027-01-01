@@ -25,7 +25,8 @@ make model-eval-data                                                    # fetch 
 `0` ok · `2` usage/configuration · `3` a model, dataset or service is missing (**no report is written**) · `4` verification failed ·
 `5` a **control** gave the wrong answer: the report is marked `INVALID` and must not be used.
 
-Kinds: `embedding`, `reranker`, `screen` (the prompt-injection screen) and `classifier` (the router and the label sets, below).
+Kinds: `embedding`, `reranker`, `screen` (the prompt-injection screen), `classifier` (the router and the label sets), `search` (a turn's whole
+document search) and `facts` (what a new fact does to a known one). The last three have their own sections below.
 
 ## How to read a report
 
@@ -109,6 +110,41 @@ predictions control. It runs the service's own code on the model in-process, so 
 `evals/datasets/route-topics` is authored, unreviewed and small (96 test sentences), so every report is PROVISIONAL and two good models cannot be
 ranked by a point; what it can tell is a matcher that works from one that does not, and which topics get confused (`specs/015/research.md`).
 
+## Questions that need more than one passage (kind `search`)
+
+`embedding` and `reranker` judge one model on questions with one right passage. `search` runs **the function a turn calls** (`_document_hits`: embeddings,
+BM25, fusion, reranker, relevance floor, one hit per passage) on 48 harder questions. It fills an in-memory store, so no real collection is touched. It
+needs the gateway and the ML service (`make up`), and refuses to score a search that degraded because one of them was down.
+
+```bash
+make model-eval KIND=search CANDIDATE=baseline-as-candidate      # after a retrieval change: is the app's search better or worse than recorded?
+make model-eval KIND=search CANDIDATE=app-search-split-chat      # the question split into searches first (48 calls to the hosted model)
+make model-eval KIND=search CANDIDATE=random-order               # a control
+```
+
+| Figure | Meaning |
+|---|---|
+| `all@5` | Every passage the answer needs is among the 5 the model is shown. The figure to act on |
+| `all@20` | The same among all candidates that pass the floor. `all@20` minus `all@5` is what better ordering alone could win |
+| `newest_first` | Of the questions about a replaced rule, the new rule is shown, and above the old one |
+| `all@5 <kind>` | `all@5` for each kind of question: `two-docs`, `changed`, `conflict`, `table`, `vietnamese`. Each has only 6 to 18 questions |
+
+Recorded 2026-12-31: `all@5` 0.750, `all@20` 0.771, `newest_first` 3 of 7. Splitting the question gave 0.792 (hosted) and 0.771 (local), both
+`inconclusive`. What the misses have in common is in `docs/KNOWLEDGE_PAGES_RESEARCH.md`.
+
+## What a new fact does to a known one (kind `facts`)
+
+39 pairs, English and Vietnamese. The model says whether the new sentence is the `same`, `replaces` the known one, `conflicts` with it, or is about
+something `different`. Read `wrongly_replaced` first: it is the share of pairs called a replacement with nothing to show that the rule changed, the mistake
+that would overwrite a rule that still holds. The app does not ask this question yet.
+
+```bash
+make model-eval KIND=facts CANDIDATE=chat-local                  # 5 calls
+```
+
+Recorded 2026-12-31 for `chat`: accuracy 0.872, `changes_found` 1.000, `false_alarms` 0.000, `wrongly_replaced` 0.172. The hosted model is not exactly
+repeatable (a second run gave 0.897 and 0.138), and its provider can change it behind the alias.
+
 ## Add a candidate
 
 Add a `[[candidate]]` table to `candidates/<kind>.toml`. A name is `[a-z0-9._-]+` (no `@`: it separates the candidate from the dataset in
@@ -145,6 +181,7 @@ python -m scripts.model_eval.build.retrieval qwen2.5:7b    # questions from a LO
 python -m scripts.model_eval.build.rerank                  # fixed candidate lists (BM25 hard negatives; no model involved)
 python -m scripts.model_eval.build.screen                  # from evals/sources/screen/*.tsv
 python -m scripts.model_eval.build.route_prompts qwen2.5:7b
+python -m scripts.model_eval.build.knowledge v2            # multi-document and fact-pairs, from their .tsv files (v1 is frozen: name a new version)
 ```
 
 Questions are model-written and then filtered so a question cannot be a copy of its passage (no contiguous run over 40 characters in
@@ -165,6 +202,8 @@ These cost real time while this was built, and each is now enforced rather than 
 
 ## Known gaps
 
+- `multi-document` has no question the documents cannot answer, so it cannot judge the relevance floor: removing the floor can only look better on it. It starts
+  from text, so what a PDF reader loses does not show. Both baselines were recorded on a busy machine: read their quality, not their latency.
 - The repository-own sets are small (tens of chunks, a hundred or so questions) and unreviewed. They can separate a good model from a
   useless one; they cannot rank two good ones within a point. Review them (set `reviewed: true`), grow them, then re-record the baselines.
 - Questions are written by a 7B local model, so they skew toward factual lookups of the passage. Hand-written adversarial questions are

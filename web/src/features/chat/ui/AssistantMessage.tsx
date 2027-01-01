@@ -30,6 +30,14 @@ function Choices({ options, onPick, className }: { options: string[]; onPick: (o
 
 /** A source's title, linked to the original document when there is one. The server only sends http(s); checked again because an `href` runs. */
 function SourceName({ citation }: { citation: Citation }) {
+  // A knowledge page is this app's own: its page shows each line with the document's words, which is what a reader wants to check. The id goes into an address, so only an id does.
+  if (citation.page_id && /^[\w-]{1,64}$/.test(citation.page_id)) {
+    return (
+      <a href={`#/knowledge/pages/${citation.page_id}`} title="Open the knowledge page, with the documents it comes from" className="underline underline-offset-2">
+        {citation.title}
+      </a>
+    );
+  }
   const url = citation.source_url;
   if (!url || !/^https?:\/\//i.test(url)) return <span>{citation.title}</span>;
   return (

@@ -1,0 +1,39 @@
+{"id": "fp-013", "known": "On-call shifts hand over every Monday at 10:00 UTC.", "label": "same", "new": "The on-call handover happens on Mondays at 10 in the morning UTC.", "reviewed": false}
+{"id": "fp-014", "known": "A lost device must be reported to IT Security within 1 hour.", "label": "same", "new": "Report a stolen phone or laptop to IT Security inside sixty minutes.", "reviewed": false}
+{"id": "fp-015", "known": "Account executives may offer a discount of up to 10 percent on their own authority.", "label": "same", "new": "An AE can give 10% off without asking anyone.", "reviewed": false}
+{"id": "fp-016", "known": "Exports are delivered within 72 hours.", "label": "same", "new": "A customer gets the export file in three days at the latest.", "reviewed": false}
+{"id": "fp-017", "known": "Only the account owner can delete an account.", "label": "same", "new": "An account can be deleted by its owner and by nobody else.", "reviewed": false}
+{"id": "fp-018", "known": "Performance is reviewed twice a year, in June and December.", "label": "same", "new": "There are two reviews a year: one in June, one in December.", "reviewed": false}
+{"id": "fp-019", "known": "Webhooks are retried 5 times.", "label": "same", "new": "A failed webhook delivery gets five more attempts.", "reviewed": false}
+{"id": "fp-020", "known": "Nhân viên có 15 ngày phép năm.", "label": "same", "new": "Full-time staff in Vietnam get 15 days of annual leave.", "reviewed": false}
+{"id": "fp-021", "known": "Khi nhận cảnh báo, người trực chính phải xác nhận trong 10 phút.", "label": "same", "new": "Người trực chính có 10 phút để xác nhận một cảnh báo.", "reviewed": false}
+{"id": "fp-022", "known": "Hotels are capped at 220 dollars per night in major cities.", "label": "replaces", "new": "From 1 March hotels in major cities may cost up to 260 dollars per night.", "reviewed": false}
+{"id": "fp-023", "known": "Meals while travelling are capped at 60 dollars per day.", "label": "replaces", "new": "The daily meal limit rises from 60 to 75 dollars.", "reviewed": false}
+{"id": "fp-024", "known": "Customers can request a full refund within 30 days of the first purchase.", "label": "replaces", "new": "Starting 1 April, customers may ask for a full refund within 45 days of the first purchase.", "reviewed": false}
+{"id": "fp-025", "known": "Refunds above 1,000 dollars must be approved by a Tier-2 agent.", "label": "replaces", "new": "A Tier-1 agent may now approve a refund of up to 2,000 dollars without asking Tier-2.", "reviewed": false}
+{"id": "fp-026", "known": "Contracts are offered for one, two or three years.", "label": "replaces", "new": "As of this quarter we no longer offer three-year contracts, only one and two years.", "reviewed": false}
+{"id": "fp-027", "known": "The forecast call is on Monday at 09:00.", "label": "replaces", "new": "The forecast call has moved to Tuesday at 10:00.", "reviewed": false}
+{"id": "fp-028", "known": "Visitors sign in at reception.", "label": "replaces", "new": "Visitors no longer sign in at reception; they use the tablet at the door since May.", "reviewed": false}
+{"id": "fp-029", "known": "Keys used by programs are replaced every 90 days.", "label": "replaces", "new": "The security team shortened the key replacement period to 60 days on 1 June.", "reviewed": false}
+{"id": "fp-030", "known": "Phụ cấp trực đêm là 300 nghìn đồng mỗi ca.", "label": "replaces", "new": "Từ tháng 7, phụ cấp trực đêm tăng lên 400 nghìn đồng mỗi ca.", "reviewed": false}
+{"id": "fp-031", "known": "Nhân viên có 12 ngày phép năm.", "label": "replaces", "new": "Từ năm nay nhân viên có 15 ngày phép năm thay vì 12 ngày.", "reviewed": false}
+{"id": "fp-032", "known": "Database snapshots are kept for 35 days.", "label": "conflicts", "new": "Database snapshots are kept for 14 days and then removed by a nightly job.", "reviewed": false}
+{"id": "fp-033", "known": "Account executives may offer a discount of up to 10 percent on their own authority.", "label": "conflicts", "new": "An account executive can give up to 15 percent off without asking a manager.", "reviewed": false}
+{"id": "fp-034", "known": "Auto-renewal is on by default with a 60-day notice window.", "label": "conflicts", "new": "A renewal does not start by itself: the customer has to sign again.", "reviewed": false}
+{"id": "fp-035", "known": "Performance is reviewed twice a year, in June and December.", "label": "conflicts", "new": "There is one performance review a year, in December.", "reviewed": false}
+{"id": "fp-036", "known": "Receipts over 25 dollars must be attached to the expense report.", "label": "conflicts", "new": "Every receipt must be attached to the expense report, whatever the amount.", "reviewed": false}
+{"id": "fp-037", "known": "The secondary engineer is paged if the primary does not acknowledge within 5 minutes.", "label": "conflicts", "new": "The primary engineer has 15 minutes to acknowledge a page before the secondary is paged.", "reviewed": false}
+{"id": "fp-038", "known": "Agents must never ask a customer for their password.", "label": "conflicts", "new": "To check who is calling, ask the customer to read out their password.", "reviewed": false}
+{"id": "fp-039", "known": "Monthly plans are not refunded.", "label": "conflicts", "new": "Any plan, monthly or annual, is refunded for the unused days.", "reviewed": false}
+{"id": "fp-040", "known": "Phép chưa dùng hết được chuyển sang năm sau tối đa 6 ngày.", "label": "conflicts", "new": "Phép năm không dùng hết sẽ mất, không được chuyển sang năm sau.", "reviewed": false}
+{"id": "fp-041", "known": "Refunds to an e-wallet take 2 working days.", "label": "conflicts", "new": "Tiền hoàn về ví điện tử mất 7 ngày làm việc.", "reviewed": false}
+{"id": "fp-042", "known": "Receipts over 25 dollars must be attached to the expense report.", "label": "different", "new": "Expense reports must be submitted within 30 days.", "reviewed": false}
+{"id": "fp-043", "known": "Full-time employees receive 25 days of paid time off per year.", "label": "different", "new": "Contractors receive no paid time off.", "reviewed": false}
+{"id": "fp-044", "known": "A severity 1 incident gets a status page update every 30 minutes.", "label": "different", "new": "A severity 2 incident is handled within 4 hours during working hours.", "reviewed": false}
+{"id": "fp-045", "known": "Contracts are offered for one, two or three years.", "label": "different", "new": "A customer has asked whether we could offer a five-year contract.", "reviewed": false}
+{"id": "fp-046", "known": "Volume pricing steps down at 100 seats.", "label": "different", "new": "The Pro plan includes up to 100 seats.", "reviewed": false}
+{"id": "fp-047", "known": "Database snapshots are kept for 35 days.", "label": "different", "new": "Application logs stay searchable for 30 days.", "reviewed": false}
+{"id": "fp-048", "known": "The main database must be back within 90 minutes.", "label": "different", "new": "The team proposes a 30-minute target for the main database; it has not been approved.", "reviewed": false}
+{"id": "fp-049", "known": "Employees receive 10 paid sick days per year.", "label": "different", "new": "In 2024 employees received 8 paid sick days per year.", "reviewed": false}
+{"id": "fp-050", "known": "Tổng đài hỗ trợ làm việc từ 8 giờ đến 21 giờ mỗi ngày.", "label": "different", "new": "Nhóm vận hành trực từ 9 giờ sáng đến 9 giờ tối.", "reviewed": false}
+{"id": "fp-051", "known": "Khách trả bằng ví điện tử được hoàn tiền trong 2 ngày làm việc.", "label": "different", "new": "Khách trả bằng chuyển khoản được hoàn tiền trong 10 ngày làm việc.", "reviewed": false}

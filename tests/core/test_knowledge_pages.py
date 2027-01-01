@@ -70,6 +70,32 @@ def test_a_proposal_the_document_does_not_carry_is_dropped_and_counted(statement
     assert (read.facts, read.dropped) == ([], 1)
 
 
+_ROOM = ["Staff bikes are parked in room B12.", "The room is open from 7:00 to 20:00.", "A lost key costs 15 dollars.", "Visitors use the front rack."]
+
+
+@pytest.mark.parametrize(("statement", "sentence"), [("Room B12 is open from 7:00 to 20:00.", 2), ("A lost key for room B12 costs 15 dollars.", 3)])
+def test_a_name_with_a_number_may_come_from_the_sentence_beside_the_quote(statement, sentence):
+    """Seen live: the model is told to name the thing instead of "the room" or "there", did, and two true lines of a seven-sentence document were dropped for the 12 of "B12"."""
+    read = _read(_said(statement, [sentence], page="Bike parking"), sentences=_ROOM, title="Bike parking")
+    assert [f.statement for f in read.facts] == [statement]
+    assert read.facts[0].quote == _ROOM[sentence - 1]
+
+
+@pytest.mark.parametrize(
+    ("statement", "sentence", "sentences"),
+    [
+        ("Room C12 is open from 7:00 to 20:00.", 2, _ROOM),  # a name nobody wrote
+        ("Visitors use the front rack of room B12 for 15 dollars.", 4, _ROOM),  # an amount still needs its own sentence
+        ("Room B12 is open for 12 hours from 7:00 to 20:00.", 2, _ROOM),  # the name's number is no cover for an amount
+        ("Room B12 is open from 7:00 to 20:00.", 3, ["Bikes are in room B12.", "Cars are in room B14.", "The room is open from 7:00 to 20:00."]),  # which room is a guess
+        ("A lost key costs USD15.", 2, ["A new key costs USD15.", "A lost key costs more."]),  # a price, not a name
+    ],
+)
+def test_a_number_beside_the_quote_that_is_an_amount_or_a_guess_is_still_dropped(statement, sentence, sentences):
+    read = _read(_said(statement, [sentence], page="Bike parking"), sentences=sentences, title="Bike parking")
+    assert (read.facts, read.dropped) == ([], 1)
+
+
 @pytest.mark.parametrize(
     "sentence",
     [

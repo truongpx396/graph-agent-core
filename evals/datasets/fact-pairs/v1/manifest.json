@@ -1,0 +1,25 @@
+{
+  "kind": "facts",
+  "licence": "repository-internal",
+  "name": "fact-pairs",
+  "provenance": {
+    "author": "authored by the implementing agent; not yet reviewed by a person",
+    "sources": [
+      "evals/sources/fact-pairs/pairs.tsv"
+    ]
+  },
+  "schema_version": 1,
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "items": 12,
+      "sha256": "8fbb9ef7804cdc9ae604c3d7cc9dcf716221eec40d5e5263dce87924923f3622"
+    },
+    "test": {
+      "file": "test.jsonl",
+      "items": 39,
+      "sha256": "2535fb0055a91a0af2d0e7583952106a0996df64a94ed65bf012d9a1ea0ad30d"
+    }
+  },
+  "version": "v1"
+}

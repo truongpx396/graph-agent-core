@@ -249,6 +249,21 @@ async def a_page_a_person_starts_is_kept_empty_and_found_by_its_title(store):
     assert await store.rename_page(tenant, page.id, "Car park") and not await store.rename_page("another-tenant", page.id, "Mine")
 
 
+async def pages_are_linked_by_a_shared_document_or_a_contradiction(store):
+    tenant = _tenant()
+    await upload(store, tenant)
+    doc, [hotel, flight, meal] = await read(store, tenant, lambda d: [fact(d, 0), fact(d, 1, page="Flights"), fact(d, 2, page="Meals")])
+    await upload(store, tenant, "Hotels are capped at 260 dollars a night.", source="upload:public.pdf", domains=["support-public"])
+    _, [other] = await read(store, tenant, lambda d: [fact(d, 0, relation="conflicts", other_id=hotel.id)])
+    await store.decide(tenant, meal.id, "reject", by="kim", statement=None, page_id=None, replaces=False)
+
+    links = {frozenset((link.a, link.b)): (link.documents, link.conflicts) for link in await store.links(tenant)}
+
+    assert links == {frozenset((hotel.page_id, flight.page_id)): (("travel",), 0), frozenset((hotel.page_id, other.page_id)): ((), 1)}, "a refused fact links nothing"
+    assert await store.links("another-tenant") == []
+    assert [d.id for d in await store.documents(tenant, 10, document_id=doc.id)] == [doc.id] and await store.documents("another-tenant", 10, document_id=doc.id) == []
+
+
 async def the_search_copy_of_a_page_is_known_to_be_behind(store):
     tenant = _tenant()
     _, hotel, *_ = await _travel_page(store, tenant)
@@ -277,6 +292,7 @@ CASES = [
     a_reader_that_lost_its_claim_stores_nothing,
     a_tenants_documents_are_read_one_after_another,
     a_page_a_person_starts_is_kept_empty_and_found_by_its_title,
+    pages_are_linked_by_a_shared_document_or_a_contradiction,
     the_search_copy_of_a_page_is_known_to_be_behind,
 ]
 assert len(sentences_of(TRAVEL)) == 3

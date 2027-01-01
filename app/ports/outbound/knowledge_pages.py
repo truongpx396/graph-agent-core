@@ -71,6 +71,16 @@ class PageVersion:
 
 
 @dataclass(frozen=True)
+class PageLink:
+    """Two pages that belong together: some document says something on both, or a fact of one contradicts or changes a fact of the other."""
+
+    a: str
+    b: str
+    documents: tuple[str, ...] = ()  # titles
+    conflicts: int = 0
+
+
+@dataclass(frozen=True)
 class KnowledgeDocument:
     """One version of a document, as the reading job sees it."""
 
@@ -140,11 +150,15 @@ class KnowledgeStore(Protocol):
         """Removes every version of a source and every fact from it, and every page version that quoted one. A repeat of a removed fact waits for a decision of its own."""
         ...
 
-    async def documents(self, tenant: str, limit: int) -> list[KnowledgeDocument]:
-        """The newest version of each source, latest first, without its sentences."""
+    async def documents(self, tenant: str, limit: int, *, document_id: str | None = None) -> list[KnowledgeDocument]:
+        """The newest version of each source, latest first, without its sentences; only one when it is named."""
         ...
 
     async def pages(self, tenant: str) -> list[Page]:
+        ...
+
+    async def links(self, tenant: str) -> list[PageLink]:
+        """Every pair of pages that share a document or a waiting contradiction. Worked out from the facts each time: a stored copy would be a second truth."""
         ...
 
     async def page(self, tenant: str, page_id: str) -> Page | None:
@@ -163,8 +177,8 @@ class KnowledgeStore(Protocol):
         """Facts, oldest first. Every filter given narrows. `undecided`: only what waits for a person, a `gone` line of a page included."""
         ...
 
-    async def add_person_fact(self, tenant: str, fact_id: str, page_id: str, statement: str, said_by: str, *, quote: str | None, state: FactState) -> bool:
-        """A fact a person stated. False when the page does not exist or the fact is already there."""
+    async def add_person_fact(self, tenant: str, fact_id: str, page_id: str, statement: str, said_by: str, *, quote: str | None, state: FactState, relation: Relation = "new", other_id: str | None = None) -> bool:
+        """A fact a person stated, and the known one it changes or contradicts. False when the page does not exist or the fact is already there."""
         ...
 
     async def decide(self, tenant: str, fact_id: str, decision: Decision, *, by: str, statement: str | None, page_id: str | None, replaces: bool) -> Fact | None:

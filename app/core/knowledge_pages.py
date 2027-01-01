@@ -107,6 +107,8 @@ def still_says(quote: str, sentences: Iterable[str]) -> int | None:
 # --- the checks ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# "B12", "A4", "Q3": a number that is part of a name, not an amount. One or two capitals only: "USD15" is a price.
+_NUMBERED_NAME = re.compile(r"\b([A-Z]{1,2})-?(\d{1,4})\b(?![.,]\d)")
 # Ten digits or more, however they are spaced: a card or an account. No page needs one, and a scrubber cannot know it.
 _LONG_NUMBER = re.compile(r"\d(?:[ .-]?\d){9,}")
 # A sentence that tells the assistant how to behave is not a fact of the company, whoever wrote it. "AI" in capitals only: "ai" is "who" in Vietnamese.
@@ -125,6 +127,15 @@ def numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in _NUMBER.findall(text)}
 
 
+def _names_from_around(statement: str, around: str) -> set[str]:
+    """The numbers of the names a statement took from the sentences beside its quote: "The room is open from 7:00" became "Room B12 is open from 7:00", as the model is asked to do with
+    an "it" or a "there". Only when the text around has one name of that kind: beside both Q3 and Q4, which one was meant is a guess."""
+    near: dict[str, set[str]] = {}
+    for letters, number in _NUMBERED_NAME.findall(around):
+        near.setdefault(letters, set()).add(number)
+    return {number for letters, number in _NUMBERED_NAME.findall(statement) if near.get(letters) == {number}}
+
+
 def _stem(word: str) -> str:
     return re.sub(r"(?:ing|ed|es|s|e)$", "", word) if len(word) > 4 else word
 
@@ -134,9 +145,10 @@ def _content_words(text: str) -> set[str]:
 
 
 def is_supported(statement: str, quote: str, around: str) -> bool:
-    """Whether the quote can carry the statement: every number in the statement is in the quote, and most of its words are there or right beside it (the title, the heading and the
+    """Whether the quote can carry the statement: every number in the statement is in the quote (or belongs to a name the text beside it has), and most of its words are there or right beside it (the title, the heading and the
     sentences around, which say what "it" is). Not a proof of meaning: that is what the editor, who sees both, is for."""
-    if not numbers(statement) <= numbers(quote):
+    amounts = numbers(_NUMBERED_NAME.sub(" ", statement))  # a "12" that is also an amount here still needs its sentence
+    if not amounts <= numbers(quote) or not numbers(statement) <= numbers(quote) | _names_from_around(statement, f"{quote} {around}"):
         return False
     words = _content_words(statement)
     return bool(words) and bool(words & _content_words(quote)) and len(words & _content_words(f"{quote} {around}")) >= SUPPORTED * len(words)

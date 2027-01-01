@@ -1,0 +1,31 @@
+{
+  "corpus": {
+    "chunks": 88,
+    "file": "corpus.jsonl",
+    "sha256": "966bc3d6e502bd70475a56fa7b2553a3c94a6e433945ac167bf0ce4ea1307492"
+  },
+  "kind": "search",
+  "licence": "repository-internal",
+  "name": "multi-document",
+  "provenance": {
+    "author": "authored by the implementing agent; not yet reviewed by a person",
+    "sources": [
+      "evals/sources/*/*.md",
+      "evals/sources/multi-document/"
+    ]
+  },
+  "schema_version": 1,
+  "splits": {
+    "dev": {
+      "file": "dev.jsonl",
+      "items": 12,
+      "sha256": "7b95347b0bf2b92dd98deb77b2315d5e1c30e12f637c47f2978418eea05fdfee"
+    },
+    "test": {
+      "file": "test.jsonl",
+      "items": 48,
+      "sha256": "7f215324988fa0453a888862877ab0d38d7fa966384539c1576a5af4c6a9a85d"
+    }
+  },
+  "version": "v1"
+}

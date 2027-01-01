@@ -982,6 +982,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/knowledge/documents/{document_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Document Changes
+         * @description What this document changes: every page it says something on, what it adds there, what it contradicts or replaces, and which lines it no longer supports. A knowledge editor only.
+         */
+        get: operations["read_document_changes_v1_knowledge_documents__document_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Knowledge Map
+         * @description The pages this caller may read and what connects them: a document that says something on both, or a contradiction between them.
+         */
+        get: operations["read_knowledge_map_v1_knowledge_map_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft From Conversation
+         * @description Reads what the PEOPLE in a settled conversation stated as a rule or a decision, never what the assistant answered, and stores nothing. It spends a model call or two.
+         */
+        post: operations["draft_from_conversation_v1_knowledge_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/drafts/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Drafts
+         * @description Puts the drafts the editor picked on the review list, each checked against the conversation again. Nothing is published.
+         */
+        post: operations["keep_drafts_v1_knowledge_drafts_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/knowledge/export": {
         parameters: {
             query?: never;
@@ -2377,6 +2457,18 @@ export interface components {
              */
             replaces: boolean;
         };
+        /**
+         * KnowledgeDocumentChanges
+         * @description What one document says, by the page it says it on.
+         */
+        KnowledgeDocumentChanges: {
+            document: components["schemas"]["KnowledgeDocumentStatus"];
+            /**
+             * Pages
+             * @description Every page it touches; first those where it contradicts, changes or no longer supports a line.
+             */
+            pages?: components["schemas"]["KnowledgePageChanges"][];
+        };
         /** KnowledgeDocumentList */
         KnowledgeDocumentList: {
             /** Can Edit */
@@ -2429,6 +2521,78 @@ export interface components {
             changed: boolean;
             /** Error */
             error?: string | null;
+        };
+        /**
+         * KnowledgeDraft
+         * @description A fact somebody stated in a conversation. Not stored.
+         */
+        KnowledgeDraft: {
+            /** Statement */
+            statement: string;
+            /**
+             * Quote
+             * @description The person's own words, copied by code.
+             */
+            quote: string;
+            /** Said By */
+            said_by: string;
+            /** Page Title */
+            page_title: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "new" | "same" | "replaces" | "conflicts";
+            /** @description The known fact it is about. */
+            other?: components["schemas"]["KnowledgeFact"] | null;
+        };
+        /** KnowledgeDraftChoice */
+        KnowledgeDraftChoice: {
+            /** Statement */
+            statement: string;
+            /** Quote */
+            quote: string;
+            /** Page Title */
+            page_title: string;
+            /**
+             * Relation
+             * @default new
+             * @enum {string}
+             */
+            relation: "new" | "same" | "replaces" | "conflicts";
+            /**
+             * Other Id
+             * @description The known fact the draft was shown beside, so the review shows it there too.
+             */
+            other_id?: string | null;
+        };
+        /** KnowledgeDraftKeep */
+        KnowledgeDraftKeep: {
+            /** Thread Id */
+            thread_id: string;
+            /** Drafts */
+            drafts: components["schemas"]["KnowledgeDraftChoice"][];
+        };
+        /** KnowledgeDraftList */
+        KnowledgeDraftList: {
+            /**
+             * Drafts
+             * @description Empty when the people in the conversation settled nothing.
+             */
+            drafts?: components["schemas"]["KnowledgeDraft"][];
+        };
+        /** KnowledgeDraftRequest */
+        KnowledgeDraftRequest: {
+            /** Thread Id */
+            thread_id: string;
+        };
+        /** KnowledgeDraftsKept */
+        KnowledgeDraftsKept: {
+            /**
+             * Kept
+             * @description How many now wait on the review list. One the conversation does not say, or that is there already, is not counted.
+             */
+            kept: number;
         };
         /** KnowledgeEarlier */
         KnowledgeEarlier: {
@@ -2507,6 +2671,33 @@ export interface components {
             /** Sources */
             sources?: components["schemas"]["KnowledgeSource"][];
         };
+        /** KnowledgeLink */
+        KnowledgeLink: {
+            /** A */
+            a: string;
+            /** B */
+            b: string;
+            /**
+             * Documents
+             * @description The documents that say something on both pages.
+             */
+            documents?: string[];
+            /**
+             * Conflicts
+             * @description Waiting facts of one that change or contradict the other. Editors only.
+             * @default 0
+             */
+            conflicts: number;
+        };
+        /** KnowledgeMap */
+        KnowledgeMap: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Pages */
+            pages?: components["schemas"]["KnowledgePage"][];
+            /** Links */
+            links?: components["schemas"]["KnowledgeLink"][];
+        };
         /** KnowledgePage */
         KnowledgePage: {
             /** Id */
@@ -2560,6 +2751,12 @@ export interface components {
             unpublished_changes: boolean;
             /** Updated At */
             updated_at?: string | null;
+        };
+        /** KnowledgePageChanges */
+        KnowledgePageChanges: {
+            page: components["schemas"]["KnowledgePage"];
+            /** Facts */
+            facts: components["schemas"]["KnowledgeFact"][];
         };
         /** KnowledgePageDetail */
         KnowledgePageDetail: {
@@ -5900,6 +6097,220 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["KnowledgeDocumentList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_document_changes_v1_knowledge_documents__document_id__changes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentChanges"];
+                };
+            };
+            /** @description No such document for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_knowledge_map_v1_knowledge_map_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeMap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draft_from_conversation_v1_knowledge_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDraftList"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such conversation for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not settled yet, or knowledge pages are not turned on for its assistant. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model, or the spending limit, said no. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    keep_drafts_v1_knowledge_drafts_keep_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+                /** @description Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued). */
+                "x-domain"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeDraftKeep"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDraftsKept"];
+                };
+            };
+            /** @description Not a knowledge editor. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such conversation for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not settled yet, or knowledge pages are not turned on for its assistant. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -1,0 +1,32 @@
+meta {
+  name: Keep drafts
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/v1/knowledge/drafts/keep
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "thread_id": "{{threadId}}",
+    "drafts": [
+      {
+        "statement": "Staff park behind the building.",
+        "quote": "We park behind the building.",
+        "page_title": "Parking"
+      }
+    ]
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Puts the picked drafts on the review list, each checked against the conversation again: words nobody wrote there are not kept. A knowledge editor only.
+}

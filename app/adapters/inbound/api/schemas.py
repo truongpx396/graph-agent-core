@@ -915,6 +915,66 @@ class KnowledgeDocumentList(BaseModel):
     documents: list[KnowledgeDocumentStatus] = Field(default_factory=list, description="The newest version of each, latest first; at most 200.")
 
 
+class KnowledgePageChanges(BaseModel):
+    page: KnowledgePage
+    facts: list[KnowledgeFact]
+
+
+class KnowledgeDocumentChanges(BaseModel):
+    """What one document says, by the page it says it on."""
+
+    document: KnowledgeDocumentStatus
+    pages: list[KnowledgePageChanges] = Field(default_factory=list, description="Every page it touches; first those where it contradicts, changes or no longer supports a line.")
+
+
+class KnowledgeLink(BaseModel):
+    a: str
+    b: str
+    documents: list[str] = Field(default_factory=list, description="The documents that say something on both pages.")
+    conflicts: int = Field(default=0, description="Waiting facts of one that change or contradict the other. Editors only.")
+
+
+class KnowledgeMap(BaseModel):
+    can_edit: bool
+    pages: list[KnowledgePage] = Field(default_factory=list)
+    links: list[KnowledgeLink] = Field(default_factory=list)
+
+
+class KnowledgeDraft(BaseModel):
+    """A fact somebody stated in a conversation. Not stored."""
+
+    statement: str
+    quote: str = Field(..., description="The person's own words, copied by code.")
+    said_by: str
+    page_title: str
+    relation: Literal["new", "same", "replaces", "conflicts"]
+    other: KnowledgeFact | None = Field(default=None, description="The known fact it is about.")
+
+
+class KnowledgeDraftRequest(BaseModel):
+    thread_id: str = Field(..., min_length=1, max_length=200)
+
+
+class KnowledgeDraftList(BaseModel):
+    drafts: list[KnowledgeDraft] = Field(default_factory=list, description="Empty when the people in the conversation settled nothing.")
+
+
+class KnowledgeDraftChoice(BaseModel):
+    statement: str = Field(..., min_length=1, max_length=300)
+    quote: str = Field(..., min_length=1, max_length=4_000)
+    page_title: str = Field(..., min_length=1, max_length=80)
+    relation: Literal["new", "same", "replaces", "conflicts"] = "new"
+    other_id: str | None = Field(default=None, max_length=64, description="The known fact the draft was shown beside, so the review shows it there too.")
+
+
+class KnowledgeDraftKeep(KnowledgeDraftRequest):
+    drafts: list[KnowledgeDraftChoice] = Field(..., min_length=1, max_length=50)
+
+
+class KnowledgeDraftsKept(BaseModel):
+    kept: int = Field(..., description="How many now wait on the review list. One the conversation does not say, or that is there already, is not counted.")
+
+
 class NoticeList(BaseModel):
     notices: list[Notice] = Field(default_factory=list, description="Critical first, then newest first; at most 50, kept 30 days.")
 

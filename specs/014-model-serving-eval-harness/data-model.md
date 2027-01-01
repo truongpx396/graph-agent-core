@@ -16,7 +16,7 @@ report code.
 | Field | Type | Rule |
 |---|---|---|
 | `name` | str | unique within the kind; `[a-z0-9._-]+`; this is the key in baselines and reports |
-| `kind` | enum | `embedding` \| `reranker` \| `screen` \| `classifier` |
+| `kind` | enum | `embedding` \| `reranker` \| `screen` \| `classifier` \| `search` \| `facts` (the last two were added on 2026-12-31, `evals/README.md`) |
 | `path` | enum | `gateway` (the app's own path) \| `service` (an ml-service endpoint) \| `inprocess` (load it here) |
 | `source.repo` / `source.file` / `source.revision` | str | required for `inprocess`; `revision` is a full commit sha, never a branch |
 | `source.alias` | str | required for `gateway` (the LiteLLM alias) |

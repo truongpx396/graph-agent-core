@@ -9,6 +9,7 @@ from app.ports.outbound.knowledge_pages import (
     Fact,
     KnowledgeDocument,
     Page,
+    PageLink,
     PageVersion,
     Registered,
 )
@@ -153,8 +154,8 @@ class InMemoryKnowledgeStore:
         self._drop_empty(tenant)
         return Registered(read_it=False, pages_changed=pages, facts_removed=ids)
 
-    async def documents(self, tenant, limit):
-        found = [replace(d, sentences=[], facts=sum(f.document_id == d.id for f in self.fact_rows.values())) for (t, _), d in self.docs.items() if t == tenant and d.superseded_by is None]
+    async def documents(self, tenant, limit, *, document_id=None):
+        found = [replace(d, sentences=[], facts=sum(f.document_id == d.id for f in self.fact_rows.values())) for (t, _), d in self.docs.items() if t == tenant and d.superseded_by is None and document_id in (None, d.id)]
         return sorted(found, key=lambda d: d.queued_at, reverse=True)[:limit]
 
     def _counted(self, tenant: str, page: Page) -> Page:
@@ -170,6 +171,17 @@ class InMemoryKnowledgeStore:
 
     async def pages(self, tenant):
         return sorted((self._counted(t, p) for (t, _), p in self.page_rows.items() if t == tenant), key=lambda p: p.title.lower())
+
+    async def links(self, tenant):
+        facts, titles = [f for (t, _), f in self.fact_rows.items() if t == tenant], {d.source: d.title for (t, _), d in self.docs.items() if t == tenant and d.superseded_by is None}
+        on: dict[str, set[str]] = {}
+        for f in facts:
+            if f.source and not f.gone and f.state in ("waiting", "accepted", "repeat"):
+                on.setdefault(f.page_id, set()).add(titles[f.source])
+        apart = [tuple(sorted((f.page_id, self.fact_rows[tenant, f.other_id].page_id))) for f in facts if f.state == "waiting" and f.relation in ("replaces", "conflicts") and (tenant, f.other_id) in self.fact_rows]
+        pages = sorted({f.page_id for f in facts})
+        pairs = [PageLink(a, b, tuple(sorted(on.get(a, set()) & on.get(b, set()))), apart.count((a, b))) for a in pages for b in pages if a < b]
+        return [p for p in pairs if p.documents or p.conflicts]
 
     async def page(self, tenant, page_id):
         page = self.page_rows.get((tenant, page_id))
@@ -196,10 +208,10 @@ class InMemoryKnowledgeStore:
             found.append(replace(f, page_title=page.title, domains=page.domains, document_title=doc.title if doc else None))
         return sorted(found, key=lambda f: f.created_at)[:limit]
 
-    async def add_person_fact(self, tenant, fact_id, page_id, statement, said_by, *, quote, state):
+    async def add_person_fact(self, tenant, fact_id, page_id, statement, said_by, *, quote, state, relation="new", other_id=None):
         if (tenant, page_id) not in self.page_rows or (tenant, fact_id) in self.fact_rows:
             return False
-        self.fact_rows[tenant, fact_id] = Fact(id=fact_id, page_id=page_id, page_title="", statement=statement, state=state, quote=quote, said_by=said_by, created_at=self._now())
+        self.fact_rows[tenant, fact_id] = Fact(id=fact_id, page_id=page_id, page_title="", statement=statement, state=state, quote=quote, said_by=said_by, relation=relation, other_id=other_id, created_at=self._now())
         if state == "accepted":
             self.decisions.append((tenant, fact_id, "accept", said_by))
         return True

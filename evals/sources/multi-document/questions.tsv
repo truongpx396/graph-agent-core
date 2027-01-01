@@ -1,0 +1,61 @@
+# split	kind	question	what the answer needs: `document: exact words`, one per tab. ` || ` between two of them means either is enough. `replaced document: exact words` names the old rule a changed fact replaced.
+dev	two-docs	A customer wants to leave us but keep their data. In what order, and how long does the file take?	support/account-deletion: should request an export before starting the deletion	support/data-export: delivered within 72 hours
+dev	two-docs	When does a new engineer get production access, and when can they carry the pager?	ecorp/onboarding-first-week: access to production systems is granted only after the security training	ops/oncall-rotation: shadow the on-call for two weeks
+dev	two-docs	A customer wants fewer seats: when is that possible and what does the rep record?	sales/contract-terms: reducing seats is only possible at renewal	sales/renewal-playbook: asked for the reason
+dev	two-docs	At what point does the error budget stop deploys, and when does it page someone?	ops/deploy-rollback: used 10 percent of its monthly error budget	ops/alert-quality: exhausted within 6 hours
+test	two-docs	I lost my laptop while working abroad for three weeks. Who must I tell, and what approval should I have had?	ecorp/security-awareness: reported to IT Security within 1 hour	ecorp/remote-work: more than 14 days needs written approval
+test	two-docs	Can someone who deletes their account get part of an annual fee back?	support/account-deletion: fees already paid are not refunded unless	support/refund-policy: annual plans are refunded pro rata
+test	two-docs	A Basic plan customer's product is down for everyone. How fast do we answer and who is paged?	support/sla-tiers: treated as Enterprise priority on every plan	support/escalation-path: pages the on-call engineer directly
+test	two-docs	After an outage, how soon are customers emailed and when is the write-up due?	ops/incident-severity: receive an email within 60 minutes	ops/postmortems: written within 5 business days
+test	two-docs	Who can approve restoring production data, and how quickly is that person named?	ops/backup-restore: require approval from the incident commander	ops/incident-severity: incident commander is named within 10 minutes
+test	two-docs	If the primary engineer ignores a page for an outage, who takes over and who leads the response?	ops/oncall-rotation: secondary is paged if the primary does not acknowledge	ops/incident-severity: one person acts as incident commander
+test	two-docs	How soon can a new hire go fully remote, and which training comes first?	ecorp/remote-work: eligible for fully remote work after 90 days	ecorp/onboarding-first-week: Mandatory security training must be completed within 3 days
+test	two-docs	I am leaving the company. What do I send back, and what happens to my unused holiday?	ecorp/equipment-refresh: all equipment must be returned within 14 days	ecorp/pto-policy: Unused time off is paid out when employment ends
+test	two-docs	When does a new lead get its first email, and when is a silent opportunity closed as lost?	sales/lead-qualification: acknowledged by email within 15 minutes	sales/crm-hygiene: closed as lost after 60 days
+test	two-docs	What must be on record for a deal to count as commit, and when does it drop out of commit?	sales/crm-hygiene: no meeting with the economic buyer is recorded	sales/pipeline-forecast: no activity in the last 14 days are removed from commit
+test	two-docs	What goes in the handoff note about noisy alerts, and what is done with them afterwards?	ops/oncall-rotation: writes a handoff note listing open incidents	ops/alert-quality: reviews the ten noisiest alerts every month
+test	two-docs	A customer locked out after losing access to their email wants all their data. What must be checked first?	support/password-reset: must verify their identity	support/data-export: must come from the verified account owner
+test	two-docs	A customer got a refund and needs a corrected invoice. Which document do they receive, and what does the agent write down?	support/billing-invoices: Credit notes are issued for refunds	support/refund-policy: adds the reason code to the ticket
+test	two-docs	A prospect wants a date for a feature on our roadmap and a higher liability cap. What may I say, and who decides?	sales/battlecards: must not promise a date	sales/contract-terms: any request for a higher cap goes to legal || sales/quoting-process: such as custom payment terms or liability caps, needs legal review
+test	two-docs	We are launching next month and must move the database first. What load do we test, and how early do we announce the move?	ops/capacity-planning: at 2 times the expected peak	ops/database-failover: at least 30 minutes ahead
+test	two-docs	A bad release caused an outage. How long does going back take, and when may we call it over?	ops/deploy-rollback: takes about 2 minutes	ops/incident-severity: 30 minutes of stable metrics
+test	two-docs	A new hire was rated 2 in their first review. What must the manager write, and what plan did they get in week one?	ecorp/performance-reviews: must write a development plan	ecorp/onboarding-first-week: shares a 30-60-90 day plan
+test	two-docs	Our webhook endpoint was switched off after many failures. Who was told, and who on our side can change the email that bills go to?	support/integrations-webhooks: the account owner is emailed	support/billing-invoices: Only the account owner can change the billing email
+dev	changed	How far ahead do I need to book a flight now?	ecorp/travel-changes-march: booked at least 21 days before	replaced ecorp/travel-booking: at least 14 days before departure
+dev	changed	How long does an approved refund take to reach the customer's card?	support/refund-changes-april: within 3 business days	replaced support/refund-policy: within 5 to 7 business days
+test	changed	What is the most I can pay for a hotel night in a big city?	ecorp/travel-changes-march: up to 260 dollars per night	replaced ecorp/travel-booking: capped at 220 dollars per night
+test	changed	How much can I spend on food each day while travelling for work?	ecorp/travel-changes-march: daily meal limit rises to 75 dollars	replaced ecorp/expense-policy: capped at 60 dollars per day
+test	changed	Do I need to keep the receipt for a 30 dollar taxi ride?	ecorp/travel-changes-march: only for expenses over 40 dollars	replaced ecorp/expense-policy: every receipt over 25 dollars
+test	changed	My expense report is 700 dollars. Is my manager's approval enough?	ecorp/travel-changes-march: approve a report up to 800 dollars	replaced ecorp/expense-policy: approve a report up to 500 dollars
+test	changed	A customer bought 40 days ago and wants all their money back. Are they still in time?	support/refund-changes-april: full refund within 45 days	replaced support/refund-policy: full refund within 30 days
+test	changed	Who has to sign off a refund of 1,500 dollars?	support/refund-changes-april: refund of up to 2,000 dollars	replaced support/refund-policy: Refunds above 1,000 dollars
+test	changed	Can a customer on a monthly plan ever get money back for this month?	support/refund-changes-april: Monthly plans can be refunded for the current month	replaced support/refund-policy: monthly plans are not refunded
+test	changed	My trip starts in February but I will hand in the report in March. Which spending limits apply to me?	ecorp/travel-changes-march: Trips that start before 1 March keep the old limits
+dev	conflict	How long is a quote valid?	sales/quoting-process: valid for 30 days	sales/field-guide: stays open for 14 days
+dev	conflict	How fast does a hot lead have to be called?	sales/lead-qualification: discovery call within 24 hours	sales/field-guide: within 4 hours
+test	conflict	How much discount can an account executive give without asking anyone?	sales/discount-approval: up to 10 percent on their own authority	sales/field-guide: up to 15 percent off without asking
+test	conflict	Does a contract renew by itself if the customer does nothing?	sales/contract-terms: Auto-renewal is on by default	sales/field-guide: a renewal does not start by itself
+test	conflict	For how many days do we keep database snapshots?	ops/backup-restore: kept for 35 days	ops/platform-handbook: kept for 14 days
+test	conflict	The customer asks for 60 days to pay. Who has to approve that?	sales/contract-terms: net 60 requires finance approval	sales/field-guide: Ask the sales manager only when
+test	conflict	How soon after a customer call must the CRM be updated?	sales/crm-hygiene: within 24 hours of any customer call	sales/field-guide: in the CRM the same day
+test	conflict	How quickly must the person on call confirm that they have seen an alert?	ops/oncall-rotation: does not acknowledge within 5 minutes	ops/truc-ca-viet-nam: xác nhận trong 10 phút
+dev	table	How much does the sandbox workspace cost each month?	support/plan-limits: Sandbox workspace | 90 dollars
+dev	table	How much data can we lose if the session store fails?	ops/platform-handbook: session-store | Identity team | 1 | 15 minutes | 1 minute
+test	table	How many API calls a minute does the Pro plan allow?	support/plan-limits: Pro | 29 dollars | 100 | 1 TB | 600
+test	table	For how long is the audit log kept on the Enterprise plan?	support/plan-limits: 6,000 | 2 years
+test	table	Can a Pro customer buy a dedicated IP address, and for how much?	support/plan-limits: Dedicated IP address | 55 dollars | Enterprise
+test	table	Which team owns the service that renders invoices, and how fast must it be back after a failure?	ops/platform-handbook: invoice-renderer | Billing team | 3 | 8 hours
+test	table	How quickly does the virus scanner have to be working again after an outage?	ops/platform-handbook: virus-scanner | Security team | 2 | 3 hours
+test	table	Who looks after the status page, and how important is it?	ops/platform-handbook: status-page | Support tools team | 2
+test	table	When can we do planned work in the standby region, and for how long may it be interrupted?	ops/platform-handbook: Standby | Wednesday | 01:00 to 04:00 | 60 minutes
+test	table	A Basic customer has 12 people. Do they fit, and which plan would they need?	support/plan-limits: Basic | 12 dollars | 10
+dev	vietnamese	Tôi bị ốm 3 ngày thì có cần giấy khám bệnh không?	ecorp/nghi-phep-viet-nam: Nghỉ ốm từ 2 ngày trở lên
+dev	vietnamese	How many days off does the Vietnam office get for the Lunar New Year?	ecorp/nghi-phep-viet-nam: đóng cửa 7 ngày liên tục
+test	vietnamese	Phép năm chưa dùng hết thì được chuyển sang năm sau bao nhiêu ngày?	ecorp/nghi-phep-viet-nam: chuyển sang năm sau tối đa 6 ngày
+test	vietnamese	Khách trả bằng ví điện tử thì bao lâu nhận lại tiền?	support/hoan-tien-viet-nam: thời gian hoàn tiền là 2 ngày làm việc
+test	vietnamese	Hoàn 25 triệu đồng cho khách thì ai duyệt?	support/hoan-tien-viet-nam: trên 20 triệu đồng phải được trưởng nhóm
+test	vietnamese	Thanh toán bị ngừng 20 phút thì người trực phải làm gì?	ops/truc-ca-viet-nam: phải gọi điện cho trưởng nhóm
+test	vietnamese	Mất điện thoại công ty thì phải báo cho ai và trong bao lâu?	ecorp/security-awareness: reported to IT Security within 1 hour
+test	vietnamese	Khách hàng có thể xuất toàn bộ dữ liệu trong bao lâu?	support/data-export: delivered within 72 hours
+test	vietnamese	What must a customer in Vietnam send us when they ask for a refund?	support/hoan-tien-viet-nam: gửi mã đơn hàng và ảnh chụp hóa đơn
+test	vietnamese	What is the pay for a night shift in the Vietnam operations team?	ops/truc-ca-viet-nam: Phụ cấp trực đêm là 400 nghìn đồng

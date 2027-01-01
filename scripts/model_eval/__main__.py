@@ -20,7 +20,15 @@ from scripts.model_eval import datasets as ds
 from scripts.model_eval.candidates import Candidate, load_candidates
 from scripts.model_eval.controls import CONTROL_CANDIDATES, derived_controls
 from scripts.model_eval.report import RunOutput, build_report, render_markdown, validate
-from scripts.model_eval.runners import classify, embedding, rerank, screen, topics
+from scripts.model_eval.runners import (
+    classify,
+    embedding,
+    facts,
+    rerank,
+    screen,
+    search,
+    topics,
+)
 from scripts.model_eval.runners.base import (
     PrerequisiteMissingError,
     RunSettings,
@@ -36,8 +44,9 @@ CANDIDATES_DIR = EVALS / "candidates"
 BASELINES_DIR = EVALS / "baselines"
 REPORTS_DIR = REPO / "var" / "model_eval" / "reports"
 # kind -> the module whose `run(candidate, settings, via=...)` measures it. A dict so tests can swap in fakes.
-RUNNERS: dict[str, ModuleType] = {"embedding": embedding, "reranker": rerank, "screen": screen, "classifier": classify}
-CANDIDATE_FILES = {"embedding": "embedding.toml", "reranker": "reranker.toml", "screen": "screen.toml", "classifier": "classifier.toml"}
+RUNNERS: dict[str, ModuleType] = {"embedding": embedding, "reranker": rerank, "screen": screen, "classifier": classify, "search": search, "facts": facts}
+CANDIDATE_FILES = {"embedding": "embedding.toml", "reranker": "reranker.toml", "screen": "screen.toml", "classifier": "classifier.toml",
+                   "search": "search.toml", "facts": "facts.toml"}
 
 
 class UsageError(Exception):

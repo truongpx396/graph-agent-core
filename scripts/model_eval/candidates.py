@@ -9,7 +9,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-KINDS = ("embedding", "reranker", "screen", "classifier")
+KINDS = ("embedding", "reranker", "screen", "classifier", "search", "facts")
 PATHS = ("gateway", "service", "inprocess")
 POOLINGS = ("cls", "mean", "last", "none")
 _NAME = re.compile(r"^[a-z0-9._-]+$")
@@ -25,6 +25,7 @@ class Source:
     revision: str | None = None
     alias: str | None = None  # gateway: the LiteLLM alias
     model: str | None = None  # service: the name the ML service serves it under
+    splitter: str | None = None  # search: the gateway alias that splits a question into searches first
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,7 @@ def parse_candidates(text: str, *, expected_kind: str | None = None) -> list[Can
         if not licence:
             raise ValueError(f"{where}: licence is required; a candidate with none is refused")
         src_raw, prep_raw = entry.get("source", {}), entry.get("prepare", {})
-        source = Source(**{k: src_raw.get(k) for k in ("repo", "file", "revision", "alias", "model")})
+        source = Source(**{k: src_raw.get(k) for k in ("repo", "file", "revision", "alias", "model", "splitter")})
         if path == "inprocess":
             if not (source.repo and source.file and source.revision):
                 raise ValueError(f"{where}: an inprocess candidate needs source.repo, source.file and source.revision")

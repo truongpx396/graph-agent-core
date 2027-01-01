@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.39.0"
+    "version": "4.40.0"
   },
   "servers": [
     {
@@ -5150,6 +5150,435 @@
         }
       }
     },
+    "/v1/knowledge/documents/{document_id}/changes": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Read Document Changes",
+        "description": "What this document changes: every page it says something on, what it adds there, what it contradicts or replaces, and which lines it no longer supports. A knowledge editor only.",
+        "operationId": "read_document_changes_v1_knowledge_documents__document_id__changes_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentChanges"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document for this caller."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/knowledge/map": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Read Knowledge Map",
+        "description": "The pages this caller may read and what connects them: a document that says something on both, or a contradiction between them.",
+        "operationId": "read_knowledge_map_v1_knowledge_map_get",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeMap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/knowledge/drafts": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Draft From Conversation",
+        "description": "Reads what the PEOPLE in a settled conversation stated as a rule or a decision, never what the assistant answered, and stores nothing. It spends a model call or two.",
+        "operationId": "draft_from_conversation_v1_knowledge_drafts_post",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDraftList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a knowledge editor."
+          },
+          "404": {
+            "description": "No such conversation for this caller."
+          },
+          "409": {
+            "description": "Not settled yet, or knowledge pages are not turned on for its assistant."
+          },
+          "503": {
+            "description": "The model, or the spending limit, said no."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/knowledge/drafts/keep": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Keep Drafts",
+        "description": "Puts the drafts the editor picked on the review list, each checked against the conversation again. Nothing is published.",
+        "operationId": "keep_drafts_v1_knowledge_drafts_keep_post",
+        "parameters": [
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          },
+          {
+            "name": "x-domain",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued).",
+              "default": "ecorp",
+              "title": "X-Domain"
+            },
+            "description": "Which domain (app/domains/registry.py) this turn runs against. Read by every chat endpoint below (all of them queued)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDraftKeep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDraftsKept"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a knowledge editor."
+          },
+          "404": {
+            "description": "No such conversation for this caller."
+          },
+          "409": {
+            "description": "Not settled yet, or knowledge pages are not turned on for its assistant."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/knowledge/export": {
       "get": {
         "tags": [
@@ -8023,6 +8452,27 @@
         ],
         "title": "KnowledgeDecision"
       },
+      "KnowledgeDocumentChanges": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/KnowledgeDocumentStatus"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePageChanges"
+            },
+            "type": "array",
+            "title": "Pages",
+            "description": "Every page it touches; first those where it contradicts, changes or no longer supports a line."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "title": "KnowledgeDocumentChanges",
+        "description": "What one document says, by the page it says it on."
+      },
       "KnowledgeDocumentList": {
         "properties": {
           "can_edit": {
@@ -8144,6 +8594,179 @@
           "status"
         ],
         "title": "KnowledgeDocumentStatus"
+      },
+      "KnowledgeDraft": {
+        "properties": {
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote",
+            "description": "The person's own words, copied by code."
+          },
+          "said_by": {
+            "type": "string",
+            "title": "Said By"
+          },
+          "page_title": {
+            "type": "string",
+            "title": "Page Title"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "new",
+              "same",
+              "replaces",
+              "conflicts"
+            ],
+            "title": "Relation"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeFact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The known fact it is about."
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement",
+          "quote",
+          "said_by",
+          "page_title",
+          "relation"
+        ],
+        "title": "KnowledgeDraft",
+        "description": "A fact somebody stated in a conversation. Not stored."
+      },
+      "KnowledgeDraftChoice": {
+        "properties": {
+          "statement": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Statement"
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Quote"
+          },
+          "page_title": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Page Title"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "new",
+              "same",
+              "replaces",
+              "conflicts"
+            ],
+            "title": "Relation",
+            "default": "new"
+          },
+          "other_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Id",
+            "description": "The known fact the draft was shown beside, so the review shows it there too."
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement",
+          "quote",
+          "page_title"
+        ],
+        "title": "KnowledgeDraftChoice"
+      },
+      "KnowledgeDraftKeep": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Thread Id"
+          },
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeDraftChoice"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Drafts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "drafts"
+        ],
+        "title": "KnowledgeDraftKeep"
+      },
+      "KnowledgeDraftList": {
+        "properties": {
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeDraft"
+            },
+            "type": "array",
+            "title": "Drafts",
+            "description": "Empty when the people in the conversation settled nothing."
+          }
+        },
+        "type": "object",
+        "title": "KnowledgeDraftList"
+      },
+      "KnowledgeDraftRequest": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Thread Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id"
+        ],
+        "title": "KnowledgeDraftRequest"
+      },
+      "KnowledgeDraftsKept": {
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "title": "Kept",
+            "description": "How many now wait on the review list. One the conversation does not say, or that is there already, is not counted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kept"
+        ],
+        "title": "KnowledgeDraftsKept"
       },
       "KnowledgeEarlier": {
         "properties": {
@@ -8354,6 +8977,65 @@
         "title": "KnowledgeLine",
         "description": "One line of a knowledge page."
       },
+      "KnowledgeLink": {
+        "properties": {
+          "a": {
+            "type": "string",
+            "title": "A"
+          },
+          "b": {
+            "type": "string",
+            "title": "B"
+          },
+          "documents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documents",
+            "description": "The documents that say something on both pages."
+          },
+          "conflicts": {
+            "type": "integer",
+            "title": "Conflicts",
+            "description": "Waiting facts of one that change or contradict the other. Editors only.",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "a",
+          "b"
+        ],
+        "title": "KnowledgeLink"
+      },
+      "KnowledgeMap": {
+        "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePage"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeLink"
+            },
+            "type": "array",
+            "title": "Links"
+          }
+        },
+        "type": "object",
+        "required": [
+          "can_edit"
+        ],
+        "title": "KnowledgeMap"
+      },
       "KnowledgePage": {
         "properties": {
           "id": {
@@ -8454,6 +9136,26 @@
           "title"
         ],
         "title": "KnowledgePage"
+      },
+      "KnowledgePageChanges": {
+        "properties": {
+          "page": {
+            "$ref": "#/components/schemas/KnowledgePage"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeFact"
+            },
+            "type": "array",
+            "title": "Facts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "facts"
+        ],
+        "title": "KnowledgePageChanges"
       },
       "KnowledgePageDetail": {
         "properties": {

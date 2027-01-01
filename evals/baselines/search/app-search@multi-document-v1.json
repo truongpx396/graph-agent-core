@@ -1,0 +1,117 @@
+{
+  "candidate": "app-search",
+  "dataset": {
+    "manifest_sha256": "5aa5c0a4132cdb0b69b439096da710888258b5d11efd30cc3c785b9f13daf947",
+    "name": "multi-document",
+    "reviewed_share": 0.0,
+    "version": "v1"
+  },
+  "efficiency": {
+    "hw-13437d4f": {
+      "ms_per_chunk": 15.051407670398476,
+      "query_ms": {
+        "p50": 466.21929200046,
+        "p95": 878.6011063406477
+      },
+      "rss_mb": null,
+      "run_seconds": 29.98542699999234
+    }
+  },
+  "hardware": {
+    "cores": 12,
+    "cpu": "Apple M4 Pro",
+    "onnxruntime": "1.29.0",
+    "os": "Darwin 25.4.0",
+    "threads": 12
+  },
+  "kind": "search",
+  "model": {
+    "dim": null,
+    "identity": "app search (ollama/nomic-embed-text, BM25, reranker)",
+    "licence": "repository-internal",
+    "revision": null,
+    "size_bytes": null
+  },
+  "path": "gateway",
+  "per_query": "app-search@multi-document-v1.items.json",
+  "per_query_sha256": "873fcd9c38009708fe7385e3028f77cc951e91195e37e98c88f5a5c20bebc7ab",
+  "provisional": true,
+  "quality": {
+    "all@20": {
+      "ci": [
+        0.6458333333333334,
+        0.875
+      ],
+      "mean": 0.7708333333333334
+    },
+    "all@3": {
+      "ci": [
+        0.5416666666666666,
+        0.7916666666666666
+      ],
+      "mean": 0.6666666666666666
+    },
+    "all@5": {
+      "ci": [
+        0.625,
+        0.8541666666666666
+      ],
+      "mean": 0.75
+    },
+    "all@5 changed": {
+      "ci": [
+        1.0,
+        1.0
+      ],
+      "mean": 1.0
+    },
+    "all@5 conflict": {
+      "ci": [
+        0.5,
+        1.0
+      ],
+      "mean": 0.8333333333333334
+    },
+    "all@5 table": {
+      "ci": [
+        0.4,
+        1.0
+      ],
+      "mean": 0.75
+    },
+    "all@5 two-docs": {
+      "ci": [
+        0.5,
+        0.9200769230769227
+      ],
+      "mean": 0.7222222222222222
+    },
+    "all@5 vietnamese": {
+      "ci": [
+        0.14285714285714285,
+        0.8575892857142833
+      ],
+      "mean": 0.5
+    },
+    "newest_first": {
+      "ci": [
+        0.0,
+        0.8333333333333334
+      ],
+      "mean": 0.42857142857142855
+    },
+    "share@5": {
+      "ci": [
+        0.7083333333333334,
+        0.8960937499999986
+      ],
+      "mean": 0.8125
+    }
+  },
+  "recorded_at": "2026-12-31",
+  "repo_revision": "d5463f12",
+  "schema_version": 1,
+  "warnings": [
+    "the machine was busy when the run began (1-minute load 19.3 on 12 cores): the latency figures are inflated and noisy; the quality figures are unaffected. Re-run on a quiet machine before recording a baseline"
+  ]
+}

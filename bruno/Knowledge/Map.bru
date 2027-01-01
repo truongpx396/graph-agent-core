@@ -1,0 +1,19 @@
+meta {
+  name: Map
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/map
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The pages this caller may read and what connects them: a document that says something on both, or (for an editor) a contradiction between them.
+}

@@ -1,0 +1,21 @@
+# Which model can say what a new fact does to a known one: same, replaces, conflicts or different (docs/KNOWLEDGE_PAGES_RESEARCH.md).
+# Nothing in the app asks this yet. The baseline is the model a first version would use.
+
+[[candidate]]
+name = "chat"
+kind = "facts"
+path = "gateway"
+licence = "hosted model, provider terms"
+baseline = true
+notes = "The hosted chat alias. The provider can change the model behind it, so read a baseline with its date."
+[candidate.source]
+alias = "chat"
+
+[[candidate]]
+name = "chat-local"
+kind = "facts"
+path = "gateway"
+licence = "Apache-2.0"
+notes = "The local model."
+[candidate.source]
+alias = "chat-local"
