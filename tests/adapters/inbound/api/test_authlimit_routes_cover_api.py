@@ -68,6 +68,8 @@ EXPECTED_CLASS = {
     ("GET", "/v1/knowledge/documents/{document_id}/changes"): "read",
     ("GET", "/v1/knowledge/documents/{document_id}"): "read",
     ("GET", "/v1/knowledge/map"): "read",
+    ("GET", "/v1/knowledge/search"): "read",
+    ("GET", "/v1/knowledge/pages/{page_id}/related"): "read",
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"): "read",  # two indexed reads and a page; a person opens it, nothing polls it
     ("GET", "/v1/finance/overview"): "read",  # the Payment controls page, read when opened and again at a slow interval
     ("POST", "/chat/cancel"): "cancel",

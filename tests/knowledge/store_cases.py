@@ -289,7 +289,26 @@ async def a_documents_text_is_its_newest_versions_also_under_an_older_id(store):
     assert await store.texts(other, [old.id, new.id]) == {}
 
 
+async def what_every_published_page_says_is_its_latest_version_and_no_draft(store):
+    tenant = _tenant()
+    _, hotel, flight, _ = await _travel_page(store, tenant)
+    draft = await store.create_page(tenant, uuid.uuid4().hex, "A draft", None, None)
+    assert [(v.page_id, v.version, len(v.lines)) for v in await store.published(tenant)] == [(hotel.page_id, 1, 2)]
+
+    await store.decide(tenant, flight.id, "reopen", by="kim", statement=None, page_id=None, replaces=False)
+    await published(store, tenant, hotel.page_id, expected=1)
+    assert [(v.page_id, v.version, len(v.lines)) for v in await store.published(tenant)] == [(hotel.page_id, 2, 1)]
+    was = (await store.page(tenant, hotel.page_id)).title
+    await store.rename_page(tenant, hotel.page_id, "Trips")
+    now = await store.page(tenant, hotel.page_id)
+    assert (now.title, now.published_title, (await store.published(tenant))[0].title) == ("Trips", was, was), "a new title waits for the next publishing"
+    await store.unpublish(tenant, hotel.page_id, by="kim")
+    assert (await store.page(tenant, hotel.page_id)).published_title is None
+    assert await store.published(tenant) == [] and (await store.page(tenant, draft.id)) is not None
+
+
 CASES = [
+    what_every_published_page_says_is_its_latest_version_and_no_draft,
     a_documents_text_is_its_newest_versions_also_under_an_older_id,
     nothing_is_on_a_page_until_a_person_accepts_it,
     a_decision_is_made_once_and_can_be_taken_back,

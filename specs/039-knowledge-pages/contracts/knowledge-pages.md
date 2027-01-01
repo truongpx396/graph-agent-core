@@ -5,6 +5,8 @@
 | Request | Who | Behaviour |
 |---|---|---|
 | `GET /v1/knowledge/pages`, `/pages/{id}`, `/export` | anyone who may open one of the page's domains | published pages; an editor also gets drafts, counts and versions. Any other page is a 404 |
+| `GET /pages/{id}/related` | the page's readers | the pages that name this one or share a document with it, among those the caller may open, each with the reason; an editor also gets contradictions |
+| `GET /search?q=` | anyone, over the published pages they may open | lines that have every word, without case and accents; 2 to 100 characters, at most 20 pages with 3 lines each |
 | `GET /v1/knowledge/review`, `/documents` | an editor | anyone else gets an empty list with `can_edit: false` |
 | `POST /pages`, `PATCH /pages/{id}`, `POST /pages/{id}/facts` | an editor | 422 for a title or statement a page may not hold |
 | `POST /facts/{id}/decide` | an editor | `accept`, `reject`, `reopen`; 409 when it was decided meanwhile, or the page named has other readers |
@@ -31,3 +33,4 @@ A citation in an answer carries `page_id` when its source is a page.
 | 7 | A draft is a person's words, never the assistant's, and is stored only when chosen | `tests/knowledge/test_drafts.py` |
 | 8 | A page takes no document's place in a search | `tests/agent/tools/test_tools.py` |
 | 9 | Nobody opens a document whose tags do not answer them, and a customer opens none | `tests/adapters/inbound/api/test_knowledge_pages.py` |
+| 10 | No link, related page or search result names a page the caller may not open, nor a title nobody published | the same |

@@ -861,6 +861,46 @@ export interface paths {
         patch: operations["rename_knowledge_page_v1_knowledge_pages__page_id__patch"];
         trace?: never;
     };
+    "/v1/knowledge/pages/{page_id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Related Pages
+         * @description The pages that lead to this one: their lines have its title, or a document says something on both. Only pages this caller may read.
+         */
+        get: operations["read_related_pages_v1_knowledge_pages__page_id__related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Knowledge Pages
+         * @description The lines of published pages that have these words, without case and accents. Words as written, not by meaning: that is what an assistant's search does.
+         */
+        get: operations["search_knowledge_pages_v1_knowledge_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/knowledge/pages/{page_id}/publish": {
         parameters: {
             query?: never;
@@ -2722,6 +2762,31 @@ export interface components {
             /** Created At */
             created_at?: string | null;
         };
+        /** KnowledgeHit */
+        KnowledgeHit: {
+            /** Page Id */
+            page_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Lines
+             * @description The first three lines with the words.
+             */
+            lines: components["schemas"]["KnowledgeHitLine"][];
+            /**
+             * More
+             * @description How many more of its lines have them.
+             * @default 0
+             */
+            more: number;
+        };
+        /** KnowledgeHitLine */
+        KnowledgeHitLine: {
+            /** Fact Id */
+            fact_id: string;
+            /** Statement */
+            statement: string;
+        };
         /**
          * KnowledgeLine
          * @description One line of a knowledge page.
@@ -2753,6 +2818,11 @@ export interface components {
              * @description The heading it stands under in its document. Lines of one section follow each other.
              */
             section?: string | null;
+            /**
+             * Mentions
+             * @description Pages this caller may read whose title is in the statement, each at its first mention on the page.
+             */
+            mentions?: components["schemas"]["KnowledgeMention"][];
         };
         /** KnowledgeLink */
         KnowledgeLink: {
@@ -2780,6 +2850,16 @@ export interface components {
             pages?: components["schemas"]["KnowledgePage"][];
             /** Links */
             links?: components["schemas"]["KnowledgeLink"][];
+        };
+        /**
+         * KnowledgeMention
+         * @description Another page's title, as it stands in a line.
+         */
+        KnowledgeMention: {
+            /** Page Id */
+            page_id: string;
+            /** Words */
+            words: string;
         };
         /** KnowledgePage */
         KnowledgePage: {
@@ -2933,6 +3013,38 @@ export interface components {
             /** Last */
             last: number;
         };
+        /** KnowledgeRelated */
+        KnowledgeRelated: {
+            /** Page Id */
+            page_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Names This
+             * @description One of its lines has this page's title.
+             * @default false
+             */
+            names_this: boolean;
+            /**
+             * Documents
+             * @description The documents that say something on both pages.
+             */
+            documents?: string[];
+            /**
+             * Conflicts
+             * @description Waiting facts of one that change or contradict the other. Editors only.
+             * @default 0
+             */
+            conflicts: number;
+        };
+        /** KnowledgeRelatedList */
+        KnowledgeRelatedList: {
+            /**
+             * Pages
+             * @description Those that name this page first, then by how much they share; at most 12.
+             */
+            pages?: components["schemas"]["KnowledgeRelated"][];
+        };
         /** KnowledgeReview */
         KnowledgeReview: {
             /** Can Edit */
@@ -2948,6 +3060,14 @@ export interface components {
              * @default false
              */
             more: boolean;
+        };
+        /** KnowledgeSearch */
+        KnowledgeSearch: {
+            /**
+             * Hits
+             * @description Published pages, the one with most such lines first; at most 20.
+             */
+            hits?: components["schemas"]["KnowledgeHit"][];
         };
         /** KnowledgeSource */
         KnowledgeSource: {
@@ -5900,6 +6020,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_related_pages_v1_knowledge_pages__page_id__related_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeRelatedList"];
+                };
+            };
+            /** @description No such page for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_knowledge_pages_v1_knowledge_search_get: {
+        parameters: {
+            query: {
+                /** @description Words, in any order; the start of each is enough. */
+                q: string;
+            };
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSearch"];
+                };
             };
             /** @description Validation Error */
             422: {

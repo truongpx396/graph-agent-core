@@ -250,6 +250,8 @@ CALLER_ROUTES = [
     ("GET", "/v1/knowledge/documents/d1/changes", None),
     ("GET", "/v1/knowledge/documents/d1", None),
     ("GET", "/v1/knowledge/map", None),
+    ("GET", "/v1/knowledge/search", None),
+    ("GET", "/v1/knowledge/pages/p1/related", None),
     ("GET", "/v1/finance/holds/ERP-9/evidence", None),
     ("GET", "/v1/finance/overview", None),
 ]

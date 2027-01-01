@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.41.0"
+    "version": "4.42.0"
   },
   "servers": [
     {
@@ -4519,6 +4519,207 @@
           },
           "409": {
             "description": "Another page for the same readers has this title."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/knowledge/pages/{page_id}/related": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Read Related Pages",
+        "description": "The pages that lead to this one: their lines have its title, or a document says something on both. Only pages this caller may read.",
+        "operationId": "read_related_pages_v1_knowledge_pages__page_id__related_get",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeRelatedList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such page for this caller."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/knowledge/search": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Search Knowledge Pages",
+        "description": "The lines of published pages that have these words, without case and accents. Words as written, not by meaning: that is what an assistant's search does.",
+        "operationId": "search_knowledge_pages_v1_knowledge_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100,
+              "description": "Words, in any order; the start of each is enough.",
+              "title": "Q"
+            },
+            "description": "Words, in any order; the start of each is enough."
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearch"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -9139,6 +9340,57 @@
         "title": "KnowledgeFact",
         "description": "A fact as a knowledge editor sees it."
       },
+      "KnowledgeHit": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeHitLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "The first three lines with the words."
+          },
+          "more": {
+            "type": "integer",
+            "title": "More",
+            "description": "How many more of its lines have them.",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "lines"
+        ],
+        "title": "KnowledgeHit"
+      },
+      "KnowledgeHitLine": {
+        "properties": {
+          "fact_id": {
+            "type": "string",
+            "title": "Fact Id"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fact_id",
+          "statement"
+        ],
+        "title": "KnowledgeHitLine"
+      },
       "KnowledgeLine": {
         "properties": {
           "fact_id": {
@@ -9199,6 +9451,14 @@
             ],
             "title": "Section",
             "description": "The heading it stands under in its document. Lines of one section follow each other."
+          },
+          "mentions": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeMention"
+            },
+            "type": "array",
+            "title": "Mentions",
+            "description": "Pages this caller may read whose title is in the statement, each at its first mention on the page."
           }
         },
         "type": "object",
@@ -9267,6 +9527,25 @@
           "can_edit"
         ],
         "title": "KnowledgeMap"
+      },
+      "KnowledgeMention": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "words": {
+            "type": "string",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "words"
+        ],
+        "title": "KnowledgeMention",
+        "description": "Another page's title, as it stands in a line."
       },
       "KnowledgePage": {
         "properties": {
@@ -9609,6 +9888,58 @@
         "title": "KnowledgeQuote",
         "description": "Sentences of a document that a published page quotes."
       },
+      "KnowledgeRelated": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "names_this": {
+            "type": "boolean",
+            "title": "Names This",
+            "description": "One of its lines has this page's title.",
+            "default": false
+          },
+          "documents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documents",
+            "description": "The documents that say something on both pages."
+          },
+          "conflicts": {
+            "type": "integer",
+            "title": "Conflicts",
+            "description": "Waiting facts of one that change or contradict the other. Editors only.",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title"
+        ],
+        "title": "KnowledgeRelated"
+      },
+      "KnowledgeRelatedList": {
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeRelated"
+            },
+            "type": "array",
+            "title": "Pages",
+            "description": "Those that name this page first, then by how much they share; at most 12."
+          }
+        },
+        "type": "object",
+        "title": "KnowledgeRelatedList"
+      },
       "KnowledgeReview": {
         "properties": {
           "can_edit": {
@@ -9635,6 +9966,20 @@
           "can_edit"
         ],
         "title": "KnowledgeReview"
+      },
+      "KnowledgeSearch": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeHit"
+            },
+            "type": "array",
+            "title": "Hits",
+            "description": "Published pages, the one with most such lines first; at most 20."
+          }
+        },
+        "type": "object",
+        "title": "KnowledgeSearch"
       },
       "KnowledgeSource": {
         "properties": {

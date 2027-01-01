@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@/features/workspace";
-import { decideFact, findDrafts, getChanges, getDocument, getMap, getPage, keepDrafts, listDocuments, listPages, listReview, publishPage, renamePage, savePages, startPage, stateFact, unpublishPage } from "./api";
+import { useSettled } from "@/shared/lib/useSettled";
+import { decideFact, findDrafts, getChanges, getDocument, getMap, getPage, keepDrafts, listDocuments, listPages, listRelated, listReview, publishPage, renamePage, savePages, searchPages, startPage, stateFact, unpublishPage } from "./api";
 
 const KEY = "knowledge";
 /** While a document waits to be read or is being read, the list of them is asked for again. */
@@ -28,6 +29,26 @@ export function useKnowledge(enabled: boolean) {
 export function usePage(id: string) {
   const scope = useScope();
   return useQuery({ queryKey: [...scope, "page", id], queryFn: () => getPage(id) });
+}
+
+export function useRelated(id: string) {
+  const scope = useScope();
+  return useQuery({ queryKey: [...scope, "related", id], queryFn: () => listRelated(id) });
+}
+
+/** One letter is in every line. */
+const SEARCH_MIN = 2;
+const SEARCH_MAX = 100;
+const TYPING_MS = 250;
+
+/** The lines of pages that have these words, asked for once the typing stops. What was found stays until the next answer, so the list does not blink at each letter. */
+export function useSearch(typed: string) {
+  const scope = useScope();
+  const words = typed.trim().slice(0, SEARCH_MAX);
+  const asked = useSettled(words, TYPING_MS);
+  const enabled = words.length >= SEARCH_MIN;
+  const query = useQuery({ queryKey: [...scope, "search", asked], queryFn: () => searchPages(asked), enabled: enabled && asked.length >= SEARCH_MIN, placeholderData: keepPreviousData });
+  return { enabled, query, settled: asked === words && !query.isPlaceholderData };
 }
 
 export function useReview() {

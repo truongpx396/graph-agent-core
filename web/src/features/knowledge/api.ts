@@ -15,7 +15,9 @@ import {
   type KnowledgePageDetail,
   type KnowledgePageList,
   type KnowledgePageStart,
+  type KnowledgeRelatedList,
   type KnowledgeReview,
+  type KnowledgeSearch,
 } from "@/shared/api";
 
 const BASE = "/v1/knowledge";
@@ -23,6 +25,8 @@ const page = (id: string) => `${BASE}/pages/${encodeURIComponent(id)}` as const;
 
 export const listPages = () => apiJson<KnowledgePageList>(`${BASE}/pages`);
 export const getPage = (id: string) => apiJson<KnowledgePageDetail>(page(id));
+export const listRelated = (id: string) => apiJson<KnowledgeRelatedList>(`${page(id)}/related`);
+export const searchPages = (words: string) => apiJson<KnowledgeSearch>(`${BASE}/search?q=${encodeURIComponent(words)}`);
 export const listReview = () => apiJson<KnowledgeReview>(`${BASE}/review`);
 export const listDocuments = () => apiJson<KnowledgeDocumentList>(`${BASE}/documents`);
 export const getDocument = (id: string) => apiJson<KnowledgeDocumentText>(`${BASE}/documents/${encodeURIComponent(id)}`);

@@ -2,6 +2,7 @@
 import { control, cx, label, navRow } from "@/shared/lib/classes";
 import { hasWords } from "@/shared/lib/hasWords";
 import { Icon } from "@/shared/ui/icons";
+import { Found } from "./Found";
 import { needs } from "./parts";
 import { useKnowledge, usePages } from "./queries";
 import { hashes, type KnowledgeRoute } from "./route";
@@ -42,17 +43,20 @@ export function Side({ route, query, onSearch }: { route: KnowledgeRoute; query:
           </a>
         )}
       </div>
-      <ul className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
-        {found.map((page) => (
-          <li key={page.id}>
-            <a href={hashes.page(page.id)} aria-current={route.at === "page" && route.id === page.id ? "page" : undefined} className={cx("knowledge-side-page", navRow)} title={[page.title, ...(edits ? needs(page) : [])].join(" · ")}>
-              <span className="min-w-0 flex-1 truncate">{page.title}</span>
-              {edits && !page.published_version && <span className="text-xs font-normal text-muted">Draft</span>}
-            </a>
-          </li>
-        ))}
-        {pages.length > 0 && found.length === 0 && <li className="px-2.5 py-2 text-xs text-muted">No page has “{query.trim()}” in its title.</li>}
-      </ul>
+      <div className="relative min-h-0 flex-1 overflow-y-auto pb-3">
+        <ul className="flex flex-col gap-0.5 px-2">
+          {found.map((page) => (
+            <li key={page.id}>
+              <a href={hashes.page(page.id)} aria-current={route.at === "page" && route.id === page.id ? "page" : undefined} className={cx("knowledge-side-page", navRow)} title={[page.title, ...(edits ? needs(page) : [])].join(" · ")}>
+                <span className="min-w-0 flex-1 truncate">{page.title}</span>
+                {edits && !page.published_version && <span className="text-xs font-normal text-muted">Draft</span>}
+              </a>
+            </li>
+          ))}
+          {pages.length > 0 && found.length === 0 && <li className="px-2.5 py-2 text-xs text-muted">No page has “{query.trim()}” in its title.</li>}
+        </ul>
+        <Found typed={query} className="mt-3 border-t border-line px-4.5 pt-3" />
+      </div>
     </aside>
   );
 }

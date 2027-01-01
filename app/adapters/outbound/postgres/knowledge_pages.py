@@ -37,7 +37,8 @@ SELECT p.id, p.title, p.domains, p.question, p.published_version, p.indexed_vers
        coalesce(c.accepted, 0) AS accepted, coalesce(c.waiting, 0) AS waiting, coalesce(c.conflicts, 0) AS conflicts, coalesce(c.gone, 0) AS gone, coalesce(c.unsourced, 0) AS unsourced,
        coalesce(c.now_says, '{}') <> coalesce((SELECT array_agg((l ->> 'fact_id') || (l ->> 'statement') ORDER BY (l ->> 'fact_id')) FROM kp_page_versions v,
                 jsonb_array_elements(v.lines) l WHERE v.tenant = p.tenant AND v.page_id = p.id AND v.version = p.published_version), '{}')
-           OR p.title <> (SELECT v.title FROM kp_page_versions v WHERE v.tenant = p.tenant AND v.page_id = p.id AND v.version = p.published_version) AS changed
+           OR p.title <> (SELECT v.title FROM kp_page_versions v WHERE v.tenant = p.tenant AND v.page_id = p.id AND v.version = p.published_version) AS changed,
+       (SELECT v.title FROM kp_page_versions v WHERE v.tenant = p.tenant AND v.page_id = p.id AND v.version = p.published_version) AS published_title
 FROM kp_pages p LEFT JOIN (
     SELECT tenant, page_id, count(*) FILTER (WHERE state = 'accepted' AND NOT gone) AS accepted, count(*) FILTER (WHERE state = 'waiting') AS waiting,
            count(*) FILTER (WHERE state = 'waiting' AND relation IN ('conflicts', 'replaces')) AS conflicts, count(*) FILTER (WHERE state = 'accepted' AND gone) AS gone,
@@ -420,6 +421,15 @@ class PgKnowledgeStore:
             )
             row = await fetch_dict(cur)
             return _version(row) if row else None
+
+    async def published(self, tenant: str) -> list[PageVersion]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT v.page_id, v.version, v.title, v.lines, v.published_by, v.published_at, v.reason FROM kp_pages p "
+                "JOIN kp_page_versions v ON v.tenant = p.tenant AND v.page_id = p.id AND v.version = p.published_version WHERE p.tenant = %s ORDER BY lower(v.title), v.page_id",
+                (tenant,),
+            )
+            return [_version(row) for row in await fetch_dicts(cur)]
 
     async def versions(self, tenant: str, page_id: str, limit: int) -> list[PageVersion]:
         async with get_connection() as conn:

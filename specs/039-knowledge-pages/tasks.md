@@ -34,6 +34,12 @@ description: "Knowledge pages, in the two pull requests the maintainer asked for
 - [X] T023 [US1] The article, its edit address, the column of pages and the search by name: `Article.tsx`, `PageEditor.tsx`, `Side.tsx`
 - [X] T024 [US1] The document viewer: `GET /v1/knowledge/documents/{id}`, `app/core/knowledge_text.py`, `DocumentView.tsx`
 
+## Phase 4: pages that lead to one another
+
+- [X] T025 [US1] Another page's title in a line is a link, and the related pages with their reasons: `app/core/knowledge_links.py`, `Article.tsx`, `Related.tsx`
+- [X] T026 [US1] Search inside the pages, opening one at the line: `GET /v1/knowledge/search`, `Found.tsx`
+- [X] T027 A reader keeps the published title until the page is published again: `Page.published_title`
+
 ## Open
 
 - [x] T018 One document through the whole flow on the dev stack (2027-01-01, in a browser; what it found is in `quickstart.md`)

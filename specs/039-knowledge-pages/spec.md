@@ -41,6 +41,7 @@ The research behind the choice, what a similar product does and what outside evi
 - **FR-012** Published pages can be exported as Markdown with their sources quoted.
 - **FR-013** For a document, every affected page and line is listed.
 - **FR-014** Drafts from a conversation are made only when an editor who may read it asks, only from what people wrote in it, and nothing is kept that they did not choose.
+- **FR-015** A page links the pages it names, says which pages lead to it and why, and its lines are found by their words; none of these tells a caller about a page, or a title, they may not read.
 
 ## Success criteria
 

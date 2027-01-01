@@ -8,9 +8,9 @@ import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import asdict
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.adapters.inbound.api.deps import get_ctx, get_domain, openable_domains
 from app.adapters.inbound.api.schemas import (
@@ -26,9 +26,12 @@ from app.adapters.inbound.api.schemas import (
     KnowledgeDraftRequest,
     KnowledgeDraftsKept,
     KnowledgeFact,
+    KnowledgeHit,
+    KnowledgeHitLine,
     KnowledgeLine,
     KnowledgeLink,
     KnowledgeMap,
+    KnowledgeMention,
     KnowledgePage,
     KnowledgePageChanges,
     KnowledgePageDetail,
@@ -37,7 +40,10 @@ from app.adapters.inbound.api.schemas import (
     KnowledgePageRename,
     KnowledgePageStart,
     KnowledgeQuote,
+    KnowledgeRelated,
+    KnowledgeRelatedList,
     KnowledgeReview,
+    KnowledgeSearch,
     KnowledgeStatement,
     KnowledgeVersion,
 )
@@ -45,6 +51,7 @@ from app.agent.runtime import sessions
 from app.agent.runtime.stream import get_pending_approval
 from app.core.config import settings
 from app.core.knowledge_access import KNOWLEDGE_EDITOR_ONLY, may_edit_knowledge
+from app.core.knowledge_links import Titles, looked_for, mentions
 from app.core.knowledge_pages import (
     clean_statement,
     clean_title,
@@ -75,6 +82,9 @@ REVIEW_LIMIT = 300
 REVIEW_READ = 2_000  # before what the caller may not see is taken out
 DOCUMENT_LIMIT = 200
 VERSION_LIMIT = 20
+RELATED_LIMIT = 12
+HIT_LIMIT = 20
+HIT_LINES = 3
 _EDITOR: dict[int | str, dict[str, Any]] = {403: {"description": "Not a knowledge editor."}}
 _PAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such page for this caller."}}
 _NO_PAGE = "no such page"
@@ -104,9 +114,14 @@ def _page_out(page: Page) -> KnowledgePage:
     return KnowledgePage.model_validate({**asdict(page), "domains": list(page.domains) if page.domains else None})
 
 
+def _title(page: Page, *, can_edit: bool) -> str:
+    """A page's title for this caller: a reader keeps the published one while an editor's new title waits."""
+    return page.title if can_edit else page.published_title or page.title
+
+
 def _published_out(page: Page) -> KnowledgePage:
     """A page as somebody who does not edit sees it: that there is a draft, a conflict or a doubt about it is the editors' business."""
-    return KnowledgePage(id=page.id, title=page.title, domains=list(page.domains) if page.domains else None, published_version=page.published_version, accepted=page.accepted)
+    return KnowledgePage(id=page.id, title=_title(page, can_edit=False), domains=list(page.domains) if page.domains else None, published_version=page.published_version, accepted=page.accepted)
 
 
 def _opens_documents(ctx: SecurityCtx) -> bool:
@@ -114,8 +129,15 @@ def _opens_documents(ctx: SecurityCtx) -> bool:
     return may_edit_knowledge(ctx, settings) or _sees(ctx, None)
 
 
-def _lines_out(ctx: SecurityCtx, lines: Sequence[dict[str, Any]]) -> list[KnowledgeLine]:
-    out = [KnowledgeLine.model_validate(line) for line in lines]
+async def _readable(ctx: SecurityCtx) -> dict[str, str]:
+    """The id and title of every page this caller may open: a link to any other would say that it exists."""
+    can_edit = may_edit_knowledge(ctx, settings)
+    return {p.id: _title(p, can_edit=can_edit) for p in await knowledge_store.get().pages(ctx["tenant"]) if _sees(ctx, p.domains) and (can_edit or p.published_version)}
+
+
+def _lines_out(ctx: SecurityCtx, lines: Sequence[dict[str, Any]], titles: dict[str, str]) -> list[KnowledgeLine]:
+    named = mentions(lines, titles)
+    out = [KnowledgeLine.model_validate({**line, "mentions": [KnowledgeMention(page_id=p, words=w) for p, w in named[line["fact_id"]]]}) for line in lines]
     if not _opens_documents(ctx):
         for source in (s for line in out for s in line.sources):
             source.document_id = None
@@ -161,15 +183,45 @@ async def read_knowledge_page(page_id: str, ctx: SecurityCtx = Depends(get_ctx))
     page = await _page_for(ctx, page_id, published_only=not can_edit)
     store, tenant = knowledge_store.get(), ctx["tenant"]
     published = await store.version(tenant, page.id)
+    titles = {i: title for i, title in (await _readable(ctx)).items() if i != page.id}
     detail = KnowledgePageDetail(
-        can_edit=can_edit, page=_page_out(page) if can_edit else _published_out(page), lines=_lines_out(ctx, published.lines) if published else [],
+        can_edit=can_edit, page=_page_out(page) if can_edit else _published_out(page), lines=_lines_out(ctx, published.lines, titles) if published else [],
         published_at=published.published_at if published else None, published_by=published.published_by if published else None,
     )
     if can_edit:
-        detail.draft = _lines_out(ctx, await knowledge.lines_now(tenant, page.id))
+        detail.draft = _lines_out(ctx, await knowledge.lines_now(tenant, page.id), titles)
         detail.facts = await _with_others(ctx, await store.facts(tenant, page_id=page.id, undecided=True))
         detail.versions = [KnowledgeVersion(version=v.version, published_by=v.published_by, published_at=v.published_at, reason=v.reason) for v in await store.versions(tenant, page.id, VERSION_LIMIT)]
     return detail
+
+
+@router.get("/pages/{page_id}/related", response_model=KnowledgeRelatedList, responses=_PAGE)
+async def read_related_pages(page_id: str, ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeRelatedList:
+    """The pages that lead to this one: their lines have its title, or a document says something on both. Only pages this caller may read."""
+    can_edit = may_edit_knowledge(ctx, settings)
+    page = await _page_for(ctx, page_id, published_only=not can_edit)
+    store, tenant = knowledge_store.get(), ctx["tenant"]
+    titles = {i: title for i, title in (await _readable(ctx)).items() if i != page.id}
+    finder = Titles({page.id: _title(page, can_edit=can_edit)})
+    found = {v.page_id: KnowledgeRelated(page_id=v.page_id, title=titles[v.page_id], names_this=True) for v in await store.published(tenant)
+             if v.page_id in titles and any(finder.found_in(line["statement"]) for line in v.lines)}
+    for link in await store.links(tenant):
+        other = link.b if link.a == page.id else link.a
+        if page.id in (link.a, link.b) and other in titles and (can_edit or link.documents):
+            related = found.setdefault(other, KnowledgeRelated(page_id=other, title=titles[other]))
+            related.documents, related.conflicts = list(link.documents), link.conflicts if can_edit else 0
+    return KnowledgeRelatedList(pages=sorted(found.values(), key=lambda r: (not r.names_this, -r.conflicts, -len(r.documents), r.title.lower()))[:RELATED_LIMIT])
+
+
+@router.get("/search", response_model=KnowledgeSearch)
+async def search_knowledge_pages(q: Annotated[str, Query(min_length=2, max_length=100, description="Words, in any order; the start of each is enough.")], ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeSearch:
+    """The lines of published pages that have these words, without case and accents. Words as written, not by meaning: that is what an assistant's search does."""
+    readable = await _readable(ctx)
+    hits = looked_for(q, [(v.page_id, v.title, v.lines) for v in await knowledge_store.get().published(ctx["tenant"]) if v.page_id in readable])
+    return KnowledgeSearch(hits=[
+        KnowledgeHit(page_id=h.page_id, title=h.title, lines=[KnowledgeHitLine(fact_id=line["fact_id"], statement=line["statement"]) for line in h.lines[:HIT_LINES]], more=max(0, len(h.lines) - HIT_LINES))
+        for h in hits[:HIT_LIMIT]
+    ])
 
 
 @router.patch("/pages/{page_id}", response_model=KnowledgePage, responses={**_EDITOR, **_PAGE, 409: {"description": "Another page for the same readers has this title."}})
@@ -288,7 +340,7 @@ async def read_knowledge_document(document_id: str, ctx: SecurityCtx = Depends(g
         id=doc.id, title=doc.title, domains=list(doc.domains) if doc.domains else None, queued_at=doc.queued_at, unread=doc.unread, can_edit=can_edit,
         # Kept as it was uploaded, so it is masked here, as a tool's output is on its way to a person.
         blocks=[KnowledgeBlock(kind=b.kind, level=b.level, first=b.first, sentences=[scrub(s) for s in b.sentences]) for b in blocks_of(doc.sentences, doc.starts)],
-        quotes=[KnowledgeQuote(fact_id=f.id, page_id=p.id, page_title=p.title, first=f.sentence or 0, last=quote_ends(f.quote or "", doc.sentences, f.sentence or 0)) for f, p in quotes],
+        quotes=[KnowledgeQuote(fact_id=f.id, page_id=p.id, page_title=_title(p, can_edit=can_edit), first=f.sentence or 0, last=quote_ends(f.quote or "", doc.sentences, f.sentence or 0)) for f, p in quotes],
     )
 
 

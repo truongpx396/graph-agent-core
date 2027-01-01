@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 // and the back button works. An id the server did not make is not one: it goes into a request's path.
 export type KnowledgeRoute =
   | { at: "pages" }
-  | { at: "page"; id: string; editing: boolean }
+  | { at: "page"; id: string; editing: boolean; line: string | null }
   | { at: "review" }
   | { at: "documents" }
   | { at: "document"; id: string; quote: string | null }
@@ -19,8 +19,8 @@ export function readRoute(hash: string): KnowledgeRoute {
   const [path = "", query = ""] = hash.replace(/^#\/knowledge\/?/, "").split("?");
   const [part = "", raw = "", more = ""] = path.split("/");
   const params = new URLSearchParams(query);
-  if (part === "pages" && ID.test(raw)) return { at: "page", id: raw, editing: more === "edit" };
   const named = (key: string) => ID.exec(params.get(key) ?? "")?.[0] ?? null;
+  if (part === "pages" && ID.test(raw)) return { at: "page", id: raw, editing: more === "edit", line: named("line") };
   if (part === "documents" && ID.test(raw)) return more === "changes" ? { at: "changes", id: raw } : { at: "document", id: raw, quote: named("quote") };
   if (part === "documents") return { at: "documents" };
   if (part === "map") return { at: "map", around: named("around") };
@@ -41,7 +41,8 @@ export const hashes = {
   documents: "#/knowledge/documents",
   map: "#/knowledge/map",
   new: "#/knowledge/new",
-  page: (id: string) => `#/knowledge/pages/${id}`,
+  /** A page; with a line, at that line. */
+  page: (id: string, line?: string) => `#/knowledge/pages/${id}${line ? `?line=${line}` : ""}`,
   edit: (id: string) => `#/knowledge/pages/${id}/edit`,
   /** The document's text; with a quote, at the sentence a page took it from. */
   document: (id: string, quote?: string | null) => `#/knowledge/documents/${id}${quote ? `?quote=${quote}` : ""}`,

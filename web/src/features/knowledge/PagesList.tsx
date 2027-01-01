@@ -1,5 +1,6 @@
 import { button, cx } from "@/shared/lib/classes";
 import { hasWords } from "@/shared/lib/hasWords";
+import { Found } from "./Found";
 import { day, Empty, Failed, link, Loaded, needs, readers } from "./parts";
 import { usePages, useSavePages } from "./queries";
 import { hashes } from "./route";
@@ -49,6 +50,7 @@ export function PagesList({ names, query: typed, onSearch }: { names: Record<str
           </li>
         ))}
       </ul>
+      <Found typed={typed} className="desk:hidden" />
     </Loaded>
   );
 }
