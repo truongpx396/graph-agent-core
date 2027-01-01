@@ -65,6 +65,11 @@ _DENYLIST_PATTERNS = [
 ]
 
 
+def looks_like_an_instruction(text: str) -> bool:
+    """The known injection phrasings alone, for text that is about to be kept (a fact on a knowledge page): instant, no model asked."""
+    return any(p.search(text) for p in _INJECTION_PATTERNS)
+
+
 async def _ml_malicious_score(text: str) -> float:
     """Raises on any failure to get a score: `screen` owns the fail-open degrade policy, same split as `embeddings.py::rerank` raising and
     `hybrid_search` owning the degrade decision. The scorer is the `InjectionScorer` port (`app/adapters/outbound/mlservice/prompt_guard.py`)."""

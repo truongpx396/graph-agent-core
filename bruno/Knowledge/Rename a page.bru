@@ -1,0 +1,25 @@
+meta {
+  name: Rename a page
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/v1/knowledge/pages/{{pageId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Car park"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Readers see the new title once the page is published again. 409 when another page for the same readers has it.
+}

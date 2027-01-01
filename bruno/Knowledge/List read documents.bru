@@ -1,0 +1,20 @@
+meta {
+  name: List read documents
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/documents
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.documents: isArray
+}
+
+docs {
+  The documents read for the pages: waiting, reading, read or failed (with why), how many facts each gave and how many proposals the checks refused. For a knowledge editor.
+}

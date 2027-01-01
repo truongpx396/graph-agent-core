@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.36.0"
+API_VERSION = "4.39.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -76,6 +76,8 @@ API_VERSION = "4.36.0"
 #         `pending_approval`, optional), and `POST /chat/resume` answers 403 `approval_owner_only` to anyone else (specs/038 PR 6).
 # 4.32.0: managing a connected account (specs/038 PR 8): `PATCH` and `DELETE /v1/apps/connections/{connection_id}` and `POST .../reconnect`. New routes.
 # 4.36.0: `tool_end` can carry a `summary` on `error` too: why the call failed, when that is known (4.35.0 is another branch's). No new field.
+# 4.39.0: knowledge pages (specs/039; 4.37.0 and 4.38.0 are other branches'): `/v1/knowledge/pages`, `/review`, `/facts/{fact_id}/decide`, `/documents` and `/export`, and
+#         `page_id` on a citation whose source is one (optional). New routes; nothing existing changes.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the
@@ -106,6 +108,7 @@ TAGS: list[dict[str, Any]] = [
     {"name": "notices", "description": "What the team channel told the tenant (the mail watcher's alerts, a system run waiting, an escalation), for the people the operator made the team."},
     {"name": "apps", "description": "Connected apps: a person's or the team's own accounts (Gmail, Notion, Slack, ...) the agent acts through, every change and send after approval. Browse the catalog, an app's accounts and the tools it gives the agent."},
     {"name": "connectors", "description": "Where the tenant's critical notices go: Slack channels the agents post escalations, handoffs and incidents to. A credential is write-only."},
+    {"name": "knowledge", "description": "Knowledge pages: facts read out of the uploaded documents, reviewed by a knowledge editor and published for the assistants and the people."},
     {"name": "ingest", "description": "Upload documents into the knowledge base. Each file is a job on its own queue, with a progress stream."},
     {"name": "health", "description": "Liveness and readiness. They need no identity."},
     {"name": "web", "description": "The built-in web UI, a single page. Not part of the API a client calls."},

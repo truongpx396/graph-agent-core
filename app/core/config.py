@@ -535,6 +535,11 @@ class Settings(BillingSettings, ConnectedAppsSettings):
     # names, compared character for character with the `roles` claim the front door verified. Empty (the default) means nobody, so a person of the tenant who holds no
     # role cannot add or delete a document. Not applied in header mode, which has no verified identity at all.
     knowledge_editor_roles: str = ""
+    # The domains whose documents are read into knowledge pages (specs/039; docs/RETRIEVAL_AND_MODEL_PATTERNS.md 224). Comma-separated. Empty (the default) reads none: every uploaded
+    # document costs a few more model calls, and somebody has to review what comes out. An untagged document is read when any staff domain is named.
+    knowledge_page_domains: str = ""
+    # The gateway alias that reads them. Empty means the chat model. In the measurement a hosted model found about three times the facts of the local 7b.
+    knowledge_page_model: str = ""
     # Who is staff (docs/ACCESS_PATTERNS.md 172): a person whose verified `roles` claim holds one of these may open a domain built for the team (`audience="staff"`: Ecorp, ops,
     # sales, support). A domain built for customers (`audience="public"`, `support-public`) is open to any signed-in person of the tenant. Empty (the default) names no
     # staff and turns the check off, so a deployment with no customers behaves as before; set it before a customer can sign in. Not applied in header mode, nor to a

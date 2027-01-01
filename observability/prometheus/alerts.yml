@@ -942,6 +942,28 @@ groups:
             its ingest job. The object is cleaned up automatically; the
             underlying storage/Redis issue still needs a look.
 
+      - alert: KnowledgeReadingFailing
+        expr: increase(agent_knowledge_reading_total{outcome=~"failed|not_registered"}[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Documents are not reaching the knowledge pages"
+          description: >-
+            agent_knowledge_reading_total{outcome} increased. `failed`: a document was given up after three attempts (the reading model is down, or does not answer with the list it is
+            asked for: the documents list says which and why; upload it again once it is fixed). `not_registered`: an upload or a delete could not tell the pages, usually
+            because Postgres could not be reached or 54-knowledge-pages.sql was not applied, so a page may still say what a document no longer does: upload the file again.
+            The documents themselves are searchable either way.
+
+      - alert: KnowledgePageNotIndexed
+        expr: increase(agent_knowledge_index_failed_total[30m]) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "A knowledge page's search copy is behind"
+          description: >-
+            agent_knowledge_index_failed_total keeps increasing: the ingest worker cannot write or remove a page's copy, so the assistants answer from the version before it, which may
+            hold a line that was taken off. Look at the embedding model and the vector store; the worker tries again every few seconds and catches up by itself.
+
       - alert: EmbeddingIdentityMismatch
         expr: sum(increase(agent_embedding_identity_total{outcome="mismatch"}[10m])) > 0
         for: 5m

@@ -35,7 +35,7 @@ from app.ports.outbound.cost import UsageEventRow, UsageTableMissingError
 logger = logging.getLogger(__name__)
 
 # The closed set the table's CHECK enforces. Embeddings and cron arrive with the PRs that route them here.
-KINDS = frozenset({"chat", "followups", "compaction", "subagent", "embedding", "cron"})
+KINDS = frozenset({"chat", "followups", "compaction", "subagent", "embedding", "cron", "mail_classify", "knowledge_pages"})
 
 # A seed, not a label: it is part of every stored event id, so changing it re-keys every event recorded afterwards (a retry of one recorded under
 # the old seed would insert twice). Renamed once, with the project (a test pins a value); never follow a rename of the project with it again.

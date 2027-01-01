@@ -1,0 +1,26 @@
+meta {
+  name: Start a page
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/v1/knowledge/pages
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Parking",
+    "question": "Where can I park?"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Starts an empty page, or answers with the one that has this title for the same readers. `domains` names whose assistants read it; without it, every staff assistant. A knowledge editor only.
+}

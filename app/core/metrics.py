@@ -755,6 +755,31 @@ agent_answer_trail_failed_total = Counter(
     ["op"],
 )  # op: keep | read
 
+agent_knowledge_reading_total = Counter(
+    "agent_knowledge_reading_total",
+    "Documents read into facts for the knowledge pages (RETRIEVAL_AND_MODEL_PATTERNS.md 224), by what came of each attempt",
+    ["outcome"],
+)  # outcome: read | retried | failed (given up on) | unparsed (one answer was not the JSON asked for) | not_registered (an upload or a delete never reached the pages)
+
+agent_knowledge_facts_total = Counter(
+    "agent_knowledge_facts_total",
+    "Facts a model proposed. Many `dropped` for few `waiting` means the reading model invents or cannot follow the format",
+    ["outcome"],
+)  # outcome: waiting | repeat (another document already says it) | dropped (a check refused it)
+
+agent_knowledge_decisions_total = Counter(
+    "agent_knowledge_decisions_total",
+    "Decisions of the knowledge editors. Nearly all `accept` with edited `no` may mean nobody reads them any more",
+    ["decision", "edited"],
+)  # decision: accept | reject | reopen
+
+agent_knowledge_pages_published_total = Counter("agent_knowledge_pages_published_total", "Knowledge pages a person published")
+
+agent_knowledge_index_failed_total = Counter(
+    "agent_knowledge_index_failed_total",
+    "A page's search copy could not be written or removed, so answers use the version before it until the ingest worker's next pass writes it again",
+)
+
 agent_answer_sample_total = Counter(
     "agent_answer_sample_total",
     "Conversations the daily sampling job read, by what became of each (scripts/jobs/answer_sample.py): judged (the answer had citations and was checked), "

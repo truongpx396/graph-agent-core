@@ -28,6 +28,7 @@ only publishes the job.
 """
 import asyncio
 import concurrent.futures
+import contextlib
 import json
 import logging
 import signal
@@ -35,6 +36,8 @@ import socket
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -62,6 +65,7 @@ from app.adapters.inbound.workers.streams import (
     trim_stale_entries,
 )
 from app.bootstrap import close_adapters, verify_wired, wire
+from app.core import knowledge_pages as knowledge_rules
 from app.core import log_context, metrics, spans
 from app.core.config import (
     INGEST_WORKER_MAX_CONCURRENCY,
@@ -69,14 +73,18 @@ from app.core.config import (
     MAX_AUTO_RECLAIM_RETRIES,
     REQUESTS_STREAM_MAX_AGE_SECONDS,
     WORKER_RECLAIM_INTERVAL_SECONDS,
+    settings,
 )
+from app.core.session_access import split_names
 from app.ingestion import ingestor
 from app.ingestion.extractors import EXTRACTORS_BY_SUFFIX, ExtractionFailedError
+from app.knowledge import pages, reading
 from app.platform.logging_config import configure_logging
 from app.platform.profiling import start_profiling
 from app.platform.redis_client import UNAVAILABLE_ERRORS, StreamReadResponse, get_client
 from app.platform.telemetry import configure_telemetry
 from app.platform.worker_heartbeat import beat
+from app.ports.outbound.domains import domain_catalog
 from app.ports.outbound.jobs import INGEST_CONSUMER_GROUP, INGEST_REQUESTS_STREAM
 from app.ports.outbound.storage import object_store
 
@@ -85,6 +93,7 @@ logger = logging.getLogger(__name__)
 CONSUMER_NAME = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
 _MAX_CONCURRENCY = INGEST_WORKER_MAX_CONCURRENCY  # concurrent jobs per worker process (see module docstring)
 _BLOCK_MS = 5000
+PAGES_IDLE_SECONDS = 15.0  # between two looks for a document to read when the last one found none
 
 
 def _make_progress_reporter(client: redis.Redis, job_id: str) -> Callable[[int, int], Awaitable[None]]:
@@ -189,6 +198,7 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
                 ingest_id=job_id,
                 queued_at=_queued_at(payload),
             )
+            await _keep_for_pages(payload, text, chunks)
             stage = "publish"
             await publish_result(client, job_id, {"type": "done", "chunks": chunks})
             outcome = "done"
@@ -215,6 +225,41 @@ async def process_job(client: redis.Redis, entry_id: str, fields: dict[str, Any]
                 "ingest_job_finished",
                 extra={"outcome": outcome, "duration_ms": _elapsed_ms(started), **({} if chunks is None else {"chunks": chunks})},
             )
+
+
+async def _keep_for_pages(payload: dict[str, Any], text: str, chunks: int) -> None:
+    """Hands an ingested document to the knowledge pages (specs/039), where the operator named its domains. The document itself is already searchable, so a failure here is counted and
+    alerted and never fails the upload. Where nothing is read (any more), what an earlier version of the file put on a page is taken off: nobody would correct it."""
+    try:
+        catalog = domain_catalog.get()
+        staff = [name for name in catalog.names() if catalog.resolve(name)[0].audience == "staff"]
+        ctx, source, domains = payload["ctx"], ingestor.upload_source(payload["filename"]), payload.get("domains")
+        if not chunks or not knowledge_rules.is_read(domains, staff, settings):
+            await pages.forget_document(ctx["tenant"], source)
+            return
+        queued_at = _queued_at(payload)
+        doc, digest = await asyncio.to_thread(
+            reading.document_version, tenant=ctx["tenant"], source=source, title=Path(payload["filename"]).stem, domains=domains, text=text, version_id=payload["job_id"], uploaded_by=ctx["principal"]
+        )
+        await pages.register(replace(doc, queued_at=datetime.fromtimestamp(queued_at, UTC) if queued_at is not None else None), digest)
+    except Exception as exc:  # noqa: BLE001 - the upload is done; counted and alerted (KnowledgeReadingFailing)
+        metrics.agent_knowledge_reading_total.labels(outcome="not_registered").inc()
+        logger.warning("knowledge_document_not_registered", extra={"error_class": type(exc).__name__})
+
+
+async def _pages_loop(stop_event: asyncio.Event) -> None:
+    """Reads waiting documents into facts, one at a time, and rewrites search copies of pages that are behind. Beside the upload jobs and never in their slots: a document is searchable long
+    before it is read. Every replica runs it; the store hands each document to one of them. With no domain named it still repairs, so turning the setting off leaves no page half removed."""
+    while not stop_event.is_set():
+        worked = False
+        try:
+            await pages.repair_index()
+            worked = bool(split_names(settings.knowledge_page_domains)) and await reading.read_next()
+        except Exception as exc:  # noqa: BLE001 - the store is down or not migrated: the next pass asks again, and uploads go on
+            logger.warning("knowledge_pages_pass_failed", extra={"error_class": type(exc).__name__})
+        if not worked:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop_event.wait(), timeout=PAGES_IDLE_SECONDS)
 
 
 async def _process_with_limit(
@@ -367,6 +412,7 @@ async def run() -> None:
         loop.add_signal_handler(sig, stop_event.set)
 
     reclaim_task = asyncio.create_task(_reclaim_loop(client, stop_event))
+    pages_task = asyncio.create_task(_pages_loop(stop_event))
 
     # Bounds jobs this process runs at once. The slots are taken BEFORE the read and the read asks for no more entries than it holds, so a full worker
     # reads nothing: entries stay pending for the group instead of piling up unbounded in `in_flight`, and a claimed entry's idle clock never runs while
@@ -421,6 +467,9 @@ async def run() -> None:
     if in_flight:
         await asyncio.gather(*in_flight)
     await reclaim_task  # stop_event already set above, so this returns promptly
+    # A document takes minutes to read and is read again when its lease runs out, so a stopping worker does not wait for one: the container would be killed first.
+    pages_task.cancel()
+    await asyncio.gather(pages_task, return_exceptions=True)
     await release_consumer(client, INGEST_REQUESTS_STREAM, INGEST_CONSUMER_GROUP, CONSUMER_NAME)  # see agent_worker.py's shutdown
     await client.aclose()
     # The Qdrant client the ingestor wrote through (same reasoning as agent_worker.py's shutdown).

@@ -182,7 +182,7 @@ def embed_sparse_batch(texts: list[str]) -> list[tuple[list[int], list[float]]]:
     `embed_sparse` (fastembed's `.embed()` already batches ONNX inference
     over a list). Raises on failure; degrade-to-dense-only applies to the
     WHOLE batch at once, not per-text — one bad text degrades the entire
-    document's sparse leg (see `ingestor.py::_sparse_vectors_or_none`)."""
+    document's sparse leg (see `ingestor.py::sparse_vectors_or_none`)."""
     return [
         (vec.indices.tolist(), vec.values.tolist())
         for vec in _get_sparse_model().embed(texts)

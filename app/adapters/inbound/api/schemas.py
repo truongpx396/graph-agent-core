@@ -1,6 +1,6 @@
 """Pydantic request/response models for the FastAPI service."""
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -784,6 +784,135 @@ class Notice(BaseModel):
     text: str = Field(..., description="What was posted, as plain text.")
     thread_id: str | None = Field(default=None, description="The conversation it is about, when it is about one: open it with the session routes.")
     created_at: datetime
+
+
+class KnowledgeSource(BaseModel):
+    document_id: str | None = None
+    title: str | None = Field(default=None, description="The document's name.")
+    quote: str | None = Field(default=None, description="The document's own words, copied by code and never by a model.")
+
+
+class KnowledgeEarlier(BaseModel):
+    statement: str
+
+
+class KnowledgeLine(BaseModel):
+    """One line of a knowledge page."""
+
+    fact_id: str
+    statement: str
+    effective_on: str | None = Field(default=None, description="The date its source names, when it replaced something.")
+    before: list[KnowledgeEarlier] = Field(default_factory=list, description="What it replaced; no longer valid.")
+    said_by: str | None = Field(default=None, description="Who stated it, for a line no document holds.")
+    sources: list[KnowledgeSource] = Field(default_factory=list)
+
+
+class KnowledgeFact(BaseModel):
+    """A fact as a knowledge editor sees it."""
+
+    id: str
+    page_id: str
+    page_title: str
+    statement: str
+    state: Literal["waiting", "accepted", "rejected", "replaced", "repeat"]
+    relation: Literal["new", "same", "replaces", "conflicts"] = Field(..., description="What it does to the fact `other`, as a model read it and code checked it.")
+    other: "KnowledgeFact | None" = Field(default=None, description="The known fact it is about, to show side by side.")
+    document_id: str | None = None
+    document_title: str | None = None
+    quote: str | None = None
+    effective_on: date | None = None
+    said_by: str | None = None
+    gone: bool = Field(default=False, description="The newest version of its document no longer says it, so it is off the page until somebody decides.")
+    created_at: datetime | None = None
+
+
+class KnowledgePage(BaseModel):
+    id: str
+    title: str
+    domains: list[str] | None = Field(default=None, description="Whose assistants are answered from it; null is every staff assistant.")
+    question: str | None = Field(default=None, description="The question it was started from.")
+    published_version: int | None = None
+    accepted: int = 0
+    waiting: int = 0
+    conflicts: int = Field(default=0, description="Waiting facts that contradict or replace a known one.")
+    gone: int = Field(default=0, description="Lines whose document no longer says them.")
+    unsourced: int = Field(default=0, description="Lines a person stated and no document holds.")
+    unpublished_changes: bool = False
+    updated_at: datetime | None = None
+
+
+class KnowledgePageList(BaseModel):
+    can_edit: bool = Field(..., description="Whether this caller is a knowledge editor.")
+    reads_documents: bool = Field(..., description="Whether uploaded documents are read into facts here (`KNOWLEDGE_PAGE_DOMAINS`).")
+    pages: list[KnowledgePage] = Field(default_factory=list, description="By title. Only published pages for anyone who is not an editor.")
+
+
+class KnowledgeVersion(BaseModel):
+    version: int
+    published_by: str = Field(..., description="`system` when a line was taken off because its document changed or was deleted.")
+    published_at: datetime
+    reason: str
+
+
+class KnowledgePageDetail(BaseModel):
+    can_edit: bool
+    page: KnowledgePage
+    lines: list[KnowledgeLine] = Field(default_factory=list, description="What is published. Empty for a page that is not.")
+    published_at: datetime | None = None
+    published_by: str | None = None
+    draft: list[KnowledgeLine] | None = Field(default=None, description="What publishing now would make of it. Editors only.")
+    facts: list[KnowledgeFact] = Field(default_factory=list, description="What waits for a decision here. Editors only.")
+    versions: list[KnowledgeVersion] = Field(default_factory=list, description="The latest 20. Editors only.")
+
+
+class KnowledgePageStart(BaseModel):
+    title: str = Field(..., min_length=1, max_length=80)
+    question: str | None = Field(default=None, max_length=300, description="The question people ask that no document answers.")
+    domains: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = Field(default=None, max_length=50, description="Whose assistants read it; null is every staff assistant.")
+
+
+class KnowledgePageRename(BaseModel):
+    title: str = Field(..., min_length=1, max_length=80)
+
+
+class KnowledgePagePublish(BaseModel):
+    expected_version: int | None = Field(default=None, description="The `published_version` the editor saw; null for a page that is not published. Another one answers 409.")
+
+
+class KnowledgeStatement(BaseModel):
+    statement: str = Field(..., min_length=1, max_length=300)
+
+
+class KnowledgeDecision(BaseModel):
+    decision: Literal["accept", "reject", "reopen"] = Field(..., description="`reopen` takes back an accept or a reject, and what the accept replaced.")
+    statement: str | None = Field(default=None, min_length=1, max_length=300, description="With `accept`: the editor's own wording.")
+    page_id: str | None = Field(default=None, max_length=64, description="With `accept`: another page of the same audience.")
+    replaces: bool = Field(default=False, description="With `accept`: the fact `other` is no longer valid. Without it both stand.")
+
+
+class KnowledgeReview(BaseModel):
+    can_edit: bool
+    facts: list[KnowledgeFact] = Field(default_factory=list, description="What waits for a decision, in the order it was read; at most 300.")
+    more: bool = Field(default=False, description="There are more than were sent.")
+
+
+class KnowledgeDocumentStatus(BaseModel):
+    id: str
+    title: str
+    domains: list[str] | None = None
+    status: Literal["waiting", "reading", "read", "failed"]
+    queued_at: datetime | None = None
+    read_at: datetime | None = None
+    facts: int = 0
+    dropped: int = Field(default=0, description="Proposals the checks refused.")
+    unread: int = Field(default=0, description="Sentences past the limit for one document: nobody read them, though they are searchable.")
+    changed: bool = Field(default=False, description="It replaced an earlier version.")
+    error: str | None = None
+
+
+class KnowledgeDocumentList(BaseModel):
+    can_edit: bool
+    documents: list[KnowledgeDocumentStatus] = Field(default_factory=list, description="The newest version of each, latest first; at most 200.")
 
 
 class NoticeList(BaseModel):

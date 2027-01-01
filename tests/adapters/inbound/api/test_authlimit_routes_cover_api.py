@@ -52,6 +52,17 @@ EXPECTED_CLASS = {
     ("DELETE", "/v1/apps/connections/{connection_id}"): "upload",  # it calls the provider to withdraw the access
     ("POST", "/v1/apps/connections/{connection_id}/reconnect"): "upload",
     ("GET", "/v1/notices"): "read",  # polled by the page beside the approvals
+    ("GET", "/v1/knowledge/pages"): "read",
+    ("POST", "/v1/knowledge/pages"): "read",  # one small insert
+    ("GET", "/v1/knowledge/pages/{page_id}"): "read",
+    ("PATCH", "/v1/knowledge/pages/{page_id}"): "read",
+    ("POST", "/v1/knowledge/pages/{page_id}/publish"): "upload",  # embeds the page and writes it to search
+    ("POST", "/v1/knowledge/pages/{page_id}/unpublish"): "upload",
+    ("POST", "/v1/knowledge/pages/{page_id}/facts"): "upload",
+    ("GET", "/v1/knowledge/review"): "read",
+    ("POST", "/v1/knowledge/facts/{fact_id}/decide"): "read",  # one small update; an editor clears many in a row, which the upload allowance would stop
+    ("GET", "/v1/knowledge/documents"): "read",
+    ("GET", "/v1/knowledge/export"): "upload",  # every page at once
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"): "read",  # two indexed reads and a page; a person opens it, nothing polls it
     ("GET", "/v1/finance/overview"): "read",  # the Payment controls page, read when opened and again at a slow interval
     ("POST", "/chat/cancel"): "cancel",
@@ -139,8 +150,8 @@ def test_fastapis_own_pages_are_listed_as_read_not_left_to_burn_a_persons_turn_b
 
 def test_only_the_routes_that_start_work_are_limited():
     """The routes the front door charges to a bucket: the two that start a turn, the one a pipeline starts a run with (`/v1/system-runs`, specs/032), the compaction (a model call), the upload, and the delete of an uploaded document (it lists a tenant's stored
-    files and writes to two stores, so it is charged like the upload it undoes; PRODUCTION_REVIEW.md R18), the rating, and the four writes of the Connectors page (the test one
-    makes this server call Slack). Every other route is verified and never charged."""
+    files and writes to two stores, so it is charged like the upload it undoes; PRODUCTION_REVIEW.md R18), the rating, the four writes of the Connectors page (the test one
+    makes this server call Slack), and what writes a knowledge page to search or reads them all at once. Every other route is verified and never charged."""
     limited = {r for r in _documented_routes() if classify(*r)[0] in TABLE["limits"] and classify(*r)[0] != "mcp"}
 
     assert limited == {
@@ -160,6 +171,10 @@ def test_only_the_routes_that_start_work_are_limited():
         ("PATCH", "/v1/apps/connections/{connection_id}"),
         ("DELETE", "/v1/apps/connections/{connection_id}"),
         ("POST", "/v1/apps/connections/{connection_id}/reconnect"),
+        ("POST", "/v1/knowledge/pages/{page_id}/publish"),
+        ("POST", "/v1/knowledge/pages/{page_id}/unpublish"),
+        ("POST", "/v1/knowledge/pages/{page_id}/facts"),
+        ("GET", "/v1/knowledge/export"),
     }
 
 

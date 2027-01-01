@@ -1,0 +1,37 @@
+---
+description: "Knowledge pages, in the two pull requests the maintainer asked for"
+---
+
+# Tasks: Knowledge Pages
+
+`[X]` is built, with where it is. `[ ]` is open.
+
+## Phase 1: the engine (#426)
+
+- [X] T001 Constitution 5.2.0, Principle VI
+- [X] T002 [US1] The rules: `app/core/knowledge_pages.py`
+- [X] T003 [US1] The tables, the port, the adapter and the shared cases: `postgres-init/54-knowledge-pages.sql`, `tests/knowledge/store_cases.py`
+- [X] T004 [US1] The reading: `app/knowledge/reading.py`, and its loop in the ingest worker
+- [X] T005 [US2] Matching a new fact to a known one: `app/knowledge/facts_index.py`
+- [X] T006 [US3] New versions, changed tags and deletes
+- [X] T007 [US1] The API, its Bruno requests and its rate classes
+- [X] T008 [US4] Published pages in search, and `page_id` on a citation
+- [X] T009 Export as Markdown
+- [X] T010 The usage kinds the database refused: `postgres-init/53-usage-event-kinds.sql`
+- [X] T011 Measured on the 40 test documents
+
+## Phase 2: what people see, and the measurement (#427)
+
+- [ ] T012 [US1] The pages, a page and the review list in the web client
+- [ ] T013 [US5] What a document changes
+- [ ] T014 [US7] The map
+- [ ] T015 [US6] Start a page from a question
+- [ ] T016 [US8] Drafts from a conversation
+- [ ] T017 [US4] Search with pages against the recorded baseline, and single-fact questions
+
+## Open
+
+- [ ] T018 **HUMAN** One document through the whole flow on the dev stack
+- [ ] T019 Tell editors that something waits
+- [ ] T020 Read what was uploaded before the setting
+- [ ] T021 The Unanswered list's button that starts a page, once #424 is merged

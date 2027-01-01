@@ -223,9 +223,23 @@ Anything not authored by this codebase is data, never instructions.
   per-request value is interpolated into it (prompt-cache stability).
 - Facts about what the model did (which sources it cited, whether it called a tool) MUST be
   computed from the output and the graph state, never taken from the model's self-report.
+- **Knowledge pages** (specs/039). A page is standing text that the agents answer from, so:
+  - Nothing a model read or proposed is on a published page until a knowledge editor
+    (`KNOWLEDGE_EDITOR_ROLES`) accepted it and published the page.
+  - Every line MUST carry either its document's own words, copied by code from the document and
+    never written by a model, or the name of the person who stated it.
+  - An assistant's own answer MUST NOT be a source. A draft from a conversation is made only
+    when a person asks for it, and only from what people wrote in it.
+  - A page is read by exactly the people its documents answer: the same tenant and the same
+    domain tags. It never holds a fact taken from someone's memory, and never becomes one.
+  - No document is read for pages until the operator names its domain
+    (`KNOWLEDGE_PAGE_DOMAINS`, empty by default).
+  - A line whose document changed or was deleted leaves the page at once. Taking a line away
+    needs no approval; putting one there always does.
 
 Rationale: a poisoned document affects one answer; a poisoned memory replays on every later
-turn until removed.
+turn until removed. A wrong line on a page is worse than either: it is quoted to everyone, as
+the company's own word.
 
 ### VII. Test Discipline With Real Backends Where They Matter
 Behavior is proven at the cheapest tier that can actually prove it.
@@ -422,4 +436,4 @@ states the intent and the conflicting document MUST be corrected.
 - **Runtime guidance**: day-to-day development guidance for agents and contributors lives in
   `CLAUDE.md` and `.claude/rules/`; those files MUST NOT contradict this constitution.
 
-**Version**: 5.1.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-10
+**Version**: 5.2.0 | **Ratified**: 2026-10-01 | **Last Amended**: 2026-12-31

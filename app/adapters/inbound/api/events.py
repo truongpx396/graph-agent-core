@@ -35,6 +35,7 @@ class Citation(BaseModel):
     title: str
     text: str
     score: float
+    page_id: str | None = Field(default=None, description="Set when the source is a knowledge page: `GET /v1/knowledge/pages/{page_id}` shows each line's original document.")
     source_url: str | None = Field(default=None, description="Where to read the original document (http or https). Absent when it has none, as an uploaded file does.")
 
 

@@ -1,0 +1,19 @@
+meta {
+  name: Unpublish a page
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/v1/knowledge/pages/{{pageId}}/unpublish
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Takes the page away from the assistants and the readers. Its facts and versions stay.
+}

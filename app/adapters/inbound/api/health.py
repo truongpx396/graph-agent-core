@@ -193,6 +193,11 @@ APPDATA_TABLES: tuple[tuple[str, str], ...] = (
     ("fin_payment_run_lines", "48-finance-payment-runs.sql"),
     ("ca_connections", "50-connected-apps.sql"),
     ("ca_connection_events", "50-connected-apps.sql"),
+    ("kp_documents", "54-knowledge-pages.sql"),
+    ("kp_pages", "54-knowledge-pages.sql"),
+    ("kp_facts", "54-knowledge-pages.sql"),
+    ("kp_page_versions", "54-knowledge-pages.sql"),
+    ("kp_decisions", "54-knowledge-pages.sql"),
 )
 APPDATA_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("chat_sessions", "approval_waiting", "27-chat-sessions-approval-waiting.sql"),

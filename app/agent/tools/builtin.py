@@ -54,6 +54,7 @@ from app.core.config import (
     SKILLS_COLLECTION,
     SKILLS_SEARCH_TOP_K,
 )
+from app.core.knowledge_pages import PAGE_SOURCE, PAGES_SHOWN
 from app.core.knowledge_scope import KnowledgeScope
 from app.core.scrubbing import scrub
 from app.core.security import DEFAULT_POLICY, SecurityCtx, valid_ctx
@@ -206,11 +207,26 @@ def _citation_records(hits: list[SearchHit], offset: int = 0) -> list[dict[str, 
             "text": _display_text(h),
             "score": float(h.score),
         }
+        if str(payload.get("source", "")).startswith(PAGE_SOURCE):
+            record["page_id"] = str(payload["source"])[len(PAGE_SOURCE) :]  # a knowledge page (specs/039): the reader opens it to see each line's original
         link = linkable_url(payload.get("source_url"))
         if link:
             record["source_url"] = link
         records.append(record)
     return records
+
+
+def _with_pages_beside(hits: list[SearchHit], limit: int) -> list[SearchHit]:
+    """The best `limit` documents and, in their own places, the best knowledge pages. A page says again what its document says, so sharing the places cost answers: the second
+    document a question needed was pushed out by the page of the first (RETRIEVAL_AND_MODEL_PATTERNS.md 224)."""
+    left = {True: PAGES_SHOWN, False: limit}
+    shown = []
+    for hit in hits:
+        is_page = str(hit.payload.get("source", "")).startswith(PAGE_SOURCE)
+        if left[is_page] > 0:
+            left[is_page] -= 1
+            shown.append(hit)
+    return shown
 
 
 async def _document_hits(
@@ -238,7 +254,7 @@ async def _document_hits(
         doc_ids=doc_ids,
         min_score=MIN_RERANK_SCORE,
     )
-    return _dedupe_by_parent(hits)[:RERANK_TOP_K]
+    return _with_pages_beside(_dedupe_by_parent(hits), RERANK_TOP_K)
 
 
 async def _memory_hits(ctx: SecurityCtx, query: str) -> list[SearchHit]:

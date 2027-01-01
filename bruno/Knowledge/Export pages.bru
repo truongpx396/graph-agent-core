@@ -1,0 +1,19 @@
+meta {
+  name: Export pages
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/export
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Every published page this caller may read, as Markdown files with their sources quoted, in a zip.
+}

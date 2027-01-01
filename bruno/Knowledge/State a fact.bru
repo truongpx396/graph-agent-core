@@ -1,0 +1,25 @@
+meta {
+  name: State a fact
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/v1/knowledge/pages/{{pageId}}/facts
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "statement": "Staff park behind the building."
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Adds a line the editor states themselves; the page names them as its source. 422 for a credential, an account number or an instruction to the assistant.
+}
