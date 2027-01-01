@@ -7,6 +7,7 @@ to a first-question lookup, and that a thread id with punctuation still finds it
 Self-provisioned via `tests/containers.py::ensure_redis()` (skips cleanly without Docker). Entries are scoped by a per-test unique tenant rather than
 `flushall()`: the container is shared across tests and xdist workers.
 """
+import asyncio
 import hashlib
 import uuid
 
@@ -118,9 +119,39 @@ async def test_a_thread_entry_is_written_with_its_expiry_in_one_step(tenant):
     await semantic_cache.set(_ctx(tenant), QUESTION, "an answer", CITED, domain="ecorp", scope=CacheScope(thread="thread-a"))
 
     client = semantic_cache._get_client()
-    keys = [key async for key in client.scan_iter(match="semcache_thread:v1:*")]
+    keys = [key async for key in client.scan_iter(match="semcache_thread:v2:*")]
     mine = [key for key in keys if (await client.json().get(key)).get("tenant") == tenant]
 
     assert len(mine) == 1
     assert 0 < await client.ttl(mine[0]) <= semantic_cache.SEMANTIC_CACHE_TTL_SECONDS
     assert (await client.json().get(mine[0]))["thread"] == "thread-a"
+
+
+@pytest.mark.parametrize("scope", [None, _later("thread-a")])
+async def test_an_answer_from_before_the_tenants_documents_changed_is_not_served_and_one_from_after_is(tenant, monkeypatch, scope):
+    monkeypatch.setattr(semantic_cache, "_TURN_SECONDS", 0.0)
+    other = f"{tenant}-other"
+    for name in (tenant, other):
+        await semantic_cache.set(_ctx(name), QUESTION, "the old answer", CITED, domain="ecorp", scope=scope)
+    assert (await semantic_cache.get(_ctx(tenant), QUESTION, domain="ecorp", scope=scope))[0] == "the old answer", "control"
+
+    await semantic_cache.knowledge_changed(tenant)
+    assert await semantic_cache.get(_ctx(tenant), QUESTION, domain="ecorp", scope=scope) is None
+    assert await semantic_cache.get(_ctx(other), QUESTION, domain="ecorp", scope=scope) is not None, "another tenant's documents did not change"
+
+    await asyncio.sleep(0.01)
+    await semantic_cache.set(_ctx(tenant), QUESTION, "the new answer", CITED, domain="ecorp", scope=scope)
+    assert (await semantic_cache.get(_ctx(tenant), QUESTION, domain="ecorp", scope=scope))[0] == "the new answer", "found behind the old one, which is as near"
+
+
+async def test_an_answer_stored_just_after_a_change_may_come_from_a_search_before_it(tenant):
+    await semantic_cache.knowledge_changed(tenant)
+    await semantic_cache.set(_ctx(tenant), QUESTION, "made while it changed", CITED, domain="ecorp")
+
+    assert await semantic_cache.get(_ctx(tenant), QUESTION, domain="ecorp") is None
+
+
+async def test_the_note_of_a_change_outlives_every_answer_it_rules_out(tenant):
+    await semantic_cache.knowledge_changed(tenant)
+
+    assert await semantic_cache._get_client().ttl(f"semcache_changed:{tenant}") > semantic_cache.SEMANTIC_CACHE_TTL_SECONDS

@@ -16,6 +16,7 @@ CTX = {"tenant": "acme", "principal": "alice", "claims": {}}
 class _Client:
     def __init__(self):
         self.searches: list[tuple[str, str]] = []
+        self.changed: dict[str, str] = {}
 
     def ft(self, index):
         self._index = index
@@ -24,6 +25,9 @@ class _Client:
     async def search(self, query, query_params=None):
         self.searches.append((self._index, query.query_string()))
         return type("Result", (), {"docs": []})()
+
+    async def get(self, key):
+        return self.changed.get(key)
 
     def pipeline(self, transaction=True):
         raise AssertionError("this case must not write")
@@ -104,3 +108,21 @@ class TestEachScopeHasItsOwnHitRate:
 
         assert _count(metrics.agent_semantic_cache_total, outcome="miss", scope="first") == first + 1
         assert _count(metrics.agent_semantic_cache_total, outcome="miss", scope="thread") == thread + 1
+
+
+class TestAnAnswerFromBeforeAChangeIsNotServed:
+    @pytest.mark.parametrize("scope", [None, CacheScope(thread="t1", later=True)])
+    async def test_both_kinds_of_lookup_ask_for_what_was_written_a_whole_turn_after_the_change(self, client, monkeypatch, scope):
+        monkeypatch.setattr(semantic_cache, "_TURN_SECONDS", 60.0)
+        client.changed = {"semcache_changed:acme": "1000.500", "semcache_changed:globex": "9000.000"}
+
+        await semantic_cache.get(CTX, "what is a checkpointer?", domain="ecorp", scope=scope)
+
+        assert "@written_at:[(1060.500 +inf]" in client.searches[0][1].split("=>")[0], "before the KNN, or the nearest old answer hides a newer one"
+
+    async def test_a_change_that_could_not_be_noted_is_counted_and_fails_nothing(self, client):
+        before = _count(metrics.agent_semantic_cache_total, outcome="error", scope="changed")
+
+        await semantic_cache.RedisAnswerCache().knowledge_changed("acme")  # this client has no `set`
+
+        assert _count(metrics.agent_semantic_cache_total, outcome="error", scope="changed") == before + 1

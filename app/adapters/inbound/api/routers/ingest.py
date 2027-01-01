@@ -39,7 +39,7 @@ from app.ingestion.extractors import EXTRACTORS_BY_SUFFIX
 from app.ingestion.ingestor import upload_source
 from app.knowledge import pages
 from app.ports.outbound.jobs import ingest_queue
-from app.ports.outbound.retrieval import document_writer
+from app.ports.outbound.retrieval import answer_cache, document_writer
 from app.ports.outbound.storage import object_store
 
 logger = logging.getLogger(__name__)
@@ -279,7 +279,7 @@ async def ingest_delete_document(body: IngestDeleteRequest, ctx: SecurityCtx = D
     (`KNOWLEDGE_EDITOR_ROLES`; 403 otherwise, and with none named, nobody).
 
     Repeating the request is safe: a second one finds nothing and answers 404. A 502 means the chunks are gone but the stored files could not be listed;
-    send it again. An answer already cached for up to an hour (`SEMANTIC_CACHE_TTL_SECONDS`) may still quote the document; it is not invalidated by content.
+    send it again. An answer cached before the deletion is not served again.
     This is a route for a signed-in person, deliberately not an agent tool.
     """
     _refuse_unless_editor(ctx, "delete")
@@ -295,6 +295,7 @@ async def ingest_delete_document(body: IngestDeleteRequest, ctx: SecurityCtx = D
         logger.warning("ingest_delete_pages_failed", extra={"error_class": type(exc).__name__})
         raise HTTPException(status_code=502, detail="the document's facts could not be taken off the knowledge pages; nothing was deleted, send the request again") from exc
     chunks = await document_writer.get().delete_document(tenant=tenant, source=upload_source(filename))
+    await answer_cache.get().knowledge_changed(tenant)
     try:
         keys = await asyncio.to_thread(object_store.get().list_keys, f"{tenant}/")
     except Exception as exc:

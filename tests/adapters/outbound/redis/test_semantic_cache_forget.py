@@ -70,12 +70,12 @@ def _entry(tenant: str, domain: str) -> dict[str, str]:
 def redis(monkeypatch):
     client = _Client(
         {
-            "cache:v2:aaaa1111:1": _entry("ecorp", "finance"),
-            "cache:v2:bbbb2222:2": _entry("ecorp", "finance"),  # another embedding identity's entry: still there until its TTL ends
-            "semcache_thread:v1:aaaa1111:3": _entry("ecorp", "finance"),  # an in-thread entry
-            "cache:v2:aaaa1111:4": _entry("ecorp", "support"),
-            "cache:v2:aaaa1111:5": _entry("other-co", "finance"),
-            "semcache_thread:v1:aaaa1111:6": _entry("other-co", "finance"),
+            "cache:v3:aaaa1111:1": _entry("ecorp", "finance"),
+            "cache:v3:bbbb2222:2": _entry("ecorp", "finance"),  # another embedding identity's entry: still there until its TTL ends
+            "semcache_thread:v2:aaaa1111:3": _entry("ecorp", "finance"),  # an in-thread entry
+            "cache:v3:aaaa1111:4": _entry("ecorp", "support"),
+            "cache:v3:aaaa1111:5": _entry("other-co", "finance"),
+            "semcache_thread:v2:aaaa1111:6": _entry("other-co", "finance"),
             "unrelated:7": _entry("ecorp", "finance"),
         }
     )
@@ -87,13 +87,13 @@ async def test_every_entry_of_the_tenants_domain_goes_under_every_identity_and_i
     removed = await semantic_cache.forget_domain("ecorp", "finance")
 
     assert removed == 3
-    assert sorted(redis.deleted) == ["cache:v2:aaaa1111:1", "cache:v2:bbbb2222:2", "semcache_thread:v1:aaaa1111:3"]
+    assert sorted(redis.deleted) == ["cache:v3:aaaa1111:1", "cache:v3:bbbb2222:2", "semcache_thread:v2:aaaa1111:3"]
 
 
 async def test_another_domain_another_tenant_and_a_key_outside_the_cache_stay(redis):
     await semantic_cache.forget_domain("ecorp", "finance")
 
-    assert sorted(redis.entries) == ["cache:v2:aaaa1111:4", "cache:v2:aaaa1111:5", "semcache_thread:v1:aaaa1111:6", "unrelated:7"]
+    assert sorted(redis.entries) == ["cache:v3:aaaa1111:4", "cache:v3:aaaa1111:5", "semcache_thread:v2:aaaa1111:6", "unrelated:7"]
 
 
 async def test_a_dry_run_counts_what_it_would_remove_and_removes_nothing(redis):

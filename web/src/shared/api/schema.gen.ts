@@ -1215,7 +1215,7 @@ export interface paths {
          *     (`KNOWLEDGE_EDITOR_ROLES`; 403 otherwise, and with none named, nobody).
          *
          *     Repeating the request is safe: a second one finds nothing and answers 404. A 502 means the chunks are gone but the stored files could not be listed;
-         *     send it again. An answer already cached for up to an hour (`SEMANTIC_CACHE_TTL_SECONDS`) may still quote the document; it is not invalidated by content.
+         *     send it again. An answer cached before the deletion is not served again.
          *     This is a route for a signed-in person, deliberately not an agent tool.
          */
         delete: operations["ingest_delete_document_ingest_documents_delete"];
