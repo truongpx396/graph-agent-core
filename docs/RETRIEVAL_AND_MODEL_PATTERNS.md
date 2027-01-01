@@ -16,6 +16,7 @@ What the agent knows (documents, memories, embeddings) and which model answers. 
 | 224 | Knowledge pages: a model proposes facts, code checks them, a person publishes |
 | 225 | Knowledge pages in front of people: beside the documents in search, what a document changes, the map, drafts from a conversation |
 | 226 | A knowledge page is read as an article, and a document as a document |
+| 227 | Knowledge pages lead to one another by their titles, with nothing to maintain |
 
 ### 18. Cross-session memory
 `remember` is the only way a memory is written (`mutating`, gated like `add_note`). Recall is automatic: the model decides to *write*, never to *read*. The memory leg of `gather_context` re-applies `Policy.lower` on every call, scoped to tenant and owner, never cached. Memories are framed like retrieved documents, and a poisoned one replays every turn until removed.
@@ -172,3 +173,12 @@ The first screens (225) showed how a page is stored: bordered rows, each with it
 - **Who opens it:** an editor, and staff once a page they may read quotes it; anyone else gets a 404. A customer reads pages, not whole documents, so their page names no document to open. A published line names the version it was read from; the newest one opens, with the quote where it stands now.
 - **Not a Markdown editor, on purpose.** Text typed freely has no source, and the assistants would repeat it. A person's own line still carries their name.
 - **Gaps:** pages published before this have no sections until they are published again, and nothing on the page says so. Documents uploaded before it show their headings and lists, but their paragraphs run together. Pictures, footnotes and a PDF's layout are not kept. A heading without a `#` is a guess: a short line of its own, in a document that marks none.
+
+### 227. Knowledge pages lead to one another by their titles, with nothing to maintain
+A page was a dead end: to follow a subject a person went back to the list, and the search box knew only titles. Notes applications have links, a list of what links here, and search. Theirs are typed by hand; here they are worked out (`app/core/knowledge_links.py`, pure, no model).
+- **A page's title in another page's line is a link to it**, at its first mention on the page, as in an encyclopedia. The server says which words (`mentions` on a line), so the page does not decide it a second time. Whole words, in any capitals; where one title is inside another, the longer one counts. Nothing is stored, so a new page or a new title is linked at the next reading.
+- **Related pages** (`GET /v1/knowledge/pages/{id}/related`) come with their reason: this page is named there, or a document says something on both. An editor also sees a contradiction between the two. At most 12.
+- **The search box finds lines too** (`GET /v1/knowledge/search?q=`), and each opens its page at that line (`?line=<fact>`). Every word has to start a word of the line, its heading or the page's title, and at least one has to be in the line itself: a title alone is what the list is for. It is for a person who remembers the words; an assistant's search is the one that goes by meaning.
+- **Only pages the caller may open** are linked, named as related or found, since each of those would say that the page exists.
+- **A new title waits for the next publishing, like a new line.** The API said so, but the list, the article, the map and a document's quotes gave readers the new title at once. `Page.published_title` is what they get now.
+- **Gaps:** a title under 4 characters ("HR") is never linked, and another form of a word ("hotel" for "Hotels") is not either. In a language written without spaces between words, a title is linked only where punctuation or a space is around it. A replaced value ("Until then: ...") and a draft are not searched. Each search and each list of related pages reads every published page of the tenant: fine for hundreds of pages, and the first thing to move into an index for thousands. No answer uses the links, as with the map (225).

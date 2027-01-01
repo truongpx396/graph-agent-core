@@ -56,6 +56,7 @@ class Page:
     gone: int = 0
     unsourced: int = 0
     unpublished_changes: bool = False
+    published_title: str | None = None  # what a reader sees: a new title is a draft until the page is published again
     updated_at: datetime | None = None
 
 
@@ -199,6 +200,10 @@ class KnowledgeStore(Protocol):
 
     async def version(self, tenant: str, page_id: str, version: int | None = None) -> PageVersion | None:
         """A version; the published one when none is named."""
+        ...
+
+    async def published(self, tenant: str) -> list[PageVersion]:
+        """What every published page says now, by title."""
         ...
 
     async def versions(self, tenant: str, page_id: str, limit: int) -> list[PageVersion]:

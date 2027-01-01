@@ -797,6 +797,13 @@ class KnowledgeEarlier(BaseModel):
     statement: str
 
 
+class KnowledgeMention(BaseModel):
+    """Another page's title, as it stands in a line."""
+
+    page_id: str
+    words: str
+
+
 class KnowledgeLine(BaseModel):
     """One line of a knowledge page."""
 
@@ -807,6 +814,7 @@ class KnowledgeLine(BaseModel):
     said_by: str | None = Field(default=None, description="Who stated it, for a line no document holds.")
     sources: list[KnowledgeSource] = Field(default_factory=list)
     section: str | None = Field(default=None, description="The heading it stands under in its document. Lines of one section follow each other.")
+    mentions: list[KnowledgeMention] = Field(default_factory=list, description="Pages this caller may read whose title is in the statement, each at its first mention on the page.")
 
 
 class KnowledgeFact(BaseModel):
@@ -966,6 +974,34 @@ class KnowledgeLink(BaseModel):
     b: str
     documents: list[str] = Field(default_factory=list, description="The documents that say something on both pages.")
     conflicts: int = Field(default=0, description="Waiting facts of one that change or contradict the other. Editors only.")
+
+
+class KnowledgeRelated(BaseModel):
+    page_id: str
+    title: str
+    names_this: bool = Field(default=False, description="One of its lines has this page's title.")
+    documents: list[str] = Field(default_factory=list, description="The documents that say something on both pages.")
+    conflicts: int = Field(default=0, description="Waiting facts of one that change or contradict the other. Editors only.")
+
+
+class KnowledgeRelatedList(BaseModel):
+    pages: list[KnowledgeRelated] = Field(default_factory=list, description="Those that name this page first, then by how much they share; at most 12.")
+
+
+class KnowledgeHitLine(BaseModel):
+    fact_id: str
+    statement: str
+
+
+class KnowledgeHit(BaseModel):
+    page_id: str
+    title: str
+    lines: list[KnowledgeHitLine] = Field(..., description="The first three lines with the words.")
+    more: int = Field(default=0, description="How many more of its lines have them.")
+
+
+class KnowledgeSearch(BaseModel):
+    hits: list[KnowledgeHit] = Field(default_factory=list, description="Published pages, the one with most such lines first; at most 20.")
 
 
 class KnowledgeMap(BaseModel):

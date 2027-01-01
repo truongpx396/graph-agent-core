@@ -17,7 +17,7 @@ import { StartPage } from "./StartPage";
 function Shown({ route, names, query, onSearch }: { route: KnowledgeRoute; names: Record<string, string>; query: string; onSearch: (query: string) => void }) {
   switch (route.at) {
     case "page":
-      return <PageView key={route.id} id={route.id} editing={route.editing} names={names} />;
+      return <PageView key={route.id} id={route.id} editing={route.editing} line={route.line} names={names} />;
     case "review":
       return <ReviewList />;
     case "documents":

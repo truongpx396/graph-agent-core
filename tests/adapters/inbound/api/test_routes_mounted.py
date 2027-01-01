@@ -66,6 +66,8 @@ EXPECTED = {
     ("GET", "/v1/knowledge/documents/{document_id}/changes"),
     ("GET", "/v1/knowledge/documents/{document_id}"),
     ("GET", "/v1/knowledge/map"),
+    ("GET", "/v1/knowledge/search"),
+    ("GET", "/v1/knowledge/pages/{page_id}/related"),
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"),
     ("GET", "/v1/finance/overview"),
     ("GET", "/chat/stream/{request_id}"),

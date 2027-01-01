@@ -171,6 +171,7 @@ class InMemoryKnowledgeStore:
             page, accepted=len(on), waiting=sum(f.state == "waiting" for f in facts), conflicts=sum(f.state == "waiting" and f.relation in ("conflicts", "replaces") for f in facts),
             gone=sum(f.state == "accepted" and f.gone for f in facts), unsourced=sum(f.document_id is None for f in on),
             unpublished_changes=said != {(f.id, f.statement) for f in on} or bool(published and published.title != page.title),
+            published_title=published.title if published else None,
         )
 
     async def pages(self, tenant):
@@ -266,6 +267,10 @@ class InMemoryKnowledgeStore:
     async def version(self, tenant, page_id, version=None):
         page = self.page_rows.get((tenant, page_id))
         return self._version(tenant, page_id, version or page.published_version) if page else None
+
+    async def published(self, tenant):
+        found = [self._version(t, p.id, p.published_version) for (t, _), p in self.page_rows.items() if t == tenant and p.published_version]
+        return sorted((v for v in found if v is not None), key=lambda v: (v.title.lower(), v.page_id))
 
     async def versions(self, tenant, page_id, limit):
         return self.version_rows.get((tenant, page_id), [])[::-1][:limit]

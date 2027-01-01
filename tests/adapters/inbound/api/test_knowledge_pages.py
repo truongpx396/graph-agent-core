@@ -251,6 +251,88 @@ async def test_a_customer_and_another_tenant_do_not_open_a_document(client, know
     assert line["sources"][0]["quote"] and line["sources"][0]["document_id"] is None, "no link they could not open"
 
 
+async def _three_pages(knowledge, domains=None):
+    """Hotels (published) and Parking (published, for `domains`), whose lines name each other, and an unpublished draft that names Hotels."""
+    await upload(knowledge, "acme", "Parking is paid at hotels. Breakfast is paid too.", source="upload:hotels.md")
+    _, [hotels, breakfast] = await read(knowledge, "acme", lambda d: [fact(d, 0, page="Hotels"), fact(d, 1, page="Hotels")])
+    await upload(knowledge, "acme", "Parking at the office is free. For Hotels ask Kim.", source="upload:parking.md", domains=domains, at=1)
+    _, [free, _] = parking = (await read(knowledge, "acme", lambda d: [fact(d, 0, page="Parking"), fact(d, 1, page="Parking")]))
+    await upload(knowledge, "acme", "Hotels may change.", source="upload:draft.md", at=2)
+    _, [draft] = await read(knowledge, "acme", lambda d: [fact(d, 0, page="Draft plans")])
+    for f in (hotels, breakfast, *parking[1], draft):
+        await knowledge.decide("acme", f.id, "accept", by="kim", statement=None, page_id=None, replaces=False)
+    for f in (hotels, free):
+        await published(knowledge, "acme", f.page_id)
+    return hotels, free, draft
+
+
+async def test_a_line_links_the_page_it_names_and_that_page_says_who_names_it(client, knowledge):
+    hotels, parking, draft = await _three_pages(knowledge)
+    _as("staff")
+
+    lines = client.get(f"{URL}/pages/{hotels.page_id}").json()["lines"]
+    assert [line["mentions"] for line in lines] == [[{"page_id": parking.page_id, "words": "Parking"}], []], "and no link to itself"
+    related = client.get(f"{URL}/pages/{hotels.page_id}/related").json()["pages"]
+    assert [(r["title"], r["names_this"], r["documents"]) for r in related] == [("Parking", True, [])], "nothing of the draft"
+    assert client.get(f"{URL}/pages/{draft.page_id}/related").status_code == 404
+
+
+async def test_a_page_the_caller_may_not_open_is_neither_linked_nor_related_nor_found(client, knowledge):
+    hotels, parking, _ = await _three_pages(knowledge, domains=["finance"])
+    _as("staff")
+    assert len(client.get(f"{URL}/search?q=parking").json()["hits"]) == 2
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(routes, "openable_domains", lambda ctx: ["support"])
+        body = client.get(f"{URL}/pages/{hotels.page_id}").json()
+        assert body["lines"][0]["mentions"] == [] and client.get(f"{URL}/pages/{hotels.page_id}/related").json()["pages"] == []
+        assert [h["page_id"] for h in client.get(f"{URL}/search?q=parking").json()["hits"]] == [hotels.page_id]
+        assert client.get(f"{URL}/pages/{parking.page_id}/related").status_code == 404
+    _editor(tenant="globex")
+    assert client.get(f"{URL}/search?q=parking").json()["hits"] == []
+
+
+async def test_a_new_title_reaches_readers_when_the_page_is_published_again(client, knowledge):
+    hotels, parking, _ = await _three_pages(knowledge)
+    _editor()
+    client.patch(f"{URL}/pages/{parking.page_id}", json={"title": "Secret garage"})
+
+    def told():
+        return "".join(client.get(f"{URL}{path}").text for path in ("/pages", "/map", f"/pages/{parking.page_id}", f"/pages/{hotels.page_id}/related", "/search?q=office", f"/documents/{parking.document_id}"))
+
+    assert "Secret garage" in told()
+    _as("staff")
+    assert "Secret garage" not in told() and told().count('"Parking"') >= 5
+    assert client.get(f"{URL}/pages/{hotels.page_id}").json()["lines"][0]["mentions"], "the published title still links"
+    await published(knowledge, "acme", parking.page_id, expected=1)
+    assert "Secret garage" in told() and '"Parking"' not in told()
+
+
+async def test_pages_that_share_a_document_are_related_and_a_contradiction_is_the_editors_business(client, knowledge):
+    await upload(knowledge, "acme")
+    _, [hotel, flight, meal] = await read(knowledge, "acme", lambda d: [fact(d, 0, page="Nights"), fact(d, 1, page="Flying"), fact(d, 2, page="Food")])
+    for f in (hotel, flight):
+        await knowledge.decide("acme", f.id, "accept", by="kim", statement=None, page_id=None, replaces=False)
+        await published(knowledge, "acme", f.page_id)
+    await upload(knowledge, "acme", "Hotels are capped at 260 dollars a night.", source="upload:march.pdf", at=1)
+    await read(knowledge, "acme", lambda d: [fact(d, 0, page="Flying", relation="conflicts", other_id=hotel.id)])
+
+    _as("staff")
+    related = f"{URL}/pages/{hotel.page_id}/related"
+    assert client.get(related).json()["pages"] == [{"page_id": flight.page_id, "title": "Flying", "names_this": False, "documents": ["travel"], "conflicts": 0}]
+    _editor()
+    assert [(r["title"], r["conflicts"]) for r in client.get(related).json()["pages"]] == [("Flying", 1), ("Food", 0)]
+
+
+async def test_the_search_finds_lines_as_they_are_published(client, knowledge):
+    hotels, *_ = await _three_pages(knowledge)
+    _editor()
+    [hit] = client.get(f"{URL}/search", params={"q": "BREAKF paid"}).json()["hits"]
+    assert (hit["page_id"], hit["title"], [line["statement"] for line in hit["lines"]], hit["more"]) == (hotels.page_id, "Hotels", ["Breakfast is paid too."], 0)
+    assert client.get(f"{URL}/search", params={"q": "may change"}).json()["hits"] == [], "a draft is not searched"
+    assert client.get(f"{URL}/search", params={"q": "a"}).status_code == 422
+
+
 async def test_the_map_links_what_a_document_says_on_two_pages_and_a_reader_sees_only_published_ones(client, knowledge):
     await upload(knowledge, "acme")
     _, [hotel, flight, meal] = await read(knowledge, "acme", lambda d: [fact(d, 0), fact(d, 1, page="Flights"), fact(d, 2, page="Meals")])

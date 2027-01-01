@@ -1,0 +1,19 @@
+meta {
+  name: Related pages
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/pages/{{pageId}}/related
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The pages that name this one or share a document with it.
+}

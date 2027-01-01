@@ -74,6 +74,30 @@ describe("the list of pages", () => {
   });
 });
 
+const searchBox = (side: ReturnType<typeof show>["side"]) => side().getByRole("searchbox", { name: "Search pages" });
+
+describe("searching inside the pages", () => {
+  const open = { "GET /v1/knowledge/pages/p1": () => json(detail()) };
+
+  it("finds lines as well as titles, asks once the typing stops, and opens the page at the line", async () => {
+    const hits = [{ page_id: "p2", title: "Flights", lines: [{ fact_id: "f7", statement: "Hotels near the airport are paid." }], more: 2 }];
+    const { api, side, user, all } = show("#/knowledge/pages/p1", { ...open, "GET /v1/knowledge/search": () => json({ hits }) });
+    await user.type(await waitFor(() => searchBox(side)), "hotels");
+    await waitFor(() => expect(all(".knowledge-hit")).toEqual(["FlightsHotels near the airport are paid.and 2 more"]));
+    expect(api.calls.filter((call) => call.url.includes("/v1/knowledge/search"))).toHaveLength(1);
+    expect(side().getByRole("link", { name: "Hotels near the airport are paid." }).getAttribute("href")).toBe("#/knowledge/pages/p2?line=f7");
+  });
+
+  it("says when no line has the words, and asks nothing for one letter", async () => {
+    const { api, side, user } = show("#/knowledge/pages/p1", { ...open, "GET /v1/knowledge/search": () => json({ hits: [] }) });
+    await user.type(await waitFor(() => searchBox(side)), "z");
+    expect(side().queryByRole("region", { name: "In the text" })).toBeNull();
+    await user.type(searchBox(side), "z");
+    expect(await side().findByText("No line has these words.")).toBeTruthy();
+    expect(api.calls.filter((call) => call.url.includes("/v1/knowledge/search"))).toHaveLength(1);
+  });
+});
+
 const reading = (lines: object[], more: object = {}) => show("#/knowledge/pages/p1", { "GET /v1/knowledge/pages/p1": () => json(detail({ lines, ...more })) }, { editor: Boolean((more as { can_edit?: boolean }).can_edit) });
 
 describe("one page", () => {
@@ -142,6 +166,31 @@ describe("one page", () => {
     await user.click(publish);
     expect((await screen.findByRole("alert")).textContent).toContain("Somebody published meanwhile.");
     expect(api.sent("POST /v1/knowledge/pages/p1/publish")[0]?.body).toEqual({ expected_version: 3 });
+  });
+
+  it("links another page's title inside a line, as it is written there, and leaves the rest of the words alone", async () => {
+    const mentions = [{ page_id: "p2", words: "FLIGHTS" }, { page_id: "p3", words: "Parking" }];
+    const { all } = reading([line("f0", "Ask before FLIGHTS. Parking is paid back.", { mentions, sources: [] }), line("f1", "Flights again.", { sources: [] })]);
+    await waitFor(() => expect(all(".knowledge-line")).toEqual(["Ask before FLIGHTS. Parking is paid back.", "Flights again."]));
+    expect([...document.querySelectorAll(".knowledge-mention")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["FLIGHTS", "#/knowledge/pages/p2"], ["Parking", "#/knowledge/pages/p3"]]);
+  });
+
+  it("marks the line its address asks for, and only that one", async () => {
+    const lines = [line("f0", "Hotels: 220 dollars.", { sources: [] }), line("f1", "Ask first.", { sources: [] })];
+    const { all } = show("#/knowledge/pages/p1?line=f1", { "GET /v1/knowledge/pages/p1": () => json(detail({ lines })) });
+    await waitFor(() => expect(all(".knowledge-line[aria-current=true]")).toEqual(["Ask first."]));
+  });
+
+  it("says at its foot which pages lead to it and why, and shows nothing when none does", async () => {
+    const pages = [{ page_id: "p2", title: "Flights", names_this: true, documents: [], conflicts: 0 }, { page_id: "p3", title: "Parking", names_this: false, documents: ["travel.pdf", "march.pdf"], conflicts: 1 }];
+    const routes = { "GET /v1/knowledge/pages/p1": () => json(detail()), "GET /v1/knowledge/pages/p1/related": () => json({ pages }) };
+    const { all } = show("#/knowledge/pages/p1", routes);
+    await waitFor(() => expect(all(".knowledge-related li")).toEqual(["Flights · names this page", "Parking · 1 contradiction · both in travel.pdf, march.pdf"]));
+    expect(screen.getByRole("link", { name: "See them on the map" }).getAttribute("href")).toBe("#/knowledge/map?around=p1");
+    cleanup();
+    const alone = show("#/knowledge/pages/p1", { ...routes, "GET /v1/knowledge/pages/p1/related": () => json({ pages: [] }) });
+    await waitFor(() => expect(alone.all(".knowledge-line")).toHaveLength(1));
+    expect(alone.container.querySelector(".knowledge-related")).toBeNull();
   });
 
   it("does not say whether a page it may not show exists", async () => {
