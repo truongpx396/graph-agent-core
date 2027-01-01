@@ -41,7 +41,7 @@ class InMemoryKnowledgeStore:
             same = old.domains == doc.domains
             if old.id == doc.id or old.queued_at > doc.queued_at or (self.digests[doc.tenant, old.id] == digest and same):
                 return Registered(read_it=False)
-            self.docs[doc.tenant, old.id] = replace(old, superseded_by=doc.id, sentences=[])
+            self.docs[doc.tenant, old.id] = replace(old, superseded_by=doc.id, sentences=[], starts=[])
         self.docs[self_key], self.digests[self_key] = replace(doc, replaces=old.id if old else None), digest
         if old is None:
             return Registered(read_it=True)
@@ -157,6 +157,10 @@ class InMemoryKnowledgeStore:
     async def documents(self, tenant, limit, *, document_id=None):
         found = [replace(d, sentences=[], facts=sum(f.document_id == d.id for f in self.fact_rows.values())) for (t, _), d in self.docs.items() if t == tenant and d.superseded_by is None and document_id in (None, d.id)]
         return sorted(found, key=lambda d: d.queued_at, reverse=True)[:limit]
+
+    async def texts(self, tenant, document_ids):
+        asked = {i: self._newest(tenant, self.docs[tenant, i].source) for i in document_ids if (tenant, i) in self.docs}
+        return {i: d for i, d in asked.items() if d is not None}
 
     def _counted(self, tenant: str, page: Page) -> Page:
         facts = [f for (t, _), f in self.fact_rows.items() if t == tenant and f.page_id == page.id]

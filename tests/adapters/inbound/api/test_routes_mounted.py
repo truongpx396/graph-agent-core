@@ -64,6 +64,7 @@ EXPECTED = {
     ("POST", "/v1/knowledge/drafts"),
     ("POST", "/v1/knowledge/drafts/keep"),
     ("GET", "/v1/knowledge/documents/{document_id}/changes"),
+    ("GET", "/v1/knowledge/documents/{document_id}"),
     ("GET", "/v1/knowledge/map"),
     ("GET", "/v1/finance/holds/{invoice_id}/evidence"),
     ("GET", "/v1/finance/overview"),

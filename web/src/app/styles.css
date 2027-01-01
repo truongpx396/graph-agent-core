@@ -127,6 +127,12 @@ body {
 .markdown blockquote > * + * { margin-top: 0.5em; }
 .markdown hr { border-color: var(--border-strong); margin-block: 1.25em; }
 .markdown a { color: var(--accent); text-decoration: underline; }
+/* A sentence of a document that a page quotes: marked as a reader's pen would, and not as a link, since a whole paragraph can be one. */
+.markdown a.document-quote { color: inherit; text-decoration: none; background: var(--accent-soft); border-radius: 3px; padding: 0.1em 0.15em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* A knowledge page's quotation draws its own bar. */
+.markdown .knowledge-quote blockquote { border: 0; padding: 0; }
+.markdown a.document-quote:hover { text-decoration: underline; }
+.markdown a.document-quote[aria-current] { box-shadow: inset 0 -2px 0 var(--accent); }
 .markdown code { font-family: var(--font-mono); font-size: 0.88em; background: var(--surface); padding: 0.15em 0.35em; border-radius: 4px; }
 .markdown .code-block { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .markdown .code-block-header { display: flex; justify-content: space-between; gap: 1em; padding: 0.3em 0.9em; background: var(--surface-hover); color: var(--text-secondary); font-size: 0.75rem; }

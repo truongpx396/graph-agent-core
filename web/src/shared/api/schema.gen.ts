@@ -982,6 +982,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/knowledge/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Knowledge Document
+         * @description The text of a document the pages were read from, with the sentences published pages quote. For a knowledge editor, and for staff once a page they may read quotes it.
+         */
+        get: operations["read_knowledge_document_v1_knowledge_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/knowledge/documents/{document_id}/changes": {
         parameters: {
             query?: never;
@@ -2432,6 +2452,32 @@ export interface components {
              */
             error?: string | null;
         };
+        /**
+         * KnowledgeBlock
+         * @description A heading, a paragraph, one item of a list or one row of a table.
+         */
+        KnowledgeBlock: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "heading" | "text" | "bullet" | "number" | "row";
+            /**
+             * Level
+             * @description A heading's, from 1.
+             */
+            level?: number | null;
+            /**
+             * First
+             * @description The number of its first sentence in the document; the others follow.
+             */
+            first: number;
+            /**
+             * Sentences
+             * @description As written, credentials masked. A table row keeps its bars and a numbered item its number.
+             */
+            sentences: string[];
+        };
         /** KnowledgeDecision */
         KnowledgeDecision: {
             /**
@@ -2521,6 +2567,38 @@ export interface components {
             changed: boolean;
             /** Error */
             error?: string | null;
+        };
+        /**
+         * KnowledgeDocumentText
+         * @description A document to read, and where the published pages quote it.
+         */
+        KnowledgeDocumentText: {
+            /**
+             * Id
+             * @description Its newest version, which may not be the one asked for.
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Domains */
+            domains?: string[] | null;
+            /** Queued At */
+            queued_at?: string | null;
+            /**
+             * Unread
+             * @description Sentences past the limit for one document, which are not here.
+             * @default 0
+             */
+            unread: number;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Blocks */
+            blocks?: components["schemas"]["KnowledgeBlock"][];
+            /**
+             * Quotes
+             * @description In the document's order.
+             */
+            quotes?: components["schemas"]["KnowledgeQuote"][];
         };
         /**
          * KnowledgeDraft
@@ -2670,6 +2748,11 @@ export interface components {
             said_by?: string | null;
             /** Sources */
             sources?: components["schemas"]["KnowledgeSource"][];
+            /**
+             * Section
+             * @description The heading it stands under in its document. Lines of one section follow each other.
+             */
+            section?: string | null;
         };
         /** KnowledgeLink */
         KnowledgeLink: {
@@ -2834,6 +2917,22 @@ export interface components {
              */
             domains?: string[] | null;
         };
+        /**
+         * KnowledgeQuote
+         * @description Sentences of a document that a published page quotes.
+         */
+        KnowledgeQuote: {
+            /** Fact Id */
+            fact_id: string;
+            /** Page Id */
+            page_id: string;
+            /** Page Title */
+            page_title: string;
+            /** First */
+            first: number;
+            /** Last */
+            last: number;
+        };
         /** KnowledgeReview */
         KnowledgeReview: {
             /** Can Edit */
@@ -2852,7 +2951,15 @@ export interface components {
         };
         /** KnowledgeSource */
         KnowledgeSource: {
-            /** Document Id */
+            /**
+             * Fact Id
+             * @description Names this quote in `GET /v1/knowledge/documents/{document_id}`.
+             */
+            fact_id?: string | null;
+            /**
+             * Document Id
+             * @description Null when this caller may not open the document.
+             */
             document_id?: string | null;
             /**
              * Title
@@ -6097,6 +6204,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["KnowledgeDocumentList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_knowledge_document_v1_knowledge_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Header mode only: the tenant, as sent. Ignored in identity mode. */
+                "x-tenant-id"?: string | null;
+                /** @description Header mode only: the principal, as sent. Ignored in identity mode. */
+                "x-principal-id"?: string | null;
+                /** @description Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it. */
+                "x-internal-identity"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentText"];
+                };
+            };
+            /** @description No such document for this caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

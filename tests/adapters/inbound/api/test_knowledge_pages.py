@@ -202,6 +202,55 @@ async def test_a_document_shows_every_page_it_changes_and_the_ones_to_look_at_co
     assert client.get(url).status_code == 404, "an editor who may not open what the document answers"
 
 
+HANDBOOK = "# Handbook\n\n## Hotels\nHotels are capped at 220 dollars a night. The key is sk-abcdefghijklmnop1234567890.\n\n## Trains\nTrains are second class."
+
+
+async def _handbook(knowledge, domains=None):
+    doc, _ = await upload(knowledge, "acme", HANDBOOK, domains=domains)
+    _, [hotel, train] = await read(knowledge, "acme", lambda d: [fact(d, 2), fact(d, 5)])
+    await knowledge.decide("acme", hotel.id, "accept", by="kim", statement=None, page_id=None, replaces=False)
+    return f"{URL}/documents/{doc.id}", hotel, train
+
+
+async def test_staff_open_a_document_once_a_page_quotes_it_and_see_where_and_no_secret(client, knowledge):
+    url, hotel, train = await _handbook(knowledge)
+    _as("staff")
+    assert client.get(url).status_code == 404, "nothing of it is published"
+    _editor()
+    assert client.get(url).json()["quotes"] == [] and client.post(f"{URL}/pages/{hotel.page_id}/publish", json={"expected_version": None}).status_code == 200
+
+    _as("staff")
+    body = client.get(url).json()
+    assert [(b["kind"], b["sentences"][0]) for b in body["blocks"]][:3] == [("heading", "Handbook"), ("heading", "Hotels"), ("text", "Hotels are capped at 220 dollars a night.")]
+    assert [(q["fact_id"], q["page_title"], q["first"], q["last"]) for q in body["quotes"]] == [(hotel.id, "Business travel", 2, 2)], "not the fact that waits"
+    assert "sk-abc" not in client.get(url).text and body["can_edit"] is False
+    [line] = client.get(f"{URL}/pages/{hotel.page_id}").json()["lines"]
+    assert (line["section"], line["sources"][0]["fact_id"], line["sources"][0]["document_id"]) == ("Hotels", hotel.id, body["id"])
+
+
+async def test_a_page_published_from_an_older_version_still_opens_the_document(client, knowledge):
+    url, hotel, _ = await _handbook(knowledge)
+    _editor()
+    client.post(f"{URL}/pages/{hotel.page_id}/publish", json={"expected_version": None})
+    new, _ = await upload(knowledge, "acme", f"# Handbook\n\nFirst of all.\n\n{HANDBOOK}", at=1)
+
+    _as("staff")
+    body = client.get(url).json()
+    assert body["id"] == new.id and [q["first"] for q in body["quotes"]] == [4], "where the words stand now"
+
+
+async def test_a_customer_and_another_tenant_do_not_open_a_document(client, knowledge):
+    url, hotel, _ = await _handbook(knowledge, domains=["support-public"])
+    await published(knowledge, "acme", hotel.page_id)
+    _editor(tenant="globex")
+    assert client.get(url).status_code == 404
+
+    _as()  # a customer, whom this page answers
+    assert client.get(url).status_code == 404
+    [line] = client.get(f"{URL}/pages/{hotel.page_id}").json()["lines"]
+    assert line["sources"][0]["quote"] and line["sources"][0]["document_id"] is None, "no link they could not open"
+
+
 async def test_the_map_links_what_a_document_says_on_two_pages_and_a_reader_sees_only_published_ones(client, knowledge):
     await upload(knowledge, "acme")
     _, [hotel, flight, meal] = await read(knowledge, "acme", lambda d: [fact(d, 0), fact(d, 1, page="Flights"), fact(d, 2, page="Meals")])

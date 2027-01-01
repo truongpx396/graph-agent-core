@@ -56,6 +56,7 @@
     { "method": "GET", "pattern": "/v1/knowledge/review", "class": "read" },
     { "method": "POST", "pattern": "/v1/knowledge/facts/{fact_id}/decide", "class": "read" },
     { "method": "GET", "pattern": "/v1/knowledge/documents", "class": "read" },
+    { "method": "GET", "pattern": "/v1/knowledge/documents/{document_id}", "class": "read" },
     { "method": "GET", "pattern": "/v1/knowledge/export", "class": "upload" },
     { "method": "POST", "pattern": "/v1/knowledge/drafts", "class": "turn" },
     { "method": "POST", "pattern": "/v1/knowledge/drafts/keep", "class": "upload" },

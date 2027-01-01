@@ -10,6 +10,7 @@
 | `POST /facts/{id}/decide` | an editor | `accept`, `reject`, `reopen`; 409 when it was decided meanwhile, or the page named has other readers |
 | `POST /pages/{id}/publish` | an editor | 409 when `expected_version` is not the published one, or nothing is accepted |
 | `POST /pages/{id}/unpublish` | an editor | the page leaves the readers and the assistants |
+| `GET /documents/{id}` | an editor, or staff once a published page they may read quotes it | its newest version's text as blocks, credentials masked, and where published pages quote it; otherwise a 404 |
 | `GET /documents/{id}/changes` | an editor who may open the document's domains | every page it says something on, or contradicts, with those facts |
 | `GET /map` | anyone who may open one of the page's domains | a reader gets published pages and the documents they share; an editor also gets contradictions |
 | `POST /drafts` (with `X-Domain`) | an editor who may read the conversation | unsaved facts from what people wrote; 404 for a conversation they may not read, 409 while it runs or waits for an answer, 503 when the model or the spending limit says no |
@@ -29,3 +30,4 @@ A citation in an answer carries `page_id` when its source is a page.
 | 6 | The reading has no tool and is metered | `tests/knowledge/test_reading.py` |
 | 7 | A draft is a person's words, never the assistant's, and is stored only when chosen | `tests/knowledge/test_drafts.py` |
 | 8 | A page takes no document's place in a search | `tests/agent/tools/test_tools.py` |
+| 9 | Nobody opens a document whose tags do not answer them, and a customer opens none | `tests/adapters/inbound/api/test_knowledge_pages.py` |

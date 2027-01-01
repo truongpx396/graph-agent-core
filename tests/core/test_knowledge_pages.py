@@ -224,6 +224,18 @@ def test_a_page_says_what_is_accepted_what_it_replaced_and_who_says_so():
     assert "Since 2027-03-01. Before that: Hotels are capped at 220 dollars. Hotels are capped at 240 dollars. No longer valid.) [From: March changes; Field guide]" in text
 
 
+def test_lines_of_one_heading_go_together_after_those_with_none():
+    facts = [_fact(i, f"{i} is so.") for i in "abcd"]
+    lines = kp.page_lines(facts, {"a": "Hotels", "b": "Trains", "d": "HOTELS"})
+    assert [(line["fact_id"], line["section"]) for line in lines] == [("c", None), ("a", "Hotels"), ("d", "HOTELS"), ("b", "Trains")]
+    assert kp.markdown("T", lines, date(2027, 3, 2)).count("\n## Hotels\n") == 1
+
+
+def test_what_replaced_a_line_stays_under_its_heading():
+    assert [line["section"] for line in kp.page_lines(PAGE, {"b": "Hotels"})] == [None, "Hotels"]
+    assert [line["section"] for line in kp.page_lines(PAGE, {"b": "Hotels", "c": "News"})] == [None, "Hotels"]
+
+
 def test_a_loop_of_replacements_does_not_hang_a_page():
     assert kp.page_lines([_fact("a", state="replaced", replaced_by="b"), _fact("b", state="replaced", replaced_by="a")]) == []
 

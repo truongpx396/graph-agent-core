@@ -8,7 +8,7 @@ import json
 import re
 import unicodedata
 import uuid
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
@@ -59,25 +59,34 @@ _ABBREVIATION = re.compile(r"(?:\b(?:e\.g|i\.e|etc|vs|no|mr|mrs|ms|dr|st|approx|
 
 def sentences_of(text: str) -> list[str]:
     """The document as numbered sentences. A line of its own (a heading, a bullet, a table row) is one; a wrapped paragraph is joined first, so a line break never cuts a sentence."""
-    found: list[str] = []
+    return sentences_and_starts(text)[0]
+
+
+def sentences_and_starts(text: str) -> tuple[list[str], list[int]]:
+    """The same, and which of them begin a line of their own: what the viewer needs to show paragraphs again."""
+    found: list[tuple[str, bool]] = []
     for block in re.split(r"\n\s*\n", text):
         lines = [" ".join(line.split()) for line in block.splitlines() if line.strip()]
         joined: list[str] = []
+        own: list[bool] = []
         for line in lines:
             starts_its_own = bool(re.match(r"(?:[-*•|#]|\d+[.)]\s)", line))
             wraps = bool(joined) and not starts_its_own and not joined[-1].endswith((".", "!", "?", ":", "|")) and (line[:1].islower() or len(joined[-1]) > 60)
             if wraps:
                 joined[-1] += f" {line}"
             else:
+                # After a finished sentence a plain line goes on with the paragraph: a PDF breaks its lines anywhere.
+                own.append(starts_its_own or not joined or not joined[-1].endswith((".", "!", "?")) or bool(re.match(r"[#|]", joined[-1])))
                 joined.append(line)
-        for line in joined:
+        for line, begins in zip(joined, own, strict=True):
             start = 0
             for cut in _BREAK.finditer(line):
                 if not _ABBREVIATION.search(line[start : cut.start()].rstrip("\"'”’)")):
-                    found.append(line[start : cut.start()] + line[cut.start() : cut.end()].rstrip())
+                    found.append((line[start : cut.start()] + line[cut.start() : cut.end()].rstrip(), begins and start == 0))
                     start = cut.end()
-            found.append(line[start:])
-    return [s for s in (f.strip() for f in found) if plain(s)]  # a rule or a table's "|---|" says nothing
+            found.append((line[start:], begins and start == 0))
+    kept = [(s.strip(), begins) for s, begins in found if plain(s)]  # a rule or a table's "|---|" says nothing
+    return [s for s, _ in kept], [i for i, (_, begins) in enumerate(kept) if begins]
 
 
 def plain(text: str) -> str:
@@ -334,8 +343,11 @@ def relations_in(answer: str, new: int, known: int) -> dict[int, tuple[int, Rela
 # --- a page -------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
-def page_lines(facts: Sequence[Fact]) -> list[dict[str, Any]]:
-    """The page as it would be published: its accepted facts, oldest first, each with what it replaced and every source that says it. A fact its document no longer says is left out."""
+def page_lines(facts: Sequence[Fact], sections: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The page as it would be published: its accepted facts, oldest first, each with what it replaced and every source that says it. A fact its document no longer says is left out.
+    `sections` is the heading each fact stands under in its document: the lines of one heading go together, after those with none. What replaced a line stays where that one was: a notice of
+    a change seldom has headings of its own."""
+    sections = sections or {}
     by_id = {f.id: f for f in facts}
     lines = []
     for fact in facts:
@@ -350,8 +362,11 @@ def page_lines(facts: Sequence[Fact]) -> list[dict[str, Any]]:
             "before": [{"fact_id": f.id, "statement": f.statement} for f in before],
             "said_by": fact.said_by,
             "sources": [_source(f) for f in (fact, *repeats) if f.document_id],
+            "section": next((sections[f.id] for f in (*reversed(before), fact) if f.id in sections), None),
         })
-    return lines
+    under = [plain(str(line["section"] or "")) for line in lines]
+    order = ["", *dict.fromkeys(u for u in under if u)]
+    return [line for _, line in sorted(zip(under, lines, strict=True), key=lambda at: order.index(at[0]))]
 
 
 def without(lines: Sequence[dict[str, Any]], fact_ids: Collection[str]) -> list[dict[str, Any]]:
@@ -400,8 +415,12 @@ def index_text(title: str, lines: Sequence[dict[str, Any]]) -> str:
 def markdown(title: str, lines: Sequence[dict[str, Any]], published: date) -> str:
     """The page as a file of its own, with every source quoted. Opens in any Markdown reader."""
     notes: list[str] = []
-    body = []
+    body: list[str] = []
+    section = None
     for line in lines:
+        if (under := line.get("section")) and under != section:
+            body.append(f"\n## {under}\n")
+            section = under
         marks = ""
         for s in line["sources"]:
             notes.append(f"[^{len(notes) + 1}]: {s['title']}: \"{s['quote']}\"")

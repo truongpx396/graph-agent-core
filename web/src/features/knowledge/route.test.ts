@@ -4,7 +4,10 @@ import { hashes, readRoute } from "./route";
 describe("the address of a knowledge page", () => {
   it("reads back every address this feature writes", () => {
     expect(readRoute(hashes.pages)).toEqual({ at: "pages" });
-    expect(readRoute(hashes.page("a1b2"))).toEqual({ at: "page", id: "a1b2" });
+    expect(readRoute(hashes.page("a1b2"))).toEqual({ at: "page", id: "a1b2", editing: false });
+    expect(readRoute(hashes.edit("a1b2"))).toEqual({ at: "page", id: "a1b2", editing: true });
+    expect(readRoute(hashes.document("d1"))).toEqual({ at: "document", id: "d1", quote: null });
+    expect(readRoute(hashes.document("d1", "f1"))).toEqual({ at: "document", id: "d1", quote: "f1" });
     expect(readRoute(hashes.review)).toEqual({ at: "review" });
     expect(readRoute(hashes.documents)).toEqual({ at: "documents" });
     expect(readRoute(hashes.changes("d1"))).toEqual({ at: "changes", id: "d1" });

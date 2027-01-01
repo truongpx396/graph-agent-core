@@ -5,6 +5,7 @@ import {
   type KnowledgeDecision,
   type KnowledgeDocumentChanges,
   type KnowledgeDocumentList,
+  type KnowledgeDocumentText,
   type KnowledgeDraftChoice,
   type KnowledgeDraftList,
   type KnowledgeDraftsKept,
@@ -24,6 +25,7 @@ export const listPages = () => apiJson<KnowledgePageList>(`${BASE}/pages`);
 export const getPage = (id: string) => apiJson<KnowledgePageDetail>(page(id));
 export const listReview = () => apiJson<KnowledgeReview>(`${BASE}/review`);
 export const listDocuments = () => apiJson<KnowledgeDocumentList>(`${BASE}/documents`);
+export const getDocument = (id: string) => apiJson<KnowledgeDocumentText>(`${BASE}/documents/${encodeURIComponent(id)}`);
 export const getChanges = (id: string) => apiJson<KnowledgeDocumentChanges>(`${BASE}/documents/${encodeURIComponent(id)}/changes`);
 export const getMap = () => apiJson<KnowledgeMap>(`${BASE}/map`);
 

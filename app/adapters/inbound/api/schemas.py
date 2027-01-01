@@ -787,7 +787,8 @@ class Notice(BaseModel):
 
 
 class KnowledgeSource(BaseModel):
-    document_id: str | None = None
+    fact_id: str | None = Field(default=None, description="Names this quote in `GET /v1/knowledge/documents/{document_id}`.")
+    document_id: str | None = Field(default=None, description="Null when this caller may not open the document.")
     title: str | None = Field(default=None, description="The document's name.")
     quote: str | None = Field(default=None, description="The document's own words, copied by code and never by a model.")
 
@@ -805,6 +806,7 @@ class KnowledgeLine(BaseModel):
     before: list[KnowledgeEarlier] = Field(default_factory=list, description="What it replaced; no longer valid.")
     said_by: str | None = Field(default=None, description="Who stated it, for a line no document holds.")
     sources: list[KnowledgeSource] = Field(default_factory=list)
+    section: str | None = Field(default=None, description="The heading it stands under in its document. Lines of one section follow each other.")
 
 
 class KnowledgeFact(BaseModel):
@@ -913,6 +915,38 @@ class KnowledgeDocumentStatus(BaseModel):
 class KnowledgeDocumentList(BaseModel):
     can_edit: bool
     documents: list[KnowledgeDocumentStatus] = Field(default_factory=list, description="The newest version of each, latest first; at most 200.")
+
+
+class KnowledgeBlock(BaseModel):
+    """A heading, a paragraph, one item of a list or one row of a table."""
+
+    kind: Literal["heading", "text", "bullet", "number", "row"]
+    level: int | None = Field(default=None, description="A heading's, from 1.")
+    first: int = Field(..., description="The number of its first sentence in the document; the others follow.")
+    sentences: list[str] = Field(..., description="As written, credentials masked. A table row keeps its bars and a numbered item its number.")
+
+
+class KnowledgeQuote(BaseModel):
+    """Sentences of a document that a published page quotes."""
+
+    fact_id: str
+    page_id: str
+    page_title: str
+    first: int
+    last: int
+
+
+class KnowledgeDocumentText(BaseModel):
+    """A document to read, and where the published pages quote it."""
+
+    id: str = Field(..., description="Its newest version, which may not be the one asked for.")
+    title: str
+    domains: list[str] | None = None
+    queued_at: datetime | None = None
+    unread: int = Field(default=0, description="Sentences past the limit for one document, which are not here.")
+    can_edit: bool
+    blocks: list[KnowledgeBlock] = Field(default_factory=list)
+    quotes: list[KnowledgeQuote] = Field(default_factory=list, description="In the document's order.")
 
 
 class KnowledgePageChanges(BaseModel):
