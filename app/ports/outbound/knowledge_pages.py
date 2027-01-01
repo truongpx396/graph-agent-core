@@ -101,6 +101,7 @@ class KnowledgeDocument:
     dropped: int = 0  # what the model proposed and the checks refused
     unread: int = 0  # sentences past the limit, which nobody read
     error: str | None = None
+    starts: list[int] = field(default_factory=list)  # the sentences that begin a line of their own; empty for a document kept before this was
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,10 @@ class KnowledgeStore(Protocol):
 
     async def documents(self, tenant: str, limit: int, *, document_id: str | None = None) -> list[KnowledgeDocument]:
         """The newest version of each source, latest first, without its sentences; only one when it is named."""
+        ...
+
+    async def texts(self, tenant: str, document_ids: Sequence[str]) -> dict[str, KnowledgeDocument]:
+        """The newest version of each document, with its sentences, under the id asked for: a published page names the version it was read from, which may have been replaced since."""
         ...
 
     async def pages(self, tenant: str) -> list[Page]:

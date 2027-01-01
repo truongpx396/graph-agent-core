@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@/features/workspace";
-import { decideFact, findDrafts, getChanges, getMap, getPage, keepDrafts, listDocuments, listPages, listReview, publishPage, renamePage, savePages, startPage, stateFact, unpublishPage } from "./api";
+import { decideFact, findDrafts, getChanges, getDocument, getMap, getPage, keepDrafts, listDocuments, listPages, listReview, publishPage, renamePage, savePages, startPage, stateFact, unpublishPage } from "./api";
 
 const KEY = "knowledge";
 /** While a document waits to be read or is being read, the list of them is asked for again. */
@@ -42,6 +42,11 @@ export function useDocuments() {
     queryFn: listDocuments,
     refetchInterval: ({ state }) => (state.data?.documents?.some((doc) => doc.status === "waiting" || doc.status === "reading") ? READING_MS : false),
   });
+}
+
+export function useDocument(id: string) {
+  const scope = useScope();
+  return useQuery({ queryKey: [...scope, "document", id], queryFn: () => getDocument(id) });
 }
 
 export function useChanges(id: string) {

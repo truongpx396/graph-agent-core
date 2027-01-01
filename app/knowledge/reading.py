@@ -26,7 +26,7 @@ from app.core.knowledge_pages import (
     plain,
     related,
     relations_in,
-    sentences_of,
+    sentences_and_starts,
 )
 from app.core.security import SecurityCtx
 from app.core.untrusted import frame_untrusted
@@ -74,10 +74,10 @@ class ReadingStoppedError(RuntimeError):
 
 def document_version(*, tenant: str, source: str, title: str, domains: Sequence[str] | None, text: str, version_id: str, uploaded_by: str, sentences_limit: int = MAX_SENTENCES) -> tuple[KnowledgeDocument, str]:
     """A document as the store keeps it, and the digest that says whether its text changed."""
-    sentences = sentences_of(text)
+    sentences, starts = sentences_and_starts(text)
     doc = KnowledgeDocument(
         id=version_id, tenant=tenant, source=source, title=title, domains=tuple(sorted(set(domains))) if domains else None, sentences=sentences[:sentences_limit], uploaded_by=uploaded_by,
-        unread=max(0, len(sentences) - sentences_limit),
+        unread=max(0, len(sentences) - sentences_limit), starts=[i for i in starts if i < sentences_limit],
     )
     return doc, hashlib.sha256("\n".join(sentences).encode()).hexdigest()
 

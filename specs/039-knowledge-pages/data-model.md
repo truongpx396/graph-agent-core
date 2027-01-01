@@ -4,10 +4,10 @@
 
 | Table | One row is | Notes |
 |---|---|---|
-| `kp_documents` | one version of a document | its sentences (cleared once superseded), digest, domain tags, status `waiting`, `reading` (with a lease), `read` or `failed`, and what it replaced |
+| `kp_documents` | one version of a document | its sentences and which begin a line (cleared once superseded), digest, domain tags, status `waiting`, `reading` (with a lease), `read` or `failed`, and what it replaced |
 | `kp_pages` | a page | title (unique for its readers), domain tags, the question it was started from, the published version and the version search holds |
 | `kp_facts` | a statement | its page, quote and sentence, or who said it; state, relation and the fact it is about |
-| `kp_page_versions` | a published page | the lines as a snapshot: a page changes only when it is published, or when code takes a line off |
+| `kp_page_versions` | a published page | the lines as a snapshot, each with its document's heading: a page changes only when it is published, or when code takes a line off |
 | `kp_decisions` | a decision | who, when, what; what "take back" reads |
 
 ## A fact's states

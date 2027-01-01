@@ -71,6 +71,7 @@ does not know is ignored, and `shared/api/contract.test.ts` fails when the contr
 
 - Three parts, always in the same places: where to go (the navigation, on every page), which conversation (its column, on the chat), and the work, under one bar that names it.
 - Work to do is a page with its count in the navigation. News is behind the bell at the end of the bar. What a pipeline started is not among a person's conversations: System runs is a page laid out as the chat is, its list in the same column.
+- Knowledge is laid out the same way: its pages in a column, the open one beside it as an article. Reading comes first, for an editor too; what changes a page is behind **Edit**.
 - The navigation groups the pages by what a person comes for, and each page has an icon. A new page joins a group; it does not get a place of its own.
   What belongs to the person or to no conversation (uploading documents, the theme, the account) is at its foot.
 - Folded to icons, everything keeps its name (`title`, `sr-only`) and its count, which stands under the icon and not over it (beside it, on the bell), and no button goes away. The two choices, folded and conversations put away, are remembered.

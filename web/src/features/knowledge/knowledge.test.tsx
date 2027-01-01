@@ -1,6 +1,6 @@
 // The knowledge pages as an editor and a reader use them, against a fake API.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, json } from "@/test/fakeApi";
@@ -19,7 +19,7 @@ const fact = (id: string, statement: string, more: object = {}) => ({
   effective_on: null, said_by: null, gone: false, created_at: null, ...more,
 });
 const line = (fact_id: string, statement: string, more: object = {}) => ({
-  fact_id, statement, effective_on: null, before: [], said_by: null, sources: [{ document_id: "d0", title: "travel.pdf", quote: `${statement} (as written)` }], ...more,
+  fact_id, statement, effective_on: null, before: [], said_by: null, sources: [{ fact_id, document_id: "d0", title: "travel.pdf", quote: `${statement} (as written)` }], ...more,
 });
 const old = fact("f0", "Hotels: 220 dollars.", { state: "accepted", document_title: "travel.pdf" });
 const change = fact("f1", "Hotels: 260 dollars.", { relation: "replaces", other: old, effective_on: "2027-03-01" });
@@ -35,7 +35,7 @@ function show(hash: string, routes: Parameters<typeof fakeApi>[0] = {}, { editor
     </QueryClientProvider>,
   );
   const all = (selector: string) => [...view.container.querySelectorAll(selector)].map((item) => item.textContent ?? "");
-  return { api, user: userEvent.setup(), all, container: view.container };
+  return { api, user: userEvent.setup(), all, container: view.container, side: () => within(screen.getByRole("complementary", { name: "Knowledge pages" })) };
 }
 
 const detail = (more: object = {}) => ({ can_edit: false, page: page("p1", "Business travel"), lines: [line("f0", "Hotels: 220 dollars.")], published_at: "2026-12-30T09:00:00Z", published_by: "Kim", draft: null, facts: [], versions: [], ...more });
@@ -52,32 +52,87 @@ describe("the list of pages", () => {
     expect(first).toContain("1 contradiction to settle");
     expect(second).toContain("Support Copilot");
     expect(all(".knowledge-needs")).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Start a page" }).getAttribute("href")).toBe("#/knowledge/new");
+    expect(screen.getAllByRole("link", { name: "Start a page" }).map((start) => start.getAttribute("href"))).toEqual(["#/knowledge/new", "#/knowledge/new"]);
   });
 
   it("shows a reader the pages and the map, and nothing of the review", async () => {
-    show("#/knowledge", {}, { editor: false, pages: [page("p2", "Flights")] });
-    expect((await screen.findByRole("link", { name: "Flights" })).getAttribute("href")).toBe("#/knowledge/pages/p2");
-    expect(within(screen.getByRole("navigation", { name: "Knowledge" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Pages", "Map"]);
+    const { all, side } = show("#/knowledge", {}, { editor: false, pages: [page("p2", "Flights")] });
+    await waitFor(() => expect(all(".knowledge-item")).toHaveLength(1));
+    expect(side().getByRole("link", { name: "Flights" }).getAttribute("href")).toBe("#/knowledge/pages/p2");
+    expect(within(side().getByRole("navigation", { name: "Knowledge" })).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["All pages", "Map"]);
     expect(screen.queryByRole("link", { name: "Start a page" })).toBeNull();
+  });
+
+  it("stays beside an open page, with that one marked, and finds a page by its name", async () => {
+    const { all, side, user } = show("#/knowledge/pages/p1", { "GET /v1/knowledge/pages/p1": () => json(detail()) }, { pages: [travel, page("p2", "Hợp đồng"), page("p3", "Parking", { published_version: null })] });
+    await waitFor(() => expect(all(".knowledge-side-page")).toEqual(["Business travel", "Hợp đồng", "ParkingDraft"]));
+    expect(side().getByRole("link", { current: "page" }).textContent).toBe("Business travel");
+    await user.type(side().getByRole("searchbox", { name: "Search pages" }), "hop dong");
+    expect(all(".knowledge-side-page")).toEqual(["Hợp đồng"]);
+    await user.type(side().getByRole("searchbox", { name: "Search pages" }), "x");
+    expect(side().getByText("No page has “hop dongx” in its title.")).toBeTruthy();
   });
 });
 
+const reading = (lines: object[], more: object = {}) => show("#/knowledge/pages/p1", { "GET /v1/knowledge/pages/p1": () => json(detail({ lines, ...more })) }, { editor: Boolean((more as { can_edit?: boolean }).can_edit) });
+
 describe("one page", () => {
-  it("shows a reader each line with the document's own words, and what it replaced", async () => {
-    const lines = [line("f1", "Hotels: 260 dollars.", { effective_on: "2027-03-01", before: [{ statement: "Hotels: 220 dollars." }] }), line("f3", "Ask Bo first.", { said_by: "Kim", sources: [] })];
-    const { all } = show("#/knowledge/pages/p1", { "GET /v1/knowledge/pages/p1": () => json(detail({ lines })) }, { editor: false });
+  it("reads as an article, and a source's number opens the document's own words with a way to them", async () => {
+    const march = { fact_id: "f9", document_id: "d9", title: "march.pdf", quote: "Trains, second class." };
+    const lines = [line("f0", "Hotels: 220 dollars."), line("f4", "Trains: second class.", { sources: [march] }), line("f3", "Ask Bo first.", { said_by: "Kim", sources: [] })];
+    const { all, user } = reading(lines);
+    await waitFor(() => expect(all(".knowledge-line")).toEqual(["Hotels: 220 dollars.1", "Trains: second class.2", "Ask Bo first.Stated by Kim. No document says this."]));
+    expect(all(".knowledge-sources li")).toEqual(["1. travel.pdf", "2. march.pdf"]);
+    expect(all(".knowledge-quote")).toEqual([]);
+
+    const number = screen.getByRole("button", { name: "Source 2: march.pdf" });
+    await user.click(number);
+    expect(all(".knowledge-quote")).toEqual(["“Trains, second class.”march.pdf"]);
+    expect(screen.getByRole("link", { name: "Show it in the document" }).getAttribute("href")).toBe("#/knowledge/documents/d9?quote=f9");
+    await user.click(number);
+    expect(all(".knowledge-quote")).toEqual([]);
+    for (const name of ["Publish", "Add", "Take it away from readers"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
+  });
+
+  it("puts lines under their document's headings, and leaves out a heading that is over all of them", async () => {
+    const { container, all } = reading([line("a", "Ask first."), line("b", "Hotels: 220.", { section: "Hotels" }), line("c", "Breakfast too.", { section: "HOTELS" }), line("d", "Second class.", { section: "Trains" })]);
+    await waitFor(() => expect(all(".knowledge-lines h3")).toEqual(["Hotels", "Trains"]));
+    expect([...container.querySelectorAll(".knowledge-lines section")].map((section) => section.querySelectorAll("li").length)).toEqual([1, 2, 1]);
+    cleanup();
+    const one = reading([line("b", "Hotels: 220.", { section: "Hotels" })]);
+    await waitFor(() => expect(one.all(".knowledge-line")).toHaveLength(1));
+    expect(one.all(".knowledge-lines h3")).toEqual([]);
+  });
+
+  it("keeps what is out of date behind a click, and shows what still holds until a later date", async () => {
+    const before = [{ statement: "Hotels: 220 dollars." }];
+    const { all, user } = reading([line("f1", "Hotels: 260 dollars.", { effective_on: "2020-03-01", before }), line("f2", "Meals: 70 dollars.", { effective_on: "2999-03-01", before: [{ statement: "Meals: 60 dollars." }] })]);
     await waitFor(() => expect(all(".knowledge-line")).toHaveLength(2));
-    const [first, second] = all(".knowledge-line");
-    for (const words of ["Hotels: 260 dollars.", "Before", "Hotels: 220 dollars.", "travel.pdf", "“Hotels: 260 dollars. (as written)”"]) expect(first).toContain(words);
-    expect(second).toContain("Stated by Kim. No document says this.");
-    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(all(".knowledge-line")[0]).not.toContain("220");
+    expect(all(".knowledge-line")[1]).toContain("Until then: Meals: 60 dollars.");
+    await user.click(screen.getByRole("button", { name: /^Since/ }));
+    expect(all(".knowledge-line")[0]).toContain("Before: Hotels: 220 dollars.");
+  });
+
+  it("gives an editor the same page to read, with what it needs and Edit beside it", async () => {
+    const { container, all } = reading([line("f0", "Hotels: 220 dollars.")], { can_edit: true, page: travel, draft: [], facts: [change] });
+    expect((await screen.findByRole("link", { name: "Edit" })).getAttribute("href")).toBe("#/knowledge/pages/p1/edit");
+    expect(all(".knowledge-page .knowledge-needs")).toEqual(["1 contradiction to settle · Look at it"]);
+    expect(container.querySelector(".fact-card")).toBeNull();
+  });
+
+  it("opens a page nobody published yet for its editor to work on", async () => {
+    reading([], { can_edit: true, page: page("p1", "Business travel", { published_version: null }), draft: [line("f0", "Hotels: 220 dollars.")] });
+    expect(await screen.findByText("Nobody can read this yet")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Done" })).toBeNull();
   });
 
   it("shows an editor what publishing changes, and publishes the version they were looking at", async () => {
     const next = [line("f1", "Hotels: 260 dollars."), line("f4", "Trains: second class.")];
     const lines = [line("f1", "Hotels: 220 dollars."), line("f5", "Taxis are paid back.")];
-    const { api, user, container, all } = show("#/knowledge/pages/p1", {
+    const { api, user, container, all } = show("#/knowledge/pages/p1/edit", {
       "GET /v1/knowledge/pages/p1": () => json(detail({ can_edit: true, page: page("p1", "Business travel", { published_version: 3, unpublished_changes: true }), lines, draft: next })),
       "POST /v1/knowledge/pages/p1/publish": () => json({ detail: "Somebody published meanwhile." }, 409),
     });
@@ -157,13 +212,46 @@ describe("the documents", () => {
     const [march, scan] = all(".knowledge-document");
     for (const words of ["A newer version", "3 statements", "1 left out"]) expect(march).toContain(words);
     expect(scan).toContain("Could not be read: the model did not answer");
-    expect(screen.getAllByRole("link", { name: "What it changes" }).map((link) => link.getAttribute("href"))).toEqual(["#/knowledge/documents/d1"]);
+    expect(screen.getAllByRole("link", { name: "What it changes" }).map((link) => link.getAttribute("href"))).toEqual(["#/knowledge/documents/d1/changes"]);
+    expect(screen.getByRole("link", { name: "march.pdf" }).getAttribute("href")).toBe("#/knowledge/documents/d1");
+  });
+
+  const blocks = [
+    { kind: "heading", level: 1, first: 0, sentences: ["Travel"] },
+    { kind: "text", first: 1, sentences: ["Hotels cost **220** dollars.", "Breakfast is included.", "Ask ![us](https://evil.example/x.png) first."] },
+    { kind: "bullet", first: 4, sentences: ["Trains."] },
+    { kind: "bullet", first: 5, sentences: ["Buses."] },
+    { kind: "row", first: 6, sentences: ["| Plan | Price |"] },
+    { kind: "row", first: 7, sentences: ["| Pro | 29 |"] },
+  ];
+  const text = (more: object = {}) => ({ id: "d1", title: "travel.md", domains: null, queued_at: "2026-12-30T09:00:00Z", unread: 0, can_edit: false, blocks, quotes: [{ fact_id: "f0", page_id: "p1", page_title: "Business travel", first: 1, last: 2 }], ...more });
+
+  it("shows a document as a document, marks what a page quotes, and goes to the sentence that was asked for", async () => {
+    const scrolled = vi.fn<() => void>();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    const { container, all } = show("#/knowledge/documents/d1?quote=f0", { "GET /v1/knowledge/documents/d1": () => json(text({ unread: 2 })) }, { editor: false });
+    await waitFor(() => expect(all(".knowledge-text .markdown h2")).toEqual(["Travel"]));
+    expect(all(".document-quote")).toEqual(["Hotels cost 220 dollars.", "Breakfast is included."]);
+    expect(container.querySelector(".document-quote")?.getAttribute("href")).toBe("#/knowledge/pages/p1");
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect([all(".markdown ul > li"), all(".markdown th"), all(".markdown td")]).toEqual([["Trains.", "Buses."], ["Plan", "Price"], ["Pro", "29"]]);
+    expect(container.querySelector(".markdown img, .markdown a:not(.document-quote)")).toBeNull();
+    expect(screen.getByText(/The last 2 sentences are not shown/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "What it changes" })).toBeNull();
+  });
+
+  it("says when the sentence is gone, or the document is not theirs", async () => {
+    show("#/knowledge/documents/d1?quote=f9", { "GET /v1/knowledge/documents/d1": () => json(text()) });
+    expect(await screen.findByText(/no longer in this document/)).toBeTruthy();
+    cleanup();
+    show("#/knowledge/documents/d2", {}, { editor: false });
+    expect(await screen.findByText(/does not exist, or is not yours/)).toBeTruthy();
   });
 
   it("shows one document's effect on every page, counting a contradiction between two pages once", async () => {
     const across = { ...change, page_id: "p1" };
     const pages = [{ page: travel, facts: [across, fact("f6", "Meals: 60 dollars.", { state: "accepted" })] }, { page: page("p2", "Flights"), facts: [across, fact("f7", "Seats: economy.")] }];
-    const { all } = show("#/knowledge/documents/d1", { "GET /v1/knowledge/documents/d1/changes": () => json({ document: { id: "d1", title: "march.pdf", status: "read" }, pages }) });
+    const { all } = show("#/knowledge/documents/d1/changes", { "GET /v1/knowledge/documents/d1/changes": () => json({ document: { id: "d1", title: "march.pdf", status: "read" }, pages }) });
     await waitFor(() => expect(all(".changed-page")).toHaveLength(2));
     expect(all(".document-summary")).toEqual(["Touches 2 pages · 1 line changes or contradicts what is known · 1 new to review"]);
     expect(all(".changed-page")[0]).toContain("On the page: Meals: 60 dollars.");

@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Agent Core API",
     "description": "A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the\nagent asks for, and lists its own past sessions. One graph serves every domain; `X-Domain` picks which (default `ecorp`).\n\n**Who is calling.** Behind the front door (the authlimit service) a client sends `Authorization: Bearer <access token>`; the door\nverifies it and gives the API a signed identity, so the tenant and person are never taken from a header or a body. Only a deployment run\nwith `AUTH_MODE=headers` (a developer's machine, the tests) reads `X-Tenant-Id` and `X-Principal-Id` as sent. Everything a caller reads or\nchanges is scoped to its tenant and person.\n\n**Errors.** A refusal the application makes is the canonical envelope `{\"code\", \"message\", \"details\"}`; switch on `code`, not on the\ntext. A turn's own failures arrive as an `error` event on its stream, in the same shape.\n\n**Streams.** `POST /chat/stream/queued` and `GET /ingest/stream/{job_id}` answer with server-sent events, which OpenAPI describes only\nas a `text/event-stream` body; the event vocabulary is in the first route's description.\n\n**Compatibility.** Ignore an event `type`, an error `code` or a status value you do not know: a later version may add one.\n",
-    "version": "4.40.1"
+    "version": "4.41.0"
   },
   "servers": [
     {
@@ -5150,6 +5150,106 @@
         }
       }
     },
+    "/v1/knowledge/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Read Knowledge Document",
+        "description": "The text of a document the pages were read from, with the sentences published pages quote. For a knowledge editor, and for staff once a page they may read quotes it.",
+        "operationId": "read_knowledge_document_v1_knowledge_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "x-tenant-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the tenant, as sent. Ignored in identity mode.",
+              "title": "X-Tenant-Id"
+            },
+            "description": "Header mode only: the tenant, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-principal-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Header mode only: the principal, as sent. Ignored in identity mode.",
+              "title": "X-Principal-Id"
+            },
+            "description": "Header mode only: the principal, as sent. Ignored in identity mode."
+          },
+          {
+            "name": "x-internal-identity",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it.",
+              "title": "X-Internal-Identity"
+            },
+            "description": "Identity mode only: the front door's signed identity. Never send it yourself; the front door overwrites it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeDocumentText"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such document for this caller."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/knowledge/documents/{document_id}/changes": {
       "get": {
         "tags": [
@@ -8400,6 +8500,54 @@
         ],
         "title": "IngestUploadResult"
       },
+      "KnowledgeBlock": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "heading",
+              "text",
+              "bullet",
+              "number",
+              "row"
+            ],
+            "title": "Kind"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "A heading's, from 1."
+          },
+          "first": {
+            "type": "integer",
+            "title": "First",
+            "description": "The number of its first sentence in the document; the others follow."
+          },
+          "sentences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sentences",
+            "description": "As written, credentials masked. A table row keeps its bars and a numbered item its number."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "first",
+          "sentences"
+        ],
+        "title": "KnowledgeBlock",
+        "description": "A heading, a paragraph, one item of a list or one row of a table."
+      },
       "KnowledgeDecision": {
         "properties": {
           "decision": {
@@ -8594,6 +8742,78 @@
           "status"
         ],
         "title": "KnowledgeDocumentStatus"
+      },
+      "KnowledgeDocumentText": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Its newest version, which may not be the one asked for."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domains"
+          },
+          "queued_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued At"
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread",
+            "description": "Sentences past the limit for one document, which are not here.",
+            "default": 0
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBlock"
+            },
+            "type": "array",
+            "title": "Blocks"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeQuote"
+            },
+            "type": "array",
+            "title": "Quotes",
+            "description": "In the document's order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "can_edit"
+        ],
+        "title": "KnowledgeDocumentText",
+        "description": "A document to read, and where the published pages quote it."
       },
       "KnowledgeDraft": {
         "properties": {
@@ -8967,6 +9187,18 @@
             },
             "type": "array",
             "title": "Sources"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "The heading it stands under in its document. Lines of one section follow each other."
           }
         },
         "type": "object",
@@ -9343,6 +9575,40 @@
         ],
         "title": "KnowledgePageStart"
       },
+      "KnowledgeQuote": {
+        "properties": {
+          "fact_id": {
+            "type": "string",
+            "title": "Fact Id"
+          },
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "page_title": {
+            "type": "string",
+            "title": "Page Title"
+          },
+          "first": {
+            "type": "integer",
+            "title": "First"
+          },
+          "last": {
+            "type": "integer",
+            "title": "Last"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fact_id",
+          "page_id",
+          "page_title",
+          "first",
+          "last"
+        ],
+        "title": "KnowledgeQuote",
+        "description": "Sentences of a document that a published page quotes."
+      },
       "KnowledgeReview": {
         "properties": {
           "can_edit": {
@@ -9372,6 +9638,18 @@
       },
       "KnowledgeSource": {
         "properties": {
+          "fact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fact Id",
+            "description": "Names this quote in `GET /v1/knowledge/documents/{document_id}`."
+          },
           "document_id": {
             "anyOf": [
               {
@@ -9381,7 +9659,8 @@
                 "type": "null"
               }
             ],
-            "title": "Document Id"
+            "title": "Document Id",
+            "description": "Null when this caller may not open the document."
           },
           "title": {
             "anyOf": [

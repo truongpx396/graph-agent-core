@@ -30,7 +30,9 @@ export function DocumentsList({ names }: { names: Record<string, string> }) {
         {documents.map((doc) => (
           <li key={doc.id} className={cx("knowledge-document flex flex-col gap-1", card)}>
             <div className="flex flex-wrap items-baseline gap-x-3">
-              <span className="min-w-0 text-sm font-medium break-words text-ink">{doc.title}</span>
+              <a href={hashes.document(doc.id)} className={cx(link, "min-w-0 text-sm break-words")}>
+                {doc.title}
+              </a>
               {doc.changed && <span className="text-xs text-muted">A newer version</span>}
               {doc.status === "read" && (doc.facts ?? 0) > 0 && (
                 <a href={hashes.changes(doc.id)} className={cx(link, "ml-auto text-xs")}>
@@ -71,7 +73,11 @@ export function DocumentChanges({ id }: { id: string }) {
       {data && (
         <>
           <div>
-            <h2 className="text-base font-semibold break-words">{data.document.title}</h2>
+            <h2 className="text-base font-semibold break-words">
+              <a href={hashes.document(data.document.id)} className={link}>
+                {data.document.title}
+              </a>
+            </h2>
             <p className="document-summary text-sm text-ink-2">
               {[`Touches ${count(pages.length, "page", "pages")}`, conflicts > 0 && `${count(conflicts, "line changes or contradicts", "lines change or contradict")} what is known`, gone > 0 && `${count(gone, "line is", "lines are")} no longer in it`, fresh > 0 && `${fresh} new to review`]
                 .filter(Boolean)

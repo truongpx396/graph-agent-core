@@ -1,0 +1,19 @@
+meta {
+  name: Read a document
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}/v1/knowledge/documents/{{knowledgeDocumentId}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The text of a document the pages were read from, as headings, paragraphs, lists and rows, with the sentences published pages quote. For a knowledge editor, and for staff once a page they may read quotes it.
+}

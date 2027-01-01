@@ -278,7 +278,19 @@ async def the_search_copy_of_a_page_is_known_to_be_behind(store):
     assert await behind() == [(None, 1)]
 
 
+async def a_documents_text_is_its_newest_versions_also_under_an_older_id(store):
+    tenant, other = _tenant(), _tenant()
+    old, _ = await upload(store, tenant, "# Rules\n\nOne is one. Two is two.")
+    assert (await store.texts(tenant, [old.id, "nothing"]))[old.id].starts == [0, 1]
+    new, _ = await upload(store, tenant, "# Rules\n\nOne is two.", at=1)
+
+    texts = await store.texts(tenant, [old.id, new.id])
+    assert {asked: (doc.id, doc.sentences) for asked, doc in texts.items()} == dict.fromkeys((old.id, new.id), (new.id, ["# Rules", "One is two."]))
+    assert await store.texts(other, [old.id, new.id]) == {}
+
+
 CASES = [
+    a_documents_text_is_its_newest_versions_also_under_an_older_id,
     nothing_is_on_a_page_until_a_person_accepts_it,
     a_decision_is_made_once_and_can_be_taken_back,
     a_replacement_keeps_what_was_before_and_undoing_it_restores_exactly_that,

@@ -29,6 +29,11 @@ description: "Knowledge pages, in the two pull requests the maintainer asked for
 - [X] T016 [US8] Drafts from a conversation: `app/knowledge/drafts.py`
 - [X] T017 [US4] Search with pages against the recorded baseline, and single-fact questions: 36 of 48 and 46 of 46, after pages were given their own places
 
+## Phase 3: pages that read like pages
+
+- [X] T023 [US1] The article, its edit address, the column of pages and the search by name: `Article.tsx`, `PageEditor.tsx`, `Side.tsx`
+- [X] T024 [US1] The document viewer: `GET /v1/knowledge/documents/{id}`, `app/core/knowledge_text.py`, `DocumentView.tsx`
+
 ## Open
 
 - [x] T018 One document through the whole flow on the dev stack (2027-01-01, in a browser; what it found is in `quickstart.md`)

@@ -142,11 +142,11 @@ class PgKnowledgeStore:
                 same_audience = audience_of(old["domains"]) == audience_of(doc.domains)
                 if old["id"] == doc.id or (doc.queued_at is not None and old["queued_at"] > doc.queued_at) or (old["digest"] == digest and same_audience):
                     return Registered(read_it=False)
-                await conn.execute("UPDATE kp_documents SET superseded_by = %s, sentences = '{}' WHERE tenant = %s AND id = %s", (doc.id, doc.tenant, old["id"]))
+                await conn.execute("UPDATE kp_documents SET superseded_by = %s, sentences = '{}', starts = '{}' WHERE tenant = %s AND id = %s", (doc.id, doc.tenant, old["id"]))
             await conn.execute(
-                "INSERT INTO kp_documents (tenant, id, source, title, domains, digest, sentences, uploaded_by, queued_at, replaces, unread) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()), %s, %s)",
-                (doc.tenant, doc.id, doc.source, doc.title, list(doc.domains) if doc.domains else None, digest, doc.sentences, doc.uploaded_by, doc.queued_at,
+                "INSERT INTO kp_documents (tenant, id, source, title, domains, digest, sentences, starts, uploaded_by, queued_at, replaces, unread) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()), %s, %s)",
+                (doc.tenant, doc.id, doc.source, doc.title, list(doc.domains) if doc.domains else None, digest, doc.sentences, doc.starts, doc.uploaded_by, doc.queued_at,
                  old["id"] if old else None, doc.unread),
             )
             return Registered(read_it=True) if old is None else await self._carry_over(conn, doc, same_audience=same_audience)
@@ -255,6 +255,16 @@ class PgKnowledgeStore:
                 (tenant, document_id, document_id, limit),
             )
             return [KnowledgeDocument(**{**row, "domains": _tags(row["domains"]), "sentences": []}) for row in await fetch_dicts(cur)]
+
+    async def texts(self, tenant: str, document_ids: Sequence[str]) -> dict[str, KnowledgeDocument]:
+        async with get_connection() as conn:
+            cur = await conn.execute(
+                "SELECT asked.id AS asked, d.id, d.tenant, d.source, d.title, d.domains, d.sentences, d.starts, d.uploaded_by, d.status, d.queued_at, d.unread "
+                "FROM kp_documents asked JOIN kp_documents d ON d.tenant = asked.tenant AND d.source = asked.source AND d.superseded_by IS NULL "
+                "WHERE asked.tenant = %s AND asked.id = ANY(%s)",
+                (tenant, list(document_ids)),
+            )
+            return {row.pop("asked"): KnowledgeDocument(**{**row, "domains": _tags(row["domains"])}) for row in await fetch_dicts(cur)}
 
     async def pages(self, tenant: str) -> list[Page]:
         async with get_connection() as conn:

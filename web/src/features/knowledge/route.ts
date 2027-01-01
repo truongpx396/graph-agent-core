@@ -4,9 +4,10 @@ import { useSyncExternalStore } from "react";
 // and the back button works. An id the server did not make is not one: it goes into a request's path.
 export type KnowledgeRoute =
   | { at: "pages" }
-  | { at: "page"; id: string }
+  | { at: "page"; id: string; editing: boolean }
   | { at: "review" }
   | { at: "documents" }
+  | { at: "document"; id: string; quote: string | null }
   | { at: "changes"; id: string }
   | { at: "map"; around: string | null }
   | { at: "new"; title: string; question: string }
@@ -16,11 +17,13 @@ const ID = /^[\w-]{1,64}$/;
 
 export function readRoute(hash: string): KnowledgeRoute {
   const [path = "", query = ""] = hash.replace(/^#\/knowledge\/?/, "").split("?");
-  const [part = "", raw = ""] = path.split("/");
+  const [part = "", raw = "", more = ""] = path.split("/");
   const params = new URLSearchParams(query);
-  if (part === "pages" && ID.test(raw)) return { at: "page", id: raw };
-  if (part === "documents") return ID.test(raw) ? { at: "changes", id: raw } : { at: "documents" };
-  if (part === "map") return { at: "map", around: ID.exec(params.get("around") ?? "")?.[0] ?? null };
+  if (part === "pages" && ID.test(raw)) return { at: "page", id: raw, editing: more === "edit" };
+  const named = (key: string) => ID.exec(params.get(key) ?? "")?.[0] ?? null;
+  if (part === "documents" && ID.test(raw)) return more === "changes" ? { at: "changes", id: raw } : { at: "document", id: raw, quote: named("quote") };
+  if (part === "documents") return { at: "documents" };
+  if (part === "map") return { at: "map", around: named("around") };
   if (part === "new") return { at: "new", title: params.get("title") ?? "", question: params.get("question") ?? "" };
   if (part === "drafts" && raw) {
     try {
@@ -39,7 +42,10 @@ export const hashes = {
   map: "#/knowledge/map",
   new: "#/knowledge/new",
   page: (id: string) => `#/knowledge/pages/${id}`,
-  changes: (id: string) => `#/knowledge/documents/${id}`,
+  edit: (id: string) => `#/knowledge/pages/${id}/edit`,
+  /** The document's text; with a quote, at the sentence a page took it from. */
+  document: (id: string, quote?: string | null) => `#/knowledge/documents/${id}${quote ? `?quote=${quote}` : ""}`,
+  changes: (id: string) => `#/knowledge/documents/${id}/changes`,
   around: (id: string) => `#/knowledge/map?around=${id}`,
   drafts: (threadId: string) => `#/knowledge/drafts/${encodeURIComponent(threadId)}`,
 };

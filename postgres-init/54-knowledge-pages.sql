@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS kp_documents (
     error TEXT,
     PRIMARY KEY (tenant, id)
 );
+-- The sentences that begin a line of their own, so the viewer can show paragraphs (pattern 226). Empty for a document kept before this column.
+ALTER TABLE kp_documents ADD COLUMN IF NOT EXISTS starts INT[] NOT NULL DEFAULT '{}';
 -- One newest version per source, also when two uploads of one file finish at once.
 CREATE UNIQUE INDEX IF NOT EXISTS kp_documents_newest_idx ON kp_documents (tenant, source) WHERE superseded_by IS NULL;
 CREATE INDEX IF NOT EXISTS kp_documents_queue_idx ON kp_documents (queued_at) WHERE status IN ('waiting', 'reading');

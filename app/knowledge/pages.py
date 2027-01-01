@@ -9,6 +9,7 @@ import logging
 import uuid
 import zipfile
 from collections.abc import Sequence
+from typing import Any
 
 from app.core import metrics
 from app.core.knowledge_pages import (
@@ -18,6 +19,7 @@ from app.core.knowledge_pages import (
     page_lines,
     plain,
 )
+from app.core.knowledge_text import blocks_of, section_of
 from app.core.security import SecurityCtx, author_label
 from app.ingestion import ingestor
 from app.knowledge import facts_index
@@ -72,9 +74,30 @@ async def state_fact(ctx: SecurityCtx, page_id: str, statement: str) -> bool:
     return added
 
 
+async def lines_now(tenant: str, page_id: str) -> list[dict[str, Any]]:
+    """The page as publishing would make it, each line under the heading its words stand under in the document. Kept with the version, so a reader never sees a heading nobody published."""
+    facts = await knowledge_store.get().facts(tenant, page_id=page_id)
+    standing = [f for f in facts if f.state in ("accepted", "replaced") and f.document_id and f.sentence is not None]
+    texts = await knowledge_store.get().texts(tenant, sorted({f.document_id for f in standing if f.document_id})) if standing else {}
+    # A replaced fact stays with the version it was read from: in a newer one its sentence is another.
+    blocks = {document_id: blocks_of(doc.sentences, doc.starts) for document_id, doc in texts.items() if doc.id == document_id}
+    sections = {f.id: section for f in standing if (section := section_of(blocks.get(f.document_id or "", []), f.sentence or 0))}
+    return page_lines(facts, sections)
+
+
+async def quotes_on_pages(tenant: str, doc: KnowledgeDocument, pages: Sequence[Page]) -> list[tuple[Fact, Page]]:
+    """The facts of this document that one of these pages quotes as it is published, in the document's order."""
+    facts = {f.id: f for f in await knowledge_store.get().facts(tenant, source=doc.source, states=("accepted", "repeat")) if f.document_id == doc.id and f.quote and f.sentence is not None}
+    found = []
+    for page in (p for p in pages if p.published_version and p.id in {f.page_id for f in facts.values()}):
+        version = await knowledge_store.get().version(tenant, page.id)
+        found += [(facts[s["fact_id"]], page) for line in (version.lines if version else []) for s in line["sources"] if s["fact_id"] in facts]
+    return sorted(found, key=lambda at: at[0].sentence or 0)
+
+
 async def publish(ctx: SecurityCtx, page: Page, *, reason: str = "") -> PageVersion | None:
     """The page as its accepted facts make it now. None when someone published meanwhile, or no fact is accepted."""
-    lines = page_lines(await knowledge_store.get().facts(ctx["tenant"], page_id=page.id))
+    lines = await lines_now(ctx["tenant"], page.id)
     if not lines:
         return None
     version = await knowledge_store.get().publish(ctx["tenant"], page.id, title=page.title, lines=lines, by=author_label(ctx), reason=reason, expected=page.published_version)

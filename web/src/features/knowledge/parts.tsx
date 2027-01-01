@@ -1,6 +1,6 @@
 // What several of the knowledge pages draw: a document's own words, the state of a list, and who reads a page.
 import type { ReactNode } from "react";
-import type { KnowledgeLine, KnowledgePage } from "@/shared/api";
+import type { KnowledgePage } from "@/shared/api";
 import { cx, retryLine, skeleton } from "@/shared/lib/classes";
 
 export const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -18,35 +18,6 @@ export function Quote({ title, words }: { title?: string | null | undefined; wor
       <blockquote className="m-0 break-words">“{words}”</blockquote>
       {title && <figcaption className="mt-0.5 text-muted">{title}</figcaption>}
     </figure>
-  );
-}
-
-/** One line of a page as a reader sees it: what it says, what it replaced, and where that is written. */
-export function Line({ line, mark }: { line: KnowledgeLine; mark?: string | undefined }) {
-  const sources = (line.sources ?? []).filter((source) => source.quote);
-  return (
-    <li className="knowledge-line flex flex-col gap-1 border-b border-line py-2.5 last:border-0">
-      <p className="text-base break-words text-ink">
-        {mark && <span className="mr-1.5 rounded-full bg-accent-soft px-1.5 text-xs font-semibold text-accent">{mark}</span>}
-        {line.statement}
-      </p>
-      {(line.before ?? []).map((earlier) => (
-        <p key={earlier.statement} className="text-xs text-muted">
-          Before{line.effective_on ? ` ${day(line.effective_on)}` : ""}: <s>{earlier.statement}</s>
-        </p>
-      ))}
-      {line.said_by && <p className="text-xs text-muted">Stated by {line.said_by}. No document says this.</p>}
-      {sources.length > 0 && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted">{sources.map((source) => source.title ?? "A conversation").join(", ")}</summary>
-          <div className="mt-1.5 flex flex-col gap-2">
-            {sources.map((source) => (
-              <Quote key={`${source.document_id ?? ""}${source.quote ?? ""}`} title={source.title} words={source.quote ?? ""} />
-            ))}
-          </div>
-        </details>
-      )}
-    </li>
   );
 }
 

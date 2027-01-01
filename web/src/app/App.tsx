@@ -17,7 +17,7 @@ import { type Count, SideNav } from "./SideNav";
 import { PAGE_TITLE, showView, useView, type View } from "./view";
 
 /** A page of cards or tables has room for more than a line of text has. */
-const WIDE: ReadonlySet<View> = new Set(["apps", "controls", "knowledge"]);
+const WIDE: ReadonlySet<View> = new Set(["apps", "controls"]);
 /** A conversation was chosen on another page: the chat shows it. */
 const toChat = () => {
   showView("chat");
@@ -206,7 +206,7 @@ export function App() {
           {signedIn && <NoticesBell inbox={inbox} names={names} onOpen={toChat} />}
           {signedOut && <AuthBox />}
         </header>
-        <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !talking && "pt-4 phone:pt-3", WIDE.has(view) ? "max-w-5xl" : "max-w-[760px]")}>
+        <div className={cx("mx-auto flex min-h-0 w-full flex-1 flex-col px-5 pb-3 phone:px-3 phone:pb-[max(0.5rem,env(safe-area-inset-bottom))]", !talking && "pt-4 phone:pt-3", view === "knowledge" ? "desk:p-0" : WIDE.has(view) ? "max-w-5xl" : "max-w-[760px]")}>
           <div hidden={!talking} className="flex min-h-0 flex-1 flex-col">
             <Transcript history={history} welcome={<Welcome agent={agent} signedOut={signedOut} onAsk={ask} />} />
             {/* Above the composer, where the person is looking; not before the conversation it belongs to is on screen. */}

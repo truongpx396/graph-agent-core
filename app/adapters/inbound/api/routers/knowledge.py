@@ -14,10 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.adapters.inbound.api.deps import get_ctx, get_domain, openable_domains
 from app.adapters.inbound.api.schemas import (
+    KnowledgeBlock,
     KnowledgeDecision,
     KnowledgeDocumentChanges,
     KnowledgeDocumentList,
     KnowledgeDocumentStatus,
+    KnowledgeDocumentText,
     KnowledgeDraft,
     KnowledgeDraftKeep,
     KnowledgeDraftList,
@@ -34,6 +36,7 @@ from app.adapters.inbound.api.schemas import (
     KnowledgePagePublish,
     KnowledgePageRename,
     KnowledgePageStart,
+    KnowledgeQuote,
     KnowledgeReview,
     KnowledgeStatement,
     KnowledgeVersion,
@@ -47,8 +50,9 @@ from app.core.knowledge_pages import (
     clean_title,
     is_read,
     may_see,
-    page_lines,
 )
+from app.core.knowledge_text import blocks_of, quote_ends
+from app.core.scrubbing import scrub
 from app.core.security import SecurityCtx
 from app.core.session_access import Action, split_names
 from app.domains.registry import DOMAINS
@@ -74,6 +78,7 @@ VERSION_LIMIT = 20
 _EDITOR: dict[int | str, dict[str, Any]] = {403: {"description": "Not a knowledge editor."}}
 _PAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such page for this caller."}}
 _NO_PAGE = "no such page"
+_NO_DOCUMENT = "no such document"
 _NOT_A_STATEMENT = "A page cannot say that: one plain sentence, with no credential, account number or instruction to the assistant."
 
 
@@ -102,6 +107,19 @@ def _page_out(page: Page) -> KnowledgePage:
 def _published_out(page: Page) -> KnowledgePage:
     """A page as somebody who does not edit sees it: that there is a draft, a conflict or a doubt about it is the editors' business."""
     return KnowledgePage(id=page.id, title=page.title, domains=list(page.domains) if page.domains else None, published_version=page.published_version, accepted=page.accepted)
+
+
+def _opens_documents(ctx: SecurityCtx) -> bool:
+    """Whether this caller may read a whole document that answers them. A customer may not: what they get is the pages and the answers."""
+    return may_edit_knowledge(ctx, settings) or _sees(ctx, None)
+
+
+def _lines_out(ctx: SecurityCtx, lines: Sequence[dict[str, Any]]) -> list[KnowledgeLine]:
+    out = [KnowledgeLine.model_validate(line) for line in lines]
+    if not _opens_documents(ctx):
+        for source in (s for line in out for s in line.sources):
+            source.document_id = None
+    return out
 
 
 def _fact_out(fact: Fact, others: dict[str, Fact]) -> KnowledgeFact:
@@ -144,12 +162,11 @@ async def read_knowledge_page(page_id: str, ctx: SecurityCtx = Depends(get_ctx))
     store, tenant = knowledge_store.get(), ctx["tenant"]
     published = await store.version(tenant, page.id)
     detail = KnowledgePageDetail(
-        can_edit=can_edit, page=_page_out(page) if can_edit else _published_out(page), lines=[KnowledgeLine.model_validate(line) for line in published.lines] if published else [],
+        can_edit=can_edit, page=_page_out(page) if can_edit else _published_out(page), lines=_lines_out(ctx, published.lines) if published else [],
         published_at=published.published_at if published else None, published_by=published.published_by if published else None,
     )
     if can_edit:
-        facts = await store.facts(tenant, page_id=page.id)
-        detail.draft = [KnowledgeLine.model_validate(line) for line in page_lines(facts)]
+        detail.draft = _lines_out(ctx, await knowledge.lines_now(tenant, page.id))
         detail.facts = await _with_others(ctx, await store.facts(tenant, page_id=page.id, undecided=True))
         detail.versions = [KnowledgeVersion(version=v.version, published_by=v.published_by, published_at=v.published_at, reason=v.reason) for v in await store.versions(tenant, page.id, VERSION_LIMIT)]
     return detail
@@ -256,6 +273,25 @@ def _status_out(doc: KnowledgeDocument) -> KnowledgeDocumentStatus:
     return KnowledgeDocumentStatus.model_validate({**asdict(doc), "domains": list(doc.domains) if doc.domains else None, "changed": doc.replaces is not None})
 
 
+@router.get("/documents/{document_id}", response_model=KnowledgeDocumentText, responses={404: {"description": "No such document for this caller."}})
+async def read_knowledge_document(document_id: str, ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeDocumentText:
+    """The text of a document the pages were read from, with the sentences published pages quote. For a knowledge editor, and for staff once a page they may read quotes it."""
+    store, tenant = knowledge_store.get(), ctx["tenant"]
+    doc = (await store.texts(tenant, [document_id])).get(document_id)
+    if doc is None or not _sees(ctx, doc.domains) or not _opens_documents(ctx):
+        raise HTTPException(404, _NO_DOCUMENT)
+    can_edit = may_edit_knowledge(ctx, settings)
+    quotes = await knowledge.quotes_on_pages(tenant, doc, [p for p in await store.pages(tenant) if _sees(ctx, p.domains)])
+    if not quotes and not can_edit:
+        raise HTTPException(404, _NO_DOCUMENT)
+    return KnowledgeDocumentText(
+        id=doc.id, title=doc.title, domains=list(doc.domains) if doc.domains else None, queued_at=doc.queued_at, unread=doc.unread, can_edit=can_edit,
+        # Kept as it was uploaded, so it is masked here, as a tool's output is on its way to a person.
+        blocks=[KnowledgeBlock(kind=b.kind, level=b.level, first=b.first, sentences=[scrub(s) for s in b.sentences]) for b in blocks_of(doc.sentences, doc.starts)],
+        quotes=[KnowledgeQuote(fact_id=f.id, page_id=p.id, page_title=p.title, first=f.sentence or 0, last=quote_ends(f.quote or "", doc.sentences, f.sentence or 0)) for f, p in quotes],
+    )
+
+
 @router.get("/documents/{document_id}/changes", response_model=KnowledgeDocumentChanges, responses={404: {"description": "No such document for this caller."}})
 async def read_document_changes(document_id: str, ctx: SecurityCtx = Depends(get_ctx)) -> KnowledgeDocumentChanges:
     """What this document changes: every page it says something on, what it adds there, what it contradicts or replaces, and which lines it no longer supports. A knowledge editor only."""
@@ -263,7 +299,7 @@ async def read_document_changes(document_id: str, ctx: SecurityCtx = Depends(get
     store, tenant = knowledge_store.get(), ctx["tenant"]
     doc = next(iter(await store.documents(tenant, 1, document_id=document_id)), None)
     if doc is None or not _sees(ctx, doc.domains):
-        raise HTTPException(404, "no such document")
+        raise HTTPException(404, _NO_DOCUMENT)
     said = await _with_others(ctx, [f for f in await store.facts(tenant, source=doc.source) if f.state != "rejected"])
     by_page: dict[str, list[KnowledgeFact]] = {}
     for fact in said:
