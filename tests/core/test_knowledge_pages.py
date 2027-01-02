@@ -32,14 +32,20 @@ def test_a_document_is_cut_into_whole_sentences_and_a_table_into_rows():
     ]
 
 
+def test_a_german_date_and_a_vietnamese_city_do_not_cut_a_sentence():
+    assert kp.sentences_of("Die Regel gilt ab 1. Januar 2026. Sie ist neu.") == ["Die Regel gilt ab 1. Januar 2026.", "Sie ist neu."]
+    assert kp.sentences_of("Văn phòng TP. Hồ Chí Minh mở cửa lúc 8:00.") == ["Văn phòng TP. Hồ Chí Minh mở cửa lúc 8:00."]
+    assert kp.sentences_of("The limit is 20. Ask HR.") == ["The limit is 20.", "Ask HR."]
+
+
 def test_a_wrapped_line_and_an_abbreviation_do_not_cut_a_sentence():
     text = "The office of Mr. Lee is on the third floor of the building\nand it is open from 9.30 to 17.00. Ask for No. 5."
     assert kp.sentences_of(text) == ["The office of Mr. Lee is on the third floor of the building and it is open from 9.30 to 17.00.", "Ask for No. 5."]
 
 
 # -- what of an answer is kept ---------------------------------------------------------------------------------------------------------------------------
-def _read(*facts, sentences=None, first=0, known=(), pages=(), title="Travel policy"):
-    return kp.facts_in(json.dumps({"facts": list(facts)}), tenant="acme", document_id="d1", title=title, sentences=sentences or SENTENCES, first=first, known_quotes=known, pages=pages)
+def _read(*facts, sentences=None, first=0, known=(), title="Travel policy"):
+    return kp.facts_in(json.dumps({"facts": list(facts)}), tenant="acme", document_id="d1", title=title, sentences=sentences or SENTENCES, first=first, known_quotes=known)
 
 
 def _said(statement, sentences, page="Business travel"):
@@ -135,11 +141,28 @@ def test_a_heading_named_far_above_is_context_and_is_quoted_only_for_its_date():
     assert kp.still_says(fact.quote, ["Refund changes from 1 April", "New.", *text[1:]]) == 5
 
 
-def test_an_existing_page_takes_a_fact_only_when_they_share_a_word():
-    scoring = _said("Hotels are capped at 220 dollars a night.", [2], "Competitive positioning")
-    assert _read(scoring, pages=["Competitive positioning"], title="Travel policy.pdf").facts[0].page_title == "Travel policy"
-    assert _read(scoring | {"page": "Hotels and flights"}, pages=["Hotels and flights"]).facts[0].page_title == "Hotels and flights"
-    assert _read(scoring | {"page": "Spending"}).facts[0].page_title == "Spending", "a page it makes for this fact is its own choice"
+def test_a_topic_could_be_on_a_page_its_title_names_or_one_that_has_facts_like_most_of_its_own():
+    titles = ["Hamburg office guide", "Competitive positioning", "Leave"]
+    assert kp.pages_for_topic("Supply agreement in Hamburg", [set()], titles) == [], "one word of three says nothing"
+    assert kp.pages_for_topic("Hamburg office", [set()], titles) == ["Hamburg office guide"]
+    assert kp.pages_for_topic("Nghỉ phép", [{"Leave"}, {"Leave", "Competitive positioning"}, set()], titles) == ["Leave"], "search found them near, in another language"
+
+
+def test_only_topics_and_pages_that_are_in_the_lists_are_read_from_an_answer():
+    assert kp.topics_in('{"answers": {"1": 2, "2": 9, "3": true, "4": 1, "x": 1}}', 3, 2) == {0: 1}
+    assert kp.topics_in("none of them", 3, 2) is None
+
+
+def test_the_number_of_a_version_is_a_name_and_may_come_from_the_documents_first_heading():
+    sentences = ["# Cloud API v2", "Send a token.", "It is a header.", "Ask for it.", "Keep it.", "Do not share it.", "Tokens are valid for 60 minutes."]
+    assert _read(_said("Cloud API v2 tokens are valid for 60 minutes.", [7]), sentences=sentences, title="reference").facts
+    assert not _read(_said("Cloud API v3 tokens are valid for 60 minutes.", [7]), sentences=sentences, title="reference").facts
+
+
+def test_a_word_with_letters_the_document_does_not_have_is_dropped():
+    sentences = ["An open case goes to the Head of Support after 4 hours.", "Die Gebühr fällt weg."]
+    assert not _read(_said("An open case goes toвідае the Head of Support after 4 hours.", [1]), sentences=sentences).facts
+    assert _read(_said("Die Gebühr fällt weg.", [2]), sentences=sentences).facts
 
 
 def test_a_sentence_somebody_decided_on_is_not_offered_again():
@@ -158,6 +181,7 @@ def test_an_answer_that_is_not_the_list_asked_for_is_not_an_empty_list(answer):
     [
         ("same", "Hotels: 220 dollars.", "Hotels are capped at 220 dollars.", False, "same"),
         ("same", "Hotels: 260 dollars.", "Hotels are capped at 220 dollars.", False, "conflicts"),
+        ("same", "Up to 5 days carry over.", "Up to 5 days carry over and expire on 31 March.", False, "same"),
         ("replaces", "Hotels cost 260 dollars.", "Hotels are capped at 220 dollars.", False, "conflicts"),
         ("replaces", "Hotels cost 260 dollars.", "Hotels are capped at 220 dollars.", True, "replaces"),
         ("replaces", "The limit rises to 260 dollars.", "Hotels are capped at 220 dollars.", False, "replaces"),
@@ -186,6 +210,13 @@ def test_a_fact_joins_the_page_of_the_one_it_is_about_unless_other_people_read_t
     assert kp.related(_new("Hotels: 220 dollars."), "same", _fact(), same_audience=False, newer_version=False).relation == "new"
 
 
+def test_the_same_rule_with_one_more_number_is_a_fact_of_its_own_on_that_page_and_no_conflict():
+    more = kp.related(_new("Express repair takes 3 days and costs 220 dollars."), "same", _fact("k1", "Express repair costs 220 dollars."), same_audience=True, newer_version=False)
+    assert (more.relation, more.other_id, more.page_id) == ("new", None, "p1")
+    near = _fact("k1", "Hotels are capped at 220 dollars.", quote="Hotels are capped at 220 dollars. Flats are capped at 260 dollars.")
+    assert kp.related(_new("Hotels: 260 dollars."), "same", near, same_audience=True, newer_version=False).relation == "conflicts", "the other number in its quote is about flats"
+
+
 def test_only_pairs_that_are_in_the_two_lists_are_read_from_an_answer():
     answer = {"answers": {"1": {"known": 2, "is": "Same"}, "2": {"known": 9, "is": "same"}, "3": {"known": 1, "is": "deletes"}, "x": {"known": 1, "is": "same"}, "4": None}}
     assert kp.relations_in(json.dumps(answer), 4, 2) == {0: (1, "same")}
@@ -195,7 +226,7 @@ def test_only_pairs_that_are_in_the_two_lists_are_read_from_an_answer():
 @pytest.mark.parametrize(
     ("quote", "expected"),
     [
-        ("From 1 March 2027 it is 260.", date(2027, 3, 1)), ("Effective March 1st, 2027.", date(2027, 3, 1)), ("Từ ngày 1/4/2027.", date(2027, 4, 1)), ("As of 2027-03-01.", date(2027, 3, 1)),
+        ("From 1 March 2027 it is 260.", date(2027, 3, 1)), ("Effective March 1st, 2027.", date(2027, 3, 1)), ("Từ ngày 1/4/2027.", date(2027, 4, 1)), ("As of 2027-03-01.", date(2027, 3, 1)), ("Gültig ab 1. März 2027.", date(2027, 3, 1)),
         ("From 1 March 2027 to 1 May 2027.", None), ("From 1 March.", None), ("On 31 February 2027.", None),
     ],
 )

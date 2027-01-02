@@ -9,7 +9,7 @@
 | Where facts and pages live | Postgres | Object storage: one decision changes a fact, the one it replaces and a page together. A graph database: one or two steps along a link are a join. Files in git: weak for tenants, roles and several editors |
 | Who writes the quote | Code, from sentence numbers the model gives | The model: 95 to 100% were word for word, each has to be checked all the same, and writing them out costs output |
 | What a page is | A list of accepted facts, rendered by code | Text written by a model: nobody could say which sentence has which source, or take one out |
-| Who chooses the page | The model, held to a shared word with the title; else the document's title | Free naming: 113 subjects, one shared by two documents. The model alone with the list: everything on the first page shown |
+| Who chooses the page | The model names a document's topics without seeing the pages; code finds the pages each could belong on, and a second call picks one or none (pattern 229) | Free naming alone: 113 subjects, one shared by two documents. The model alone with the list: everything on the first page shown. The list held to a shared word, else the document's title (until 2027-01-02): a contract's "FCA Hamburg" on the Hamburg office guide, and 21 of 32 pages named after a file |
 | What "replaces" needs | A date, a change word or a newer version of the file | The model's word: wrong for 5 of 29 pairs |
 | A line its document no longer says | Off the page at once, then a decision | Waiting for the decision: the assistants go on saying a rule the company withdrew |
 | Audience of a page | Exactly its documents' tags | The narrowest of mixed documents: the page would change readers as facts come and go |

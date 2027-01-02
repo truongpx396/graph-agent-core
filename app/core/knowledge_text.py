@@ -3,11 +3,13 @@
 Pure. The viewer draws these blocks, and a page's line takes its section from the heading above its quote: one reading of what a heading is, and no model in it.
 """
 import re
+from collections import Counter
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from app.core.knowledge_pages import TITLE_MAX_CHARS, clean_title
+from app.ports.outbound.knowledge_pages import NewFact
 
 BlockKind = Literal["heading", "text", "bullet", "number", "row"]
 
@@ -15,6 +17,11 @@ _HEADING = re.compile(r"(#{1,6})(?:\s+|$)")
 _BULLET = re.compile(r"[-*•]\s+")
 _NUMBER = re.compile(r"\d{1,3}[.)](?:\s|$)")
 _PLAIN_HEADING_MAX_WORDS = 8
+# More lines than this from one document are no page to read, and a chapter with fewer than this is no page of its own.
+PAGE_MAX_FACTS = 30
+CHAPTER_MIN_FACTS = 3
+# "2.1.1 Requesting leave", "B.2 Devices": a page gathers lines of many documents, where one document's numbering says nothing.
+_CHAPTER = re.compile(r"^(?:\d{1,2}(?:\.\d{1,2})*[.)]?|[A-Z]\.(?:\d{1,2}\.?)*)\s+(?=[^\W\d_a-z])")
 
 
 @dataclass
@@ -56,9 +63,34 @@ def blocks_of(sentences: Sequence[str], starts: Collection[int] = ()) -> list[Bl
 
 
 def section_of(blocks: Sequence[Block], sentence: int) -> str | None:
-    """The heading this sentence stands under, in the document's own words. None under the document's title only, or under a heading a page may not say."""
-    above = [b for n, b in enumerate(blocks) if b.kind == "heading" and b.first <= sentence and not (n == 0 and b.level == 1)]
-    return clean_title(" ".join(above[-1].sentences)) or None if above else None
+    """The heading this sentence stands under, in the document's own words, without its chapter number. None under the document's title only, or under a heading a page may not say."""
+    above = [b for b in _headings(blocks) if b.first <= sentence]
+    return _heading_text(above[-1]) if above else None
+
+
+def _headings(blocks: Sequence[Block]) -> list[Block]:
+    """Every heading but the document's title."""
+    titled = sum(b.level == 1 for b in blocks) == 1  # several of the first level are chapters, and the first is no title
+    return [b for n, b in enumerate(blocks) if b.kind == "heading" and not (n == 0 and b.level == 1 and titled)]
+
+
+def _heading_text(heading: Block) -> str | None:
+    return clean_title(_CHAPTER.sub("", " ".join(heading.sentences))) or None
+
+
+def by_chapter(facts: Sequence[NewFact], blocks: Sequence[Block]) -> list[NewFact]:
+    """A long document's facts on a page for each chapter ("Platform handbook: Service catalogue") where the model put more on one page than anyone reads. The model is told to do this; it
+    did it every time for a handbook, and never for the same one with its title repeated in the first line."""
+    headings = _headings(blocks)
+    top = min((b.level or 0 for b in headings), default=0)
+    topics = Counter(f.page_title for f in facts)
+    titles: list[str] = []
+    for fact in facts:
+        above = [b for b in headings if b.level == top and b.first <= fact.sentence]
+        chapter = _heading_text(above[-1]) if above and topics[fact.page_title] > PAGE_MAX_FACTS else None
+        titles.append(clean_title(f"{fact.page_title}: {chapter}") if chapter else "")
+    size = Counter(titles)
+    return [replace(f, page_title=t) if t and size[t] >= CHAPTER_MIN_FACTS else f for f, t in zip(facts, titles, strict=True)]
 
 
 def quote_ends(quote: str, sentences: Sequence[str], first: int) -> int:
