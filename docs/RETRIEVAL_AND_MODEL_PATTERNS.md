@@ -16,6 +16,7 @@ What the agent knows (documents, memories, embeddings) and which model answers. 
 | 224 | Knowledge pages: a model proposes facts, code checks them, a person publishes |
 | 225 | Knowledge pages in front of people: beside the documents in search, what a document changes, the map, drafts from a conversation |
 | 226 | A knowledge page is read as an article, and a document as a document |
+| 228 | A file is read with its headings, lists and tables, or the best part of it is lost |
 
 ### 18. Cross-session memory
 `remember` is the only way a memory is written (`mutating`, gated like `add_note`). Recall is automatic: the model decides to *write*, never to *read*. The memory leg of `gather_context` re-applies `Policy.lower` on every call, scoped to tenant and owner, never cached. Memories are framed like retrieved documents, and a poisoned one replays every turn until removed.
@@ -172,3 +173,12 @@ The first screens (225) showed how a page is stored: bordered rows, each with it
 - **Who opens it:** an editor, and staff once a page they may read quotes it; anyone else gets a 404. A customer reads pages, not whole documents, so their page names no document to open. A published line names the version it was read from; the newest one opens, with the quote where it stands now.
 - **Not a Markdown editor, on purpose.** Text typed freely has no source, and the assistants would repeat it. A person's own line still carries their name.
 - **Gaps:** pages published before this have no sections until they are published again, and nothing on the page says so. Documents uploaded before it show their headings and lists, but their paragraphs run together. Pictures, footnotes and a PDF's layout are not kept. A heading without a `#` is a guess: a short line of its own, in a document that marks none.
+
+### 228. A file is read with its headings, lists and tables, or the best part of it is lost
+An upload was read as bare paragraphs. That was fine for the Markdown files the tests use and not for what a company has: a support agreement in Word that is one table of response times came out without the table, so neither an assistant's search nor the knowledge pages (224) knew one of them, and nobody was told. Found by uploading 31 made-up files of one company (handbook, contract, price list, minutes, data sheet, ...) as real Word and PDF files.
+- **Word:** headings by their level, lists and tables, in the document's order, as Markdown (`app/ingestion/extractors.py`). A company's own style counts as the one it is based on. A merged cell is said once; a table of one column or one row is a frame and read as text; the contents list is left out, since it says every heading again.
+- **PDF:** a header or footer on most pages (three at least) is left out, and a sentence that goes on overleaf stays one.
+- **Markdown and text files** can be uploaded. The settings block and the `[[link]]` brackets of notes applications are taken off. A file that is not UTF-8 is refused and says what to do: a guess at the alphabet puts wrong letters into what people are quoted.
+- **A long table is cut between rows, each part under the heading row** (`chunking.py`). It was cut every 1,200 characters, in the middle of a row, and every part but the first was numbers without names.
+- **What was uploaded before** stays as it was read until it is uploaded again. The new text differs from the old, so its facts are read again too.
+- **Gaps:** a PDF says nothing of its tables and headings, so a row is a line of words, and the viewer guesses headings (226). Numbered steps in Word come out as plain list items, in order. Text boxes, footnotes, comments and pictures are not read, so a scanned PDF has no text at all. Excel, PowerPoint and HTML files are refused.

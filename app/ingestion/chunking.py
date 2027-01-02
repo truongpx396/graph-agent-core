@@ -27,7 +27,7 @@ DEFAULT_PARENT_CHARS = 1200
 DEFAULT_CHILD_CHARS = 600
 DEFAULT_CHILD_OVERLAP = 150
 # Stamped on every ingested chunk. Change the splitting rules (not only these sizes) and bump the leading number.
-CHUNKING_VERSION = f"1:parent={DEFAULT_PARENT_CHARS},child={DEFAULT_CHILD_CHARS},overlap={DEFAULT_CHILD_OVERLAP}"
+CHUNKING_VERSION = f"2:parent={DEFAULT_PARENT_CHARS},child={DEFAULT_CHILD_CHARS},overlap={DEFAULT_CHILD_OVERLAP}"
 
 
 @dataclass
@@ -35,6 +35,19 @@ class ParentChunk:
     parent_id: str
     text: str
     children: list[str] = field(default_factory=list)
+
+
+def _split_table(table: str, limit: int) -> list[str]:
+    """A table longer than a passage, cut between rows, each part under the table's heading row: a row without it is numbers nobody can read."""
+    heading, *rows = table.split("\n")
+    if rows and not any(c.isalnum() for c in rows[0]):
+        heading += f"\n{rows.pop(0)}"  # the "|---|" under it
+    parts = [heading]
+    for row in rows:
+        if parts[-1] != heading and len(parts[-1]) + len(row) + 1 > limit:
+            parts.append(heading)
+        parts[-1] += f"\n{row}"
+    return parts
 
 
 def _split_into_parents(text: str, parent_chars: int) -> list[str]:
@@ -55,9 +68,8 @@ def _split_into_parents(text: str, parent_chars: int) -> list[str]:
             if current:
                 parents.append("\n\n".join(current))
                 current, current_len = [], 0
-            parents.extend(
-                para[i : i + parent_chars] for i in range(0, len(para), parent_chars)
-            )
+            pieces = _split_table(para, parent_chars) if para.startswith("|") else [para]
+            parents.extend(piece[i : i + parent_chars] for piece in pieces for i in range(0, len(piece), parent_chars))
             continue
         added_len = len(para) + (2 if current else 0)  # +2 for the "\n\n" join
         if current and current_len + added_len > parent_chars:

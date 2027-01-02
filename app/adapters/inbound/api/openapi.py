@@ -14,7 +14,7 @@ API_TITLE = "Graph Agent Core API"
 # The CONTRACT's version, not a release number: nothing else in the repository is versioned. Raise it with every change to the contract
 # (`make openapi-version` fails one that did not) and its major with a break (`make openapi-breaking` fails a break that did not); which
 # step is the author's call. CI's `openapi` job runs both on every pull request.
-API_VERSION = "4.41.0"
+API_VERSION = "4.43.0"
 # 2.0.0: the document was corrected (it said the four streaming routes returned application/json).
 # 2.1.0: the transcript can be read a page at a time (`limit`, `before`, and an `index` on each message).
 # 3.0.0: a chat request is bounded: `message` (32,000 characters), `thread_id` (1 to 200, on chat, resume and cancel), `images` (4, each 7,000,000 characters).
@@ -81,6 +81,7 @@ API_VERSION = "4.41.0"
 # 4.40.0: `/v1/knowledge/documents/{document_id}/changes`, `/map`, `/drafts` and `/drafts/keep` (specs/039). New routes.
 # 4.40.1: a deleted document's cached answers are not served again, and the deletion says so. No field changes.
 # 4.41.0: `GET /v1/knowledge/documents/{document_id}`, the text of a document; `section` on a page's line and `fact_id` on its source (optional).
+# 4.43.0: `POST /ingest/upload` takes `.md` and `.txt` files too.
 
 API_DESCRIPTION = """\
 A multi-tenant, multi-domain LangGraph RAG agent. A client starts a turn, reads its events as they stream, answers an approval the

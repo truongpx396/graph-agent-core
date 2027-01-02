@@ -41,6 +41,12 @@ class TestChunkText:
         assert len(parents) == 3  # 500 // 200 rounded up
         assert sum(len(p.text) for p in parents) == 500
 
+    def test_a_long_table_is_cut_between_rows_each_part_under_the_heading_row(self):
+        rows = [f"| X{n} | {n} EUR |" for n in range(100, 140)]
+        parents = chunk_text("\n".join(["| Article | Price |", "|---|---|", *rows]), parent_chars=200, child_chars=100, child_overlap=10)
+        assert len(parents) > 2 and all(len(p.text) <= 200 and p.text.startswith("| Article | Price |\n|---|---|\n| X") for p in parents)
+        assert [line for p in parents for line in p.text.split("\n")[2:]] == rows
+
     def test_children_overlap_by_the_configured_amount(self):
         parent_text = "y" * 1000
         parents = chunk_text(parent_text, parent_chars=1200, child_chars=300, child_overlap=75)
