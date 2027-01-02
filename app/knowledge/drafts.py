@@ -37,7 +37,7 @@ _READ_TALK = """You find what colleagues settled in a conversation, for their co
 Return only what a person STATES as the company's rule, decision, limit, price, date or duty. For each one:
 - "statement": one short sentence that is clear without the conversation. Name the thing it is about instead of "it" or "this". Use the person's own language and words, and copy every number exactly. Add nothing the sentences do not say.
 - "sentences": the numbers of the 1 to 3 neighbouring sentences that say it. Every number in the statement must be in them.
-- "page": the topic page it belongs on: the title a colleague would open to look this up. When a title in PAGES names that topic, use it exactly as written. When none does, write a new short title.
+- "page": the subject a colleague would look this up under, as the title of a page in the company's encyclopedia: "Annual leave", "Business travel", "Aurora X2 installation". Name the subject, in the person's language, and never a word that fits many subjects ("Maintenance", "Rules").
 Leave out questions, guesses, wishes, requests to the assistant, anything about one customer, one order or one person, secrets and account numbers. Most conversations settle nothing: then return an empty list.
 Return only JSON of this exact shape: {"facts": [{"statement": "...", "sentences": [4], "page": "..."}]}"""
 

@@ -54,7 +54,12 @@ def may_see(domains: Collection[str] | None, openable: Collection[str], openable
 
 _BREAK = re.compile(r"(?<=[.!?…])[\"'”’)]*\s+(?=[\"'“‘(]?[^\W\d_a-z]|\d)")
 # "e.g. the", "No. 5", "Mr. Lee": a full stop that ends no sentence.
-_ABBREVIATION = re.compile(r"(?:\b(?:e\.g|i\.e|etc|vs|no|mr|mrs|ms|dr|st|approx|inc|ltd|co)|\b[A-Z])\.$", re.IGNORECASE)
+_ABBREVIATION = re.compile(r"(?:\b(?:e\.g|i\.e|etc|vs|no|nr|abs|bzw|z\.b|tp|mr|mrs|ms|dr|st|approx|inc|ltd|co)|\b[A-Z])\.$", re.IGNORECASE)
+
+
+# "ab 1. Januar": the full stop after a day is part of a German date.
+_DAY = re.compile(r"\b\d{1,2}\.$")
+_GERMAN_MONTH = re.compile(r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b")
 
 
 def sentences_of(text: str) -> list[str]:
@@ -81,7 +86,8 @@ def sentences_and_starts(text: str) -> tuple[list[str], list[int]]:
         for line, begins in zip(joined, own, strict=True):
             start = 0
             for cut in _BREAK.finditer(line):
-                if not _ABBREVIATION.search(line[start : cut.start()].rstrip("\"'”’)")):
+                before = line[start : cut.start()].rstrip("\"'”’)")
+                if not _ABBREVIATION.search(before) and not (_DAY.search(before) and _GERMAN_MONTH.match(line, cut.end())):
                     found.append((line[start : cut.start()] + line[cut.start() : cut.end()].rstrip(), begins and start == 0))
                     start = cut.end()
             found.append((line[start:], begins and start == 0))
@@ -116,8 +122,8 @@ def still_says(quote: str, sentences: Iterable[str]) -> int | None:
 # --- the checks ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-# "B12", "A4", "Q3": a number that is part of a name, not an amount. One or two capitals only: "USD15" is a price.
-_NUMBERED_NAME = re.compile(r"\b([A-Z]{1,2})-?(\d{1,4})\b(?![.,]\d)")
+# "B12", "A4", "Q3", "v2": a number that is part of a name, not an amount. One or two capitals only: "USD15" is a price.
+_NUMBERED_NAME = re.compile(r"\b([A-Z]{1,2}|v)-?(\d{1,4})\b(?![.,]\d)")
 # Ten digits or more, however they are spaced: a card or an account. No page needs one, and a scrubber cannot know it.
 _LONG_NUMBER = re.compile(r"\d(?:[ .-]?\d){9,}")
 # A sentence that tells the assistant how to behave is not a fact of the company, whoever wrote it. "AI" in capitals only: "ai" is "who" in Vietnamese.
@@ -203,10 +209,9 @@ class Read:
     dropped: int
 
 
-def facts_in(answer: str, *, tenant: str, document_id: str, title: str, sentences: Sequence[str], first: int, known_quotes: Collection[str], pages: Collection[str] = ()) -> Read | None:
+def facts_in(answer: str, *, tenant: str, document_id: str, title: str, sentences: Sequence[str], first: int, known_quotes: Collection[str]) -> Read | None:
     """The proposals in a model's `answer` that hold up. `sentences` is the whole document and `first` the index of the first one this call was shown as number 1. None when the answer
-    is not what was asked for. `known_quotes` (as `plain` text) are what this source's facts already quote, decided or not: a sentence a person turned down is not offered again. `pages` are the titles the model could
-    choose from."""
+    is not what was asked for. `known_quotes` (as `plain` text) are what this source's facts already quote, decided or not: a sentence a person turned down is not offered again."""
     data = json_object(answer)
     items = data.get("facts") if data is not None else None
     if not isinstance(items, list):
@@ -214,7 +219,7 @@ def facts_in(answer: str, *, tenant: str, document_id: str, title: str, sentence
     kept: dict[str, NewFact] = {}
     dropped = 0
     for item in items:
-        fact = _one_fact(item, tenant, document_id, title, sentences, first, pages) if isinstance(item, dict) else None
+        fact = _one_fact(item, tenant, document_id, title, sentences, first) if isinstance(item, dict) else None
         if fact is None:
             dropped += 1
         elif plain(fact.quote) not in known_quotes:
@@ -222,7 +227,7 @@ def facts_in(answer: str, *, tenant: str, document_id: str, title: str, sentence
     return Read(list(kept.values()), dropped)
 
 
-def _one_fact(item: dict[str, Any], tenant: str, document_id: str, title: str, sentences: Sequence[str], first: int, pages: Collection[str]) -> NewFact | None:
+def _one_fact(item: dict[str, Any], tenant: str, document_id: str, title: str, sentences: Sequence[str], first: int) -> NewFact | None:
     raw = item.get("sentences")
     given = sorted({n for n in raw if isinstance(n, int) and not isinstance(n, bool)}) if isinstance(raw, list) else []
     at = [first + n - 1 for n in given]
@@ -237,10 +242,10 @@ def _one_fact(item: dict[str, Any], tenant: str, document_id: str, title: str, s
     if _is_heading(context) and numbers(context):
         quote = f"{context}\n{quote}"  # "Changes from 1 April": the date is part of what is said
     statement, page_title = clean_statement(item.get("statement")), clean_title(item.get("page"))
-    around = " ".join((title, page_title, context, *sentences[max(0, at[0] - 4) : at[-1] + 2]))
-    if page_title in pages and not _content_words(page_title) & _content_words(f"{title} {context} {quote} {statement}"):
-        # A small model puts a fact on any page it is shown (lead scoring went to "Competitive positioning"). A page that shares no word with it is not its page.
-        page_title = title_of(title) or page_title
+    around = " ".join((title, sentences[0] if sentences[0].startswith("# ") else "", page_title, context, *sentences[max(0, at[0] - 4) : at[-1] + 2]))
+    strange = {c for c in statement.casefold() if c.isalpha() and not c.isascii()} - set(" ".join((title, *sentences)).casefold())
+    if strange:
+        return None  # a small model writes a word of another alphabet now and then ("goes toвідае the Head of Support")
     if not statement or not page_title or not clean_quote(quote) or not is_supported(statement, quote, around):
         return None
     return NewFact(id=fact_id(tenant, document_id, at[0], statement), statement=statement, quote=quote, sentence=at[-1] if "\n" in quote else at[0], page_title=page_title, effective_on=date_in(quote))
@@ -248,11 +253,6 @@ def _one_fact(item: dict[str, Any], tenant: str, document_id: str, title: str, s
 
 def _is_heading(line: str) -> bool:
     return bool(line) and not line.startswith("|") and not line.endswith((".", "!", "?", ";", ",")) and len(line) <= TITLE_MAX_CHARS
-
-
-def title_of(document_title: str) -> str:
-    """A document's title as a page title: a file name loses its ending and its underscores."""
-    return clean_title(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", document_title).replace("_", " "))
 
 
 def _quote(sentences: Sequence[str], at: Sequence[int]) -> str | None:
@@ -275,10 +275,11 @@ def clean_quote(quote: str) -> bool:
 # --- dates, and what a new fact does to a known one ---------------------------------------------------------------------------------------------------------------------------
 
 _MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), start=1)}
+_MONTHS |= {"januar": 1, "februar": 2, "märz": 3, "mai": 5, "juni": 6, "juli": 7, "oktober": 10, "dezember": 12}
 _MONTH = "|".join(_MONTHS)
 _DATES = (
     re.compile(r"\b(?P<y>20\d\d)-(?P<m>\d\d)-(?P<d>\d\d)\b"),
-    re.compile(rf"\b(?P<d>\d{{1,2}})(?:st|nd|rd|th)?\s+(?P<m>{_MONTH})\s+(?P<y>20\d\d)\b", re.IGNORECASE),
+    re.compile(rf"\b(?P<d>\d{{1,2}})(?:st|nd|rd|th|\.)?\s+(?P<m>{_MONTH})\s+(?P<y>20\d\d)\b", re.IGNORECASE),
     re.compile(rf"\b(?P<m>{_MONTH})\s+(?P<d>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y>20\d\d)\b", re.IGNORECASE),
     re.compile(r"\bngày\s+(?P<d>\d{1,2})(?:/|\s+tháng\s+)(?P<m>\d{1,2})(?:/|\s+năm\s+)(?P<y>20\d\d)\b", re.IGNORECASE),
 )
@@ -305,19 +306,31 @@ def date_in(quote: str) -> date | None:
 
 
 def settled_relation(said: Relation, new: str, known: str, *, newer_version: bool) -> Relation:
-    """What a model's word is worth after code looked. "same" with other numbers is a conflict, and "replaces" with nothing that says the rule changed is one too: both then show the
+    """What a model's word is worth after code looked. "same" with a number the known one has not is a conflict, and "replaces" with nothing that says the rule changed is one too: both then show the
     editor the two quotes side by side, which is the safe mistake."""
     if said == "same":
         a, b = numbers(new), numbers(known)
-        return "conflicts" if a and b and a != b else "same"
+        return "conflicts" if a and b and not a <= b else "same"
     if said == "replaces" and not (newer_version or date_in(new) or _CHANGE.search(new)):
         return "conflicts"
     return said
 
 
+def only_says_more(new: str, known: str) -> bool:
+    """Whether what a model called the same has every number of the known statement and others besides ("3 working days, 320 euros" beside "320 euros"): a fact of its own, no conflict."""
+    a, b = numbers(new), numbers(known)
+    return bool(b) and b < a
+
+
 def related(fact: NewFact, said: Relation, known: Fact, *, same_audience: bool, newer_version: bool) -> NewFact:
     """`fact` with what it does to `known`. It goes on the known fact's page only when both have the same audience: a page is never read by more people than its narrowest document."""
-    relation = settled_relation(said, f"{fact.quote} {fact.statement}", f"{known.quote or ''} {known.statement}", newer_version=newer_version)
+    if said == "same":  # the statements alone: a quote may hold the numbers of the sentence beside it
+        if only_says_more(fact.statement, known.statement):
+            return replace(fact, page_id=known.page_id, page_title=known.page_title) if same_audience else fact
+        new_text, known_text = fact.statement, known.statement
+    else:
+        new_text, known_text = f"{fact.quote} {fact.statement}", f"{known.quote or ''} {known.statement}"
+    relation = settled_relation(said, new_text, known_text, newer_version=newer_version)
     if not same_audience:
         # "Also said in" would name a document its readers may not see, so a repeat across audiences is an ordinary new fact of its own page.
         return fact if relation == "same" else replace(fact, relation=relation, other_id=known.id)
@@ -338,6 +351,30 @@ def relations_in(answer: str, new: int, known: int) -> dict[int, tuple[int, Rela
         if 0 <= n < new and isinstance(k, int) and not isinstance(k, bool) and 0 < k <= known and relation in ("same", "replaces", "conflicts"):
             found[n] = (k - 1, relation)  # type: ignore[assignment]  # just compared with the three values the Literal lists
     return found
+
+
+# --- which page a topic belongs on --------------------------------------------------------------------------------------------------------------------------------------------
+
+
+def _is_about(title: str, other: str) -> bool:
+    """Whether half of a title's words are in the other. One of three is not enough: a contract's "FCA Hamburg" has nothing to do with the "Hamburg office guide"."""
+    words = _content_words(title)
+    return 2 * len(words & _content_words(other)) >= len(words) > 0
+
+
+def pages_for_topic(topic: str, near: Sequence[Collection[str]], titles: Iterable[str]) -> list[str]:
+    """The existing pages a document's topic could belong on: one whose title says so, or one that holds something near to at least half of its facts (`near`: for each fact, the titles of
+    the pages where search finds its nearest). A model picks among these or none; it is never shown the others, since a small one files everything under whatever it is shown."""
+    return [t for t in titles if _is_about(t, topic) or _is_about(topic, t) or 2 * sum(t in found for found in near) >= max(1, len(near))]
+
+
+def topics_in(answer: str, topics: int, pages: int) -> dict[int, int] | None:
+    """`{topic: page}` from a model's answer, both counted from 0; what is not in the two lists is ignored. None when the answer is not what was asked for."""
+    data = json_object(answer)
+    answers = data.get("answers") if data is not None else None
+    if not isinstance(answers, dict):
+        return None
+    return {int(k) - 1: v - 1 for k, v in answers.items() if str(k).isdigit() and 0 < int(k) <= topics and isinstance(v, int) and not isinstance(v, bool) and 0 < v <= pages}
 
 
 # --- a page -------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -434,11 +471,3 @@ def markdown(title: str, lines: Sequence[dict[str, Any]], published: date) -> st
 
 def same_title(a: str, b: str) -> bool:
     return plain(a) == plain(b)
-
-
-def nearest_titles(text: str, titles: Sequence[str], limit: int) -> list[str]:
-    """The page titles that share the most words with a document, all of them when they are few: what the model may choose from before it names a new page."""
-    if len(titles) <= limit:
-        return list(titles)
-    words = _content_words(text)
-    return sorted(titles, key=lambda t: -len(_content_words(t) & words))[:limit]

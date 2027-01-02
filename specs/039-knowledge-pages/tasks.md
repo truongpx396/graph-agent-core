@@ -34,6 +34,10 @@ description: "Knowledge pages, in the two pull requests the maintainer asked for
 - [X] T023 [US1] The article, its edit address, the column of pages and the search by name: `Article.tsx`, `PageEditor.tsx`, `Side.tsx`
 - [X] T024 [US1] The document viewer: `GET /v1/knowledge/documents/{id}`, `app/core/knowledge_text.py`, `DocumentView.tsx`
 
+## Phase 5: documents as a company has them
+
+- [X] T028 [US1] Topics named for their subject, then filed on a page that is about it: `read_facts` and `file_topics` in `app/knowledge/reading.py`, `pages_for_topic` in `app/core/knowledge_pages.py`; a page too long to read is split by chapter: `by_chapter` in `app/core/knowledge_text.py`
+
 ## Open
 
 - [x] T018 One document through the whole flow on the dev stack (2027-01-01, in a browser; what it found is in `quickstart.md`)

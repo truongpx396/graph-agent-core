@@ -42,7 +42,7 @@ async def test_a_document_that_changes_a_known_rule_lands_beside_it_on_its_page(
 
     [new] = [f for f in facts if f.id != old.id]
     assert (new.relation, new.other_id, new.page_id, str(new.effective_on), new.state) == ("replaces", old.id, old.page_id, "2027-03-01", "waiting")
-    assert "KNOWN:\n1. Hotels are capped at 220" in model.asked[-1].human and "- Business travel" in model.asked[-2].human
+    assert "KNOWN:\n1. Hotels are capped at 220" in model.asked[-1].human and "Business travel" not in model.asked[-2].human, "the reading is not shown the pages there are"
     assert [p.title for p in await knowledge.pages(TENANT)] == ["Business travel"], "the page the model named for it is not made"
 
 
@@ -109,6 +109,30 @@ async def test_a_fact_somebody_refused_is_not_offered_again_by_the_next_version(
     assert [(f.id, f.state) for f in facts] == [(fact.id, "rejected")]
 
 
+# -- where a topic goes ----------------------------------------------------------------------------------------------------------------------------------
+GUIDE = {"facts": [{"statement": "Breakfast in a hotel is paid.", "sentences": [1], "page": "Trips"}]}
+
+
+@pytest.mark.parametrize(("answer", "page"), [({"answers": {"1": 1}}, "Business travel"), ({"answers": {}}, "Trips"), ("I am not sure.", "Trips")])
+async def test_a_new_topic_is_filed_on_the_page_about_the_same_subject_or_gets_its_own(knowledge, search, model, answer, page):
+    await _read(knowledge, model, "Hotels are capped at 220 dollars a night.", HOTELS)
+
+    facts = await _read(knowledge, model, "Breakfast in a hotel is paid.", GUIDE, {"answers": {}}, answer, source="upload:guide.pdf", at=1)
+
+    assert [f.page_title for f in facts] == ["Business travel", page] and model.script == []
+    filing = model.asked[-1]
+    assert "1. Business travel: Hotels are capped at 220 dollars a night." in filing.human and "1. Trips: Breakfast in a hotel is paid." in filing.human
+    assert filing.llm.tools == [] and filing.human.count("<retrieved_document>") == 1, "what a document says is framed as data here too"
+
+
+async def test_a_topic_is_never_filed_on_a_page_other_people_read(knowledge, search, model):
+    await _read(knowledge, model, "Hotels are capped at 220 dollars a night.", HOTELS, domains=["finance"])
+
+    facts = await _read(knowledge, model, "Breakfast in a hotel is paid.", GUIDE, {"answers": {}}, source="upload:guide.pdf", at=1)
+
+    assert {f.page_title: f.domains for f in facts} == {"Business travel": ("finance",), "Trips": None} and model.script == [], "and nobody is asked"
+
+
 async def test_a_long_document_is_read_in_parts_that_share_their_page_titles(knowledge, search, model, monkeypatch):
     monkeypatch.setattr(reading, "SENTENCES_PER_CALL", 60)
     text = "Hotels are capped at 220 dollars a night. " + " ".join(f"Room number {n} is painted white." for n in range(2, 62))
@@ -117,6 +141,16 @@ async def test_a_long_document_is_read_in_parts_that_share_their_page_titles(kno
     facts = await _read(knowledge, model, text, HOTELS, second)
 
     assert [f.sentence for f in facts] == [0, 60] and "- Business travel" in model.asked[1].human and "1. Room number 61" in model.asked[1].human
+
+
+async def test_a_long_handbook_the_model_put_on_one_page_gets_a_page_for_each_chapter(knowledge, search, model):
+    rules = {"Hotels": range(1, 21), "Trains": range(21, 41)}
+    text = "\n\n".join(f"## {chapter}\n\n" + "\n".join(f"- Rule {n} is about {chapter}." for n in numbers) for chapter, numbers in rules.items())
+    answer = {"facts": [{"statement": f"Rule {n} is about {chapter}.", "sentences": [n + at], "page": "Handbook"} for at, (chapter, numbers) in enumerate(rules.items(), start=1) for n in numbers]}
+
+    facts = await _read(knowledge, model, text, answer)
+
+    assert {(f.page_title, f.statement.split()[-1]) for f in facts} == {("Handbook: Hotels", "Hotels."), ("Handbook: Trains", "Trains.")} and len(facts) == 40
 
 
 def test_the_aliass_default_is_the_chat_model_and_nothing_is_read_by_default():
