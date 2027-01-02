@@ -44,7 +44,7 @@ variables, new for each run).
 - **Usage**: the tenant's spend, the caller's limits and the credit wallet.
 - **Apps**: the connected apps (specs/038): the catalog, an app's page (`appId`, `gmail` by default) and its logo. Until an app is listed in `CONNECTED_APPS_ENABLED` (and its provider's pull request has landed) the catalog is empty and an app's page is 404.
 - **Connectors**: where the tenant's critical notices go: list, create (saves `connectorId`), update, test and delete a Slack connector. Create stores a placeholder URL; use a real incoming-webhook URL to see `Test a connector` deliver.
-- **Ingest**: upload `files/sample.pdf` (PDF or DOCX only), follow its job, then delete it. The upload adds a page to the tenant's corpus; `Delete a document` removes it again (run it only after the job is `done`).
+- **Ingest**: upload `files/sample.pdf` (PDF, DOCX, MD or TXT), follow its job, then delete it. The upload adds a page to the tenant's corpus; `Delete a document` removes it again (run it only after the job is `done`).
 
 Not here: `GET /` (the web page), `POST /billing/webhooks/{provider}` (the payment provider signs it; it is not in the OpenAPI document),
 the MCP gateway and the ML service.

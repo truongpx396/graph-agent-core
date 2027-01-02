@@ -776,7 +776,7 @@ sequenceDiagram
     R->>W: the consumer group delivers the job
     W->>R: progress: started
     W->>O: download the bytes
-    W->>W: extract the text (PDF, DOCX), in a thread
+    W->>W: extract the text (PDF, Word, Markdown, text), in a thread
     W->>W: parent-child chunking: small children are embedded, parents go to the prompt
     loop each batch of children
         W->>E: embed_documents (dense), sparse vectors for the whole document

@@ -1156,9 +1156,8 @@ export interface paths {
         put?: never;
         /**
          * Ingest Upload
-         * @description Upload documents to build this tenant's corpus — PDF/DOCX only today
-         *     (app/ingestion/extractors.py); `.txt`/`.md` have their own path
-         *     (ingestor.py::ingest_file, the CLI/script-driven one).
+         * @description Upload documents to build this tenant's corpus: PDF, Word, Markdown and text files
+         *     (app/ingestion/extractors.py).
          *
          *     Fire-and-forget per file: this handler only gets bytes into MinIO and a
          *     job onto the queue — parsing/embedding happens in ingest_worker.py, on a

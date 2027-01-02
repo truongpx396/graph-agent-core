@@ -74,7 +74,7 @@ export function UploadDialog() {
         onClose={() => setSeen(failed)}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 id="uploadTitle" className="font-semibold" title={`PDF or Word, up to ${MAX_FILES} at a time, into the knowledge base`}>
+          <h2 id="uploadTitle" className="font-semibold" title={`PDF, Word, Markdown or text, up to ${MAX_FILES} at a time, into the knowledge base`}>
             Upload documents
           </h2>
           <button type="button" className="cursor-pointer px-1 text-muted hover:text-ink" aria-label="Close" onClick={() => dialog.current?.close()}>
@@ -82,7 +82,7 @@ export function UploadDialog() {
           </button>
         </div>
         <form id="uploadForm" className="mt-3 flex flex-wrap gap-2" onSubmit={submit}>
-          <input id="uploadFiles" ref={input} className="basis-full text-ink-2 file:mr-2 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-surface file:px-2.5 file:py-1.5 file:text-ink hover:file:bg-surface-hover" type="file" accept=".pdf,.docx" multiple aria-label="Documents" title={`Up to ${MAX_FILES} files per upload`} onChange={pick} />
+          <input id="uploadFiles" ref={input} className="basis-full text-ink-2 file:mr-2 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-surface file:px-2.5 file:py-1.5 file:text-ink hover:file:bg-surface-hover" type="file" accept=".pdf,.docx,.md,.txt" multiple aria-label="Documents" title={`Up to ${MAX_FILES} files per upload`} onChange={pick} />
           <input id="uploadTopic" className={cx(control, "min-w-32 flex-1")} placeholder="Optional topic" aria-label="Topic" value={topic} onChange={(event) => setTopic(event.target.value)} />
           <button type="submit" id="uploadSubmit" className="cursor-pointer rounded-lg bg-accent px-3.5 py-1.5 font-semibold text-accent-contrast enabled:hover:bg-accent-hover disabled:cursor-default disabled:opacity-50" disabled={upload.isPending}>
             Upload
